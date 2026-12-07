@@ -7,6 +7,7 @@ Arcabouço de conteúdo sobre engenharia de dados, publicado com GitHub Pages.
 | Área | Conteúdo | Caminho |
 |---|---|---|
 | Bancos de dados | Indexação e processamento de consultas (aula interativa) | `conteudos/banco-de-dados/indexacao-e-consultas/` |
+| Bancos de dados | Transações, concorrência e recuperação (perguntas e respostas) | `conteudos/banco-de-dados/transacoes-concorrencia-recuperacao/` |
 
 ## Estrutura
 
