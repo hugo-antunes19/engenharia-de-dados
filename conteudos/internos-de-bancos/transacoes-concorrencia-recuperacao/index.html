@@ -1,0 +1,634 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trabalho 3: perguntas e respostas (slides 19–24)</title>
+<style>
+  :root {
+    --bg: #f7f6f2; --card: #fff; --ink: #1f2430; --muted: #5d6475; --line: #e3e1da;
+    --alta: #c2410c; --alta-bg: #fff1e8;
+    --media: #a16207; --media-bg: #fef8e3;
+    --fraca: #3f6b8a; --fraca-bg: #eef4f8;
+    --ponte: #14532d; --ponte-bg: #effaf2;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 system-ui, "Segoe UI", Roboto, sans-serif; }
+  header { padding: 2.2rem 1.25rem 1rem; max-width: 960px; margin: 0 auto; }
+  h1 { margin: 0 0 .4rem; font-size: 1.75rem; line-height: 1.2; }
+  header p { margin: .3rem 0; color: var(--muted); }
+  .toolbar { position: sticky; top: 0; z-index: 5; background: rgba(247,246,242,.95); backdrop-filter: blur(4px); border-bottom: 1px solid var(--line); }
+  .toolbar .in { max-width: 960px; margin: 0 auto; padding: .6rem 1.25rem; display: flex; flex-wrap: wrap; gap: .5rem; align-items: center; }
+  .toolbar button { font: inherit; font-size: .9rem; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: .35rem .8rem; border-radius: 999px; cursor: pointer; }
+  .toolbar button[aria-pressed="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .toolbar .sp { flex: 1; }
+  .toolbar label { font-size: .9rem; color: var(--muted); display: flex; gap: .35rem; align-items: center; cursor: pointer; }
+  main { max-width: 960px; margin: 0 auto; padding: 1rem 1.25rem 4rem; }
+  .legenda { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: .6rem; margin: .4rem 0 1.4rem; }
+  .legenda div { background: var(--card); border: 1px solid var(--line); border-left-width: 6px; border-radius: 8px; padding: .6rem .8rem; font-size: .92rem; }
+  .legenda .alta { border-left-color: var(--alta); }
+  .legenda .media { border-left-color: var(--media); }
+  .legenda .fraca { border-left-color: var(--fraca); }
+  .aviso { background: var(--card); border: 1px dashed var(--muted); border-radius: 8px; padding: .8rem 1rem; font-size: .95rem; margin-bottom: 1.6rem; }
+  h2 { font-size: 1.25rem; margin: 2.2rem 0 .8rem; padding-bottom: .3rem; border-bottom: 2px solid var(--line); }
+  article { background: var(--card); border: 1px solid var(--line); border-radius: 10px; margin: .8rem 0; overflow: hidden; }
+  article.alta { border-left: 6px solid var(--alta); }
+  article.media { border-left: 6px solid var(--media); }
+  article.fraca { border-left: 6px solid var(--fraca); }
+  article.alta summary { background: var(--alta-bg); }
+  article.media summary { background: var(--media-bg); }
+  article.fraca summary { background: var(--fraca-bg); }
+  summary { list-style: none; cursor: pointer; padding: .8rem 1rem; display: flex; gap: .7rem; align-items: flex-start; }
+  summary::-webkit-details-marker { display: none; }
+  summary::before { content: "▸"; color: var(--muted); transition: transform .15s; margin-top: .05rem; }
+  details[open] summary::before { transform: rotate(90deg); }
+  .num { font-weight: 700; white-space: nowrap; }
+  .q { flex: 1; }
+  .tag { font-size: .75rem; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; padding: .15rem .55rem; border-radius: 999px; white-space: nowrap; color: #fff; align-self: center; }
+  .tag.alta { background: var(--alta); }
+  .tag.media { background: var(--media); }
+  .tag.fraca { background: var(--fraca); }
+  .body { padding: .3rem 1.2rem 1rem 2.4rem; }
+  .body p, .body li { margin: .45rem 0; }
+  .body ul { padding-left: 1.2rem; }
+  .ponte { background: var(--ponte-bg); border-left: 4px solid var(--ponte); border-radius: 6px; padding: .6rem .9rem; margin-top: .8rem; font-size: .95rem; }
+  .ponte b:first-child { color: var(--ponte); }
+  table { border-collapse: collapse; margin: .6rem 0; font-size: .9rem; }
+  th, td { border: 1px solid var(--line); padding: .3rem .6rem; text-align: center; }
+  th { background: #f1efe8; }
+  code { background: #f1efe8; padding: 0 .3rem; border-radius: 4px; font-size: .9em; }
+  .hidden { display: none; }
+  @media print { .toolbar { display: none; } details { break-inside: avoid; } }
+</style>
+</head>
+<body>
+
+<header>
+  <a href="../../../" style="display:inline-block;font-size:.85rem;text-decoration:none;color:var(--muted);margin-bottom:.6rem">← Engenharia de Dados</a>
+  <h1>Trabalho 3: Transações, Concorrência e Recuperação</h1>
+  <p>Todas as perguntas de exemplo do enunciado, com respostas curtas. As perguntas que se ligam à minha parte da apresentação, os slides 19 a 24, estão marcadas pela força da ligação.</p>
+  <p>Slides 19 a 24: Seleção por igualdade · Faixa seletiva · Faixa larga · Medido × estimado · Política de substituição · Ocupação após a manutenção.</p>
+</header>
+
+<div class="toolbar"><div class="in">
+  <button type="button" data-f="todas" aria-pressed="true">Todas</button>
+  <button type="button" data-f="alta" aria-pressed="false">Ligação alta</button>
+  <button type="button" data-f="media" aria-pressed="false">Ligação média</button>
+  <button type="button" data-f="fraca" aria-pressed="false">Ligação fraca</button>
+  <button type="button" data-f="marcadas" aria-pressed="false">Só as marcadas</button>
+  <span class="sp"></span>
+  <label><input type="checkbox" id="abrir"> abrir todas as respostas</label>
+</div></div>
+
+<main>
+
+<div class="legenda">
+  <div class="alta"><b>Ligação alta</b>: o tema aparece diretamente na fala (buffer pool, LRU/MRU, faixas e fantasmas, descidas na B+). Estudar primeiro.</div>
+  <div class="media"><b>Ligação média</b>: a pergunta pode derivar de um exemplo dos slides (divisões de folha, heap reaproveitando espaço, pool volátil).</div>
+  <div class="fraca"><b>Ligação fraca</b>: só se a conversa puxar para esse lado.</div>
+</div>
+
+<div class="aviso"><b>Antes de responder qualquer ponte:</b> a bancada não tem transações, log nem concorrência; roda numa thread só. O buffer pool já tem bit <i>dirty</i>, grava a página na expulsão (steal), tem gravação forçada (<code>force_write</code>) e pin/unpin, mas sem WAL não haveria como desfazer uma alteração depois de uma queda. Dizer isso cedo leva as perguntas para "o que mudaria na bancada para suportar X".</div>
+
+<!-- ===================== TEMA I ===================== -->
+<h2>Tema I: Transações em SBD</h2>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">I.1</span><span class="q">Exemplos de transações; transação, item de dados e granularidade; propriedades ACID.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p><b>Transação</b> é uma unidade lógica de trabalho, uma sequência de leituras e escritas que o SGBD trata como um todo. Exemplo: transferir R$ 100 de A para B, com <code>read(A); A:=A-100; write(A); read(B); B:=B+100; write(B)</code>. Outros: matricular um aluno numa turma, que insere em Inscrição e incrementa as vagas ocupadas; uma compra, que baixa o estoque e cria o pedido.</p>
+<p><b>Item de dados</b> é a unidade que a transação lê ou escreve e que o controle de concorrência trava. Sua <b>granularidade</b> pode ser um campo, um registro, um bloco (página), uma tabela ou o banco inteiro. Grão fino dá mais concorrência e mais custo de gerência (muitos locks); grão grosso dá o contrário.</p>
+<ul>
+<li><b>Atomicidade</b>: tudo ou nada. O subsistema de recuperação desfaz uma transação incompleta.</li>
+<li><b>Consistência</b>: executada sozinha, a transação leva o banco de um estado consistente a outro. É responsabilidade do programador, com apoio das restrições de integridade.</li>
+<li><b>Isolamento</b>: a execução concorrente produz o mesmo efeito de alguma execução serial. É o papel do controle de concorrência.</li>
+<li><b>Durabilidade</b>: depois do commit, o efeito sobrevive a falhas. Também é papel do subsistema de recuperação.</li>
+</ul>
+<div class="ponte"><b>Ponte com a bancada:</b> medimos tudo em <b>blocos</b>, que é uma granularidade possível de item de dados. A mesma faixa CR &lt; 5 toca cerca de 10 mil registros mas só 907 blocos do heap; travar por bloco ou por registro muda muito o número de locks.</div>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">I.2</span><span class="q">Exemplos de Atomicidade e Durabilidade; necessidade da Recuperação; falhas; armazenamento volátil, não volátil e estável.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p><b>Atomicidade:</b> se o sistema cai depois de <code>write(A)</code> e antes de <code>write(B)</code> na transferência, R$ 100 somem. Na recuperação, o SGBD desfaz <code>write(A)</code> usando o valor antigo guardado no log.</p>
+<p><b>Durabilidade:</b> o cliente recebeu "transferência concluída" e o sistema cai antes de a página com B ir para o disco. Na recuperação, o SGBD refaz <code>write(B)</code> a partir do log, que já estava em armazenamento estável no commit.</p>
+<p><b>Falhas:</b> de transação (erro lógico, ou o sistema aborta por deadlock), de sistema (queda que perde a memória principal) e de disco (perda do armazenamento não volátil).</p>
+<ul>
+<li><b>Volátil</b>: RAM e cache, perdidos numa queda.</li>
+<li><b>Não volátil</b>: disco magnético, SSD, fita; sobrevive à queda, mas pode falhar.</li>
+<li><b>Estável</b>: uma abstração "que nunca perde dados", aproximada com cópias em discos e locais independentes (RAID, sites remotos). O log precisa ir para ele.</li>
+</ul>
+<div class="ponte"><b>Ponte com a bancada:</b> a divisão de folha na árvore B+ (slide 24) altera dois ou três blocos (folha velha, folha nova, pai). Ela precisa ser atômica: uma queda no meio deixa a árvore com ponteiros quebrados. E o buffer pool, onde as páginas alteradas ficam até a expulsão, é volátil.</div>
+</div></details></article>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">I.3</span><span class="q">Os cinco tipos de problemas de inconsistência em acessos concorrentes.</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<ol>
+<li><b>Atualização perdida</b> (<i>lost update</i>): T1 e T2 leem X = 10; T1 grava 10−3, T2 grava 10+5; o valor final 15 apaga a escrita de T1.</li>
+<li><b>Leitura suja</b> (<i>dirty read</i>, atualização temporária): T1 grava X e T2 lê; T1 aborta, e T2 usou um valor que nunca existiu.</li>
+<li><b>Resumo incorreto</b> (<i>incorrect summary</i>): T2 soma os saldos enquanto T1 transfere; T2 lê A depois do débito e B antes do crédito, e a soma sai errada.</li>
+<li><b>Leitura não repetível</b>: T1 lê X, T2 altera X e faz commit, T1 relê X e encontra outro valor.</li>
+<li><b>Fantasma</b> (<i>phantom</i>): T1 lê as linhas que satisfazem um predicado; T2 insere uma linha que também satisfaz; T1 repete a consulta e aparece uma linha nova.</li>
+</ol>
+<div class="ponte"><b>Ponte com a bancada:</b> as faixas dos slides 20 e 21 são o exemplo clássico de fantasma. Se, durante <code>CR &gt; 9</code>, outra transação inserir um aluno com CR 9,5, a segunda execução da faixa devolve uma linha a mais. Travar só os ~190 alunos lidos não impede isso, porque o aluno novo ainda não existia para ser travado.</div>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.4</span><span class="q">Estados de uma transação: Begin, Active, Partially Committed, Failed/Aborted, Committed, Terminated.</span></summary>
+<div class="body">
+<p><code>BEGIN TRANSACTION</code> marca o início, e a transação fica <b>ativa</b> enquanto executa leituras e escritas. Depois da última operação ela fica <b>parcialmente efetivada</b>: terminou, mas o efeito ainda pode estar só no buffer. Se a recuperação consegue garantir a durabilidade (os registros de log vão para o armazenamento estável), ela passa a <b>efetivada</b> (<i>committed</i>).</p>
+<p>Se algo falha estando ativa ou parcialmente efetivada, ela vai para <b>falha</b> e, depois do rollback, para <b>abortada</b>; aí o sistema pode reiniciá-la (se o erro foi do sistema) ou matá-la (se foi lógico). De efetivada ou abortada ela chega a <b>terminada</b> (<i>end transaction</i>).</p>
+<p>Exemplo: na transferência, uma falta de saldo detectada depois de <code>write(A)</code> leva a falha → rollback de A → abortada.</p>
+</div></details></article>
+
+<article class="fraca" data-level="fraca"><details>
+<summary><span class="num">I.5</span><span class="q">Principais SBD do mercado com transações ACID, relacionais e NoSQL.</span><span class="tag fraca">fraca</span></summary>
+<div class="body">
+<p><b>Relacionais:</b> Oracle, SQL Server, PostgreSQL, MySQL com InnoDB, MariaDB, IBM Db2, SQLite. <b>NewSQL / distribuídos:</b> Google Spanner, CockroachDB, TiDB, YugabyteDB.</p>
+<p><b>NoSQL:</b> MongoDB (transações multidocumento desde a 4.0), Neo4j, FoundationDB, Amazon DynamoDB (<code>TransactWriteItems</code>), Couchbase, ArangoDB. O Cassandra só oferece transações leves (Paxos) numa partição, e o Redis tem <code>MULTI/EXEC</code>, que é atômico mas não faz rollback.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o SQLite é a referência que confere o resultado de cada medição. Ele trava o arquivo inteiro na escrita, usa rollback journal ou WAL, e suas transações são serializáveis.</div>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6a</span><span class="q">Schedule, serial e não serial; qual é vantajosa.</span></summary>
+<div class="body">
+<p><b>Schedule</b> é a ordem em que as operações de várias transações são executadas, preservando a ordem de cada uma. <b>Serial</b>: uma transação inteira depois da outra (T1 e depois T2). <b>Não serial</b>: as operações se intercalam.</p>
+<p>A serial é sempre correta, mas desperdiça recursos: enquanto uma transação espera o disco, a CPU fica ociosa e as demais esperam. A não serial aumenta a vazão e reduz o tempo de resposta, e é a vantajosa, <b>desde que seja serializável</b>, isto é, equivalente a alguma serial.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6b</span><span class="q">Schedule recuperável e não recuperável.</span></summary>
+<div class="body">
+<p><b>Recuperável:</b> se Tj lê um item escrito por Ti, Ti faz commit antes de Tj. <b>Não recuperável:</b> T1 escreve A, T2 lê A e faz commit, T1 aborta. T2 já efetivou um valor sujo e não pode ser desfeita sem violar a durabilidade.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6c</span><span class="q">Cascading rollback; schedule cascadeless; schedule estrito.</span></summary>
+<div class="body">
+<p><b>Rollback em cascata:</b> T1 escreve A, T2 lê A, T3 lê o que T2 escreveu; se T1 aborta, T2 e T3 também precisam abortar. Num schedule recuperável isso é possível, mas caro.</p>
+<p><b>Cascadeless</b> (sem cascata): Tj só lê itens escritos por Ti depois que Ti fez commit. Todo cascadeless é recuperável.</p>
+<p><b>Estrito:</b> nenhuma transação lê <i>nem escreve</i> X até que a última que escreveu X termine (commit ou abort). Permite desfazer restaurando a imagem anterior. Hierarquia: estrito ⊂ cascadeless ⊂ recuperável.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6d</span><span class="q">Schedules equivalentes e serializável.</span></summary>
+<div class="body">
+<p>Dois schedules são <b>equivalentes</b> quando produzem o mesmo efeito sobre o banco segundo algum critério: resultado, conflito ou visão. Um schedule é <b>serializável</b> quando é equivalente a algum schedule serial das mesmas transações. É o critério de correção da execução concorrente.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6e</span><span class="q">Operações conflitantes; conflitos de leitura-gravação e gravação-gravação.</span></summary>
+<div class="body">
+<p>Duas operações conflitam quando pertencem a transações diferentes, acessam o mesmo item e pelo menos uma é escrita. <b>Leitura-gravação</b>: <code>r1(X)</code> e <code>w2(X)</code>, em qualquer ordem. <b>Gravação-gravação</b>: <code>w1(X)</code> e <code>w2(X)</code>. Duas leituras nunca conflitam. Trocar a ordem de duas operações conflitantes pode mudar o resultado.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6f</span><span class="q">Schedules equivalentes por conflito.</span></summary>
+<div class="body">
+<p>S e S' são equivalentes por conflito quando a ordem de todo par de operações conflitantes é a mesma nos dois. Na prática: S' sai de S por trocas sucessivas de operações adjacentes que não conflitam.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6g</span><span class="q">Schedule serializável por conflito.</span></summary>
+<div class="body">
+<p>É o equivalente por conflito a algum schedule serial. Teste: o <b>grafo de precedência</b> tem uma aresta Ti → Tj para cada conflito em que Ti opera primeiro. O schedule é serializável por conflito se, e somente se, o grafo não tem ciclo; uma ordenação topológica dá a ordem serial equivalente.</p>
+<p>Exemplo não serializável: <code>r1(X) r2(X) w1(X) w2(X)</code> gera T1→T2 (r1 antes de w2) e T2→T1 (r2 antes de w1): ciclo.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6h</span><span class="q">Schedules equivalentes por visão.</span></summary>
+<div class="body">
+<p>S e S' são equivalentes por visão quando, para cada item: (1) a transação que lê o valor inicial em S também o lê em S'; (2) se Ti lê um valor escrito por Tj em S, também lê em S'; (3) a transação que faz a última escrita em S também a faz em S'. As leituras veem os mesmos valores e o estado final é o mesmo.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6i</span><span class="q">Schedule serializável por visão.</span></summary>
+<div class="body">
+<p>É o equivalente por visão a algum schedule serial. Todo serializável por conflito é serializável por visão; o contrário não vale. Exemplo: <code>r1(Q) w2(Q) w1(Q) w3(Q)</code> é equivalente por visão a T1, T2, T3, mas não por conflito. As escritas de T2 e T1 são <b>escritas cegas</b> (sem leitura antes), e a última escrita, de T3, apaga as duas.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.6j</span><span class="q">Diferença entre equivalência por conflito e por visão.</span></summary>
+<div class="body">
+<p>A equivalência por visão aceita mais schedules: a diferença são os que têm escritas cegas. Mas testar se um schedule é serializável por visão é NP-completo, enquanto o teste por conflito é polinomial (ciclo no grafo). Por isso os protocolos práticos (2PL, timestamps) garantem serializabilidade por conflito. A regra de Thomas é o exemplo de protocolo que aproveita a visão.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.7</span><span class="q">Outros tipos de equivalência e vantagens em relação a conflito e visão.</span></summary>
+<div class="body">
+<p><b>Equivalência por resultado:</b> mesmo estado final para um estado inicial; fraca, porque pode coincidir por acaso, e impossível de garantir em geral.</p>
+<p><b>Serializabilidade semântica</b> (ou baseada em operações comutativas): usa o significado das operações. Débitos e créditos (<code>X := X − 10</code>, <code>X := X + 20</code>) comutam, embora sejam escritas conflitantes. Um schedule que intercala só esses incrementos é correto mesmo sem ser serializável por conflito.</p>
+<p><b>Vantagem:</b> mais concorrência, porque operações tratadas como conflito no modelo read/write deixam de bloquear. <b>Custo:</b> exige conhecer a semântica da aplicação, o que serve para casos como contadores, saldos e estoque (por exemplo, o lock de incremento do Silberschatz).</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">I.8</span><span class="q">Como a serialização de schedules é usada no controle de concorrência.</span></summary>
+<div class="body">
+<p>A serializabilidade é o critério de correção, mas o SGBD não monta o schedule e depois o testa. As transações chegam continuamente, e abortar depois de executar sairia caro. Em vez disso, o controle de concorrência usa <b>protocolos</b> que, por construção, só deixam acontecer schedules serializáveis: 2PL (a ordem é a dos <i>lock points</i>), ordenação por timestamp (a ordem é a dos timestamps), validação. A teoria do grafo de precedência serve para provar que o protocolo está correto.</p>
+</div></details></article>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">I.9</span><span class="q">Níveis de isolamento do padrão SQL.</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<table>
+<tr><th>Nível</th><th>Leitura suja</th><th>Não repetível</th><th>Fantasma</th></tr>
+<tr><td>READ UNCOMMITTED</td><td>pode</td><td>pode</td><td>pode</td></tr>
+<tr><td>READ COMMITTED</td><td>não</td><td>pode</td><td>pode</td></tr>
+<tr><td>REPEATABLE READ</td><td>não</td><td>não</td><td>pode</td></tr>
+<tr><td>SERIALIZABLE</td><td>não</td><td>não</td><td>não</td></tr>
+</table>
+<p>Define-se com <code>SET TRANSACTION ISOLATION LEVEL ...</code>. O padrão define os níveis pelas anomalias que eles proíbem, e os SGBDs implementam de formas diferentes. No PostgreSQL, REPEATABLE READ é <i>snapshot isolation</i> e já evita fantasmas, mas permite <i>write skew</i>. No Oracle, "SERIALIZABLE" também é snapshot isolation.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> a faixa em CR (slides 20 e 21) só fica protegida contra fantasma no SERIALIZABLE. A árvore B+ por CR facilita isso: basta travar as 13 folhas da faixa e a chave seguinte (<i>next-key locking</i>). Com o scan ou o hash por CR, que leem o arquivo inteiro, o jeito é travar a tabela.</div>
+</div></details></article>
+
+<!-- ===================== TEMA II ===================== -->
+<h2>Tema II: Protocolos baseados em bloqueio</h2>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">II.1</span><span class="q">Locks binários e shared/exclusive; protocolos baseados em bloqueio; granularidade; upgrade e downgrade.</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p><b>Lock binário:</b> o item está travado (1) ou livre (0). <code>lock(X)</code> espera enquanto X = 1, depois faz X := 1; <code>unlock(X)</code> faz X := 0 e acorda quem espera. Simples, mas restritivo: dois leitores não podem ler juntos.</p>
+<p><b>Shared/Exclusive (read/write):</b> <code>read_lock(X)</code> (S) é compartilhado; <code>write_lock(X)</code> (X) é exclusivo. Compatibilidade: S com S sim; qualquer combinação com X não. O lock guarda o modo e o número de leitores.</p>
+<p>Um <b>protocolo de bloqueio</b> é o conjunto de regras sobre quando pedir e liberar locks, por exemplo o 2PL. Só travar e destravar não basta: liberar cedo demais gera schedules não serializáveis.</p>
+<p><b>Granularidade:</b> registro, página, tabela, banco. Grão fino aumenta a concorrência e o custo de gerência.</p>
+<p><b>Upgrade:</b> S → X quando a transação leu e decide escrever (só se for a única leitora). <b>Downgrade:</b> X → S. No 2PL, upgrade só na fase de crescimento e downgrade só na de encolhimento.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o caminho de acesso muda a granularidade adequada. O scan e o hash por CR leem o arquivo inteiro e pedem um lock S na tabela. A árvore B+ por CR lê 15 blocos e pede locks em folhas ou chaves. O índice secundário na faixa larga leria cerca de 10 mil alunos: 10 mil locks de registro, caso em que escalar para a tabela compensa. A busca por igualdade (slide 19) é o caso ideal de lock de registro: um só.</div>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">II.2</span><span class="q">Gerente de bloqueios e tabela de bloqueios.</span></summary>
+<div class="body">
+<p>O <b>lock manager</b> recebe pedidos de lock e unlock e responde com concessão, espera ou ordem de abortar (em caso de deadlock). A <b>tabela de bloqueios</b> é uma tabela hash indexada pelo identificador do item. Cada entrada aponta para uma lista ligada de pedidos com transação, modo e se foi concedido.</p>
+<p>Pedido novo vai para o fim da lista do item e é concedido se for compatível com todos os pedidos anteriores (o que evita starvation de quem pede X). No unlock, o pedido sai da lista e os seguintes são reavaliados. No abort, todos os pedidos da transação são removidos, e há um índice por transação para isso.</p>
+<p>Exemplo: T1 tem S em A; T2 pede S em A (concedido); T3 pede X em A (espera); T4 pede S em A (espera atrás de T3, para não deixá-la com fome).</p>
+</div></details></article>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">II.3</span><span class="q">2PL: vantagens, desvantagens; garante serializável (que tipo), recuperável, cascadeless?</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p>Duas fases: na de <b>crescimento</b> a transação só obtém locks; na de <b>encolhimento</b> só libera. Depois do primeiro unlock, não pede mais nenhum. O ponto em que obtém o último lock é o <i>lock point</i>.</p>
+<p><b>Garante serializabilidade por conflito</b>: a ordem serial equivalente é a dos lock points.</p>
+<p><b>Não garante</b> recuperabilidade nem ausência de cascata no 2PL básico: T1 pode liberar o lock X em A antes do commit, T2 lê A, T1 aborta. Também <b>não evita deadlocks</b>.</p>
+<p><b>Vantagens:</b> simples, sem precisar conhecer as transações antes; serializável. <b>Desvantagens:</b> deadlock, cascata (no básico), menos concorrência que o possível; e nem todo schedule serializável pode ser gerado por 2PL.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o 2PL sobre registros não impede o <b>fantasma</b> das faixas: o aluno com CR 9,5 inserido por outra transação nunca foi travado. A solução é travar o índice ou o predicado: <i>index locking</i> (travar as folhas da B+ por CR que a faixa visita, como nos slides 20 e 21) ou <i>next-key locking</i> (travar também a primeira chave depois da faixa). Silberschatz §18.4.3.</div>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">II.4</span><span class="q">Variantes do 2PL: básico, conservador, estrito, rigoroso.</span></summary>
+<div class="body">
+<ul>
+<li><b>Básico:</b> as duas fases. Serializável por conflito; pode ter deadlock e cascata.</li>
+<li><b>Conservador (estático):</b> obtém todos os locks antes de começar, declarando os conjuntos de leitura e escrita; se não conseguir algum, não pega nenhum e espera. <b>Sem deadlock</b>, mas pouco prático e com pouca concorrência.</li>
+<li><b>Estrito:</b> mantém os locks <b>X</b> até o commit ou abort. Gera schedules estritos, logo cascadeless e recuperáveis. Pode ter deadlock. É o mais usado.</li>
+<li><b>Rigoroso:</b> mantém <b>todos</b> os locks (S e X) até o fim. Também estrito, e a ordem serial passa a ser a ordem de commit. Mais simples de implementar.</li>
+</ul>
+</div></details></article>
+
+<article class="fraca" data-level="fraca"><details>
+<summary><span class="num">II.5</span><span class="q">Deadlock e prevenção; wait-die e wound-wait.</span><span class="tag fraca">fraca</span></summary>
+<div class="body">
+<p><b>Deadlock:</b> T1 tem X em A e pede B; T2 tem X em B e pede A; nenhuma avança.</p>
+<p><b>Prevenção:</b> travar tudo antes (2PL conservador), ordenar os itens e travar nessa ordem, ou usar timestamps (TS menor = mais velha):</p>
+<ul>
+<li><b>Wait-die</b> (não preemptivo): se a mais velha pede um item da mais nova, espera; se a mais nova pede um item da mais velha, morre (aborta) e reinicia depois.</li>
+<li><b>Wound-wait</b> (preemptivo): se a mais velha pede um item da mais nova, fere a mais nova (que aborta); se a mais nova pede um item da mais velha, espera.</li>
+</ul>
+<p>Nos dois, a transação abortada reinicia com o <b>timestamp original</b>, fica velha com o tempo e não sofre starvation. Outras formas: <i>no waiting</i>, <i>cautious waiting</i> e timeout.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> duas transações inserindo alunos que dividem folhas vizinhas da B+ (slide 24), ou que alongam a mesma cadeia de overflow do hash, podem esperar uma pela outra em ordens opostas. Por isso os índices usam latches curtos em ordem fixa, de cima para baixo.</div>
+</div></details></article>
+
+<article class="fraca" data-level="fraca"><details>
+<summary><span class="num">II.6</span><span class="q">Detecção de deadlock, recuperação e starvation; starvation só ocorre na recuperação de deadlocks?</span><span class="tag fraca">fraca</span></summary>
+<div class="body">
+<p><b>Detecção:</b> o <b>grafo de espera</b> (<i>wait-for</i>) tem uma aresta Ti → Tj quando Ti espera um lock de Tj. Há deadlock se houver ciclo. O algoritmo roda periodicamente; a frequência depende de quão comuns são os deadlocks.</p>
+<p><b>Recuperação:</b> escolher uma <b>vítima</b> pelo menor custo (trabalho feito, locks mantidos, quantas outras ela desbloqueia); fazer rollback total ou parcial (até liberar o lock necessário).</p>
+<p><b>Starvation:</b> a mesma transação é escolhida como vítima sempre. Solução: incluir no custo o número de vezes que ela já foi abortada.</p>
+<p><b>Não ocorre só na recuperação de deadlocks.</b> Também ocorre no próprio gerente de locks: uma transação que pede X espera para sempre se novos pedidos S continuarem sendo concedidos (a solução é a fila FIFO). E ocorre nos protocolos de timestamp e validação, em que uma transação longa pode ser abortada repetidas vezes.</p>
+</div></details></article>
+
+<article class="fraca" data-level="fraca"><details>
+<summary><span class="num">II.7</span><span class="q">SBD do mercado com controle por bloqueio e o tipo de protocolo.</span><span class="tag fraca">fraca</span></summary>
+<div class="body">
+<ul>
+<li><b>SQL Server:</b> 2PL estrito por padrão, com múltipla granularidade (locks de intenção) e escalonamento de locks; snapshot (MVCC) opcional.</li>
+<li><b>IBM Db2:</b> 2PL estrito com múltipla granularidade.</li>
+<li><b>MySQL InnoDB:</b> locks de registro, <i>gap</i> e <i>next-key</i> para escritas (2PL estrito); leituras comuns por MVCC.</li>
+<li><b>Oracle e PostgreSQL:</b> locks de linha para escritas, mantidos até o commit; leituras por MVCC.</li>
+<li><b>SQLite:</b> lock no arquivo inteiro (um escritor por vez).</li>
+</ul>
+</div></details></article>
+
+<!-- ===================== TEMA III ===================== -->
+<h2>Tema III: Outros protocolos baseados em bloqueio</h2>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">III.1</span><span class="q">Protocolos baseados em grafos e tree protocol: vantagens, desvantagens; serializável, recuperável, cascadeless?</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p>Os protocolos em grafo impõem uma ordem parcial sobre os itens (um grafo acíclico). No <b>tree protocol</b> (só locks X), os itens formam uma árvore e:</p>
+<ol>
+<li>o primeiro lock de Ti pode ser em qualquer item;</li>
+<li>depois, Ti só trava Q se tiver o lock no pai de Q;</li>
+<li>pode liberar a qualquer momento;</li>
+<li>não pode travar de novo um item que já liberou.</li>
+</ol>
+<p><b>Garante serializabilidade por conflito e é livre de deadlock.</b> Libera locks mais cedo que o 2PL (não há fase de encolhimento), o que aumenta a concorrência.</p>
+<p><b>Desvantagens:</b> não garante recuperabilidade nem ausência de cascata (seria preciso manter os locks X até o fim, ou registrar dependências de commit); pode obrigar a travar itens que a transação não usa (os ancestrais no caminho); exige conhecer a estrutura dos itens.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> é a base da concorrência em índices B+ (Silberschatz §18.10.2). O <i>crabbing</i> trava a raiz, desce travando o filho e solta o pai quando o filho está "seguro", isto é, não vai se dividir. Cada busca dos slides 19 e 22 desce da raiz até a folha. E as divisões do slide 24 propagam até a raiz, por isso uma inserção pode precisar manter travado o caminho inteiro. A B-link tree (encadeamento entre irmãos) relaxa isso.</div>
+</div></details></article>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">III.2</span><span class="q">Granularidade de itens de dados e modos de intenção de bloqueio.</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p>Os itens formam uma hierarquia: banco → área → arquivo (tabela) → página → registro. Travar um nó trava implicitamente todos os descendentes.</p>
+<p>O problema: para travar a tabela inteira em X, o SGBD teria que verificar se algum registro dela está travado. Os <b>modos de intenção</b> resolvem isso marcando os ancestrais:</p>
+<ul>
+<li><b>IS</b>: vou travar algum descendente em S.</li>
+<li><b>IX</b>: vou travar algum descendente em X (ou S).</li>
+<li><b>SIX</b>: S no nó inteiro e intenção de X em descendentes (ler a tabela toda e atualizar algumas linhas).</li>
+</ul>
+<table>
+<tr><th></th><th>IS</th><th>IX</th><th>S</th><th>SIX</th><th>X</th></tr>
+<tr><th>IS</th><td>✓</td><td>✓</td><td>✓</td><td>✓</td><td>✗</td></tr>
+<tr><th>IX</th><td>✓</td><td>✓</td><td>✗</td><td>✗</td><td>✗</td></tr>
+<tr><th>S</th><td>✓</td><td>✗</td><td>✓</td><td>✗</td><td>✗</td></tr>
+<tr><th>SIX</th><td>✓</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
+<tr><th>X</th><td>✗</td><td>✗</td><td>✗</td><td>✗</td><td>✗</td></tr>
+</table>
+<div class="ponte"><b>Ponte com a bancada:</b> a busca por DRE (slide 19) pede IS em Aluno e S no registro. O scan da faixa larga (slide 21) pede S direto na tabela. Uma transação de manutenção do slide 24, que remove e insere alunos, pede IX em Aluno e X nos registros. Se as duas convivessem, o S do scan conflitaria com o IX da manutenção.</div>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">III.3</span><span class="q">Há upgrade e downgrade de locks nesses dois protocolos?</span></summary>
+<div class="body">
+<p><b>Tree protocol:</b> na forma clássica só há lock X, então não há conversão. Uma variante com S e X poderia permitir, mas perde a garantia simples.</p>
+<p><b>Múltipla granularidade:</b> há conversões, que seguem a hierarquia de força: IS → IX, IS → S, S → SIX, IX → SIX, SIX → X. Exemplo: a transação lê a tabela (S) e decide atualizar algumas linhas, e converte para SIX. Há também o <b>escalonamento</b> (<i>lock escalation</i>): muitos locks de registro viram um lock na tabela. Rebaixar só ocorre na fase de encolhimento, como no 2PL.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">III.4</span><span class="q">Como deve funcionar o gerente e a tabela de bloqueios nesses protocolos.</span></summary>
+<div class="body">
+<p>A estrutura é a mesma do 2PL: hash pelo item, lista de pedidos com modo e concessão. Muda o que se verifica.</p>
+<p><b>Múltipla granularidade:</b> a matriz de compatibilidade tem cinco modos, e o gerente confere se os ancestrais têm o modo de intenção certo antes de conceder. A ordem de travar é da raiz para as folhas; a de liberar, das folhas para a raiz. Um contador por nó ajuda a decidir o escalonamento.</p>
+<p><b>Tree protocol:</b> o gerente verifica a regra do pai (Ti tem o lock no pai de Q?) e se Q já foi liberado por Ti antes; para isso guarda, por transação, os itens já liberados.</p>
+</div></details></article>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">III.5</span><span class="q">MGL 2PL: vantagens, desvantagens; serializável, recuperável, cascadeless?</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p>Regras para Ti travar o nó Q:</p>
+<ol>
+<li>respeitar a matriz de compatibilidade;</li>
+<li>travar a raiz primeiro, em qualquer modo;</li>
+<li>travar Q em S ou IS só se tiver o pai em IS ou IX;</li>
+<li>travar Q em X, SIX ou IX só se tiver o pai em IX ou SIX;</li>
+<li>seguir o 2PL (não travar depois de liberar);</li>
+<li>só liberar Q se nenhum filho de Q estiver travado por Ti.</li>
+</ol>
+<p><b>Garante serializabilidade por conflito</b> (por ser 2PL). Recuperabilidade e ausência de cascata dependem da variante: com 2PL estrito ou rigoroso, sim. <b>Pode ter deadlock.</b></p>
+<p><b>Vantagens:</b> transações curtas travam registros, e as longas travam a tabela com um lock só; menos overhead e boa concorrência. <b>Desvantagens:</b> mais modos e verificações; escolher o grão errado reduz a concorrência; deadlocks em conversões.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> as nossas consultas cobrem os dois extremos que o MGL equilibra: igualdade por DRE (1,3 a 3 blocos, ideal para lock de registro) e scans de 907 a 1.300 blocos (ideal para lock de tabela).</div>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">III.6</span><span class="q">SBD do mercado com bloqueio que não seja 2PL.</span></summary>
+<div class="body">
+<p>Protocolos em grafo puros são raros em SGBDs comerciais como controle de concorrência das transações. Aparecem como protocolo interno dos índices: <i>latch crabbing</i> em B-trees (SQL Server, InnoDB), e a B-link tree de Lehman-Yao no PostgreSQL. Quanto à múltipla granularidade (SQL Server, Db2, InnoDB com locks de intenção de tabela), ela é combinada com 2PL estrito. Fora do bloqueio, os SGBDs que não usam 2PL para leituras usam MVCC (PostgreSQL, Oracle).</p>
+</div></details></article>
+
+<!-- ===================== TEMA IV ===================== -->
+<h2>Tema IV: Timestamps e versionamento</h2>
+
+<article class="fraca" data-level="fraca"><details>
+<summary><span class="num">IV.1</span><span class="q">Timestamp ordering básico e estrito; regra de Thomas; vantagens, desvantagens e garantias.</span><span class="tag fraca">fraca</span></summary>
+<div class="body">
+<p>Cada transação recebe TS(T) ao começar; cada item guarda <code>read_TS(X)</code> e <code>write_TS(X)</code>. A ordem serial deve ser a dos timestamps.</p>
+<p><b>Básico:</b> <code>read(X)</code>: se TS(T) &lt; write_TS(X), aborta (um mais novo já escreveu); senão lê e atualiza read_TS. <code>write(X)</code>: se TS(T) &lt; read_TS(X) ou TS(T) &lt; write_TS(X), aborta; senão escreve. Abortada, reinicia com TS novo.</p>
+<p>Garante <b>serializabilidade por conflito</b> e é <b>livre de deadlock</b> (ninguém espera). Mas pode ter starvation de transações longas e <b>não garante</b> recuperabilidade nem ausência de cascata.</p>
+<p><b>Estrito:</b> uma transação que lê ou escreve X espera até que a que escreveu X por último (write_TS) faça commit ou abort. Gera schedules estritos. Não tem deadlock, porque só espera por transações mais velhas.</p>
+<p><b>Regra de Thomas:</b> numa escrita com TS(T) &lt; write_TS(X), em vez de abortar, <b>ignora</b> a escrita obsoleta (que seria sobrescrita de qualquer forma). Gera schedules serializáveis <b>por visão</b>, não por conflito.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o timestamp ordering também precisa de cuidado com fantasmas nas faixas; read_TS e write_TS nos registros não cobrem um registro que ainda não existe.</div>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">IV.2</span><span class="q">Controle de concorrência multiversão (MVCC): vantagens, desvantagens e garantias.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p>Cada escrita cria uma <b>nova versão</b> do item em vez de sobrescrever. Cada leitura recebe a versão adequada à transação. Consequência principal: <b>leituras nunca bloqueiam escritas, e escritas não bloqueiam leituras</b>.</p>
+<p><b>Vantagens:</b> ótimo para cargas com muitas leituras e consultas longas; leituras consistentes sem lock. <b>Desvantagens:</b> espaço para as versões; coleta de lixo (VACUUM no PostgreSQL, undo segments no Oracle); escritas concorrentes ainda precisam de algum controle.</p>
+<p>As garantias dependem da variante: o MVTO e o MV2PL dão serializabilidade (de cópia única, uma forma de equivalência por visão); a snapshot isolation não.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o slide 24 diz que o heap reaproveita o espaço das remoções e não cresce. Com MVCC isso mudaria: no PostgreSQL, a linha removida continua no heap como versão antiga até o VACUUM, porque alguma transação antiga ainda pode lê-la. O heap <b>cresceria</b> depois de trocar 20% dos alunos, como a B+ e o hash. Na faixa larga (slide 21), o scan leria um snapshot sem bloquear a manutenção.</div>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">IV.3</span><span class="q">Multiversion timestamp ordering (MVTO).</span></summary>
+<div class="body">
+<p>Cada versão Qk guarda o valor, <code>W-TS(Qk)</code> (TS de quem a criou) e <code>R-TS(Qk)</code> (maior TS que a leu). Para T operar em Q, seja Qk a versão com o maior W-TS ≤ TS(T):</p>
+<ul>
+<li><code>read(Q)</code>: devolve Qk. <b>Leituras nunca falham nem esperam.</b></li>
+<li><code>write(Q)</code>: se TS(T) &lt; R-TS(Qk), aborta (uma transação mais nova já leu a versão que T substituiria). Se TS(T) = W-TS(Qk), sobrescreve; senão cria uma versão nova.</li>
+</ul>
+<p>Garante serializabilidade (de cópia única). Versões que nenhuma transação ativa pode ler são removidas.</p>
+<p><b>Desvantagens:</b> toda leitura atualiza R-TS (uma escrita a mais); conflitos se resolvem por abort, não por espera. Na forma básica <b>não garante</b> recuperabilidade nem ausência de cascata; para isso, adia-se o commit ou a leitura até o escritor efetivar.</p>
+</div></details></article>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">IV.4</span><span class="q">Multiversion Two-Phase Locking (MV2PL).</span></summary>
+<div class="body">
+<p><b>Versão do Silberschatz:</b> as transações de atualização usam <b>2PL rigoroso</b>. As somente leitura recebem um timestamp (o valor do <code>ts-counter</code>) e leem, sem lock, a versão mais recente com timestamp menor ou igual. Uma escrita cria uma versão com timestamp ∞, e no commit ela recebe <code>ts-counter + 1</code>. Garante serializabilidade e é <b>recuperável e cascadeless</b>; leitores nunca esperam. Desvantagem: as atualizações ainda bloqueiam entre si e podem entrar em deadlock.</p>
+<p><b>Versão do Elmasri</b> (<i>certify locks</i>): duas versões por item, a efetivada e a local. Os modos são read, write e certify. Escrever não bloqueia leitores, que leem a versão efetivada; no commit, a transação precisa converter seus write locks em certify, o que espera os leitores saírem. Pode dar deadlock na conversão.</p>
+</div></details></article>
+
+<article class="fraca" data-level="fraca"><details>
+<summary><span class="num">IV.5</span><span class="q">SBD do mercado com timestamps e versionamento.</span><span class="tag fraca">fraca</span></summary>
+<div class="body">
+<ul>
+<li><b>PostgreSQL:</b> MVCC; snapshot isolation no REPEATABLE READ e SSI no SERIALIZABLE.</li>
+<li><b>Oracle:</b> MVCC com undo segments; o "SERIALIZABLE" é snapshot isolation.</li>
+<li><b>MySQL InnoDB:</b> MVCC para leituras com undo log; locks para escritas.</li>
+<li><b>SQL Server:</b> SNAPSHOT e READ COMMITTED SNAPSHOT com versões no tempdb.</li>
+<li><b>CockroachDB:</b> MVCC com timestamps híbridos; serializável por padrão.</li>
+<li><b>Google Spanner:</b> MVCC com timestamps do TrueTime; 2PL para escritas.</li>
+<li><b>MongoDB (WiredTiger), SAP HANA:</b> MVCC com snapshot.</li>
+</ul>
+</div></details></article>
+
+<!-- ===================== TEMA V ===================== -->
+<h2>Tema V: Validação e Snapshot Isolation</h2>
+
+<article class="" data-level="nenhuma"><details>
+<summary><span class="num">V.1</span><span class="q">Protocolo de validação (otimista): três fases, teste de validação, quando usar; garantias.</span></summary>
+<div class="body">
+<p><b>Fases:</b> (1) <b>leitura</b>: executa e escreve só em cópias locais; (2) <b>validação</b>: testa se pode efetivar sem violar a serializabilidade; (3) <b>escrita</b>: se passou, aplica as escritas no banco; senão, aborta e reinicia.</p>
+<p>Cada Ti tem <code>Start(Ti)</code>, <code>Validation(Ti)</code> e <code>Finish(Ti)</code>; TS(Ti) = Validation(Ti). Para Tj passar, para toda Ti com TS(Ti) &lt; TS(Tj) deve valer: <b>Finish(Ti) &lt; Start(Tj)</b>, ou <b>Start(Tj) &lt; Finish(Ti) &lt; Validation(Tj)</b> e o conjunto de escrita de Ti não intercepta o de leitura de Tj.</p>
+<p><b>Recomendado</b> quando os conflitos são raros (muitas leituras, transações curtas): não paga o custo de locks.</p>
+<p>Garante <b>serializabilidade por conflito</b>; é <b>cascadeless</b> (e recuperável), porque as escritas só vão para o banco depois da validação; <b>sem deadlock</b>. Desvantagens: starvation de transações longas; trabalho desperdiçado quando há muitos conflitos.</p>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">V.2</span><span class="q">Snapshot Isolation: uso de versionamento, timestamps e validação; vantagens, desvantagens e garantias.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p>Cada transação recebe um <b>snapshot</b> do banco no início (StartTS) e lê só dele: <b>versionamento</b>. As escritas vão para versões locais. No commit (CommitTS), uma <b>validação</b> verifica conflito de escrita-escrita: se outra transação concorrente (CommitTS entre o StartTS e o commit desta) escreveu o mesmo item, uma das duas aborta. Pode ser <i>first-committer-wins</i> ou <i>first-updater-wins</i> (com locks nas escritas). Os <b>timestamps</b> decidem quais versões entram no snapshot e quem é concorrente.</p>
+<p><b>Vantagens:</b> leituras nunca bloqueiam nem são bloqueadas; evita leitura suja, não repetível e (na prática) fantasma; ótimo desempenho.</p>
+<p><b>Desvantagem:</b> <b>não é serializável</b>. Permite o <i>write skew</i>: dois médicos de plantão, cada um vê que o outro está de plantão e sai; as escritas são em linhas diferentes, a validação não vê conflito, e ninguém fica. É recuperável e cascadeless, porque só se leem versões efetivadas.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> com SI, a faixa larga (slide 21) leria o snapshot do início e não veria os alunos inseridos pela manutenção do slide 24, sem travar nada. O preço é o espaço das versões, que faria o heap crescer.</div>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">V.3</span><span class="q">Serializable Snapshot Isolation (SSI): vantagens, desvantagens e garantias.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p>O SSI (Cahill, Röhm e Fekete, 2008; PostgreSQL desde a 9.1) mantém a SI e acrescenta a detecção das anomalias. Ele rastreia as <b>antidependências de leitura-escrita</b> (rw) entre transações concorrentes: T1 leu uma versão que T2 sobrescreveu. Todo ciclo não serializável sob SI contém uma "estrutura perigosa": duas arestas rw consecutivas, T1 → T2 → T3, com T2 como pivô. Quando a detecta, o SSI aborta uma das transações.</p>
+<p><b>Garante serializabilidade</b> (do schedule de cópia única); recuperável e cascadeless como a SI.</p>
+<p><b>Vantagens:</b> serializável sem os bloqueios do 2PL; leitores continuam sem esperar. <b>Desvantagens:</b> falsos positivos (aborta transações que seriam corretas); overhead de rastrear as leituras; a aplicação precisa repetir as transações abortadas.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> as faixas são <b>leituras por predicado</b>. O SSI precisa registrá-las (os <i>SIREAD locks</i> do PostgreSQL, em tuplas, páginas ou na relação) para notar que um aluno inserido entraria na faixa. A faixa pela B+ por CR registra 13 folhas; o scan registra a relação inteira.</div>
+</div></details></article>
+
+<!-- ===================== TEMA VI ===================== -->
+<h2>Tema VI: Sistema de recuperação e falhas</h2>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">VI.1</span><span class="q">Armazenamento volátil, não volátil e estável; gerente de buffer pool; tipos de buffer e estratégias de substituição; hierarquia de memória e unidade de transferência.</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p><b>Volátil</b> (registradores, cache, RAM): rápido, perdido numa queda. <b>Não volátil</b> (SSD, disco magnético, fita): sobrevive à queda, mas falha. <b>Estável:</b> implementado com várias cópias em mídias e locais independentes (RAID, sites remotos). A escrita de um bloco é: gravar na primeira cópia; quando terminar, gravar na segunda; só então o bloco está escrito. Na recuperação, comparam-se as cópias: se uma tem erro de checksum, usa-se a outra; se as duas são válidas e diferentes, a segunda recebe a primeira.</p>
+<p><b>Hierarquia e unidade de transferência:</b> entre cache e RAM, a linha de cache (≈ 64 B); entre RAM e disco, o <b>bloco</b> (4 a 16 KB); entre disco e fita, arquivos ou dumps. Operações: <code>input(B)</code> e <code>output(B)</code> movem blocos entre disco e buffer; <code>read(X)</code> e <code>write(X)</code> movem o item entre o buffer e a área local da transação.</p>
+<p><b>Gerente de buffer pool:</b> quando pedem um bloco, devolve o endereço se ele já estiver no pool (acerto); senão escolhe uma vítima, grava-a se estiver alterada (<i>dirty</i>) e lê o bloco pedido. Mecanismos: <b>pin</b> (página em uso não pode ser expulsa), <b>bit dirty</b>, <b>gravação forçada</b> (<i>forced output</i>, para log e checkpoint).</p>
+<p><b>Tipos de buffer:</b> o de dados (páginas do banco), o de <b>log</b> (registros acumulados até irem ao estável) e o do sistema operacional (o SGBD prefere evitá-lo para controlar quando a página realmente vai ao disco).</p>
+<p><b>Substituição:</b> LRU; MRU (boa para varreduras repetidas, como o nested-loop); <i>toss-immediate</i> (descarta a página assim que a varredura termina); Clock (aproximação barata da LRU); prioridade para páginas de índice e catálogo.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> é o slide 23 inteiro. No nested-loop, Inscrição é relida a cada passada, e a MRU guarda 15 blocos dela de uma passada para a seguinte: poupa 1%. Na faixa larga pelo índice com Aluno em B+ por DRE, a LRU mantém a raiz e os nós internos no pool (58% de acertos); a MRU os expulsa (1%) e a medida sobe de 12.896 para 30.283. O slide 22 mostra a hierarquia: a fórmula supõe que toda descida vai ao disco (30.660). O pool tem áreas fixas por tipo de página, bloco de 4 KB, pin pelo <code>with</code>, bit dirty, gravação na expulsão e <code>force_write</code>. Antes de cada medição ele é esvaziado, menos o catálogo, como depois de uma queda. Referência dos slides: Silberschatz §13.5.2, p. 608–609.</div>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">VI.2</span><span class="q">Tipos de falhas que o sistema de recuperação deve considerar.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p>Silberschatz agrupa em três; Elmasri lista seis.</p>
+<ul>
+<li><b>Falha de transação:</b> erro lógico (entrada inválida, saldo insuficiente, divisão por zero) ou erro de sistema (o controle de concorrência aborta por deadlock ou validação). Recuperação: rollback só dela.</li>
+<li><b>Queda do sistema</b> (<i>system crash</i>): falta de energia, bug no SO ou SGBD; perde a memória volátil, e o disco fica intacto (hipótese <i>fail-stop</i>). Recuperação: UNDO e REDO pelo log.</li>
+<li><b>Falha de disco:</b> setor ou cabeça danificados; perde parte do não volátil. Recuperação: backup (dump) e log arquivado.</li>
+<li><b>Catástrofes:</b> incêndio, enchente, roubo. Recuperação: cópia remota.</li>
+</ul>
+<p>Elmasri separa ainda as exceções detectadas pela própria transação e a imposição do controle de concorrência.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> uma queda no meio de uma divisão de folha (slide 24) que gravou só a folha nova, mas não o pai, deixa a árvore com uma folha inalcançável. É uma escrita parcial que a recuperação precisa refazer ou desfazer como um todo.</div>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">VI.3</span><span class="q">Mecanismos baseados em log e em shadow copying/paging; operação idempotente.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p><b>Baseado em log:</b> cada alteração gera antes um registro no log com o valor antigo e o novo. Na queda, o log permite refazer o que foi efetivado e desfazer o que não foi. Permite atualizar no lugar e com no-force.</p>
+<p><b>Shadow copy / shadow paging:</b> não se altera a cópia válida. Alterações vão para cópias novas das páginas; no commit, um ponteiro (para o banco, ou para a tabela de páginas) é trocado de forma atômica. Se cair antes, a cópia antiga continua válida.</p>
+<p><b>Idempotência:</b> aplicar a operação de recuperação uma ou várias vezes dá o mesmo resultado. É necessária porque o sistema pode cair <i>durante</i> a recuperação, que é repetida do início. "Escrever o valor novo V2 em X" é idempotente; "somar 10 a X" não é (por isso o log físico guarda valores, e o log lógico precisa de LSN na página para saber se a operação já foi aplicada).</p>
+<div class="ponte"><b>Ponte com a bancada:</b> a árvore B+ e a tabela de páginas do shadow paging são estruturas de ponteiros para blocos. No shadow paging, cada atualização copia a página e, numa B+ <i>copy-on-write</i> (LMDB), o caminho até a raiz; a troca da raiz é o commit. O efeito lembra o slide 24: a estrutura cresce e se fragmenta, e as páginas antigas precisam de coleta.</div>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">VI.4</span><span class="q">O arquivo de log, seus tipos de entrada e algoritmos associados.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p>O log é uma sequência de registros, só acrescentada, gravada em armazenamento estável. Entradas (Silberschatz):</p>
+<ul>
+<li><code>&lt;Ti start&gt;</code></li>
+<li><code>&lt;Ti, Xj, V1, V2&gt;</code>: atualização de Xj, valor antigo V1 (para UNDO) e novo V2 (para REDO)</li>
+<li><code>&lt;Ti commit&gt;</code>, <code>&lt;Ti abort&gt;</code></li>
+<li><code>&lt;checkpoint L&gt;</code>, com L a lista de transações ativas</li>
+<li>registros de compensação, só de REDO: <code>&lt;Ti, Xj, V1&gt;</code>, gravados ao desfazer</li>
+</ul>
+<p>Elmasri usa <code>[start_transaction, T]</code>, <code>[write_item, T, X, antigo, novo]</code>, <code>[read_item, T, X]</code> (para auditoria e cascata), <code>[commit, T]</code>, <code>[abort, T]</code>.</p>
+<p><b>Algoritmos:</b> rollback de Ti: percorrer o log de trás para frente, restaurar V1 em cada registro de Ti e gravar o de compensação; no fim, <code>&lt;Ti abort&gt;</code>. Recuperação após queda: fase de <b>REDO</b> (a partir do último checkpoint, repete tudo, montando a lista de transações sem commit nem abort) e fase de <b>UNDO</b> (desfaz essas transações de trás para frente). O ARIES refina isso com LSN, tabela de páginas sujas e três passadas (análise, redo, undo).</p>
+<div class="ponte"><b>Ponte com a bancada:</b> as inserções e remoções do slide 24 virariam registros de atualização. Uma divisão de folha, que mexe em vários blocos, seria registrada como operação lógica ("inseriu a chave K no índice"), para que o UNDO remova a chave em vez de desfazer a divisão física (Silberschatz §19.8).</div>
+</div></details></article>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">VI.5</span><span class="q">Write-ahead logging, steal/no-steal, force/no-force.</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p><b>WAL:</b> (1) antes de uma página alterada ir para o disco, os registros de log com o UNDO dela precisam estar no estável; (2) antes de o commit ser confirmado, todos os registros de log da transação (inclusive o <code>&lt;commit&gt;</code>) precisam estar no estável.</p>
+<p><b>Steal:</b> o buffer pode gravar no disco uma página alterada por uma transação ainda não efetivada (para liberar o frame). Exige UNDO. <b>No-steal:</b> páginas alteradas ficam no pool até o commit; não precisa de UNDO, mas exige pool grande.</p>
+<p><b>Force:</b> no commit, todas as páginas alteradas pela transação vão para o disco; não precisa de REDO, mas o commit fica lento. <b>No-force:</b> as páginas vão quando for conveniente; exige REDO, e o commit fica rápido.</p>
+<p>Os SGBDs reais usam <b>steal + no-force</b> (UNDO/REDO), que dá mais liberdade ao buffer e o commit mais barato.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o nosso pool grava a página dirty quando a expulsa, independente de qualquer commit, o que equivale a <b>steal</b>. Só grava na expulsão ou numa gravação forçada, o que equivale a <b>no-force</b>. O <code>force_write</code> faz o papel do <i>forced output</i>. Página pinada não pode ser expulsa, como a regra de não gravar um bloco no meio de uma atualização (Silberschatz §19.5). <b>O que falta é o WAL:</b> sem log, uma página roubada não poderia ser desfeita depois de uma queda.</div>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">VI.6</span><span class="q">Checkpoints normal e fuzzy; periodicidade; backup normal e fuzzy.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p><b>Checkpoint normal:</b> suspende as atualizações; grava no estável os registros de log em memória; grava no disco todas as páginas alteradas do buffer; grava <code>&lt;checkpoint L&gt;</code>; retoma. Na recuperação, só se olha o log a partir do último checkpoint (e das transações em L).</p>
+<p><b>Fuzzy checkpoint:</b> grava <code>&lt;checkpoint L&gt;</code> e a lista de páginas sujas, e libera as transações logo; as páginas são gravadas depois, em segundo plano. Só quando todas forem gravadas o ponteiro "último checkpoint completo" é atualizado. Evita parar o sistema.</p>
+<p><b>Periodicidade:</b> checkpoints frequentes encurtam a recuperação e custam mais escritas durante a operação. Dispara por tempo (a cada m minutos) ou por volume de log (a cada n registros).</p>
+<p><b>Backup (dump):</b> o <b>normal</b> é como um checkpoint: nenhuma transação ativa, grava o log, copia o banco inteiro para o armazenamento estável e grava <code>&lt;dump&gt;</code>. O <b>fuzzy</b> copia com transações em andamento; a cópia fica inconsistente, mas o log a partir do início do dump a corrige. Na falha de disco: restaurar o dump e refazer pelo log.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o checkpoint é, em essência, o <code>force_write</code> do pool: grava todas as páginas dirty. E o pool já recusa ser esvaziado com página dirty ou pinada, como um checkpoint precisa garantir.</div>
+</div></details></article>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">VI.7</span><span class="q">Atualização imediata com o buffer pool: steal/force, UNDO/NO-REDO e UNDO/REDO com checkpoints; recuperação após queda e no abort.</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p><b>Atualização imediata:</b> o banco pode ser alterado no disco antes do commit (o buffer pode fazer steal). Por isso precisa de <b>UNDO</b>, com o log gravado antes (WAL).</p>
+<ul>
+<li><b>UNDO/NO-REDO</b> = steal + force: no commit, todas as páginas da transação já estão no disco, então nunca é preciso refazer.</li>
+<li><b>UNDO/REDO</b> = steal + no-force: o caso geral; as páginas efetivadas podem não ter chegado ao disco.</li>
+</ul>
+<p><b>(i) Queda do sistema:</b> a partir do último checkpoint, montar a lista de efetivadas e a de ativas. REDO das efetivadas na ordem do log (só no UNDO/REDO); UNDO das ativas na ordem inversa.</p>
+<p><b>(ii) Abort de T:</b> desfazer as escritas de T pelo log, de trás para frente. Se outra transação leu um valor de T (schedule não estrito), ela também precisa ser desfeita: <b>rollback em cascata</b>. O 2PL estrito evita isso.</p>
+<p>Exemplo: log <code>&lt;T1 start&gt; &lt;T1,A,100,50&gt; &lt;T1 commit&gt; &lt;checkpoint&gt; &lt;T2 start&gt; &lt;T2,B,200,250&gt;</code>, queda. T1 terminou antes do checkpoint, então nada a fazer; T2 está ativa: UNDO, B := 200.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o nosso pool é steal/no-force, então, num SGBD com log, ele exigiria <b>UNDO/REDO</b>. O exemplo do slide 24: abortar uma transação que inseriu um aluno e dividiu uma folha. O UNDO lógico remove a chave; desfazer a divisão física quebraria a árvore se outra transação já tivesse inserido na folha nova.</div>
+</div></details></article>
+
+<article class="alta" data-level="alta"><details>
+<summary><span class="num">VI.8</span><span class="q">Atualização postergada com o buffer pool: steal/force, NO-UNDO/REDO com checkpoints; recuperação após queda e no abort.</span><span class="tag alta">alta</span></summary>
+<div class="body">
+<p><b>Atualização postergada:</b> nada vai para o banco no disco antes do commit (<b>no-steal</b>). As escritas ficam no buffer ou no log; no commit, o log é gravado e só então as páginas são aplicadas. Não precisa de UNDO.</p>
+<ul>
+<li>Com <b>no-force</b>: <b>NO-UNDO/REDO</b>, porque as páginas efetivadas podem não ter chegado ao disco.</li>
+<li>Com force, seria NO-UNDO/NO-REDO, mas exige gravação atômica de todas as páginas, o que é o shadow paging.</li>
+</ul>
+<p><b>(i) Queda do sistema:</b> REDO das transações com <code>&lt;commit&gt;</code> no log depois do último checkpoint (e das que estavam ativas nele e efetivaram depois); as não efetivadas são ignoradas, porque nunca tocaram o disco. O log só precisa do valor novo.</p>
+<p><b>(ii) Abort:</b> basta descartar as alterações do buffer e do log local. <b>Não há rollback em cascata</b> se ninguém lê dados não efetivados (o que o 2PL estrito garante).</p>
+<p>Desvantagem: o buffer precisa caber todas as páginas alteradas das transações ativas.</p>
+<div class="ponte"><b>Ponte com a bancada:</b> o pool tem 16 páginas de dados. Uma manutenção como a do slide 24 (trocar 20% dos alunos, cerca de 4 mil remoções e 4 mil inserções) toca centenas de blocos e não caberia no pool com no-steal. É por isso que o pool precisa poder expulsar páginas dirty, e o nosso faz isso.</div>
+</div></details></article>
+
+<article class="media" data-level="media"><details>
+<summary><span class="num">VI.9</span><span class="q">Shadow paging e shadow copy: aplicabilidade, vantagens, desvantagens; NO-UNDO/NO-REDO; recuperação após queda e no abort.</span><span class="tag media">média</span></summary>
+<div class="body">
+<p><b>Shadow copy:</b> copia o banco inteiro, altera a cópia e, no commit, troca de forma atômica o ponteiro <code>db-pointer</code>. <b>Shadow paging:</b> mantém duas tabelas de páginas, a sombra (fixa) e a corrente; ao alterar uma página, grava a nova versão num bloco livre e aponta a tabela corrente para ela. No commit, grava as páginas e a tabela corrente e troca o ponteiro para ela.</p>
+<p><b>NO-UNDO/NO-REDO:</b> o banco "visível" é sempre a versão efetivada. (i) Após uma queda, a tabela sombra continua válida: não há nada a desfazer nem refazer, só liberar as páginas órfãs. (ii) No abort, descarta-se a tabela corrente.</p>
+<p><b>Vantagens:</b> recuperação imediata, sem log de UNDO e REDO. <b>Desvantagens:</b> commit caro (gravar muitas páginas e a tabela); fragmentação (páginas relacionadas espalhadas no disco); coleta de lixo; difícil com transações concorrentes (costuma exigir log mesmo assim).</p>
+<p><b>Aplicabilidade:</b> editores de texto, bancos pequenos ou de um escritor, como LMDB e CouchDB (B+ copy-on-write e append-only).</p>
+<div class="ponte"><b>Ponte com a bancada:</b> a fragmentação do shadow paging é parecida com o que mostramos sobre o heap embaralhado (slides 20 e 21): quando páginas vizinhas na lógica ficam longe no disco, perde-se o acesso sequencial, e cada registro custa um bloco.</div>
+</div></details></article>
+
+<article class="fraca" data-level="fraca"><details>
+<summary><span class="num">VI.10</span><span class="q">Falha da memória não volátil: memória estável, backups, dumps, RAID, NAS, backup remoto (one-safe, two-very-safe, two-safe).</span><span class="tag fraca">fraca</span></summary>
+<div class="body">
+<p><b>Recuperação após falha de disco:</b> restaurar o dump mais recente e aplicar o REDO das transações efetivadas no log arquivado desde o dump. Por isso o log fica num dispositivo diferente dos dados.</p>
+<p><b>RAID:</b> RAID 1 (espelhamento) e RAID 5 e 6 (paridade) toleram a perda de um ou dois discos sem parar. <b>NAS:</b> armazenamento em rede, compartilhado e geralmente com RAID; facilita o backup, mas é um ponto único se estiver no mesmo local.</p>
+<p><b>Backup remoto:</b> um site secundário recebe o log e o reaplica; se o primário cai, o secundário assume.</p>
+<ul>
+<li><b>One-safe:</b> o commit é confirmado quando o log é gravado no primário. Rápido, mas transações efetivadas podem se perder se o primário cair antes de enviar o log.</li>
+<li><b>Two-very-safe:</b> o commit só é confirmado quando o log está no primário e no secundário. Nada se perde, mas se um dos sites cair, não há commits.</li>
+<li><b>Two-safe:</b> igual ao two-very-safe enquanto os dois estão no ar; se um cair, continua como one-safe. É o meio-termo mais usado.</li>
+</ul>
+<div class="ponte"><b>Ponte com a bancada:</b> só pela hierarquia de memória do slide 22. A bancada não grava redundância; o disco simulado é um arquivo comum.</div>
+</div></details></article>
+
+</main>
+
+<script>
+  const arts = [...document.querySelectorAll('article')];
+  const btns = [...document.querySelectorAll('.toolbar button')];
+  btns.forEach(b => b.addEventListener('click', () => {
+    btns.forEach(x => x.setAttribute('aria-pressed', x === b));
+    const f = b.dataset.f;
+    arts.forEach(a => {
+      const lv = a.dataset.level;
+      const show = f === 'todas' || lv === f || (f === 'marcadas' && lv !== 'nenhuma');
+      a.classList.toggle('hidden', !show);
+    });
+    document.querySelectorAll('h2').forEach(h => {
+      let n = h.nextElementSibling, any = false;
+      while (n && n.tagName !== 'H2') { if (n.tagName === 'ARTICLE' && !n.classList.contains('hidden')) any = true; n = n.nextElementSibling; }
+      h.classList.toggle('hidden', !any);
+    });
+  }));
+  document.getElementById('abrir').addEventListener('change', e => {
+    document.querySelectorAll('details').forEach(d => d.open = e.target.checked);
+  });
+</script>
+</body>
+</html>

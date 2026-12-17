@@ -1,23 +1,51 @@
 # Engenharia de Dados
 
-Arcabouço de conteúdo sobre engenharia de dados, publicado com GitHub Pages.
+Site de consulta sobre engenharia de dados, publicado com GitHub Pages. Os conteúdos são organizados por tema: cada área começa por uma página-hub com a visão geral e se aprofunda em páginas específicas.
 
-## Conteúdos
+## Áreas
+
+Todas as áreas estão no mesmo nível. Nenhuma é "subjacente" a outra: o ciclo de vida descreve o caminho do dado, e as demais áreas atravessam esse caminho.
+
+```
+conteudos/
+  ciclo-de-vida/            hub: o caminho do dado da origem ao uso, e visões alternativas
+    geracao/                sistemas de origem
+    ingestao/               trazer o dado para a plataforma
+    armazenamento/          onde e como o dado fica guardado
+    transformacao/          limpar, combinar e modelar
+    disponibilizacao/       entregar para análise, ML e aplicações
+  arquitetura/              warehouse, lake, lakehouse, batch vs streaming, Lambda/Kappa
+  modelagem/                conceitual/lógico/físico, estrela, Inmon, Data Vault, OBT
+  dataops/                  CI/CD de dados, testes, observabilidade, qualidade em produção
+  orquestracao/             DAGs, agendamento, dependências
+  seguranca/                acesso, criptografia, mascaramento, LGPD
+  governanca/               catálogo, linhagem, metadados, qualidade, dono do dado
+  engenharia-de-software/   versionamento, testes, código de pipeline
+  internos-de-bancos/       como um SGBD funciona por dentro
+```
+
+As pastas só passam a existir quando a primeira página da área é escrita.
+
+## Conteúdos publicados
 
 | Área | Conteúdo | Caminho |
 |---|---|---|
-| Bancos de dados | Indexação e processamento de consultas (aula interativa) | `conteudos/banco-de-dados/indexacao-e-consultas/` |
-| Bancos de dados | Transações, concorrência e recuperação (perguntas e respostas) | `conteudos/banco-de-dados/transacoes-concorrencia-recuperacao/` |
+| Ciclo de vida | Ciclo de vida da engenharia de dados (hub) | `conteudos/ciclo-de-vida/` |
+| Internos de bancos | Indexação e processamento de consultas (aula interativa) | `conteudos/internos-de-bancos/indexacao-e-consultas/` |
+| Internos de bancos | Transações, concorrência e recuperação (perguntas e respostas) | `conteudos/internos-de-bancos/transacoes-concorrencia-recuperacao/` |
 
-## Estrutura
+`conteudos/banco-de-dados/` só guarda redirecionamentos dos endereços antigos.
+
+## Estrutura de arquivos
 
 ```
-index.html                      página inicial (índice dos conteúdos)
+index.html                      página inicial (índice dos conteúdos, agrupado por área)
+conteudos/<area>/index.html     hub da área
 conteudos/<area>/<tema>/        cada conteúdo numa pasta própria, com seu index.html
 .nojekyll                       serve os arquivos como estão, sem processamento Jekyll
 ```
 
-Para adicionar um conteúdo: crie `conteudos/<area>/<tema>/index.html` e acrescente um card em `index.html`.
+Para adicionar um conteúdo: crie a página, acrescente um card em `index.html` e uma linha na tabela acima.
 
 ## Rodar localmente
 

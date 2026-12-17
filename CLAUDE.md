@@ -10,36 +10,31 @@ Um **website estático** (GitHub Pages) para divulgar conhecimento sobre engenha
 
 ## Estrutura
 
-```
-index.html                         página inicial: um card por conteúdo, agrupado por área
-conteudos/<area>/<tema>/index.html cada conteúdo numa pasta própria, página autocontida
-.nojekyll                          serve os arquivos como estão
-```
+O conteúdo é organizado **por tema, não por livro**. A árvore de áreas está no `README.md` e é a referência.
 
-Áreas atuais:
-
-| Área (pasta) | Assunto |
-|---|---|
-| `banco-de-dados/` | Internos de SGBD: indexação, consultas, transações. Será aprofundada depois. |
-| `fundamentos/` | Fundamentos de engenharia de dados, seguindo a leitura de *Fundamentals of Data Engineering* (Joe Reis e Matt Housley, O'Reilly). Uma página por capítulo: `fundamentos/cap-01-.../`, `fundamentos/cap-02-.../`. |
-
-Uma área nova (pipelines, modelagem, formatos de arquivo, processamento distribuído…) ganha uma pasta própria em `conteudos/` e uma seção `<h2>` em `index.html`.
+- Todas as áreas ficam no mesmo nível (ciclo de vida, arquitetura, modelagem, DataOps, orquestração, segurança, governança, engenharia de software, internos de bancos). Não use "pilares" nem "elementos subjacentes": nenhuma área é secundária.
+- Cada área tem um hub em `conteudos/<area>/index.html` com a visão geral e links para as páginas que aprofundam (`conteudos/<area>/<tema>/index.html`).
+- Do geral para o específico: o hub dá o mapa, a página específica aprofunda.
+- Ligue as áreas entre si quando se tocam (por exemplo, Transformação → Modelagem, Orquestração).
+- `conteudos/banco-de-dados/` só guarda redirecionamentos para `internos-de-bancos/`. Não ponha conteúdo lá.
+- Uma área nova ganha uma pasta em `conteudos/`, uma seção `<h2>` em `index.html` e uma entrada na árvore do `README.md`.
 
 ## Como adicionar ou atualizar um conteúdo
 
 1. Crie ou edite `conteudos/<area>/<tema>/index.html`. A página é autocontida, com HTML e CSS inline e sem build.
 2. Reaproveite a identidade visual de `index.html`: variáveis CSS `--navy`, `--orange`, `--bg` etc., títulos em serifa e texto em Lato/system-ui.
-3. Toda página tem um link "← Início" para `/` (caminho relativo `../../../`).
-4. Acrescente ou atualize o card em `index.html` com uma tag do tipo (`Notas de leitura`, `Aula interativa`, `Perguntas e respostas`…).
+3. Toda página tem um link "← Início" para a página inicial (caminho relativo: `../../` num hub, `../../../` numa página de tema). Páginas de tema também linkam para o hub da área.
+4. Acrescente ou atualize o card em `index.html` com uma tag do tipo (`Aula interativa`, `Perguntas e respostas`…).
 5. Atualize a tabela de conteúdos do `README.md`.
 
-## Notas de leitura do livro (fluxo principal agora)
+## Fontes e fluxo de escrita
 
-O autor está lendo o livro e vai mandando tópicos e perguntas, capítulo a capítulo.
+O autor está lendo *Fundamentals of Data Engineering* (Joe Reis e Matt Housley, O'Reilly) e manda tópicos e perguntas. O livro é **uma fonte**, não a espinha do site.
 
-- Cada capítulo vira **uma página que cresce aos poucos**. Novos tópicos entram como novas seções da página do capítulo, sem criar uma página por pergunta.
-- Organize cada página por conceitos, não na ordem das perguntas: uma introdução do capítulo, seções por conceito e, ao final, "Em resumo" e "Para pensar" (perguntas de fixação).
-- Explique com **palavras próprias**, com exemplos concretos, analogias e, quando ajudar, diagramas em SVG/HTML. **Não copie trechos do livro.** Citação literal só se for curta e rara, sempre atribuída. Cite o livro e o capítulo como fonte no topo da página.
+- Cada tópico vai para a página da área e do tema a que pertence, não para uma "página do capítulo". Uma página cresce aos poucos com novas seções, sem criar uma página por pergunta.
+- Organize por conceitos, não na ordem das perguntas. Termine com "Em resumo" e "Para pensar" (perguntas de fixação).
+- Seja crítico: traga outras visões (outros autores, DAMA-DMBOK, prática de mercado) e diga onde o livro simplifica ou discorda delas.
+- Explique com **palavras próprias**, com exemplos concretos, analogias e, quando ajudar, diagramas em SVG/HTML. **Não copie trechos do livro.** Citação literal só se for curta e rara, sempre atribuída. Liste as fontes usadas (livro e capítulo, outros autores) numa seção "Fontes" no fim da página.
 - Quando o autor perguntar algo, responda na conversa primeiro. Leve a resposta para a página quando ele pedir ou quando o tópico estiver claramente anotado para o site.
 - Se uma explicação for além do livro (opinião, ferramenta atual, complemento), marque isso no texto.
 
