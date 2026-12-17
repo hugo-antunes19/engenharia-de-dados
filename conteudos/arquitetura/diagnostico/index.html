@@ -1,0 +1,366 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Como descobrir a arquitetura de dados de um cliente</title>
+<meta name="description" content="Roteiro detalhado, com exemplo completo, para reconstruir a arquitetura de dados real de uma empresa: consumo, rastreio de indicadores, inventário de origens, regras de negócio, requisitos não funcionais e diagnóstico.">
+<style>
+:root{--navy:#1f3a5f;--navy2:#2d5282;--ink:#1d2433;--muted:#5b6475;--line:#dfe3ea;--bg:#fafaf7;--card:#fff;--orange:#d9771e;--orange-soft:#fdf0e3;--blue-soft:#eaf1fa;--green:#2f7d4f;--green-soft:#e6f4ec;--red:#b03a2e;--red-soft:#fbe9e7;--mono:"Fira Code",Consolas,monospace}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:Lato,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);line-height:1.65;font-size:17px}
+h1,h2,h3{font-family:"EB Garamond",Georgia,serif;color:var(--navy);line-height:1.2}
+a{color:var(--navy2)}
+code{font-family:var(--mono);font-size:.88em;background:var(--blue-soft);padding:0 4px;border-radius:3px}
+.wrap{max-width:1120px;margin:0 auto;padding:28px 24px 80px;display:grid;grid-template-columns:220px 1fr;gap:48px}
+.crumb{grid-column:1/-1;font-size:.9rem;color:var(--muted)}
+.crumb a{text-decoration:none}
+aside{position:sticky;top:20px;align-self:start;font-size:.9rem;max-height:calc(100vh - 40px);overflow:auto}
+aside .t{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;margin-bottom:6px}
+aside ol{list-style:none;padding:0;margin:0;border-left:2px solid var(--line)}
+aside li a{display:block;padding:4px 0 4px 12px;text-decoration:none;color:var(--muted)}
+aside li a:hover{color:var(--navy)}
+article{min-width:0;max-width:780px}
+.kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--orange);font-weight:700}
+h1{font-size:2.5rem;margin:.15em 0 .3em}
+.lead{font-size:1.15rem;color:var(--navy)}
+h2{font-size:1.75rem;margin:2.4em 0 .5em;padding-top:.6em;border-top:1px solid var(--line)}
+h3{font-size:1.3rem;margin:1.6em 0 .3em}
+.fase{display:inline-block;font-size:.75rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:#fff;background:var(--navy2);border-radius:4px;padding:2px 8px;margin-bottom:4px}
+.caso{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--orange);border-radius:10px;padding:14px 20px;margin:18px 0}
+.caso>b:first-child{display:block;font-size:.75rem;text-transform:uppercase;letter-spacing:.06em;color:var(--orange);margin-bottom:4px}
+.nota{background:var(--orange-soft);border-radius:10px;padding:12px 16px;font-size:.95rem;margin:18px 0}
+.nota b{color:var(--orange)}
+.saida{background:var(--green-soft);border-radius:10px;padding:10px 16px;font-size:.95rem;margin:14px 0}
+.saida b{color:var(--green)}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:24px 0}
+.fig svg{width:100%;height:auto;display:block}
+.fig figcaption{font-size:.88rem;color:var(--muted);margin-top:8px}
+.tw{overflow-x:auto;margin:14px 0}
+table{border-collapse:collapse;width:100%;font-size:.9rem;background:var(--card)}
+th,td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+th{background:var(--blue-soft);color:var(--navy)}
+td.alto{color:var(--red);font-weight:700}
+td.medio{color:var(--orange);font-weight:700}
+td.baixo{color:var(--green);font-weight:700}
+.trace{font-family:var(--mono);font-size:.85rem;background:#1f2a3d;color:#e7edf5;border-radius:10px;padding:14px 18px;line-height:1.7;overflow-x:auto;white-space:pre}
+.trace .c{color:#f3b46b}
+.trace .k{color:#8fd0a8}
+.cols{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.cols div{border-radius:10px;padding:12px 16px;font-size:.93rem;background:var(--card);border:1px solid var(--line)}
+.cols b{display:block;margin-bottom:4px;color:var(--navy)}
+.cols ul{margin:0;padding-left:18px}
+.check{list-style:none;padding:0}
+.check li{padding:4px 0 4px 28px;position:relative}
+.check li::before{content:"";position:absolute;left:0;top:9px;width:16px;height:16px;border:2px solid var(--navy2);border-radius:4px}
+.resumo{background:var(--green-soft);border-radius:12px;padding:14px 22px}
+footer{margin-top:56px;font-size:.85rem;color:var(--muted)}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}aside{display:none}h1{font-size:2rem}.cols{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="crumb"><a href="../../../">← Início</a> · <a href="../">Arquitetura</a> · Como descobrir a arquitetura de um cliente</div>
+
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#antes">Antes de começar</a></li>
+    <li><a href="#caso">O caso de exemplo</a></li>
+    <li><a href="#f1">1. Consumo</a></li>
+    <li><a href="#f2">2. Rastrear indicadores</a></li>
+    <li><a href="#f3">3. Inventário de origens</a></li>
+    <li><a href="#f4">4. Onde o dado mora</a></li>
+    <li><a href="#f5">5. Regras de negócio</a></li>
+    <li><a href="#f6">6. Não funcionais</a></li>
+    <li><a href="#f7">7. Desenhar o que existe</a></li>
+    <li><a href="#f8">8. Separar responsabilidades</a></li>
+    <li><a href="#f9">9. Diagnóstico</a></li>
+    <li><a href="#armadilhas">Armadilhas</a></li>
+    <li><a href="#checklist">Checklist</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Arquitetura · guia prático</div>
+<h1>Como descobrir a arquitetura de dados de um cliente</h1>
+<p class="lead">Quase nunca existe um documento de arquitetura atualizado. O que existe são sistemas, planilhas, processos noturnos e pessoas que sabem partes da história. Este guia mostra como juntar essas partes numa visão única e útil, passo a passo, acompanhando um cliente fictício do começo ao fim.</p>
+<p>Ele parte das ideias da página <a href="../">Arquitetura de dados</a>: arquitetura é um conjunto de <strong>decisões</strong>, a parte <strong>operacional</strong> (o quê) vem antes da <strong>técnica</strong> (como) e todo cliente já tem uma arquitetura, decidida ou acidental. <em>O roteiro é um complemento deste site e não está no livro.</em></p>
+
+<h2 id="antes">Antes de começar</h2>
+<h3>O objetivo</h3>
+<p>Produzir uma <strong>fotografia honesta do que existe hoje</strong> (o <em>as-is</em>), com os riscos e a explicação de cada decisão. Ainda não é hora de propor a arquitetura futura. Quem propõe solução antes de entender o problema costuma vender a ferramenta que já conhece.</p>
+
+<h3>Quem entrevistar</h3>
+<div class="tw"><table>
+<tr><th>Perfil</th><th>O que essa pessoa sabe</th><th>Pergunta de abertura</th></tr>
+<tr><td><strong>Patrocinador</strong> (quem contratou)</td><td>A dor que motivou o projeto e o que é sucesso</td><td>"O que precisa ser verdade daqui a 6 meses para este projeto ter valido a pena?"</td></tr>
+<tr><td><strong>Usuários de relatórios</strong> (gerentes, diretores)</td><td>Quais números importam e em quais não confiam</td><td>"Que número você olha toda semana? Em qual você não confia?"</td></tr>
+<tr><td><strong>Analistas e time de BI</strong></td><td>Onde ficam as consultas, os atalhos e os remendos</td><td>"O que você faz à mão antes de um relatório ficar pronto?"</td></tr>
+<tr><td><strong>TI, DBAs, quem mantém as cargas</strong></td><td>Como o dado se move de fato, o que quebra</td><td>"O que acontece numa madrugada normal? E numa ruim?"</td></tr>
+<tr><td><strong>Donos dos sistemas de origem</strong></td><td>Como a origem grava, muda e pode ser lida</td><td>"Como posso ler dados daqui sem atrapalhar vocês?"</td></tr>
+<tr><td><strong>Segurança, jurídico ou DPO</strong></td><td>Restrições de acesso, retenção e LGPD</td><td>"Que dado aqui não pode circular livremente?"</td></tr>
+</table></div>
+
+<h3>O que você vai produzir</h3>
+<ol>
+<li>Inventário de <strong>consumo</strong> (fase 1)</li>
+<li>Rastreio dos <strong>indicadores críticos</strong> até a origem (fase 2)</li>
+<li>Inventário de <strong>origens</strong> (fase 3)</li>
+<li>Mapa de <strong>armazenamento</strong> e cópias (fase 4)</li>
+<li>Inventário de <strong>regras de negócio</strong> (fase 5)</li>
+<li>Tabela de <strong>requisitos não funcionais</strong>: exigido × entregue (fase 6)</li>
+<li><strong>Diagrama</strong> do que existe e <strong>registro de decisões</strong> (fase 7)</li>
+<li>Matriz de <strong>responsabilidades</strong> (fase 8)</li>
+<li><strong>Diagnóstico</strong> com riscos priorizados (fase 9)</li>
+</ol>
+
+<h2 id="caso">O caso de exemplo</h2>
+<div class="caso"><b>Cliente fictício</b>
+<strong>Distribuidora Aurora</strong>: uma distribuidora de alimentos de porte médio, com 300 funcionários, que vende para mercados e restaurantes por representantes comerciais e por uma loja online B2B. O diretor financeiro contratou o projeto porque <em>"o faturamento do mês nunca bate entre o financeiro e o comercial, e o fechamento leva cinco dias"</em>.</div>
+<p>Os nomes, sistemas e números a seguir são inventados para ilustrar o método. A situação, porém, é muito comum.</p>
+
+<h2 id="f1"><span class="fase">Fase 1</span><br>Comece pelo consumo</h2>
+<p>Liste <strong>o que as pessoas usam</strong> para decidir: relatórios, dashboards, planilhas, exportações, integrações. Não pergunte "que sistemas vocês têm?". Pergunte "o que você olha para tomar decisões?". A primeira pergunta gera uma lista de ferramentas. A segunda gera uma lista de <em>necessidades</em>.</p>
+<p>Para cada item, registre:</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Quem usa</th><th>Frequência</th><th>Decisão que depende dele</th><th>Se vier errado ou atrasado…</th><th>Confiança</th></tr>
+<tr><td>Dashboard "Faturamento" (Power BI)</td><td>Diretoria, financeiro</td><td>Diária</td><td>Meta do mês, fluxo de caixa</td><td>Decisão de compra errada; fechamento atrasa</td><td class="medio">Média</td></tr>
+<tr><td>Planilha "Vendas por representante"</td><td>Gerente comercial</td><td>Semanal</td><td>Comissões, cobrança de metas</td><td>Comissão paga errada</td><td class="alto">Baixa</td></tr>
+<tr><td>Relatório de estoque do ERP</td><td>Compras</td><td>Diária</td><td>Pedidos a fornecedores</td><td>Ruptura ou excesso de estoque</td><td class="baixo">Alta</td></tr>
+<tr><td>Exportação de clientes para a ferramenta de e-mail</td><td>Marketing</td><td>Mensal</td><td>Campanhas</td><td>E-mail para cliente inativo</td><td class="medio">Média</td></tr>
+</table></div>
+<div class="caso"><b>Achado na Aurora</b>Financeiro e comercial usam <em>fontes diferentes</em> para o mesmo conceito, o faturamento. O primeiro usa o dashboard e o segundo usa uma planilha que o próprio gerente monta. Isso já explica parte da dor e direciona a fase 2.</div>
+<div class="saida"><b>Saída da fase:</b> os requisitos operacionais (o "o quê") e uma lista curta dos 3 a 5 indicadores mais críticos.</div>
+
+<h2 id="f2"><span class="fase">Fase 2</span><br>Rastreie os indicadores até a origem</h2>
+<p>Para cada indicador crítico, faça a mesma pergunta repetidas vezes: <strong>"de onde vem esse número?"</strong>. Vá voltando, camada por camada, até chegar a um sistema onde o dado <em>nasce</em>. Abra os arquivos e as consultas de verdade. Não aceite "vem do ERP" como resposta final.</p>
+<div class="trace"><span class="c">-- Indicador: "Faturamento líquido do mês" (dashboard do financeiro)</span>
+Dashboard Power BI "Faturamento"
+  └─ medida DAX <span class="k">Faturamento Líquido</span> = soma(valor) - soma(devolucoes)   <span class="c">← regra no BI</span>
+       └─ tabela <span class="k">rel.vendas_consolidadas</span> (SQL Server "de relatórios")
+            └─ procedure <span class="k">sp_carga_vendas</span>, agendada às 02h               <span class="c">← regra no banco</span>
+                 ├─ lê <span class="k">ERP.notas_fiscais</span> (consulta direta no banco do ERP)
+                 └─ lê <span class="k">\\servidor\financeiro\devolucoes.xlsx</span>              <span class="c">← planilha no caminho!</span>
+                      └─ preenchida à mão pela analista financeira toda segunda
+
+<span class="c">-- Indicador: "Vendas do mês" (planilha do comercial)</span>
+Planilha "Vendas por representante"
+  └─ exportação manual do relatório "Pedidos faturados" do ERP
+       └─ <span class="k">não desconta devoluções</span>; usa data do pedido, não da nota  <span class="c">← definição diferente</span></div>
+<div class="caso"><b>Achado na Aurora</b>As duas áreas não divergem por erro de cálculo. Divergem porque usam <strong>definições diferentes</strong>: uma desconta devoluções e usa a data da nota fiscal, a outra não desconta e usa a data do pedido. E as devoluções dependem de uma <strong>planilha preenchida à mão</strong>, que só é atualizada às segundas. Isso explica por que o número "muda sozinho" durante a semana.</div>
+<div class="nota"><b>Dica:</b> o rastreio quase sempre revela que o fluxo real é diferente do que as pessoas descrevem. Registre os dois: "o que me disseram" e "o que encontrei".</div>
+<div class="saida"><b>Saída da fase:</b> uma linhagem (<em>lineage</em>) de cada indicador crítico, com as regras e os pontos manuais marcados.</div>
+
+<h2 id="f3"><span class="fase">Fase 3</span><br>Faça o inventário das origens</h2>
+<p>Agora amplie: liste <em>todas</em> as origens que apareceram no rastreio e nas entrevistas. Esta fase toca diretamente a parte da arquitetura de dados que <strong>não é do engenheiro de dados</strong>: os sistemas de origem têm donos, e o engenheiro é cliente deles.</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Tipo</th><th>Dono</th><th>Como o dado sai</th><th>Frequência</th><th>Volume</th><th>Observação</th></tr>
+<tr><td>ERP</td><td>Banco relacional local</td><td>TI interna e o fornecedor do ERP</td><td>Consulta direta no banco de produção</td><td>Diária (02h)</td><td>~40 mil notas/mês</td><td>Consulta pesada; já travou o ERP em fechamento</td></tr>
+<tr><td>Loja online B2B</td><td>PostgreSQL na nuvem</td><td>Agência externa</td><td>Não é lido: pedidos são redigitados no ERP</td><td>—</td><td>~8 mil pedidos/mês</td><td>Redigitação manual, com erros</td></tr>
+<tr><td>CRM</td><td>SaaS</td><td>Comercial</td><td>Exportação CSV manual</td><td>Mensal</td><td>~5 mil clientes</td><td>Cadastro de cliente diverge do ERP</td></tr>
+<tr><td>Planilha de devoluções</td><td>Excel na rede</td><td>Analista financeira</td><td>Lida pela procedure</td><td>Semanal</td><td>~300 linhas/mês</td><td>Sem validação; uma pessoa só</td></tr>
+<tr><td>Arquivos de frete</td><td>CSV por e-mail</td><td>Transportadora</td><td>Baixados à mão</td><td>Semanal</td><td>Pequeno</td><td>Formato muda sem aviso</td></tr>
+</table></div>
+<p>Para cada origem, faça estas perguntas ao dono:</p>
+<ul>
+<li>O esquema muda? Vocês avisam quando muda?</li>
+<li>Existe um ambiente de leitura (réplica) ou só a produção?</li>
+<li>O sistema guarda histórico de alterações ou só o estado atual? Um pedido cancelado é apagado ou marcado?</li>
+<li>Existe API, exportação automática ou CDC disponível?</li>
+<li>Que dados pessoais ou sensíveis existem aqui?</li>
+</ul>
+<div class="caso"><b>Achado na Aurora</b>Há duas fontes de cadastro de cliente (ERP e CRM) sem regra sobre qual prevalece. A loja online não está integrada: a redigitação gera erros que aparecem depois como divergência de faturamento. E a carga lê direto da produção do ERP, o que é um risco operacional.</div>
+<div class="saida"><b>Saída da fase:</b> o inventário de origens, com donos, formas de acesso e riscos.</div>
+
+<h2 id="f4"><span class="fase">Fase 4</span><br>Descubra onde o dado mora</h2>
+<p>Liste todo lugar onde o dado fica guardado no caminho entre a origem e o uso, <strong>incluindo as cópias</strong>. O mesmo dado em vários lugares, cada um atualizado de um jeito, é uma das maiores fontes de inconsistência.</p>
+<div class="tw"><table>
+<tr><th>Local</th><th>O que guarda</th><th>Quem escreve</th><th>Quem lê</th><th>Histórico?</th></tr>
+<tr><td>SQL Server "de relatórios"</td><td>Vendas consolidadas, clientes, produtos</td><td>Procedures noturnas</td><td>Power BI, analistas</td><td>Não: a tabela é apagada e recarregada todo dia</td></tr>
+<tr><td>Arquivo do Power BI</td><td>Cópia importada das tabelas e as medidas</td><td>Atualização agendada</td><td>Diretoria</td><td>Não</td></tr>
+<tr><td>Pasta de rede do comercial</td><td>Planilhas de vendas mensais</td><td>Gerente comercial</td><td>Comercial</td><td>Sim, um arquivo por mês (manual)</td></tr>
+<tr><td>Pasta de rede do financeiro</td><td>Devoluções</td><td>Analista financeira</td><td>Procedure</td><td>Não</td></tr>
+</table></div>
+<div class="caso"><b>Achado na Aurora</b>Não existe histórico. Como a tabela é recarregada todo dia, ninguém consegue responder "qual era o faturamento de março <em>como foi reportado em abril</em>?". Isso torna impossível auditar uma divergência antiga.</div>
+<div class="saida"><b>Saída da fase:</b> o mapa de armazenamento, com cópias e políticas de histórico.</div>
+
+<h2 id="f5"><span class="fase">Fase 5</span><br>Encontre as regras de negócio</h2>
+<p>Liste cada regra relevante e <strong>todos os lugares</strong> onde ela está implementada. Aqui aparece com clareza a diferença entre <em>decidir</em> a regra (negócio, governança) e <em>implementar</em> a regra (engenharia).</p>
+<div class="tw"><table>
+<tr><th>Conceito</th><th>Onde está implementado</th><th>Definições encontradas</th><th>Quem decidiu</th></tr>
+<tr><td>Faturamento líquido</td><td>Medida no Power BI; procedure; planilha do comercial</td><td>3 versões: com ou sem devoluções; data da nota ou do pedido</td><td>Ninguém formalmente</td></tr>
+<tr><td>Cliente ativo</td><td>Filtro no Power BI; segmentação no CRM</td><td>"Comprou nos últimos 90 dias" no BI × "status ativo" no CRM</td><td>Ninguém formalmente</td></tr>
+<tr><td>Comissão do representante</td><td>Planilha do comercial</td><td>1 versão, com exceções digitadas à mão</td><td>Diretoria comercial</td></tr>
+</table></div>
+<div class="nota"><b>O sinal mais importante:</b> a coluna "quem decidiu" vazia. Quando ninguém do negócio é dono de uma definição, cada pessoa que escreve código decide a sua, e os números divergem. Isso é um problema de <em>arquitetura de dados</em> (governança, definições), que aparece como sintoma na <em>engenharia de dados</em>.</div>
+<div class="saida"><b>Saída da fase:</b> o inventário de regras, com as definições conflitantes e as que não têm dono.</div>
+
+<h2 id="f6"><span class="fase">Fase 6</span><br>Levante os requisitos não funcionais</h2>
+<p>Compare o que o negócio <strong>precisa</strong> com o que a arquitetura <strong>entrega hoje</strong>. A diferença entre as duas colunas é onde estão os problemas.</p>
+<div class="tw"><table>
+<tr><th>Aspecto</th><th>O que o negócio precisa</th><th>O que existe hoje</th><th>Lacuna</th></tr>
+<tr><td>Atualização</td><td>Faturamento de ontem disponível às 8h</td><td>Disponível às 8h, exceto quando a carga falha</td><td class="medio">Média</td></tr>
+<tr><td>Confiabilidade</td><td>Falha detectada antes da diretoria abrir o dashboard</td><td>A carga falha cerca de uma vez por semana, e quem descobre é o usuário</td><td class="alto">Alta</td></tr>
+<tr><td>Recuperação</td><td>Reprocessar um dia em menos de 1 hora</td><td>Só um funcionário sabe reiniciar a procedure</td><td class="alto">Alta</td></tr>
+<tr><td>Fechamento</td><td>Fechamento mensal em 1 dia</td><td>5 dias, por causa da conciliação manual</td><td class="alto">Alta</td></tr>
+<tr><td>Acesso</td><td>Representante vê só a própria carteira</td><td>Todos veem tudo no Power BI</td><td class="medio">Média</td></tr>
+<tr><td>Custo</td><td>Conhecido e previsível</td><td>Ninguém sabe o custo total</td><td class="medio">Média</td></tr>
+<tr><td>Retenção e LGPD</td><td>Dados de clientes inativos tratados conforme política</td><td>Não há política definida</td><td class="medio">Média</td></tr>
+</table></div>
+<div class="saida"><b>Saída da fase:</b> a tabela de requisitos não funcionais, com as lacunas classificadas.</div>
+
+<h2 id="f7"><span class="fase">Fase 7</span><br>Desenhe o que existe e registre as decisões</h2>
+<p>Com tudo levantado, desenhe o fluxo <strong>como ele é</strong>, não como deveria ser. Use caixas e setas simples, siga a ordem do ciclo de vida e marque os pontos manuais e os riscos.</p>
+<figure class="fig">
+<svg viewBox="0 0 760 400" role="img" aria-labelledby="asis-t">
+<title id="asis-t">Diagrama da arquitetura atual da Distribuidora Aurora: origens à esquerda, movimentação no meio, SQL Server de relatórios e consumo à direita, com os passos manuais destacados em vermelho</title>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#2d5282"/></marker>
+<marker id="am" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="#b03a2e"/></marker></defs>
+<g font-family="Lato,Segoe UI,sans-serif" font-size="12.5" text-anchor="middle">
+<g font-size="11" font-weight="700" fill="#5b6475" letter-spacing=".08em">
+<text x="85" y="22">ORIGENS</text><text x="290" y="22">MOVIMENTAÇÃO</text><text x="490" y="22">ARMAZENAMENTO</text><text x="680" y="22">CONSUMO</text></g>
+<g fill="#fff" stroke="#2d5282" stroke-width="1.8">
+<rect x="20" y="40" width="130" height="44" rx="8"/><rect x="20" y="110" width="130" height="44" rx="8"/><rect x="20" y="180" width="130" height="44" rx="8"/>
+<rect x="220" y="40" width="140" height="44" rx="8"/>
+<rect x="420" y="40" width="140" height="64" rx="8"/>
+<rect x="615" y="40" width="130" height="44" rx="8"/><rect x="615" y="180" width="130" height="44" rx="8"/><rect x="615" y="320" width="130" height="44" rx="8"/></g>
+<g fill="#fbe9e7" stroke="#b03a2e" stroke-width="1.8" stroke-dasharray="5 3">
+<rect x="20" y="250" width="130" height="44" rx="8"/>
+<rect x="220" y="110" width="140" height="44" rx="8"/><rect x="220" y="180" width="140" height="44" rx="8"/><rect x="220" y="320" width="140" height="44" rx="8"/></g>
+<g fill="#1d2433">
+<text x="85" y="66">ERP (produção)</text><text x="85" y="136">Loja online B2B</text><text x="85" y="206">CRM (SaaS)</text><text x="85" y="270">Planilha de</text><text x="85" y="285">devoluções</text>
+<text x="290" y="60">sp_carga_vendas</text><text x="290" y="75" font-size="11" fill="#5b6475">procedure, 02h</text>
+<text x="290" y="130">Redigitação</text><text x="290" y="145" font-size="11" fill="#b03a2e">manual, dentro do ERP</text>
+<text x="290" y="200">Export CSV</text><text x="290" y="215" font-size="11" fill="#b03a2e">manual, mensal</text>
+<text x="290" y="340">Export do ERP</text><text x="290" y="355" font-size="11" fill="#b03a2e">manual, semanal</text>
+<text x="490" y="64">SQL Server</text><text x="490" y="80">"de relatórios"</text><text x="490" y="96" font-size="11" fill="#5b6475">recarga total, sem histórico</text>
+<text x="680" y="60">Power BI</text><text x="680" y="75" font-size="11" fill="#5b6475">diretoria, financeiro</text>
+<text x="680" y="200">E-mail marketing</text><text x="680" y="215" font-size="11" fill="#5b6475">marketing</text>
+<text x="680" y="340">Planilha comercial</text><text x="680" y="355" font-size="11" fill="#5b6475">gerente comercial</text></g>
+<g stroke="#2d5282" stroke-width="1.8" fill="none" marker-end="url(#a)">
+<line x1="152" y1="62" x2="216" y2="62"/>
+<line x1="362" y1="62" x2="416" y2="62"/>
+<line x1="562" y1="62" x2="611" y2="62"/>
+</g>
+<g stroke="#b03a2e" stroke-width="1.8" fill="none" marker-end="url(#am)" stroke-dasharray="5 3">
+<line x1="152" y1="132" x2="216" y2="132"/>
+<line x1="152" y1="202" x2="216" y2="202"/>
+<line x1="362" y1="202" x2="611" y2="202"/>
+<path d="M152,272 L395,272 L395,90 L416,90"/>
+<path d="M20,62 L8,62 L8,385 L290,385 L290,368"/>
+<line x1="362" y1="342" x2="611" y2="342"/>
+</g>
+<text x="300" y="268" font-size="11" fill="#b03a2e">lida pela procedure</text>
+<text x="150" y="380" font-size="11" fill="#b03a2e">relatório "Pedidos faturados"</text>
+</g>
+</svg>
+<figcaption>Arquitetura atual (as-is) da Aurora. Linhas contínuas são fluxos automáticos. Tracejados em vermelho são passos ou fontes manuais. O comercial chega à sua planilha por um caminho que não passa pela base do financeiro, e é daí que vem a divergência. (Os arquivos de frete ficaram fora do desenho para simplificar.)</figcaption>
+</figure>
+
+<p>Ao lado do diagrama, registre as <strong>decisões</strong> que você conseguiu identificar. Muitas não foram decididas por ninguém, simplesmente aconteceram. Registre assim mesmo.</p>
+<div class="tw"><table>
+<tr><th>Decisão (explícita ou implícita)</th><th>Por quê (se alguém souber)</th><th>Consequência ou risco</th><th>Reversível?</th></tr>
+<tr><td>Ler direto do banco de produção do ERP</td><td>"Era o jeito mais rápido"</td><td>Carga pesada pode travar o ERP no fechamento</td><td>Sim: réplica de leitura ou exportação</td></tr>
+<tr><td>Toda a transformação em procedures</td><td>A TI conhecia SQL Server</td><td>Sem testes nem versionamento; depende de uma pessoa</td><td>Médio: exige reescrever a lógica</td></tr>
+<tr><td>Recarga total diária, sem histórico</td><td>Simplicidade</td><td>Impossível auditar números passados</td><td>Sim, mas o histórico perdido não volta</td></tr>
+<tr><td>Devoluções em planilha</td><td>O ERP não tinha o motivo da devolução</td><td>Dado crítico manual e semanal</td><td>Sim: formulário ou ajuste no ERP</td></tr>
+<tr><td>Loja online não integrada</td><td>Projeto da agência terminou sem integração</td><td>Redigitação e erros</td><td>Sim: integração por API</td></tr>
+</table></div>
+<div class="saida"><b>Saída da fase:</b> o diagrama do que existe e o registro de decisões, que vira a base de futuros ADRs (<em>Architecture Decision Records</em>).</div>
+
+<h2 id="f8"><span class="fase">Fase 8</span><br>Separe o que é da engenharia de dados</h2>
+<p>Esta fase responde à pergunta da página de arquitetura: <strong>o que, nesta arquitetura, é responsabilidade da engenharia de dados e o que não é?</strong> Para cada achado, defina quem decide e quem executa.</p>
+<div class="tw"><table>
+<tr><th>Achado</th><th>Camada</th><th>Quem decide</th><th>Papel da engenharia de dados</th></tr>
+<tr><td>Três definições de faturamento</td><td>Arquitetura de dados (definições, governança)</td><td>Diretoria financeira e comercial, juntas</td><td>Implementar a definição única num lugar só, testada</td></tr>
+<tr><td>Dois cadastros de cliente (ERP × CRM)</td><td>Arquitetura de dados (dados mestres)</td><td>Donos de domínio: qual cadastro prevalece</td><td>Integrar e deduplicar segundo essa regra</td></tr>
+<tr><td>Loja online não integrada ao ERP</td><td>Arquitetura de aplicações e integração</td><td>TI e a agência</td><td>Fora do escopo direto. Pode ler a loja para análise, mas a integração operacional não é dela.</td></tr>
+<tr><td>Devoluções em planilha</td><td>Sistema de origem</td><td>Financeiro e TI (dono do ERP)</td><td>Influenciar. Enquanto não mudar, validar a planilha na ingestão.</td></tr>
+<tr><td>Leitura da produção do ERP</td><td>Engenharia de dados (ingestão)</td><td>Time de dados, com a TI</td><td>Construir: réplica ou extração incremental</td></tr>
+<tr><td>Procedures sem testes, sem histórico</td><td>Engenharia de dados (transformação, armazenamento)</td><td>Time de dados</td><td>Construir: transformações versionadas, testadas e com histórico</td></tr>
+<tr><td>Falhas descobertas pelo usuário</td><td>Engenharia de dados (orquestração, DataOps)</td><td>Time de dados</td><td>Construir: monitoramento e alertas</td></tr>
+<tr><td>Todos veem tudo no Power BI</td><td>Arquitetura de dados (segurança)</td><td>Segurança e diretoria</td><td>Implementar o controle de acesso definido</td></tr>
+<tr><td>Sem política de retenção</td><td>Arquitetura de dados (LGPD)</td><td>Jurídico ou DPO</td><td>Implementar a política quando existir</td></tr>
+</table></div>
+<div class="nota"><b>O que essa tabela mostra:</b> metade dos problemas da Aurora <em>não se resolve só com engenharia</em>. Um pipeline perfeito continuaria mostrando números divergentes se as diretorias não concordarem numa definição de faturamento. Saber separar isso evita prometer ao cliente o que a tecnologia sozinha não entrega.</div>
+
+<h2 id="f9"><span class="fase">Fase 9</span><br>Escreva o diagnóstico</h2>
+<p>Feche com um texto curto, que o patrocinador consiga ler em cinco minutos.</p>
+<h3>1. Nomeie o padrão</h3>
+<div class="caso"><b>Aurora</b>"Warehouse caseiro centrado em procedures, com planilhas no caminho crítico e sem dono para as definições de negócio." É uma arquitetura <em>acidental</em>: cada peça foi uma solução razoável na época, mas ninguém decidiu o conjunto.</div>
+<h3>2. Priorize os riscos</h3>
+<p>Ordene pelo impacto no negócio, não pela elegância técnica:</p>
+<div class="tw"><table>
+<tr><th>#</th><th>Risco</th><th>Impacto</th><th>Esforço</th></tr>
+<tr><td>1</td><td>Definição de faturamento sem dono gera números divergentes</td><td class="alto">Alto</td><td>Baixo (é uma decisão, não um projeto)</td></tr>
+<tr><td>2</td><td>Carga depende de uma pessoa e falha sem alerta</td><td class="alto">Alto</td><td>Médio</td></tr>
+<tr><td>3</td><td>Leitura da produção do ERP pode travar o fechamento</td><td class="alto">Alto</td><td>Baixo a médio</td></tr>
+<tr><td>4</td><td>Sem histórico, divergências passadas não podem ser auditadas</td><td class="medio">Médio</td><td>Médio</td></tr>
+<tr><td>5</td><td>Acesso irrestrito a dados de clientes e vendas</td><td class="medio">Médio</td><td>Baixo</td></tr>
+</table></div>
+<h3>3. Separe o rápido do estrutural</h3>
+<div class="cols">
+<div><b>Ganhos rápidos (semanas)</b><ul>
+<li>Reunião para fechar a definição de faturamento, com dono nomeado</li>
+<li>Alerta automático quando a carga falha</li>
+<li>Documentar como reprocessar a carga</li>
+<li>Mover a leitura para uma réplica do ERP</li></ul></div>
+<div><b>Estruturais (meses)</b><ul>
+<li>Transformações versionadas e testadas, com histórico</li>
+<li>Tirar a planilha de devoluções do caminho crítico</li>
+<li>Regra de dados mestres para cliente</li>
+<li>Política de acesso e de retenção</li></ul></div>
+</div>
+<div class="nota"><b>Repare:</b> o diagnóstico não cita nenhuma ferramenta nova. Escolher tecnologia é a etapa seguinte, a arquitetura <em>futura</em> (<em>to-be</em>). Ela deve partir deste diagnóstico e dos princípios de decisões reversíveis e baixo acoplamento.</div>
+
+<h2 id="armadilhas">Armadilhas comuns</h2>
+<ul>
+<li><strong>Acreditar no diagrama oficial.</strong> Se ele existe, provavelmente está desatualizado. Confira abrindo as consultas e os arquivos.</li>
+<li><strong>Entrevistar só a TI.</strong> A TI conhece o fluxo técnico. Os problemas que importam aparecem nas conversas com quem usa os números.</li>
+<li><strong>Começar pelas ferramentas.</strong> "Vocês usam o quê?" leva a uma lista de produtos, não a uma arquitetura.</li>
+<li><strong>Propor solução no meio do levantamento.</strong> Isso fecha a escuta e enviesa o diagnóstico.</li>
+<li><strong>Julgar as decisões passadas.</strong> Quase toda decisão fez sentido no contexto em que foi tomada. Quem se sente julgado esconde informação.</li>
+<li><strong>Ignorar o que é manual.</strong> Planilhas e e-mails são parte da arquitetura, muitas vezes a parte mais crítica.</li>
+<li><strong>Tratar todo problema como técnico.</strong> Definição sem dono e cadastro duplicado se resolvem com decisão e governança, não com pipeline.</li>
+</ul>
+
+<h2 id="checklist">Checklist</h2>
+<ul class="check">
+<li>Entrevistei patrocinador, usuários, analistas, TI, donos de origem e segurança</li>
+<li>Listei o que é consumido, por quem e qual decisão depende de cada item</li>
+<li>Rastreei os 3 a 5 indicadores críticos até a origem, abrindo as consultas</li>
+<li>Inventariei as origens, com dono, forma de acesso, frequência e riscos</li>
+<li>Mapeei onde o dado é guardado, incluindo cópias e histórico</li>
+<li>Listei as regras de negócio, onde estão e quem as decidiu</li>
+<li>Comparei requisitos não funcionais exigidos × entregues</li>
+<li>Desenhei o fluxo como ele é, marcando os passos manuais</li>
+<li>Registrei as decisões, com o porquê e a reversibilidade</li>
+<li>Separei o que é da engenharia de dados do que é decisão de outras áreas</li>
+<li>Escrevi o diagnóstico: padrão, riscos priorizados, ganhos rápidos e estruturais</li>
+</ul>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Na Aurora, por que resolver primeiro a definição de faturamento, antes de qualquer mudança técnica?</li>
+<li>Escolha uma empresa que você conhece. Qual seria o primeiro indicador a rastrear até a origem, e por quê?</li>
+<li>Por que "recarga total sem histórico" é uma decisão difícil de reverter, mesmo sendo tecnicamente simples de mudar?</li>
+<li>Que perguntas você faria ao dono da loja online para decidir como ler os dados dela para análise?</li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul>
+<li>Joe Reis e Matt Housley, <em>Fundamentals of Data Engineering</em>, O'Reilly, 2022. Capítulo 3, para a definição de arquitetura e os princípios de decisões reversíveis e baixo acoplamento.</li>
+<li>DAMA International, <em>DAMA-DMBOK</em>, 2ª ed., 2017, para as noções de dados mestres, linhagem e governança de definições.</li>
+<li><a href="https://adr.github.io/">Architecture Decision Records</a>, para o formato de registro de decisões.</li>
+</ul>
+<p style="font-size:.9rem;color:var(--muted)">O roteiro, o caso da Distribuidora Aurora e os modelos de tabela são complementos deste site. O caso é fictício.</p>
+
+<footer><a href="../">← Arquitetura</a> · <a href="../../../">Início</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

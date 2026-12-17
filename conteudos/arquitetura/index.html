@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitetura de dados</title>
+<meta name="description" content="O que é arquitetura de dados, como ela se diferencia da arquitetura de engenharia de dados e como descobrir a arquitetura real de um cliente.">
+<style>
+:root{--navy:#1f3a5f;--navy2:#2d5282;--ink:#1d2433;--muted:#5b6475;--line:#dfe3ea;--bg:#fafaf7;--card:#fff;--orange:#d9771e;--orange-soft:#fdf0e3;--blue-soft:#eaf1fa;--green:#2f7d4f;--green-soft:#e6f4ec;--red:#b03a2e;--red-soft:#fbe9e7}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font-family:Lato,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--bg);line-height:1.65;font-size:17px}
+h1,h2,h3{font-family:"EB Garamond",Georgia,serif;color:var(--navy);line-height:1.2}
+a{color:var(--navy2)}
+.wrap{max-width:1080px;margin:0 auto;padding:28px 24px 80px;display:grid;grid-template-columns:220px 1fr;gap:48px}
+.crumb{grid-column:1/-1;font-size:.9rem;color:var(--muted)}
+.crumb a{text-decoration:none}
+aside{position:sticky;top:20px;align-self:start;font-size:.9rem}
+aside .t{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);font-weight:700;margin-bottom:6px}
+aside ol{list-style:none;padding:0;margin:0;border-left:2px solid var(--line)}
+aside li a{display:block;padding:4px 0 4px 12px;text-decoration:none;color:var(--muted)}
+aside li a:hover{color:var(--navy)}
+article{min-width:0;max-width:740px}
+.kicker{font-size:.78rem;text-transform:uppercase;letter-spacing:.08em;color:var(--orange);font-weight:700}
+h1{font-size:2.6rem;margin:.15em 0 .3em}
+.lead{font-size:1.15rem;color:var(--navy)}
+h2{font-size:1.75rem;margin:2.4em 0 .5em;padding-top:.6em;border-top:1px solid var(--line)}
+h3{font-size:1.3rem;margin:1.6em 0 .3em}
+.def{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--orange);border-radius:10px;padding:14px 20px;margin:18px 0;font-size:1.05rem}
+.fig{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:18px;margin:24px 0}
+.fig svg{width:100%;height:auto;display:block}
+.fig figcaption{font-size:.88rem;color:var(--muted);margin-top:8px}
+.nota{background:var(--orange-soft);border-radius:10px;padding:12px 16px;font-size:.95rem;margin:18px 0}
+.nota b{color:var(--orange)}
+table{border-collapse:collapse;width:100%;font-size:.93rem;margin:16px 0;background:var(--card)}
+th,td{border:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{background:var(--blue-soft);color:var(--navy)}
+.passo{background:var(--card);border:1px solid var(--line);border-left:5px solid var(--navy2);border-radius:10px;padding:12px 20px;margin:14px 0}
+.passo h3{margin:.2em 0 .2em;font-size:1.2rem}
+.passo p{margin:.3em 0}
+.passo .q{font-size:.93rem;background:var(--blue-soft);border-radius:8px;padding:8px 12px;margin-top:8px}
+.sinais{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}
+.sinais div{border-radius:10px;padding:12px 16px;font-size:.93rem}
+.sinais .bom{background:var(--green-soft)}
+.sinais .ruim{background:var(--red-soft)}
+.sinais b{display:block;margin-bottom:4px}
+.sinais ul{margin:0;padding-left:18px}
+.areas{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:12px;margin:16px 0}
+.areas div{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;font-size:.92rem}
+.areas b{display:block;font-family:"EB Garamond",Georgia,serif;font-size:1.15rem;color:var(--navy)}
+.resumo{background:var(--green-soft);border-radius:12px;padding:14px 22px}
+.soon{font-size:.72rem;font-weight:700;border-radius:4px;padding:1px 6px;background:var(--orange-soft);color:var(--orange);white-space:nowrap}
+.rec{list-style:none;padding:0;margin:10px 0}
+.rec li{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 14px;margin:8px 0;font-size:.95rem}
+.rec .tp{font-size:.7rem;font-weight:700;text-transform:uppercase;letter-spacing:.05em;color:var(--navy2);background:var(--blue-soft);border-radius:4px;padding:1px 6px;margin-right:6px}
+footer{margin-top:56px;font-size:.85rem;color:var(--muted)}
+@media(max-width:820px){.wrap{grid-template-columns:1fr}aside{display:none}h1{font-size:2.1rem}.sinais{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="crumb"><a href="../../">← Início</a> · Arquitetura</div>
+
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#definicao">O que é arquitetura de dados</a></li>
+    <li><a href="#oque-como">O quê e como</a></li>
+    <li><a href="#camadas">Dados × engenharia de dados</a></li>
+    <li><a href="#principios">Princípios</a></li>
+    <li><a href="#critica">Outras definições</a></li>
+    <li><a href="#diagnostico">Descobrindo a arquitetura de um cliente</a></li>
+    <li><a href="#padroes">Padrões de arquitetura</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#alem">Para ir além</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Arquitetura · visão geral</div>
+<h1>Arquitetura de dados</h1>
+<p class="lead">"Arquitetura" é das palavras mais usadas e menos definidas em dados. Esta página separa o que ela é do que ela não é, mostra a diferença entre arquitetura de dados e arquitetura de engenharia de dados e propõe um roteiro para descobrir a arquitetura real de uma empresa, que quase nunca é a que está no slide.</p>
+
+<h2 id="definicao">O que é arquitetura de dados</h2>
+<p>A definição do livro <em>Fundamentals of Data Engineering</em>, em resumo:</p>
+<div class="def">Arquitetura de dados é o <strong>desenho dos sistemas</strong> que atendem às necessidades de dados de uma organização, necessidades que <strong>mudam com o tempo</strong>. Esse desenho resulta de <strong>decisões flexíveis e reversíveis</strong>, tomadas avaliando com cuidado os prós e contras de cada opção.</div>
+<p>Três coisas nessa definição merecem atenção:</p>
+<ul>
+<li><strong>Arquitetura é um conjunto de decisões, não uma ferramenta.</strong> "Nossa arquitetura é Databricks" não descreve uma arquitetura. Descreve uma compra. A arquitetura é <em>por que</em> o dado vai para onde vai, <em>quando</em> e <em>com que garantias</em>.</li>
+<li><strong>As necessidades mudam.</strong> Uma arquitetura boa para hoje e impossível de mudar amanhã é uma arquitetura ruim. Por isso o livro insiste em decisões reversíveis.</li>
+<li><strong>Toda decisão tem custo.</strong> Tempo real custa mais que lote diário. Flexibilidade custa mais que simplicidade. Arquitetar é escolher conscientemente o que se está pagando.</li>
+</ul>
+<div class="nota"><b>Uma consequência prática:</b> toda empresa já <em>tem</em> uma arquitetura de dados, mesmo que ninguém a tenha desenhado. Planilhas enviadas por e-mail toda segunda são uma arquitetura, só que <em>acidental</em>. A diferença entre empresas não é ter ou não ter arquitetura. É se ela foi <em>decidida</em> ou se aconteceu.</div>
+
+<h2 id="oque-como">O quê e como: arquitetura operacional e técnica</h2>
+<p>O livro divide a arquitetura em duas partes. Separar as duas ajuda muito numa conversa com cliente, porque é comum discutir ferramenta (o "como") antes de entender a necessidade (o "o quê").</p>
+<table>
+<tr><th></th><th>Arquitetura operacional</th><th>Arquitetura técnica</th></tr>
+<tr><td><strong>Pergunta</strong></td><td><strong>O quê</strong> precisa acontecer</td><td><strong>Como</strong> vai acontecer</td></tr>
+<tr><td><strong>Fala de</strong></td><td>Processos de negócio, prazos, qualidade, quem usa o quê</td><td>Ferramentas, fluxos, formatos, infraestrutura</td></tr>
+<tr><td><strong>Exemplo</strong></td><td>"O financeiro precisa da receita do dia anterior às 8h, sem divergência com o ERP."</td><td>"Lemos o ERP às 2h, gravamos em Parquet no S3, transformamos com dbt e servimos no Power BI."</td></tr>
+<tr><td><strong>Quem define</strong></td><td>Negócio e dados, juntos</td><td>Times de dados e de plataforma</td></tr>
+</table>
+<p>A regra é a operacional vir primeiro. Uma arquitetura técnica sofisticada que não atende a um "o quê" claro é desperdício. Um "o quê" sem arquitetura técnica é só desejo.</p>
+
+<h2 id="camadas">Arquitetura de dados × arquitetura de engenharia de dados</h2>
+<p>São círculos concêntricos:</p>
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-labelledby="cam-t">
+<title id="cam-t">Três círculos concêntricos: arquitetura corporativa por fora, arquitetura de dados no meio e arquitetura de engenharia de dados no centro</title>
+<g font-family="Lato,Segoe UI,sans-serif" text-anchor="middle">
+<ellipse cx="360" cy="168" rx="340" ry="150" fill="#eaf1fa" stroke="#2d5282" stroke-width="2"/>
+<ellipse cx="360" cy="185" rx="240" ry="112" fill="#fdf0e3" stroke="#d9771e" stroke-width="2"/>
+<ellipse cx="360" cy="205" rx="140" ry="70" fill="#fff" stroke="#1f3a5f" stroke-width="2.5"/>
+<text x="360" y="44" font-size="17" font-weight="700" fill="#1f3a5f">Arquitetura corporativa</text>
+<text x="360" y="64" font-size="12.5" fill="#5b6475">negócio, aplicações, tecnologia e dados da empresa inteira</text>
+<text x="360" y="100" font-size="16" font-weight="700" fill="#b0601a">Arquitetura de dados</text>
+<text x="360" y="119" font-size="12.5" fill="#5b6475">origens, modelagem corporativa, governança, retenção, segurança</text>
+<text x="360" y="200" font-size="15" font-weight="700" fill="#1f3a5f">Arquitetura de</text>
+<text x="360" y="219" font-size="15" font-weight="700" fill="#1f3a5f">engenharia de dados</text>
+<text x="360" y="239" font-size="12" fill="#5b6475">ingestão → armazenamento →</text>
+<text x="360" y="254" font-size="12" fill="#5b6475">transformação → disponibilização</text>
+</g>
+</svg>
+<figcaption>Cada camada é parte da de fora. A arquitetura de engenharia de dados é a parte que o engenheiro de dados constrói diretamente.</figcaption>
+</figure>
+<ul>
+<li><strong>Arquitetura corporativa</strong> (<em>enterprise architecture</em>): o desenho da empresa inteira, com processos de negócio, aplicações, infraestrutura e dados. Frameworks como o TOGAF tratam dados como um dos seus domínios.</li>
+<li><strong>Arquitetura de dados</strong>: como a organização inteira lida com dados. Inclui coisas que o time de dados não controla, como o banco do ERP, as políticas de retenção e quem é dono do cadastro de clientes.</li>
+<li><strong>Arquitetura de engenharia de dados</strong>: a parte que cobre o <a href="../ciclo-de-vida/">ciclo de vida</a>, ou seja, como a plataforma que você constrói leva o dado da origem até o uso.</li>
+</ul>
+<p>Na prática, o engenheiro de dados <em>projeta</em> a camada interna e <em>influencia</em> a do meio. Quando a camada do meio não está decidida (ninguém é dono do dado de cliente, por exemplo), os problemas aparecem na camada interna como pipelines frágeis e números divergentes.</p>
+
+<h3>O que está na arquitetura de dados e fica fora da engenharia de dados?</h3>
+<p>Essa é a dúvida mais comum, porque o ciclo de vida parece cobrir tudo: origem, ingestão, transformação, entrega. A chave é separar <strong>decidir</strong> de <strong>construir</strong>.</p>
+<div class="def">A <strong>arquitetura de dados</strong> decide <em>o quê</em> e <em>por quê</em> para a organização inteira: quais dados existem, o que significam, quem é dono, quem pode ver e por quanto tempo ficam. A <strong>engenharia de dados</strong> constrói e opera o caminho que move e prepara esses dados, cumprindo essas decisões.</div>
+<p>O ciclo de vida aparece nos dois lados, mas com papéis diferentes. Para cada item, a pergunta é: o engenheiro de dados <strong>constrói</strong>, <strong>implementa uma decisão de outra pessoa</strong> ou só <strong>consome e influencia</strong>?</p>
+<table>
+<tr><th>Item da arquitetura de dados</th><th>Quem decide ou é dono</th><th>Papel do engenheiro de dados</th></tr>
+<tr><td><strong>Sistemas de origem</strong> (ERP, CRM, apps)</td><td>Times de produto e de TI que mantêm cada sistema</td><td><em>Consome e influencia.</em> É cliente da origem: negocia como ler, pede avisos de mudança, propõe contratos de dados.</td></tr>
+<tr><td><strong>Definições de negócio</strong> ("cliente ativo", "receita líquida")</td><td>Áreas de negócio, com apoio da governança (glossário)</td><td><em>Implementa.</em> Traduz a definição em código. Não deveria inventá-la.</td></tr>
+<tr><td><strong>Regras de negócio no código</strong></td><td>Definidas pelo negócio</td><td><em>Constrói.</em> Escrever, testar e versionar a regra é engenharia (às vezes de um <em>analytics engineer</em>). Decidir a regra não é.</td></tr>
+<tr><td><strong>Modelo de dados corporativo</strong> (entidades principais e como se relacionam)</td><td>Arquitetos de dados e governança</td><td><em>Implementa e influencia.</em> Materializa o modelo nas tabelas.</td></tr>
+<tr><td><strong>Dados mestres</strong> (MDM: cadastro único de cliente, produto, fornecedor)</td><td>Governança e donos de domínio</td><td><em>Implementa.</em> Integra e deduplica, seguindo as regras de qual cadastro prevalece.</td></tr>
+<tr><td><strong>Relatórios e dashboards</strong></td><td>Analistas, BI, áreas de negócio</td><td><em>Entrega a base.</em> Disponibiliza dados confiáveis e documentados. O relatório em si costuma ser de outro time.</td></tr>
+<tr><td><strong>Privacidade, retenção e descarte</strong> (LGPD)</td><td>Jurídico, DPO, segurança da informação</td><td><em>Implementa.</em> Mascara, restringe acesso, apaga no prazo.</td></tr>
+<tr><td><strong>Identidade e acesso corporativo</strong></td><td>Segurança e TI</td><td><em>Implementa.</em> Usa os grupos e políticas definidos por eles.</td></tr>
+<tr><td><strong>Integração entre sistemas operacionais</strong> (o CRM falando com o ERP por API)</td><td>Arquitetura de aplicações e integração</td><td><em>Normalmente fora.</em> É fluxo de dado, mas entre aplicações e não para análise. Exceção: reverse ETL.</td></tr>
+<tr><td><strong>Ingestão, armazenamento analítico, transformação, orquestração</strong></td><td>Time de dados</td><td><em>Constrói e opera.</em> É o núcleo da engenharia de dados.</td></tr>
+</table>
+<div class="nota"><b>Ressalva importante:</b> isso é a divisão <em>conceitual</em>. Numa empresa pequena, a mesma pessoa decide a definição de "cliente ativo", escreve o SQL e monta o dashboard. Ainda assim vale saber qual chapéu ela está usando em cada momento: quando o engenheiro <em>decide</em> uma regra de negócio sozinho, ninguém do negócio a valida, e é aí que nascem os números divergentes.</div>
+
+<h2 id="principios">Princípios de uma boa arquitetura</h2>
+<p>O livro propõe princípios inspirados no <em>AWS Well-Architected Framework</em> e no <em>Google Cloud Architecture Framework</em>. Agrupados e resumidos:</p>
+<table>
+<tr><th>Princípio</th><th>O que significa na prática</th></tr>
+<tr><td><strong>Decisões reversíveis</strong></td><td>Prefira formatos abertos, componentes trocáveis e contratos claros entre as partes. Uma decisão difícil de desfazer merece muito mais análise.</td></tr>
+<tr><td><strong>Baixo acoplamento</strong></td><td>Uma peça deve poder mudar sem quebrar as outras. Se trocar a ferramenta de BI obriga a reescrever a ingestão, o acoplamento está alto.</td></tr>
+<tr><td><strong>Planejar para a falha</strong></td><td>Tudo falha uma hora. Defina quanto tempo dá para ficar fora do ar e quanto dado dá para perder, e desenhe para isso.</td></tr>
+<tr><td><strong>Escalar para cima e para baixo</strong></td><td>Crescer quando o volume cresce e encolher (e parar de pagar) quando cai.</td></tr>
+<tr><td><strong>Componentes comuns bem escolhidos</strong></td><td>Reaproveitar o que serve a vários times (armazenamento de objetos, orquestrador, catálogo) em vez de cada time montar o seu.</td></tr>
+<tr><td><strong>Segurança desde o início</strong></td><td>Menor privilégio, criptografia e controle de acesso pensados no desenho, não remendados depois.</td></tr>
+<tr><td><strong>Custo como requisito</strong> (FinOps)</td><td>Na nuvem, toda decisão técnica é também uma decisão de custo, e o custo precisa ser acompanhado continuamente.</td></tr>
+<tr><td><strong>Arquitetura é liderança e é contínua</strong></td><td>Não é um documento feito uma vez. É um trabalho permanente de orientar decisões e revisá-las conforme a empresa muda.</td></tr>
+</table>
+
+<h2 id="critica">Outras definições e uma leitura crítica</h2>
+<p>A definição do livro é boa porque foca em decisões e mudança, mas não é a única.</p>
+<ul>
+<li><strong>DAMA-DMBOK:</strong> trata arquitetura de dados como os <em>artefatos</em> (modelos de dados corporativos, diagramas de fluxo, padrões) que alinham os dados à estratégia do negócio. É uma visão mais documental e de governança.</li>
+<li><strong>TOGAF</strong> e arquitetura corporativa: dados como um dos quatro domínios (negócio, dados, aplicações, tecnologia), com foco em alinhar a TI ao negócio. Comum em empresas grandes e reguladas.</li>
+<li><strong>Visão de mercado:</strong> no dia a dia, "arquitetura" costuma ser usada como sinônimo de <em>padrão</em> (lakehouse, data mesh) ou de <em>stack</em> (as ferramentas escolhidas). É a visão mais pobre, porque esconde as decisões e as razões.</li>
+</ul>
+<div class="nota"><b>Leitura crítica:</b> o livro acerta ao tirar o foco das ferramentas, mas fala pouco de <em>como documentar</em> as decisões e de <em>como descobrir</em> uma arquitetura que já existe, que é a situação mais comum para quem chega num cliente. As duas seções seguintes tentam cobrir essa lacuna. <em>(complemento deste site, não está no livro)</em></div>
+
+<h2 id="diagnostico">Descobrindo a arquitetura de um cliente</h2>
+<p>Você raramente vai encontrar um documento de arquitetura atualizado. Na maioria das vezes, vai ter que <em>reconstruir</em> a arquitetura a partir do que existe. O roteiro abaixo segue o ciclo de vida, mas <strong>de trás para frente</strong>: começa pelo consumo, porque é lá que está o valor e é lá que as pessoas sabem responder. <em>(complemento deste site)</em></p>
+<div class="nota"><b>Versão detalhada:</b> este é o resumo do roteiro. O guia <a href="diagnostico/">Como descobrir a arquitetura de dados de um cliente</a> detalha cada passo, com um exemplo completo, modelos de inventário e o diagnóstico final.</div>
+
+<div class="passo"><h3>1. Comece pelo consumo</h3>
+<p>Liste os relatórios, dashboards, modelos e integrações que importam. Para cada um: quem usa, com que frequência, que decisão depende dele e o que acontece se o número vier errado ou atrasado.</p>
+<div class="q">Daqui saem os <strong>requisitos operacionais</strong>, o "o quê".</div></div>
+
+<div class="passo"><h3>2. Siga cada número até a origem</h3>
+<p>Escolha os 3 a 5 indicadores mais importantes e pergunte, passo a passo: "de onde vem esse número?". Tabela, depois a tabela que alimenta essa tabela, depois o sistema de origem.</p>
+<div class="q">Daqui sai o <strong>fluxo real</strong>, que muitas vezes é diferente do que as pessoas acham.</div></div>
+
+<div class="passo"><h3>3. Faça o inventário das origens</h3>
+<p>ERP, CRM, bancos de aplicações, APIs, planilhas, arquivos de parceiros. Para cada um, anote quem é o dono, como o dado sai (consulta direta, exportação, API, CDC) e com que frequência.</p></div>
+
+<div class="passo"><h3>4. Descubra onde o dado mora no caminho</h3>
+<p>Warehouse, data lake, um banco "de relatórios", uma pasta de rede, o próprio arquivo do Power BI. Inclua as cópias: o mesmo dado costuma morar em vários lugares.</p></div>
+
+<div class="passo"><h3>5. Descubra onde está a regra de negócio</h3>
+<p>SQL dentro do dashboard, procedures no banco, scripts Python, dbt, fórmulas de Excel. Regra espalhada é a principal causa de "cada área tem um número diferente para a receita".</p></div>
+
+<div class="passo"><h3>6. Levante o que não é funcional</h3>
+<p>Volume e crescimento, latência (lote diário ou tempo real), custo mensal, quem é acionado quando algo quebra, quem tem acesso a quê, por quanto tempo os dados são guardados.</p></div>
+
+<div class="passo"><h3>7. Desenhe e registre</h3>
+<p>Monte <strong>um diagrama de caixas e setas</strong> (origens → movimentação → armazenamento → transformação → consumo) e uma <strong>lista de decisões</strong>, cada uma com o porquê (se alguém souber) e o risco. Só então dê nome ao padrão encontrado.</p>
+<div class="q">Um formato simples para registrar decisões é o <strong>ADR</strong> (<em>Architecture Decision Record</em>): contexto, decisão, alternativas consideradas e consequências.</div></div>
+
+<h3>Perguntas que destravam a conversa</h3>
+<ul>
+<li>"Se este número estiver errado amanhã, quem percebe, e como?"</li>
+<li>"Qual é a fonte da verdade para cliente, produto e receita?"</li>
+<li>"O que acontece se este servidor ou este processo parar?"</li>
+<li>"Por que foi feito assim?" A resposta "porque sempre foi assim" também é uma descoberta.</li>
+<li>"O que vocês gostariam de responder e hoje não conseguem?"</li>
+</ul>
+
+<h3>Sinais para observar</h3>
+<div class="sinais">
+<div class="bom"><b>Sinais de arquitetura decidida</b><ul>
+<li>Existe uma fonte da verdade conhecida para os dados principais</li>
+<li>As regras de negócio estão versionadas e num lugar só</li>
+<li>Formatos abertos, ferramentas trocáveis</li>
+<li>Alguém sabe dizer o porquê das decisões</li>
+<li>Falhas são detectadas antes do usuário reclamar</li>
+</ul></div>
+<div class="ruim"><b>Sinais de arquitetura acidental</b><ul>
+<li>O mesmo indicador com valores diferentes em relatórios diferentes</li>
+<li>Planilhas como etapa obrigatória do fluxo</li>
+<li>Processos que só uma pessoa entende</li>
+<li>Toda a lógica presa em procedures de um único banco ou em uma ferramenta fechada</li>
+<li>Ninguém sabe quanto a plataforma custa</li>
+</ul></div>
+</div>
+
+<h2 id="padroes">Padrões de arquitetura</h2>
+<p>Depois de entender as decisões, dá para reconhecer os padrões. Cada um terá uma página própria nesta área.</p>
+<div class="areas">
+<div><b>Data warehouse</b>Banco analítico central com dado estruturado e modelado. <span class="soon">em breve</span></div>
+<div><b>Data lake</b>Armazenamento barato de qualquer dado, em arquivos. <span class="soon">em breve</span></div>
+<div><b>Lakehouse</b>Data lake com garantias de warehouse (tabelas, transações). <span class="soon">em breve</span></div>
+<div><b>Lambda e Kappa</b>Como combinar (ou não) processamento em lote e em fluxo contínuo. <span class="soon">em breve</span></div>
+<div><b>Data Mesh</b>Arquitetura e organização por domínio, com dado como produto. <span class="soon">em breve</span></div>
+<div><b>Modern data stack</b>Ferramentas gerenciadas na nuvem combinadas por função. <span class="soon">em breve</span></div>
+</div>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li>Arquitetura de dados é um conjunto de <strong>decisões</strong> sobre como os dados atendem às necessidades da organização, e não uma ferramenta.</li>
+<li>A parte <strong>operacional</strong> diz o que precisa acontecer. A <strong>técnica</strong> diz como. A operacional vem primeiro.</li>
+<li>A arquitetura de engenharia de dados é a parte da arquitetura de dados que cobre o ciclo de vida. A arquitetura de dados, por sua vez, é parte da arquitetura corporativa.</li>
+<li>Boas arquiteturas favorecem decisões reversíveis, baixo acoplamento e custo visível.</li>
+<li>Todo cliente já tem uma arquitetura, decidida ou acidental. Para descobri-la, comece pelo consumo e siga os números até a origem.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escreva um requisito operacional e uma decisão técnica que o atenda para um caso que você conhece.</li>
+<li>Dê um exemplo de decisão de arquitetura fácil de reverter e outro de uma difícil. O que torna a segunda difícil?</li>
+<li>Num cliente onde dois relatórios mostram receitas diferentes, em qual passo do roteiro você espera encontrar a causa?</li>
+<li>Por que "nossa arquitetura é Snowflake" não responde à pergunta "qual é a arquitetura de vocês"?</li>
+</ol>
+
+<h2 id="alem">Para ir além</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><em>Fundamentals of Data Engineering</em>, capítulo 3, para a definição completa e os princípios, com os exemplos dos autores.</li>
+<li><span class="tp">Guia</span><a href="https://martinfowler.com/architecture/">Software Architecture Guide</a>, de Martin Fowler: o que é arquitetura em software em geral, com a ideia de que arquitetura é "o que é difícil de mudar".</li>
+<li><span class="tp">Método</span><a href="https://adr.github.io/">Architecture Decision Records (ADR)</a>: modelos e exemplos para registrar decisões de arquitetura.</li>
+<li><span class="tp">Método</span><a href="https://c4model.com/">Modelo C4</a>: um jeito simples de desenhar arquitetura em níveis de zoom (contexto, contêineres, componentes).</li>
+<li><span class="tp">Referência</span><a href="https://www.dama.org/cpages/body-of-knowledge">DAMA-DMBOK</a>: o capítulo de arquitetura de dados, na visão de gestão e governança.</li>
+<li><span class="tp">Referência</span><a href="https://www.opengroup.org/togaf">TOGAF</a>: o framework de arquitetura corporativa mais usado, onde dados são um dos domínios.</li>
+<li><span class="tp">Radar</span><a href="https://www.thoughtworks.com/radar">Thoughtworks Technology Radar</a>: avaliação periódica de técnicas e ferramentas (adotar, experimentar, avaliar, evitar). Bom para decidir com prós e contras.</li>
+</ul>
+<p style="font-size:.9rem;color:var(--muted)">Links conferidos em dezembro de 2026.</p>
+
+<h2 id="fontes">Fontes</h2>
+<ul>
+<li>Joe Reis e Matt Housley, <em>Fundamentals of Data Engineering</em>, O'Reilly, 2022. Capítulo 3, "Designing Good Data Architecture".</li>
+<li>DAMA International, <em>DAMA-DMBOK: Data Management Body of Knowledge</em>, 2ª ed., 2017. Capítulo de arquitetura de dados.</li>
+<li>The Open Group, <em>TOGAF Standard</em>.</li>
+<li>Martin Fowler, <em>Software Architecture Guide</em>.</li>
+</ul>
+<p style="font-size:.9rem;color:var(--muted)">O roteiro de diagnóstico, os sinais e a leitura crítica são complementos deste site, não do livro.</p>
+
+<footer><a href="../../">← Início</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

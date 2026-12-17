@@ -31,6 +31,8 @@ As pastas só passam a existir quando a primeira página da área é escrita.
 | Área | Conteúdo | Caminho |
 |---|---|---|
 | Ciclo de vida | Ciclo de vida da engenharia de dados (hub) | `conteudos/ciclo-de-vida/` |
+| Arquitetura | Arquitetura de dados: definição, camadas e diagnóstico de cliente (hub) | `conteudos/arquitetura/` |
+| Arquitetura | Como descobrir a arquitetura de dados de um cliente (guia com exemplo) | `conteudos/arquitetura/diagnostico/` |
 | Internos de bancos | Indexação e processamento de consultas (aula interativa) | `conteudos/internos-de-bancos/indexacao-e-consultas/` |
 | Internos de bancos | Transações, concorrência e recuperação (perguntas e respostas) | `conteudos/internos-de-bancos/transacoes-concorrencia-recuperacao/` |
 
