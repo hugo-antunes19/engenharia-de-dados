@@ -7,6 +7,7 @@ Se algo estiver errado, lista todos os problemas e não gera nada.
 """
 import difflib
 import functools
+import hashlib
 import html
 import http.server
 import itertools
@@ -612,6 +613,18 @@ def confere_enderecos(site):
         raise Problemas(erros)
 
 
+def marca_versoes(site):
+    """Põe ?v=<versão> nos arquivos de assets/ que as páginas usam. Sem isso, o navegador mistura página nova com CSS antigo."""
+    versao = functools.cache(lambda nome: hashlib.sha256((site / "assets" / nome).read_bytes()).hexdigest()[:8])
+
+    def troca(m):
+        return f"{m[0]}?v={versao(m[1])}" if (site / "assets" / m[1]).is_file() else m[0]
+
+    for pagina in site.rglob("*.html"):
+        texto = pagina.read_text(encoding="utf-8")
+        pagina.write_text(re.sub(r'(?:href|src)="(?:\.\./)*assets/([^"?#]+)(?=")', troca, texto), encoding="utf-8", newline="\n")
+
+
 def constroi(raiz=RAIZ, destino=None):
     destino = destino or raiz / "_site"
     conteudos = raiz / "conteudos"
@@ -653,6 +666,7 @@ def constroi(raiz=RAIZ, destino=None):
 
     try:
         confere_enderecos(novo)
+        marca_versoes(novo)
     except Problemas:
         shutil.rmtree(novo)
         raise

@@ -1,6 +1,7 @@
 """Testes do gerador: python -m unittest discover ferramentas"""
 import itertools
 import random
+import re
 import shutil
 import sys
 import tempfile
@@ -149,6 +150,18 @@ class Site(Base):
         erros = self.erros()
         for trecho in ("Você quis dizer 'modelagem'?", "deve começar com http", "idade"):
             self.assertIn(trecho, erros)
+
+    def test_mudar_um_arquivo_muda_o_endereco_dele(self):
+        self.tema("a")
+        def endereco():
+            c.constroi(self.raiz)
+            return re.search(r'href="(assets/mapa\.css\?v=\w+)"', self.lido("index.html"))[1]
+        antes = endereco()
+        self.assertEqual(antes, endereco())
+        with (self.raiz / "assets" / "mapa.css").open("a", encoding="utf-8") as arquivo:
+            arquivo.write("\n/* mudou */")
+        self.assertNotEqual(antes, endereco())
+        self.assertRegex(self.lido("conteudos/a/index.html"), r'\.\./\.\./assets/pagina\.css\?v=\w+')
 
     def test_erro_mantem_o_site_anterior(self):
         self.tema("a")
