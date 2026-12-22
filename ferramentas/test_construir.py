@@ -127,6 +127,29 @@ class Site(Base):
         c.constroi(self.raiz)
         self.assertIn("&lt;b&gt;E&amp;R&lt;/b&gt;", self.lido("conteudos/a/index.html"))
 
+    def referencia(self, extra):
+        (self.raiz / "referencias.yaml").write_text(
+            f"- {{tipo: Livro, titulo: Um Livro, nivel: introdutório, nota: Bom., {extra}}}\n", encoding="utf-8")
+
+    def test_referencia_aparece_na_lista_e_no_tema(self):
+        self.tema("a", nome="Primeiro")
+        self.tema("b")
+        self.referencia("temas: [a], link: 'https://exemplo.com/', essencial: true")
+        c.constroi(self.raiz)
+        lista = self.lido("referencias/index.html")
+        self.assertIn('<a href="https://exemplo.com/"><em>Um Livro</em></a>', lista)
+        self.assertIn('<a href="../conteudos/a/">Primeiro</a>', lista)
+        self.assertNotIn("{{", lista)
+        self.assertIn("Um Livro", self.lido("conteudos/a/index.html"))
+        self.assertNotIn("Onde estudar", self.lido("conteudos/b/index.html"))
+
+    def test_referencia_errada_impede_a_geracao(self):
+        self.tema("modelagem")
+        self.referencia("temas: [modelagen], link: exemplo.com, idade: 3")
+        erros = self.erros()
+        for trecho in ("Você quis dizer 'modelagem'?", "deve começar com http", "idade"):
+            self.assertIn(trecho, erros)
+
     def test_erro_mantem_o_site_anterior(self):
         self.tema("a")
         c.constroi(self.raiz)

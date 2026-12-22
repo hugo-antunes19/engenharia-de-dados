@@ -1,4 +1,4 @@
-"""Monta o site a partir dos YAMLs de temas/ e das páginas de conteudos/.
+"""Monta o site a partir dos YAMLs de temas/, de referencias.yaml e das páginas de conteudos/.
 
     python ferramentas/construir.py            confere tudo e gera _site/
     python ferramentas/construir.py --servir   gera e abre em http://localhost:8000
@@ -25,7 +25,13 @@ import yaml
 RAIZ = Path(__file__).resolve().parent.parent
 CAMPOS_TEMA = {"nome", "descricao", "central", "precisa", "ajuda", "posicao", "assuntos"}
 CAMPOS_ASSUNTO = {"id", "nome", "descricao", "precisa", "pagina"}
+CAMPOS_REFERENCIA = {"tipo", "titulo", "autor", "essencial", "nivel", "gratis", "idioma", "link", "tambem", "nota", "temas"}
 ID_VALIDO = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
+
+# Seções da página de referências: tipo no YAML -> título da seção.
+SECOES = {"Livro": "Livros", "Curso": "Cursos e aulas em vídeo", "Vídeos": "Cursos e aulas em vídeo",
+          "Prática": "Sites, artigos e prática", "Site": "Sites, artigos e prática", "Artigo": "Sites, artigos e prática"}
+NIVEIS = ("introdutório", "intermediário", "avançado")
 
 # Medidas do mapa. CABECALHO e LINHA são as alturas usadas em assets/mapa.js.
 CABECALHO, LINHA, COLUNA = 52, 34, 860
@@ -63,11 +69,11 @@ def sugestao(errado, validos):
     return f" Você quis dizer '{perto[0]}'?" if perto else ""
 
 
-def confere_campos(dados, validos, onde, erros):
+def confere_campos(dados, validos, onde, erros, com_texto=("nome", "descricao")):
     for campo in dados:
         if campo not in validos:
             erros.append(f"{onde}: o campo '{campo}' não existe.{sugestao(campo, validos)}")
-    for campo in ("nome", "descricao"):
+    for campo in com_texto:
         if not isinstance(dados.get(campo), str) or not dados[campo].strip():
             erros.append(f"{onde}: falta o texto do campo '{campo}'.")
 
@@ -197,6 +203,47 @@ def acha_volta(grupo):
             if achou:
                 return achou
     return None
+
+
+def le_referencias(arquivo, temas):
+    """Lê referencias.yaml, a lista de livros, cursos e vídeos. Sem o arquivo, a lista fica vazia."""
+    if not arquivo.exists():
+        return []
+    try:
+        lista = yaml.load(arquivo.read_text(encoding="utf-8"), LeitorYaml)
+    except yaml.YAMLError as erro:
+        raise Problemas([f"{arquivo.name}: o YAML está com erro de escrita. {erro}"]) from None
+    if not isinstance(lista, list):
+        raise Problemas([f"{arquivo.name}: o arquivo deve ser uma lista, com um '- tipo:' para cada item."])
+    erros, vistos = [], set()
+
+    def endereco(valor):
+        return isinstance(valor, str) and re.match(r"https?://\S+$", valor)
+
+    for n, r in enumerate(lista, 1):
+        if not isinstance(r, dict):
+            erros.append(f"{arquivo.name}, item {n}: deve ter campos, como tipo e titulo.")
+            continue
+        onde = f"{arquivo.name}, '{r.get('titulo', f'item {n}')}'"
+        confere_campos(r, CAMPOS_REFERENCIA, onde, erros, ("titulo", "nota"))
+        for campo, validos in (("tipo", SECOES), ("nivel", NIVEIS), ("idioma", ("pt", "en"))):
+            if r.get(campo, "en" if campo == "idioma" else None) not in list(validos):
+                erros.append(f"{onde}: o campo '{campo}' deve ser um destes: {', '.join(validos)}.")
+        if r.get("titulo") in vistos:
+            erros.append(f"{onde}: o título aparece duas vezes.")
+        vistos.add(r.get("titulo"))
+        if "link" in r and not endereco(r["link"]):
+            erros.append(f"{onde}: o 'link' deve começar com http:// ou https://.")
+        r["tambem"] = r.get("tambem") or {}
+        if not isinstance(r["tambem"], dict) or not all(map(endereco, r["tambem"].values())):
+            erros.append(f"{onde}: 'tambem' deve ter o formato {{\"Texto\": \"https://...\"}}.")
+        r["temas"] = lista_de_ids(r, "temas", onde, erros)
+        if not r["temas"]:
+            erros.append(f"{onde}: diga em 'temas' a que temas a referência serve.")
+        erros += [f"{onde}: o tema '{t}' não existe.{sugestao(t, temas)}" for t in r["temas"] if t not in temas]
+    if erros:
+        raise Problemas(erros)
+    return lista
 
 
 # ---------- posição dos temas no mapa ----------
@@ -484,7 +531,50 @@ def blocos(ids, temas, base):
     return {"topo": topo, "prerequisitos": bloco, "depois": depois}
 
 
-def pagina_em_breve(tema, temas, modelo):
+def item_de_referencia(r, temas=None, base=""):
+    """Uma linha da lista de referências. Com temas, mostra também a que temas ela serve."""
+    e = html.escape
+    titulo = f"<em>{e(r['titulo'])}</em>" if r["tipo"] == "Livro" else e(r["titulo"])
+    if r.get("link"):
+        titulo = f'<a href="{e(r["link"])}">{titulo}</a>'
+    autor = f', {e(str(r["autor"]))}' if r.get("autor") else ""
+    dados = [r["nivel"].capitalize(), "em português" if r.get("idioma") == "pt" else "em inglês"] + ["grátis"] * bool(r.get("gratis"))
+    extras = "".join(f' <a href="{e(u)}">{e(t)}</a>.' for t, u in r["tambem"].items())
+    serve = f' Serve para {", ".join(f"""<a href="{base}{temas[t]["url"]}">{e(temas[t]["nome"])}</a>""" for t in r["temas"])}.' if temas else ""
+    return (f'<li><span class="tp">{e(r["tipo"])}</span>{titulo}{autor}. {e(r["nota"])}{extras}'
+            f'<span class="dados">{", ".join(dados)}.{serve}</span></li>')
+
+
+def pagina_de_referencias(referencias, temas, modelo):
+    """A página referencias/: primeiro o essencial, depois cada tipo, do introdutório ao avançado."""
+    grupos = {"Por onde começar": [r for r in referencias if r.get("essencial")]}
+    for r in referencias:
+        if not r.get("essencial"):
+            grupos.setdefault(SECOES[r["tipo"]], []).append(r)
+    partes, indice = [], []
+    for n, (nome, itens) in enumerate(grupos.items()):
+        if not itens:
+            continue
+        ancora = f"parte-{n + 1}"
+        indice.append(f'<li><a href="#{ancora}">{nome}</a></li>')
+        partes.append(f'<h2 id="{ancora}">{nome}</h2>')
+        if n == 0:
+            partes.append("<p>Se for ler e assistir a pouca coisa, comece por estes, nesta ordem.</p>")
+            partes.append(f'<ol class="rec">{"".join(item_de_referencia(r, temas, "../") for r in itens)}</ol>')
+            continue
+        for nivel in NIVEIS:
+            do_nivel = [r for r in itens if r["nivel"] == nivel]
+            if do_nivel:
+                partes.append(f'<h3>{nivel.capitalize()}</h3>\n<ul class="rec">{"".join(item_de_referencia(r, temas, "../") for r in do_nivel)}</ul>')
+    trocas = {"titulo": "Livros, cursos e vídeos", "indice": "\n".join(indice), "assuntos": "\n\n".join(partes),
+              "descricao": "O que recomendamos para estudar engenharia de dados, do introdutório ao avançado. São também as fontes que usamos para escrever este site."}
+    topo = ('<div class="topo"><a class="volta" href="../">Voltar ao mapa</a><span class="caminho">~/referencias</span>'
+            '<button type="button" class="troca-fundo">Fundo claro</button></div>')
+    texto = re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo.replace("../../assets", "../assets").replace("<!-- topo -->", topo))
+    return texto.replace("<!-- prerequisitos -->", "").replace("<!-- depois -->", "")
+
+
+def pagina_em_breve(tema, temas, modelo, referencias=()):
     """Página automática de um tema que ainda não tem conteudos/<tema>/index.html."""
     e, base, assuntos = html.escape, "../../", todos_os_assuntos(temas)
     partes, indice = [], []
@@ -494,6 +584,11 @@ def pagina_em_breve(tema, temas, modelo):
         antes = ", ".join(f'<a href="{base}{assuntos[p]["url"]}">{e(assuntos[p]["nome"])}</a>' for p in a["precisa"])
         fim = f'<a href="{base}{a["url"]}">Abrir a página</a>' if a["pub"] else "Texto completo em breve."
         partes.append(f'<h2 id="{curto}">{e(a["nome"])}</h2>\n<p>{e(a["desc"])}</p>\n<p class="tambem">{f"Antes, veja: {antes}. " if antes else ""}{fim}</p>')
+    estudar = sorted((r for r in referencias if tema["id"] in r["temas"]), key=lambda r: NIVEIS.index(r["nivel"]))
+    if estudar:
+        indice.append('<li><a href="#onde-estudar">Onde estudar</a></li>')
+        partes.append(f'<h2 id="onde-estudar">Onde estudar</h2>\n<ul class="rec">{"".join(map(item_de_referencia, estudar))}</ul>\n'
+                      f'<p class="tambem"><a href="{base}referencias/">Ver todos os livros, cursos e vídeos</a></p>')
     trocas = {"titulo": e(tema["nome"]), "descricao": e(tema["desc"]), "indice": "\n".join(indice), "assuntos": "\n\n".join(partes)}
     return re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo)
 
@@ -521,6 +616,7 @@ def constroi(raiz=RAIZ, destino=None):
     destino = destino or raiz / "_site"
     conteudos = raiz / "conteudos"
     temas = le_temas(raiz / "temas")
+    referencias = le_referencias(raiz / "referencias.yaml", temas)
     lugar, vias = distribui(temas)
     donos = liga_paginas(temas, conteudos)
 
@@ -544,8 +640,10 @@ def constroi(raiz=RAIZ, destino=None):
     (novo / "index.html").write_text(inicio.replace("<!-- lista-de-temas -->", lista), encoding="utf-8", newline="\n")
 
     modelo = (raiz / "ferramentas" / "modelo-tema.html").read_text(encoding="utf-8")
+    (novo / "referencias").mkdir()
+    (novo / "referencias" / "index.html").write_text(pagina_de_referencias(referencias, temas, modelo), encoding="utf-8", newline="\n")
     prontas = [(arquivo.relative_to(raiz), arquivo.read_text(encoding="utf-8"), ids) for arquivo, ids in donos.items()]
-    prontas += [(Path("conteudos", t["id"], "index.html"), pagina_em_breve(t, temas, modelo), [t["id"]])
+    prontas += [(Path("conteudos", t["id"], "index.html"), pagina_em_breve(t, temas, modelo, referencias), [t["id"]])
                 for t in temas.values() if not t["hub"]]
     for caminho, texto, ids in prontas:
         for marca, bloco in blocos(ids, temas, "../" * (len(caminho.parts) - 1)).items():

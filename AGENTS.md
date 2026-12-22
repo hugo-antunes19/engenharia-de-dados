@@ -25,6 +25,7 @@ O conteúdo é organizado **por tema, não por livro**. Os YAMLs de `temas/` sã
 temas/<tema>.yaml               um arquivo por tema: assuntos e pré-requisitos
 conteudos/<tema>/index.html     página do tema (hub)
 conteudos/<tema>/<assunto>/     página de um assunto, com seu index.html
+referencias.yaml                livros, cursos e vídeos recomendados, ligados aos temas
 index.html                      página inicial: a casca do mapa
 assets/                         CSS, JS e letras compartilhados
 ferramentas/construir.py        confere tudo e gera o site em _site/
@@ -85,6 +86,12 @@ assuntos:
 ## Fontes e fluxo de escrita
 
 O autor está lendo *Fundamentals of Data Engineering* (Joe Reis e Matt Housley, O'Reilly) e manda tópicos e perguntas. O livro é **uma fonte**, não a espinha do site.
+
+As fontes ficam em `referencias.yaml`. O gerador faz dele a página `referencias/` e o trecho "Onde estudar" dos temas que ainda não têm página.
+
+- Antes de escrever uma página, veja no arquivo as referências do tema e parta delas. Use mais de uma.
+- Recomende só o que foi conferido: o título existe, o link abre e o comentário é nosso. Item novo entra com `tipo`, `titulo`, `autor`, `nivel`, `nota` e `temas`. `link`, `tambem` (links extras, como a tradução), `gratis: true`, `idioma: pt` e `essencial: true` são opcionais.
+- `essencial` é o "Por onde começar", na ordem do arquivo. Mantenha essa parte curta.
 
 - Cada tópico vai para a página da área e do tema a que pertence, não para uma "página do capítulo". Uma página cresce aos poucos com novas seções, sem criar uma página por pergunta.
 - Organize por conceitos, não na ordem das perguntas. Termine com "Em resumo" e "Para pensar" (perguntas de fixação).
