@@ -8,6 +8,7 @@
   const LARGURA = 230, CABECALHO = 52, LINHA = 34; // iguais em mapa.css e construir.py
   const FECHADO = 190; // largura do cartão quando mostra só o nome
   const ZOOM_ABRE = .8, ZOOM_MAX = 1.8, PAINEL = 390;
+  const ESPERA = 1500; // tempo com o mouse em cima de um tema até ele mostrar os assuntos, em milissegundos
 
   const limita = (v, min, max) => Math.max(min, Math.min(max, v));
   const mistura = (a, b, t) => a + (b - a) * t;
@@ -67,7 +68,7 @@
     const k = Math.min((L - 90) / (borda.x1 - borda.x0 + 290), (A - 215) / (borda.y1 - borda.y0 + 90), .93);
     return { x: (borda.x0 + borda.x1) / 2, y: (borda.y0 + borda.y1) / 2 - 22 / k, k };
   }
-  const zoomMin = () => Math.min(estreito() ? .2 : .42, mapaInteiro().k);
+  const zoomMin = () => estreito() ? .1 : mapaInteiro().k * .4; // bem mais longe que o mapa inteiro na tela
 
   function mede() {
     const primeira = !L, densidade = Math.min(2, devicePixelRatio || 1);
@@ -264,6 +265,10 @@
       camera.x = destino.x; camera.y = destino.y;
       const freio = Math.exp(-dt / 260); vx *= freio; vy *= freio;
     }
+    if (piloto && rato.dentro) { // anda para o lado em que o mouse está, mais rápido quanto mais longe do ponto
+      const anda = d => Math.sign(d) * Math.min(2.4, Math.max(0, Math.abs(d) - 14) * .005) * dt / camera.k;
+      destino.x += anda(rato.x - piloto.x); destino.y += anda(rato.y - piloto.y);
+    }
     prende(destino);
     camera.k = Math.exp(mistura(Math.log(camera.k), Math.log(destino.k), f));
     if (ancora) {
@@ -273,7 +278,7 @@
     } else { camera.x = mistura(camera.x, destino.x, f); camera.y = mistura(camera.y, destino.y, f); }
   }
 
-  const tamanhoFechado = k => limita(k / .3, .6, 1);
+  const tamanhoFechado = k => limita(k / .3, .3, 1);
 
   // De longe, dois cartões abertos na mesma coluna não cabem nos seus lugares: cada um cede metade do espaço que falta.
   const colunas = [...new Set(TEMAS.map(t => t.x))].map(x => cartoes.filter(c => c.x === x).sort((a, b) => a.y - b.y));
@@ -289,6 +294,7 @@
 
   function moveCartoes(agora, f) {
     const abertos = new Set(!escolhido ? [] : itens[escolhido].assunto ? [...cadeia(escolhido).keys()].map(i => itens[i].tema) : [escolhido]);
+    if (espiado) abertos.add(espiado);
     const k = camera.k;
     for (const c of cartoes) {
       const quer = c.linhas && (k > ZOOM_ABRE || abertos.has(c.id)) ? 1 : 0, antes = c.abre;
@@ -301,7 +307,7 @@
         const visivel = c.abre > .5;
         if (visivel !== c.visivel) { c.visivel = visivel; c.lista.querySelectorAll('button').forEach(b => { b.tabIndex = visivel ? 0 : -1; }); }
       }
-      const fechado = tamanhoFechado(k), aberto = Math.min(1.7, Math.max(k, limita(k * 1.6, .7, .95)));
+      const fechado = tamanhoFechado(k), aberto = Math.min(1.7, Math.max(k, limita(k * 1.6, .7, .95), c.id === espiado || c.espia ? 1 : 0));
       c.escala = mistura(fechado, aberto, c.abre);
       let x = L / 2 + (c.x - camera.x) * k, y = A / 2 + (c.y - camera.y) * k;
       if (!semMovimento) { // atração pelo mouse e um leve flutuar
@@ -313,6 +319,13 @@
       c.sx = x - c.largura * c.escala / 2; c.sy = y - c.altura * c.escala / 2;
     }
     for (const coluna of colunas) afasta(coluna.filter(c => c.abre > .01));
+    for (const c of cartoes) { // o tema aberto só pelo mouse fica por cima dos outros e inteiro dentro da tela
+      const espia = c.id === espiado || !!c.espia && c.abre > 0;
+      if (espia !== !!c.espia) { c.espia = espia; c.el.classList.toggle('espiado', espia); }
+      if (!espia) continue;
+      c.sx = mistura(c.sx, limita(c.sx, 12, Math.max(12, L - (comPainel() ? PAINEL : 0) - c.largura * c.escala - 12)), c.abre);
+      c.sy = mistura(c.sy, limita(c.sy, 12, Math.max(12, A - c.altura * c.escala - 84)), c.abre);
+    }
     for (const c of cartoes) c.el.style.transform = `translate(${c.sx.toFixed(2)}px,${c.sy.toFixed(2)}px) scale(${c.escala.toFixed(4)})`;
   }
 
@@ -379,12 +392,35 @@
   const dedos = new Map(), dica = $('dica');
   const entreDedos = () => { const [a, b] = [...dedos.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
 
+  // Botão do scroll: segurar e arrastar move o mapa; um clique liga o piloto, que anda para onde o mouse for.
+  let piloto = null;
+  const marco = document.createElement('div');
+  marco.id = 'piloto'; marco.hidden = true; corpo.append(marco);
+  function pilota(ponto) {
+    piloto = ponto; marco.hidden = !ponto; mapa.classList.toggle('pilota', !!ponto);
+    if (!ponto) return;
+    marco.style.left = `${ponto.x}px`; marco.style.top = `${ponto.y}px`;
+    vx = vy = 0; ancora = null; destino = { ...camera }; sobre = null; destaca(); espera(null); dica.classList.add('some');
+  }
+
+  // Mouse parado sobre um tema: depois de ESPERA, ele abre e mostra os assuntos. Saindo, fecha.
+  let espiado = null, esperado = null, vaiAbrir = 0, vaiFechar = 0;
+  function espera(tema) {
+    if (tema === esperado) return;
+    esperado = tema; clearTimeout(vaiAbrir); clearTimeout(vaiFechar);
+    if (tema === espiado) return;
+    vaiFechar = setTimeout(() => { espiado = null; }, 250);
+    if (tema) vaiAbrir = setTimeout(() => { espiado = tema; }, ESPERA);
+  }
+
+  mapa.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); }); // sem a rolagem do navegador
   mapa.addEventListener('pointerdown', e => {
-    if (e.button) return;
+    if (piloto) { pilota(null); foiClique = false; return; } // qualquer clique só desliga o piloto
+    if (e.button > 1) return;
     dedos.set(e.pointerId, [e.clientX, e.clientY]);
     foiClique = dedos.size === 1; vx = vy = 0; ancora = null;
     if (dedos.size === 2) { pinca = entreDedos().d; arrasto = null; }
-    else { destino = { ...camera }; arrasto = { x: e.clientX, y: e.clientY, t: e.timeStamp, andou: 0 }; }
+    else { destino = { ...camera }; arrasto = { x: e.clientX, y: e.clientY, t: e.timeStamp, andou: 0, meio: e.button === 1 }; }
   });
   addEventListener('pointermove', e => {
     if (e.pointerType === 'mouse') { rato.x = e.clientX; rato.y = e.clientY; rato.dentro = !!e.target.closest?.('#mapa'); }
@@ -399,7 +435,7 @@
     const dx = e.clientX - arrasto.x, dy = e.clientY - arrasto.y;
     arrasto.andou += Math.abs(dx) + Math.abs(dy);
     if (arrasto.andou < 6) return;
-    if (foiClique) { foiClique = false; mapa.classList.add('arrasta'); dica.classList.add('some'); sobre = null; destaca(); }
+    if (foiClique) { foiClique = false; mapa.classList.add('arrasta'); dica.classList.add('some'); sobre = null; destaca(); espera(null); }
     const dt = Math.max(8, e.timeStamp - arrasto.t);
     vx = limita(mistura(vx, dx / dt, .5), -2.2, 2.2); vy = limita(mistura(vy, dy / dt, .5), -2.2, 2.2);
     destino.x -= dx / camera.k; destino.y -= dy / camera.k; prende(destino);
@@ -409,10 +445,13 @@
   const solta = e => {
     dedos.delete(e.pointerId);
     if (arrasto && e.timeStamp - arrasto.t > 80) vx = vy = 0;
+    if (arrasto?.meio && arrasto.andou < 6 && e.type === 'pointerup') pilota({ x: e.clientX, y: e.clientY });
     arrasto = null; pinca = 0; mapa.classList.remove('arrasta');
   };
   addEventListener('pointerup', solta); addEventListener('pointercancel', solta);
   document.documentElement.addEventListener('pointerleave', () => { rato.dentro = false; });
+  addEventListener('blur', () => pilota(null));
+  addEventListener('pointerdown', e => { if (piloto && !mapa.contains(e.target)) pilota(null); });
   mapa.addEventListener('wheel', e => {
     e.preventDefault(); dica.classList.add('some');
     const giro = limita(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160);
@@ -420,8 +459,8 @@
   }, { passive: false });
   mapa.addEventListener('scroll', () => mapa.scrollTo(0, 0)); // o foco do teclado não pode rolar o mapa
 
-  nos.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || arrasto) return; sobre = e.target.closest('[data-id]')?.dataset.id || null; destaca(); });
-  nos.addEventListener('pointerleave', () => { sobre = null; destaca(); });
+  nos.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || arrasto || piloto) return; sobre = e.target.closest('[data-id]')?.dataset.id || null; destaca(); espera(sobre && itens[sobre].tema); });
+  nos.addEventListener('pointerleave', () => { sobre = null; destaca(); espera(null); });
   nos.addEventListener('focusin', e => {
     if (!e.target.matches(':focus-visible')) return;
     sobre = e.target.dataset.id; destaca();
@@ -437,6 +476,7 @@
     if (id) vai(id); else if (escolhido) vai('');
   });
   addEventListener('keydown', e => {
+    if (e.key === 'Escape' && piloto) { pilota(null); return; }
     if (e.target === comando || e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'Escape' && escolhido) { const volta = botao[escolhido]; vai(''); volta.focus({ preventScroll: true }); }
     if (e.key === '+' || e.key === '=') zoom(1.35);
@@ -483,7 +523,7 @@
   /* ---------- endereço: index.html#tema ou #tema/assunto ---------- */
 
   function escolhe(id) {
-    escolhido = id; sobre = null;
+    escolhido = id; sobre = null; pilota(null);
     corpo.classList.toggle('com-painel', !!id);
     if (id) { mostraPainel(id); enquadra(id); }
     destaca();

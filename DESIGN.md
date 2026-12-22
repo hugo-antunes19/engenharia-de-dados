@@ -39,6 +39,8 @@ Cor nunca é o único sinal: no mapa, obrigatório é linha cheia e "só ajuda" 
 
 - De longe, cada tema é uma pílula com o nome e a quantidade de assuntos. De perto ou escolhido, vira uma tabela com os assuntos, como num diagrama de entidades.
 - Ao passar o mouse ou escolher, o caminho acende da base para cima em verde, o que o tema abre aparece em âmbar e o resto apaga.
+- Com o mouse parado sobre um tema por 1,5 segundo (`ESPERA` em `assets/mapa.js`), ele abre e mostra os assuntos, sem clique. Ao sair, fecha.
+- Para andar: arrastar, setas do teclado ou o botão do scroll. Segurar e arrastar com ele move o mapa; um clique faz o mapa andar para o lado do mouse, até outro clique ou Esc.
 - A posição é calculada por `ferramentas/construir.py`: o que é obrigatório fica à esquerda de quem precisa dele. Uma ligação que pula colunas passa por um corredor entre os cartões, nunca por trás de um tema, e cada linha entra e sai em uma altura só dela. O campo `posicao` do YAML é exceção, para quando o resultado automático ficar ruim.
 - As medidas do cartão se repetem em `assets/mapa.css`, `assets/mapa.js` e `ferramentas/construir.py`. Mudou uma, mude as três.
 
