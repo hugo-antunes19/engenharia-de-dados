@@ -1,5 +1,6 @@
 """Testes do gerador: python -m unittest discover ferramentas"""
 import itertools
+import random
 import shutil
 import sys
 import tempfile
@@ -137,7 +138,7 @@ class Site(Base):
 
 class Posicoes(unittest.TestCase):
     def confere(self, temas):
-        lugar = c.distribui(temas)
+        lugar, vias = c.distribui(temas)
         for a, b in itertools.combinations(temas, 2):
             longe = abs(lugar[a][0] - lugar[b][0]) >= 250 or \
                 abs(lugar[a][1] - lugar[b][1]) >= (c.altura(temas[a]) + c.altura(temas[b])) / 2
@@ -145,7 +146,14 @@ class Posicoes(unittest.TestCase):
         for t in temas:
             for p in temas[t]["precisa"]:
                 self.assertLess(lugar[p][0], lugar[t][0], f"{p} deve ficar à esquerda de {t}")
-        return lugar
+        # Nenhuma ligação corre por trás de um tema que não faz parte dela.
+        for (de, ate), pontos in vias.items():
+            colunas = {lugar[t][0] for t in temas if min(lugar[de][0], lugar[ate][0]) < lugar[t][0] < max(lugar[de][0], lugar[ate][0])}
+            self.assertEqual({x for x, _ in pontos}, colunas, f"{de} e {ate}: falta um ponto de passagem")
+            for (x, y), t in itertools.product(pontos, temas):
+                if lugar[t][0] == x:
+                    self.assertGreater(abs(y - lugar[t][1]), c.altura(temas[t]) / 2, f"a ligação de {de} a {ate} passa por trás de {t}")
+        return lugar, vias
 
     def test_temas_do_site(self):
         temas = c.le_temas(c.RAIZ / "temas")
@@ -154,6 +162,13 @@ class Posicoes(unittest.TestCase):
     def test_quarenta_temas(self):
         self.confere({f"t{i}": {"nome": "", "precisa": [f"t{i // 3}"] if i > 4 else [], "ajuda": [f"t{i // 2}"] if i > 8 else [],
                                 "posicao": None, "assuntos": dict.fromkeys(range(i % 7))} for i in range(40)})
+
+    def test_nenhuma_coluna_empilha_temas_demais(self):
+        base = {"ajuda": [], "posicao": None, "assuntos": {}}
+        antes = {"raiz": [], **{f"t{i}": ["raiz"] for i in range(12)}, "fim": ["t11"]}
+        colunas = c.escolhe_colunas(antes, random.Random(7))
+        self.assertLessEqual(max(map(list(colunas.values()).count, colunas.values())), 5)
+        self.confere({t: base | {"precisa": p} for t, p in antes.items()})
 
     def test_ajuda_mutua_nao_trava(self):
         base = {"precisa": [], "posicao": None, "assuntos": {}}

@@ -28,7 +28,10 @@ CAMPOS_ASSUNTO = {"id", "nome", "descricao", "precisa", "pagina"}
 ID_VALIDO = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 # Medidas do mapa. CABECALHO e LINHA são as alturas usadas em assets/mapa.js.
-CABECALHO, LINHA, COLUNA, FOLGA, DESVIO = 52, 34, 560, 150, 24
+CABECALHO, LINHA, COLUNA = 52, 34, 860
+FOLGA, CORREDOR = 80, 44  # espaço entre dois cartões e entre duas linhas que passam por uma coluna
+TENTATIVAS = 60
+ATRACAO = .8  # puxa tudo de leve para o meio, para o mapa não ficar alto
 
 
 class Problemas(Exception):
@@ -202,102 +205,162 @@ def altura(tema):
     return CABECALHO + LINHA * len(tema["assuntos"])
 
 
-def distribui(temas):
-    """Escolhe x e y de cada tema: a coluna vem do nível de pré-requisito, a altura vem dos vizinhos."""
+def quem_vem_antes(temas):
+    """O que fica à esquerda de cada tema: o obrigatório e também o que só ajuda, se não criar uma volta."""
     antes = {t: list(temas[t]["precisa"]) for t in temas}
 
     def alcanca(de, ate):
         return de == ate or any(alcanca(p, ate) for p in antes[de])
 
-    # Só o obrigatório define a coluna. "ajuda" conta apenas para quem não tem nada obrigatório, e se não criar uma volta.
     for t in temas:
-        for a in temas[t]["ajuda"] if not temas[t]["precisa"] else []:
+        for a in temas[t]["ajuda"]:
             if not alcanca(a, t):
                 antes[t].append(a)
+    return antes
+
+
+def escolhe_colunas(antes, sorteio):
+    """Coluna de cada tema: à direita do que vem antes, perto do que se liga a ele e sem encher demais nenhuma."""
+    depois = {t: [o for o in antes if t in antes[o]] for t in antes}
 
     @functools.cache
-    def nivel(t):
-        return max((nivel(p) + 1 for p in antes[t]), default=0)
+    def cedo(t):
+        return max((cedo(p) + 1 for p in antes[t]), default=0)
 
-    ligacoes = [(*sorted((p, t), key=nivel), peso) for t in temas
-                for campo, peso in (("precisa", 10), ("ajuda", 4)) for p in temas[t][campo]]
-    colunas = [[] for _ in range(max(map(nivel, temas)) + 1)]
+    limite = max(4, math.isqrt(len(antes)) - 1)
+    ultima = max(max(map(cedo, antes)), math.ceil(len(antes) / limite))
+
+    def custo(coluna):
+        cheias = [0] * (ultima + 1)
+        for c in coluna.values():
+            cheias[c] += 1
+        return (sum(coluna[t] - coluna[p] for t in antes for p in antes[t])
+                + sum(12 * max(0, n - limite) ** 2 for n in cheias))
+
+    melhor = None
+    for _ in range(12):
+        coluna, mudou = {t: cedo(t) for t in antes}, True
+        while mudou:
+            mudou = False
+            for t in sorteio.sample(list(antes), len(antes)):
+                de = max((coluna[p] + 1 for p in antes[t]), default=0)
+                ate = min((coluna[o] - 1 for o in depois[t]), default=ultima)
+                nova = min(range(de, ate + 1), key=lambda c: (custo(coluna | {t: c}), c))
+                if custo(coluna | {t: nova}) < custo(coluna):
+                    coluna[t], mudou = nova, True
+        if melhor is None or custo(coluna) < custo(melhor):
+            melhor = coluna
+    usadas = sorted(set(melhor.values()))
+    return {t: usadas.index(c) for t, c in melhor.items()}
+
+
+def distribui(temas):
+    """Escolhe o lugar de cada tema e o caminho de cada ligação.
+
+    Devolve ({tema: (x, y)}, {(de, ate): [(x, y), ...]}). Uma ligação que pula colunas ganha um ponto de passagem em
+    cada uma delas, num corredor entre os cartões, para nunca correr por trás de um tema que não faz parte dela.
+    O sorteio é sempre o mesmo e nenhuma conta usa sum() com decimais (o resultado muda entre versões do Python),
+    então o mesmo YAML dá sempre o mesmo mapa.
+    """
+    sorteio = random.Random(7)
+    coluna = escolhe_colunas(quem_vem_antes(temas), sorteio)
+    camadas = [[] for _ in range(max(coluna.values()) + 1)]
     for t in temas:
-        colunas[nivel(t)].append(t)
+        camadas[coluna[t]].append(t)
 
-    def empilha(coluna, desejo):
-        ys, y = {}, 0
-        for i, t in enumerate(coluna):
-            if i:
-                y += (altura(temas[coluna[i - 1]]) + altura(temas[t])) // 2 + FOLGA
-            ys[t] = y
-        ajuste = sum(desejo[t] - ys[t] for t in coluna) // len(coluna)
-        return {t: v + ajuste for t, v in ys.items()}
+    # Cada ligação vira trechos entre colunas vizinhas. Um item é um tema ou um ponto de passagem (de, ate, coluna).
+    trechos, passagens = [], {}
+    for t in temas:
+        for campo, peso in (("precisa", 3), ("ajuda", 1)):
+            for p in temas[t][campo]:
+                a, b = sorted((p, t), key=coluna.get)
+                meio = [(p, t, c) for c in range(coluna[a] + 1, coluna[b])]
+                for item in meio:
+                    camadas[item[2]].append(item)
+                passagens[p, t] = meio if a == p else meio[::-1]
+                trechos += [(u, v, peso) for u, v in itertools.pairwise([a, *meio, b])]
+    vizinhos = {i: [] for camada in camadas for i in camada}
+    for a, b, peso in trechos:
+        vizinhos[a].append((b, peso))
+        vizinhos[b].append((a, peso))
+    camada_de = {i: n for n, camada in enumerate(camadas) for i in camada}
+    por_camada = [[(a, b, p) for a, b, p in trechos if camada_de[a] == n] for n in range(len(camadas) - 1)]
 
-    y = {}
-    for coluna in colunas:
-        y |= empilha(coluna, dict.fromkeys(coluna, 0))
-
-    # Pares de ligações que podem se cruzar e, para as que pulam colunas, os temas que ficam no caminho.
-    pares = [(a, b, c, d) for (a, b, _), (c, d, _) in itertools.combinations(ligacoes, 2)
-             if nivel(a) == nivel(c) and nivel(b) == nivel(d) and a != c and b != d]
-    rentes = [(a, b, c, peso) for a, b, peso in ligacoes for c in colunas[nivel(a)] if c not in (a, b)]
-    passagens = []
-    for a, b, _ in ligacoes:
-        for coluna in range(nivel(a) + 1, nivel(b)):
-            bordas = [((coluna - nivel(a)) * COLUNA + lado - 115) / ((nivel(b) - nivel(a)) * COLUNA - 230) for lado in (-170, 170)]
-            entra, sai = (t * t * (3 - 2 * t) for t in bordas)
-            passagens += [(a, b, c, entra, sai) for c in colunas[coluna]]
-
-    def custo(y):
-        """Quanto menor, melhor: linhas curtas, sem cruzamento, sem passar por trás de outro tema, mapa baixo."""
-        total = sum(peso * abs(y[a] - y[b]) for a, b, peso in ligacoes) + 5 * (max(y.values()) - min(y.values()))
-        total += sum(4000 for a, b, c, d in pares if (y[a] - y[c]) * (y[b] - y[d]) < 0)
-        # A linha que desce ou sobe ao lado de outro tema da mesma coluna fica rente a ele.
-        total += sum(300 * peso for a, b, c, peso in rentes if (y[c] - y[a]) * (y[c] - y[b]) < 0)
-        for a, b, c, entra, sai in passagens:
-            y1, y2 = (round(y[a] + (y[b] - y[a]) * t) for t in (entra, sai))
-            perto = 70 - max(0, min(y1, y2) - y[c], y[c] - max(y1, y2))
-            if perto > 0:
-                total += 3000 + 200 * perto
+    def cruzamentos(lugar, n):
+        total = 0
+        for (a, b, p), (c, d, q) in itertools.combinations(por_camada[n], 2):
+            if (lugar[a] - lugar[c]) * (lugar[b] - lugar[d]) < 0:
+                total += p + q
         return total
 
-    def folgado(t, novo, y):
-        return all(abs(novo - y[o]) >= (altura(temas[t]) + altura(temas[o])) / 2 + FOLGA
-                   for o in colunas[nivel(t)] if o != t)
+    def media(item, lugar, lado):
+        soma = pesos = 0
+        for v, peso in vizinhos[item]:
+            if not lado or camada_de[v] - camada_de[item] == lado:
+                soma += lugar[v] * peso
+                pesos += peso
+        return soma / pesos if pesos else lugar[item]
 
-    # Têmpera simulada: move um tema por vez e, no começo, aceita pioras para não travar num desenho ruim.
-    # O sorteio é sempre o mesmo e as contas são com inteiros (somas de decimais mudam entre versões do Python),
-    # então o mesmo YAML dá sempre o mesmo mapa.
-    sorteio, nomes, passos = random.Random(7), list(temas), 16000
-    valor = custo(y)
-    melhor = (valor, y)
-    for passo in range(passos):
-        calor = 500 * (0.004 ** (passo / passos))
-        t = sorteio.choice(nomes)
-        coluna = colunas[nivel(t)]
-        if len(coluna) > 1 and sorteio.random() < 0.3:
-            ordem = sorted(coluna, key=y.get)
-            i, j = sorteio.sample(range(len(ordem)), 2)
-            ordem[i], ordem[j] = ordem[j], ordem[i]
-            novo = y | empilha(ordem, dict.fromkeys(coluna, sum(y[c] for c in coluna) // len(coluna)))
-        else:
-            destino = y[t] + round(sorteio.gauss(0, 30 + calor))
-            if not folgado(t, destino, y):
-                continue
-            novo = y | {t: destino}
-        novo_valor = custo(novo)
-        if novo_valor < valor or sorteio.random() < math.exp((valor - novo_valor) / (10 * calor)):
-            valor, y = novo_valor, novo
-            if valor < melhor[0]:
-                melhor = (valor, y)
-    y = melhor[1]
+    def ordena():
+        """Uma tentativa de ordem em cada coluna: vai e volta aproximando vizinhos, depois troca pares que se cruzam."""
+        ordem = [sorteio.sample(c, len(c)) for c in camadas]
+        lugar = {i: n for c in ordem for n, i in enumerate(c)}
+        for volta in range(10):
+            lado = 1 if volta % 2 else -1
+            for n in range(len(ordem))[::-lado]:
+                ordem[n].sort(key=lambda i: media(i, lugar, lado))
+                lugar.update((i, k) for k, i in enumerate(ordem[n]))
+        mudou = True
+        while mudou:
+            mudou = False
+            for n, c in enumerate(ordem):
+                perto = [m for m in (n - 1, n) if 0 <= m < len(por_camada)]
+                for k in range(len(c) - 1):
+                    antes = sum(cruzamentos(lugar, m) for m in perto)
+                    lugar[c[k]], lugar[c[k + 1]] = k + 1, k
+                    if sum(cruzamentos(lugar, m) for m in perto) < antes:
+                        c[k], c[k + 1], mudou = c[k + 1], c[k], True
+                    else:
+                        lugar[c[k]], lugar[c[k + 1]] = k, k + 1
+        return sum(cruzamentos(lugar, n) for n in range(len(por_camada))), ordem
 
-    lugar = {}
-    for n, coluna in enumerate(colunas):
-        for i, t in enumerate(sorted(coluna, key=y.get)):
-            desvio = 0 if len(coluna) == 1 else DESVIO * (1 if i % 2 else -1)
-            lugar[t] = (round(n * COLUNA + desvio), round(y[t]))
+    def distancia(a, b):
+        cartoes = [i for i in (a, b) if i in temas]
+        return sum(altura(temas[i]) for i in cartoes) // 2 + (CORREDOR, CORREDOR + 14, FOLGA)[len(cartoes)]
+
+    def empilha(camada, desejo):
+        """Coloca cada item o mais perto possível do desejado, na ordem dada e com a distância mínima entre eles."""
+        blocos, recuo = [], 0  # bloco: [soma dos desejos, quantidade, itens]
+        recuos = {}
+        for n, i in enumerate(camada):
+            recuo += distancia(camada[n - 1], i) if n else 0
+            recuos[i] = recuo
+            blocos.append([desejo[i] - recuo, 1, [i]])
+            while len(blocos) > 1 and blocos[-2][0] / blocos[-2][1] > blocos[-1][0] / blocos[-1][1]:
+                soma, quantos, itens = blocos.pop()
+                blocos[-1][0] += soma
+                blocos[-1][1] += quantos
+                blocos[-1][2] += itens
+        return {i: soma / quantos + recuos[i] for soma, quantos, itens in blocos for i in itens}
+
+    def alturas(ordem):
+        y = {}
+        for camada in ordem:
+            y |= empilha(camada, dict.fromkeys(camada, 0))
+        for volta in range(60):
+            for camada in ordem if volta % 2 else ordem[::-1]:
+                y |= empilha(camada, {i: media(i, y, 0) * ATRACAO for i in camada})
+        return {i: round(v) for i, v in y.items()}
+
+    def custo(y):
+        """Quanto menor, melhor: linhas retas e mapa baixo."""
+        return sum(p * abs(y[a] - y[b]) for a, b, p in trechos) + 12 * (max(y.values()) - min(y.values()))
+
+    tentativas = sorted((ordena() for _ in range(TENTATIVAS)), key=lambda t: t[0])
+    y = min((alturas(ordem) for cruz, ordem in tentativas[:8]), key=custo)
+    centro = (max(y.values()) + min(y.values())) // 2
+    lugar = {t: (coluna[t] * COLUNA, y[t] - centro) for t in temas}
+    vias = {par: [(i[2] * COLUNA, y[i] - centro) for i in meio] for par, meio in passagens.items()}
 
     erros = []
     for t, tema in temas.items():
@@ -309,7 +372,7 @@ def distribui(temas):
                 erros.append(f"temas/{t}.yaml: a 'posicao' deixa o tema em cima de '{o}'. Afaste ou apague o campo.")
     if erros:
         raise Problemas(erros)
-    return lugar
+    return lugar, vias
 
 
 # ---------- páginas ----------
@@ -458,7 +521,7 @@ def constroi(raiz=RAIZ, destino=None):
     destino = destino or raiz / "_site"
     conteudos = raiz / "conteudos"
     temas = le_temas(raiz / "temas")
-    lugar = distribui(temas)
+    lugar, vias = distribui(temas)
     donos = liga_paginas(temas, conteudos)
 
     novo = destino.with_name(destino.name + ".novo")
@@ -469,6 +532,7 @@ def constroi(raiz=RAIZ, destino=None):
 
     dados = [{"id": t["id"], "nome": t["nome"], "desc": t["desc"], "x": lugar[t["id"]][0], "y": lugar[t["id"]][1],
               "central": t["central"], "pub": t["pub"], "url": t["url"], "precisa": t["precisa"], "ajuda": t["ajuda"],
+              "vias": {p: vias[p, t["id"]] for p in t["precisa"] + t["ajuda"] if vias[p, t["id"]]},
               "assuntos": [{k: a[k] for k in ("id", "nome", "desc", "precisa", "pub", "url")} for a in t["assuntos"].values()]}
              for t in temas.values()]
     (novo / "assets" / "temas.js").write_text(

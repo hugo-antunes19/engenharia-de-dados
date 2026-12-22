@@ -6,7 +6,8 @@
   const cx = malha.getContext('2d'), corpo = document.body;
   const semMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const LARGURA = 230, CABECALHO = 52, LINHA = 34; // iguais em mapa.css e construir.py
-  const ZOOM_ABRE = .95, ZOOM_MAX = 1.8, PAINEL = 390;
+  const FECHADO = 190; // largura do cartão quando mostra só o nome
+  const ZOOM_ABRE = .8, ZOOM_MAX = 1.8, PAINEL = 390;
 
   const limita = (v, min, max) => Math.max(min, Math.min(max, v));
   const mistura = (a, b, t) => a + (b - a) * t;
@@ -44,14 +45,14 @@
       t.assuntos.map(a => `<li><button type="button" data-id="${a.id}" class="${a.pub ? 'publicado' : ''}" tabindex="-1">${escapa(a.nome)}</button></li>`).join('')}</ul>`;
     nos.append(el);
     // abre: 0 (só o nome) a 1 (com os assuntos). sx, sy e escala são recalculados a cada quadro.
-    return { id: t.id, el, lista: el.lastChild, x: t.x, y: t.y, linhas: t.assuntos.length, abre: 0, dx: 0, dy: 0, fase: Math.random() * 6 };
+    return { id: t.id, el, lista: el.lastChild, x: t.x, y: t.y, vias: t.vias, linhas: t.assuntos.length, abre: 0, dx: 0, dy: 0, fase: Math.random() * 6 };
   });
   const cartao = Object.fromEntries(cartoes.map(c => [c.id, c]));
   const botao = Object.fromEntries([...nos.querySelectorAll('[data-id]')].map(b => [b.dataset.id, b]));
 
   /* ---------- câmera ---------- */
 
-  const xs = TEMAS.map(t => t.x), ys = TEMAS.map(t => t.y);
+  const xs = TEMAS.map(t => t.x), ys = TEMAS.flatMap(t => [t.y, ...Object.values(t.vias).flat().map(p => p[1])]);
   const borda = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
   let L = 0, A = 0; // largura e altura da tela
   let camera = { x: 0, y: 0, k: .7 }, destino = { ...camera }, ancora = null, vx = 0, vy = 0;
@@ -61,12 +62,12 @@
   function mapaInteiro() {
     if (estreito()) {
       const centrais = TEMAS.filter(t => t.central), inicio = (centrais.length ? centrais : TEMAS).reduce((a, b) => b.x < a.x ? b : a);
-      return { x: inicio.x + 190, y: inicio.y, k: .52 };
+      return { x: inicio.x + 190, y: inicio.y, k: .4 };
     }
     const k = Math.min((L - 90) / (borda.x1 - borda.x0 + 290), (A - 215) / (borda.y1 - borda.y0 + 90), .93);
     return { x: (borda.x0 + borda.x1) / 2, y: (borda.y0 + borda.y1) / 2 - 22 / k, k };
   }
-  const zoomMin = () => Math.min(estreito() ? .3 : .42, mapaInteiro().k);
+  const zoomMin = () => Math.min(estreito() ? .2 : .42, mapaInteiro().k);
 
   function mede() {
     const primeira = !L, densidade = Math.min(2, devicePixelRatio || 1);
@@ -97,7 +98,8 @@
     const grupo = [...cadeia(id).keys(), ...abertosPor(id), ...itens[id].ajuda].map(i => cartao[itens[i].tema]);
     const gx = grupo.map(c => c.x), gy = grupo.map(c => c.y);
     const x0 = Math.min(...gx), x1 = Math.max(...gx), y0 = Math.min(...gy), y1 = Math.max(...gy);
-    const k = limita(Math.min((L - PAINEL - 270) / (x1 - x0 || 1), (A - 380) / (y1 - y0 || 1)), Math.min(.42, mapaInteiro().k), 1.1);
+    const minimo = Math.min(.42, (L - PAINEL - 195) / (borda.x1 - borda.x0 || 1)); // a trilha mais longa cabe ao lado do painel
+    const k = limita(Math.min((L - PAINEL - 195) / (x1 - x0 || 1), (A - 380) / (y1 - y0 || 1)), minimo, 1.1);
     voa((x0 + x1) / 2, (y0 + y1) / 2, k);
   }
 
@@ -188,31 +190,64 @@
   function caixa(id) {
     const i = itens[id], c = cartao[i.tema], e = c.escala;
     const y = i.assunto ? CABECALHO / 2 + c.abre * (CABECALHO / 2 + (i.ordem + .5) * LINHA) : CABECALHO / 2;
-    return { c, e, esq: c.sx, dir: c.sx + LARGURA * e, topo: c.sy, base: c.sy + c.altura * e, y: c.sy + y * e };
+    return { c, e, esq: c.sx, dir: c.sx + c.largura * e, topo: c.sy, base: c.sy + c.altura * e, y: c.sy + y * e };
   }
-  // Curva de Bézier entre dois itens: [x0, y0, cx0, cy0, cx1, cy1, x1, y1].
+
+  // Cada ligação entre temas sai e chega em uma altura só dela, para duas linhas não virarem uma.
+  const porta = {};
+  for (const t of TEMAS) {
+    const lados = { esq: [], dir: [] };
+    const anota = (outro, vias, chave) => { const [x, y] = vias || [outro.x, outro.y]; lados[outro.x < t.x ? 'esq' : 'dir'].push({ chave, inclina: (y - t.y) / Math.abs(x - t.x) }); };
+    for (const de of [...t.precisa, ...t.ajuda]) anota(cartao[de], t.vias[de] && t.vias[de].at(-1), `${de}>${t.id}:fim`);
+    for (const o of TEMAS) if ([...o.precisa, ...o.ajuda].includes(t.id)) anota(o, o.vias[t.id] && o.vias[t.id][0], `${t.id}>${o.id}:inicio`);
+    for (const lado of Object.values(lados)) {
+      const passo = Math.min(11, 36 / lado.length);
+      lado.sort((a, b) => a.inclina - b.inclina).forEach((l, i) => { porta[l.chave] = (i - (lado.length - 1) / 2) * passo; });
+    }
+  }
+
+  // Caminho entre dois itens: uma lista de curvas de Bézier [x0, y0, cx0, cy0, cx1, cy1, x1, y1], uma depois da outra.
   function curva(de, ate) {
-    const a = caixa(de), b = caixa(ate);
-    if (a.c === b.c) { const f = 34 * a.e; return [a.esq, a.y, a.esq - f, a.y, b.esq - f, b.y, b.esq - 2, b.y]; }
-    if (b.esq > a.dir - 20) { const f = Math.max(36, (b.esq - a.dir) * .5); return [a.dir, a.y, a.dir + f, a.y, b.esq - f, b.y, b.esq - 3, b.y]; }
-    if (a.esq > b.dir - 20) { const f = Math.max(36, (a.esq - b.dir) * .5); return [a.esq, a.y, a.esq - f, a.y, b.dir + f, b.y, b.dir + 3, b.y]; }
-    const ax = (a.esq + a.dir) / 2, bx = (b.esq + b.dir) / 2, sobe = a.topo > b.topo;
-    const y0 = sobe ? a.topo : a.base, y1 = sobe ? b.base + 3 : b.topo - 3, f = (y1 - y0) * .5;
-    return [ax, y0, ax, y0 + f, bx, y1 - f, bx, y1];
+    const a = caixa(de), b = caixa(ate), deTema = itens[de].tema, ateTema = itens[ate].tema;
+    if (a.c === b.c) { const f = 34 * a.e; return [[a.esq, a.y, a.esq - f, a.y, b.esq - f, b.y, b.esq - 2, b.y]]; }
+    const direita = b.c.x > a.c.x, sinal = direita ? 1 : -1;
+    if (a.c.x === b.c.x) {
+      const x = Math.max(a.dir, b.dir), f = 60 * a.e;
+      return [[a.dir, a.y, x + f, a.y, x + f, b.y, b.dir + 3, b.y]];
+    }
+    const desvia = (chave, e) => itens[ate].assunto ? 0 : (porta[`${de}>${ate}:${chave}`] || 0) * e;
+    const paradas = [[direita ? a.dir : a.esq, a.y + desvia('inicio', a.e)]], meia = Math.max(FECHADO / 2 * tamanhoFechado(camera.k), LARGURA / 2 * camera.k);
+    for (const [vx, vy] of cartao[ateTema].vias[deTema] || []) {
+      const x = L / 2 + (vx - camera.x) * camera.k, y = A / 2 + (vy - camera.y) * camera.k;
+      paradas.push([x - meia * sinal, y], [x + meia * sinal, y]);
+    }
+    paradas.push([direita ? b.esq - 3 : b.dir + 3, b.y + desvia('fim', b.e)]);
+    return paradas.slice(1).map(([x1, y1], i) => {
+      const [x0, y0] = paradas[i], f = (x1 - x0) * .5;
+      return [x0, y0, x0 + f, y0, x1 - f, y1, x1, y1];
+    });
   }
-  function ponto(p, t) {
+  function pontoDaCurva(p, t) {
     const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
     return [a * p[0] + b * p[2] + c * p[4] + d * p[6], a * p[1] + b * p[3] + c * p[5] + d * p[7]];
   }
-  function traco(p, estilo, espessura, { ate = 1, tracejado = false } = {}) {
+  // Ponto do caminho inteiro, com t de 0 a 1 proporcional ao tamanho de cada curva.
+  function ponto(caminho, t) {
+    const tamanhos = caminho.map(p => Math.hypot(p[6] - p[0], p[7] - p[1]));
+    let resta = t * tamanhos.reduce((a, b) => a + b, 0), i = 0;
+    while (i < caminho.length - 1 && resta > tamanhos[i]) resta -= tamanhos[i++];
+    return pontoDaCurva(caminho[i], Math.min(1, resta / (tamanhos[i] || 1)));
+  }
+  function traco(caminho, estilo, espessura, { ate = 1, tracejado = false } = {}) {
     cx.strokeStyle = estilo; cx.lineWidth = espessura; cx.setLineDash(tracejado ? [7, 7] : []);
-    cx.beginPath(); cx.moveTo(p[0], p[1]);
-    if (ate >= 1) cx.bezierCurveTo(...p.slice(2));
-    else for (let i = 1; i <= 26; i++) cx.lineTo(...ponto(p, i / 26 * ate));
+    const pontos = 26 * caminho.length;
+    cx.beginPath(); cx.moveTo(caminho[0][0], caminho[0][1]);
+    if (ate >= 1) for (const p of caminho) cx.bezierCurveTo(...p.slice(2));
+    else for (let i = 1; i <= pontos; i++) cx.lineTo(...ponto(caminho, i / pontos * ate));
     cx.stroke(); cx.setLineDash([]);
   }
-  function seta(p, estilo, tamanho) {
-    const x = p[6], y = p[7], [a, b] = ponto(p, .94), angulo = Math.atan2(y - b, x - a);
+  function seta(caminho, estilo, tamanho) {
+    const p = caminho.at(-1), x = p[6], y = p[7], [a, b] = pontoDaCurva(p, .94), angulo = Math.atan2(y - b, x - a);
     cx.fillStyle = estilo; cx.beginPath(); cx.moveTo(x, y);
     for (const abre of [-.45, .45]) cx.lineTo(x - tamanho * Math.cos(angulo + abre), y - tamanho * Math.sin(angulo + abre));
     cx.fill();
@@ -238,6 +273,20 @@
     } else { camera.x = mistura(camera.x, destino.x, f); camera.y = mistura(camera.y, destino.y, f); }
   }
 
+  const tamanhoFechado = k => limita(k / .3, .6, 1);
+
+  // De longe, dois cartões abertos na mesma coluna não cabem nos seus lugares: cada um cede metade do espaço que falta.
+  const colunas = [...new Set(TEMAS.map(t => t.x))].map(x => cartoes.filter(c => c.x === x).sort((a, b) => a.y - b.y));
+  function afasta(abertos) {
+    let fim = -Infinity, desceu = 0;
+    for (const c of abertos) {
+      const desce = Math.max(0, fim + 10 - c.sy);
+      c.sy += desce; desceu = Math.max(desceu, desce);
+      fim = c.sy + c.altura * c.escala;
+    }
+    for (const c of abertos) c.sy -= desceu / 2;
+  }
+
   function moveCartoes(agora, f) {
     const abertos = new Set(!escolhido ? [] : itens[escolhido].assunto ? [...cadeia(escolhido).keys()].map(i => itens[i].tema) : [escolhido]);
     const k = camera.k;
@@ -246,11 +295,13 @@
       c.abre = Math.abs(quer - c.abre) < .004 ? quer : mistura(c.abre, quer, f);
       if (c.abre !== antes || c.altura === undefined) {
         c.altura = CABECALHO + c.linhas * LINHA * c.abre;
+        c.largura = mistura(FECHADO, LARGURA, c.abre);
+        c.el.style.width = `${c.largura}px`;
         c.lista.style.height = `${c.linhas * LINHA * c.abre}px`;
         const visivel = c.abre > .5;
         if (visivel !== c.visivel) { c.visivel = visivel; c.lista.querySelectorAll('button').forEach(b => { b.tabIndex = visivel ? 0 : -1; }); }
       }
-      const fechado = limita(k / .55, .5, 1), aberto = Math.min(1.7, Math.max(k, limita(k * 1.6, .7, .95)));
+      const fechado = tamanhoFechado(k), aberto = Math.min(1.7, Math.max(k, limita(k * 1.6, .7, .95)));
       c.escala = mistura(fechado, aberto, c.abre);
       let x = L / 2 + (c.x - camera.x) * k, y = A / 2 + (c.y - camera.y) * k;
       if (!semMovimento) { // atração pelo mouse e um leve flutuar
@@ -259,9 +310,10 @@
         const flutua = 3 * (1 - c.abre);
         x += c.dx + Math.sin(agora / 1700 + c.fase) * flutua; y += c.dy + Math.cos(agora / 2100 + c.fase) * flutua;
       }
-      c.sx = x - LARGURA * c.escala / 2; c.sy = y - c.altura * c.escala / 2;
-      c.el.style.transform = `translate(${c.sx.toFixed(2)}px,${c.sy.toFixed(2)}px) scale(${c.escala.toFixed(4)})`;
+      c.sx = x - c.largura * c.escala / 2; c.sy = y - c.altura * c.escala / 2;
     }
+    for (const coluna of colunas) afasta(coluna.filter(c => c.abre > .01));
+    for (const c of cartoes) c.el.style.transform = `translate(${c.sx.toFixed(2)}px,${c.sy.toFixed(2)}px) scale(${c.escala.toFixed(4)})`;
   }
 
   // Malha de pontos que se abre em volta do mouse.
@@ -284,7 +336,7 @@
     luz.addColorStop(0, cor('verde', .85 * rato.forca)); luz.addColorStop(1, cor('verde', 0));
     ligacoes.forEach(({ de, ate, tracejado }, i) => {
       const p = curva(de, ate), forca = foco ? .22 : .62;
-      traco(p, cor('suave', forca * (tracejado ? .75 : 1)), 1.6, { tracejado }); seta(p, cor('suave', forca + .1), 9);
+      traco(p, cor('suave', forca * (tracejado ? .6 : 1)), 1.6, { tracejado }); seta(p, cor('suave', forca + .1), 9);
       if (foco) return;
       traco(p, luz, 2.2, { tracejado });
       if (!tracejado && !semMovimento) bolinha(...ponto(p, (agora / 5200 + i * .37) % 1), 3, cor('verde', .9));

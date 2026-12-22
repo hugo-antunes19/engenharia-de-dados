@@ -14,7 +14,7 @@ Um **website estático** (GitHub Pages) para divulgar conhecimento sobre engenha
 
 O conteúdo é organizado **por tema, não por livro**. Os YAMLs de `temas/` são a referência: eles definem os temas, os assuntos e os pré-requisitos, e o mapa é montado a partir deles.
 
-- Todas as áreas ficam no mesmo nível (ciclo de vida, arquitetura, modelagem, DataOps, orquestração, segurança, governança, engenharia de software, internos de bancos). Não use "pilares" nem "elementos subjacentes": nenhuma área é secundária.
+- Todas as áreas ficam no mesmo nível, das etapas do ciclo de vida (ingestão, armazenamento, transformação) às que atravessam todas (arquitetura, segurança, governança). A lista completa é a pasta `temas/`. Não use "pilares" nem "elementos subjacentes": nenhuma área é secundária.
 - Cada área tem um hub em `conteudos/<area>/index.html` com a visão geral e links para as páginas que aprofundam (`conteudos/<area>/<tema>/index.html`).
 - Do geral para o específico: o hub dá o mapa, a página específica aprofunda.
 - Ligue as áreas entre si quando se tocam (por exemplo, Transformação → Modelagem, Orquestração).
@@ -33,6 +33,17 @@ ferramentas/construir.py        confere tudo e gera o site em _site/
 
 `_site/` e `assets/temas.js` são gerados. Não edite nem versione.
 
+## Tamanho de cada tema e assunto
+
+O mapa tem só dois níveis, e as páginas têm tamanho parecido em qualquer lugar dele. **Aprofundar é criar mais assuntos ou mais temas, nunca uma página maior.** Armazenamento, por exemplo, continua em Formatos de tabela e em Motores analíticos.
+
+- **Assunto é uma página que responde a uma pergunta.** Entre 2.000 e 3.000 palavras, com 4 a 7 seções de conteúdo, fora "Em resumo", "Para pensar" e "Fontes".
+- **Tema é um grupo de 6 a 8 assuntos.** A página dele (hub) segue o mesmo tamanho: dá a visão geral e deixa o detalhe para os assuntos.
+- **Divida** quando a página passar de 3.500 palavras, responder a duas perguntas ou tiver uma seção que alguém procuraria sozinha. Tema com mais de 8 assuntos vira dois temas.
+- **Junte** quando faltar conteúdo para 1.500 palavras ou quando não der para explicar um assunto sem o outro, como DAGs e dependências.
+- **O assunto é o conceito, não a ferramenta.** Spark, Kafka, dbt e Airflow entram na descrição e nos exemplos. Ferramenta só vira assunto quando a pergunta é a comparação, como Delta, Iceberg e Hudi.
+- **Cada conceito tem uma casa só.** Outro tema que precise dele aponta com `precisa` ou com um link.
+
 ## Como adicionar ou atualizar um tema
 
 O nome do arquivo é o id do tema e o nome da pasta em `conteudos/`: letras minúsculas, sem acento, com hífen.
@@ -46,14 +57,14 @@ precisa: [ciclo-de-vida]          # temas obrigatórios antes deste
 ajuda: [engenharia-de-software]   # temas que ajudam, mas não são obrigatórios
 posicao: {x: 560, y: 0}           # opcional e raro: fixa o lugar no mapa
 assuntos:
-  - id: dependencias
-    nome: Dependências
-    descricao: O que precisa terminar antes de cada tarefa começar.
-    precisa: [ciclo-de-vida/transformacao]   # assunto de outro tema: tema/assunto
   - id: dags
-    nome: DAGs
-    descricao: O desenho das tarefas, sem voltas.
-    precisa: [dependencias]                  # assunto do mesmo tema: só o id
+    nome: DAGs e dependências
+    descricao: O desenho das tarefas e do que precisa terminar antes de cada uma, sem voltas.
+    precisa: [engenharia-de-software/codigo-de-pipeline]   # assunto de outro tema: tema/assunto
+  - id: agendamento
+    nome: Agendamento
+    descricao: Rodar por horário, por evento ou quando o dado chega.
+    precisa: [dags]                          # assunto do mesmo tema: só o id
     pagina: outra-pasta/#trecho              # opcional: quando a página não é conteudos/<tema>/<id>/
 ```
 

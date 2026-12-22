@@ -17,7 +17,7 @@ assuntos:
   - id: dags
     nome: DAGs
     descricao: O desenho das tarefas, sem voltas.
-    precisa: [ciclo-de-vida/transformacao]
+    precisa: [engenharia-de-software/codigo-de-pipeline]
 ```
 
 A cada push na `main`, o GitHub Actions lê esses arquivos, confere tudo e publica o site. O lugar de cada tema no mapa, as ligações, a marca de "já publicado" e o bloco de pré-requisitos das páginas são gerados.
