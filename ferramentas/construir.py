@@ -220,7 +220,7 @@ def distribui(temas):
         return max((nivel(p) + 1 for p in antes[t]), default=0)
 
     ligacoes = [(*sorted((p, t), key=nivel), peso) for t in temas
-                for campo, peso in (("precisa", 1.0), ("ajuda", 0.4)) for p in temas[t][campo]]
+                for campo, peso in (("precisa", 10), ("ajuda", 4)) for p in temas[t][campo]]
     colunas = [[] for _ in range(max(map(nivel, temas)) + 1)]
     for t in temas:
         colunas[nivel(t)].append(t)
@@ -229,9 +229,9 @@ def distribui(temas):
         ys, y = {}, 0
         for i, t in enumerate(coluna):
             if i:
-                y += (altura(temas[coluna[i - 1]]) + altura(temas[t])) / 2 + FOLGA
+                y += (altura(temas[coluna[i - 1]]) + altura(temas[t])) // 2 + FOLGA
             ys[t] = y
-        ajuste = sum(desejo[t] - ys[t] for t in coluna) / len(coluna)
+        ajuste = sum(desejo[t] - ys[t] for t in coluna) // len(coluna)
         return {t: v + ajuste for t, v in ys.items()}
 
     y = {}
@@ -251,15 +251,15 @@ def distribui(temas):
 
     def custo(y):
         """Quanto menor, melhor: linhas curtas, sem cruzamento, sem passar por trás de outro tema, mapa baixo."""
-        total = sum(peso * abs(y[a] - y[b]) for a, b, peso in ligacoes) + 0.5 * (max(y.values()) - min(y.values()))
-        total += sum(400 for a, b, c, d in pares if (y[a] - y[c]) * (y[b] - y[d]) < 0)
+        total = sum(peso * abs(y[a] - y[b]) for a, b, peso in ligacoes) + 5 * (max(y.values()) - min(y.values()))
+        total += sum(4000 for a, b, c, d in pares if (y[a] - y[c]) * (y[b] - y[d]) < 0)
         # A linha que desce ou sobe ao lado de outro tema da mesma coluna fica rente a ele.
         total += sum(300 * peso for a, b, c, peso in rentes if (y[c] - y[a]) * (y[c] - y[b]) < 0)
         for a, b, c, entra, sai in passagens:
-            y1, y2 = y[a] + (y[b] - y[a]) * entra, y[a] + (y[b] - y[a]) * sai
+            y1, y2 = (round(y[a] + (y[b] - y[a]) * t) for t in (entra, sai))
             perto = 70 - max(0, min(y1, y2) - y[c], y[c] - max(y1, y2))
             if perto > 0:
-                total += 300 + 20 * perto
+                total += 3000 + 200 * perto
         return total
 
     def folgado(t, novo, y):
@@ -267,7 +267,8 @@ def distribui(temas):
                    for o in colunas[nivel(t)] if o != t)
 
     # Têmpera simulada: move um tema por vez e, no começo, aceita pioras para não travar num desenho ruim.
-    # O sorteio é sempre o mesmo, então o mesmo YAML dá sempre o mesmo mapa.
+    # O sorteio é sempre o mesmo e as contas são com inteiros (somas de decimais mudam entre versões do Python),
+    # então o mesmo YAML dá sempre o mesmo mapa.
     sorteio, nomes, passos = random.Random(7), list(temas), 16000
     valor = custo(y)
     melhor = (valor, y)
@@ -279,14 +280,14 @@ def distribui(temas):
             ordem = sorted(coluna, key=y.get)
             i, j = sorteio.sample(range(len(ordem)), 2)
             ordem[i], ordem[j] = ordem[j], ordem[i]
-            novo = y | empilha(ordem, dict.fromkeys(coluna, sum(y[c] for c in coluna) / len(coluna)))
+            novo = y | empilha(ordem, dict.fromkeys(coluna, sum(y[c] for c in coluna) // len(coluna)))
         else:
-            destino = y[t] + sorteio.gauss(0, 30 + calor)
+            destino = y[t] + round(sorteio.gauss(0, 30 + calor))
             if not folgado(t, destino, y):
                 continue
             novo = y | {t: destino}
         novo_valor = custo(novo)
-        if novo_valor < valor or sorteio.random() < math.exp((valor - novo_valor) / calor):
+        if novo_valor < valor or sorteio.random() < math.exp((valor - novo_valor) / (10 * calor)):
             valor, y = novo_valor, novo
             if valor < melhor[0]:
                 melhor = (valor, y)
