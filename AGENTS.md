@@ -1,10 +1,10 @@
 # Engenharia de Dados: instruções do projeto
 
-Este arquivo é a fonte única de instruções para qualquer agente (Claude, Codex, Gemini e outros). `CLAUDE.md` e `GEMINI.md` só importam este arquivo: edite aqui, não lá.
+Este arquivo é a fonte única de instruções para qualquer agente (Claude, Codex, Gemini e outros). `CLAUDE.md` e `GEMINI.md` só importam este arquivo: edite aqui, não lá. As regras visuais ficam em `DESIGN.md`: leia antes de mexer em aparência.
 
 ## O que é este projeto
 
-Um **website estático** (GitHub Pages) para divulgar conhecimento sobre engenharia de dados de forma geral. Funciona como um blog e um site de consulta: alguém chega por um tema, lê e entende.
+Um **website estático** (GitHub Pages) para divulgar conhecimento sobre engenharia de dados de forma geral. Funciona como um blog e um site de consulta: alguém chega por um tema, lê e entende. A página inicial é um mapa dos temas e de seus pré-requisitos.
 
 - Público: quem está aprendendo engenharia de dados (estudantes, devs migrando de área). Assuma conhecimento básico de programação e SQL, nada além disso.
 - Idioma: português do Brasil, em tom didático e direto. Termos técnicos consagrados ficam em inglês, com a tradução na primeira menção, por exemplo "pipeline (fluxo de dados)".
@@ -12,29 +12,64 @@ Um **website estático** (GitHub Pages) para divulgar conhecimento sobre engenha
 
 ## Estrutura
 
-O conteúdo é organizado **por tema, não por livro**. A árvore de áreas está no `README.md` e é a referência.
+O conteúdo é organizado **por tema, não por livro**. Os YAMLs de `temas/` são a referência: eles definem os temas, os assuntos e os pré-requisitos, e o mapa é montado a partir deles.
 
 - Todas as áreas ficam no mesmo nível (ciclo de vida, arquitetura, modelagem, DataOps, orquestração, segurança, governança, engenharia de software, internos de bancos). Não use "pilares" nem "elementos subjacentes": nenhuma área é secundária.
 - Cada área tem um hub em `conteudos/<area>/index.html` com a visão geral e links para as páginas que aprofundam (`conteudos/<area>/<tema>/index.html`).
 - Do geral para o específico: o hub dá o mapa, a página específica aprofunda.
 - Ligue as áreas entre si quando se tocam (por exemplo, Transformação → Modelagem, Orquestração).
 - `conteudos/banco-de-dados/` só guarda redirecionamentos para `internos-de-bancos/`. Não ponha conteúdo lá.
-- Uma área nova ganha uma pasta em `conteudos/`, uma seção `<h2>` em `index.html` e uma entrada na árvore do `README.md`.
+- Uma área nova é um arquivo novo em `temas/`. A pasta em `conteudos/` pode vir depois.
 
 ```
-index.html                      página inicial (índice dos conteúdos, agrupado por área)
-conteudos/<area>/index.html     hub da área
-conteudos/<area>/<tema>/        cada conteúdo numa pasta própria, com seu index.html
-.nojekyll                       serve os arquivos como estão, sem processamento Jekyll
+temas/<tema>.yaml               um arquivo por tema: assuntos e pré-requisitos
+conteudos/<tema>/index.html     página do tema (hub)
+conteudos/<tema>/<assunto>/     página de um assunto, com seu index.html
+index.html                      página inicial: a casca do mapa
+assets/                         CSS, JS e letras compartilhados
+ferramentas/construir.py        confere tudo e gera o site em _site/
+.github/workflows/publicar.yml  publica a cada push na main
 ```
 
-## Como adicionar ou atualizar um conteúdo
+`_site/` e `assets/temas.js` são gerados. Não edite nem versione.
 
-1. Crie ou edite `conteudos/<area>/<tema>/index.html`. A página é autocontida, com HTML, CSS e JS inline e sem build. Não adicione frameworks, bundlers nem dependências externas.
-2. Reaproveite a identidade visual de `index.html`: variáveis CSS `--navy`, `--orange`, `--bg` etc., títulos em serifa e texto em Lato/system-ui.
-3. Toda página tem um link "← Início" para a página inicial (caminho relativo: `../../` num hub, `../../../` numa página de tema). Páginas de tema também linkam para o hub da área.
-4. Acrescente ou atualize o card em `index.html` com uma tag do tipo (`Visão geral`, `Aula interativa`, `Guia prático`, `Análise crítica`, `Perguntas e respostas`…).
-5. Atualize a tabela de conteúdos do `README.md`.
+## Como adicionar ou atualizar um tema
+
+O nome do arquivo é o id do tema e o nome da pasta em `conteudos/`: letras minúsculas, sem acento, com hífen.
+
+```yaml
+# temas/orquestracao.yaml
+nome: Orquestração
+descricao: Fazer cada etapa rodar na hora certa e na ordem certa.
+central: true                     # opcional: destaca o tema no mapa
+precisa: [ciclo-de-vida]          # temas obrigatórios antes deste
+ajuda: [engenharia-de-software]   # temas que ajudam, mas não são obrigatórios
+posicao: {x: 560, y: 0}           # opcional e raro: fixa o lugar no mapa
+assuntos:
+  - id: dependencias
+    nome: Dependências
+    descricao: O que precisa terminar antes de cada tarefa começar.
+    precisa: [ciclo-de-vida/transformacao]   # assunto de outro tema: tema/assunto
+  - id: dags
+    nome: DAGs
+    descricao: O desenho das tarefas, sem voltas.
+    precisa: [dependencias]                  # assunto do mesmo tema: só o id
+    pagina: outra-pasta/#trecho              # opcional: quando a página não é conteudos/<tema>/<id>/
+```
+
+- Descrição com dois-pontos seguidos de espaço precisa de aspas, porque o YAML entende como campo.
+- Escreva só o pré-requisito direto. Os níveis anteriores aparecem sozinhos.
+- Use `precisa` apenas quando a pessoa não consegue acompanhar sem aquilo. Na dúvida, use `ajuda`.
+- Tema e assunto podem existir sem página: aparecem como "em breve", e o tema ganha uma página automática com o resumo dos assuntos. Quando a página é criada, o mapa passa a mostrá-la como publicada.
+
+## Como adicionar ou atualizar uma página
+
+1. Confirme que o assunto existe no YAML. Página fora do mapa impede a publicação.
+2. Crie `conteudos/<tema>/index.html` (hub) ou `conteudos/<tema>/<assunto>/index.html`. Parta de `ferramentas/modelo-tema.html` ou de uma página parecida, acertando os `../` até `assets/`.
+3. Mantenha os marcadores, que o gerador troca pelos blocos prontos: `<!-- topo -->` no começo do `<body>`, `<!-- prerequisitos -->` depois do resumo e `<!-- depois -->` no fim. Os dois primeiros são obrigatórios. Não escreva esses blocos à mão.
+4. Use as peças de `assets/pagina.css` (lista em `DESIGN.md`). CSS e JS inline só para o que é exclusivo da página, como um simulador, e sempre com as variáveis de cor.
+5. Se um assunto ainda não tem página própria, mas é tratado no hub, dê ao trecho o `id` do assunto. O mapa leva direto a ele.
+6. Não adicione frameworks, bundlers nem dependências externas. A única dependência é o PyYAML, usado só para gerar o site.
 
 ## Fontes e fluxo de escrita
 
@@ -49,8 +84,9 @@ O autor está lendo *Fundamentals of Data Engineering* (Joe Reis e Matt Housley,
 
 ## Verificação antes de entregar
 
-- Sirva localmente (`python -m http.server 8000`) e abra a página alterada e a página inicial.
-- Confira que os links relativos ("← Início", hub da área, cards do `index.html`) resolvem.
+- Rode `python ferramentas/construir.py --servir` e abra a página alterada e o mapa. O comando também confere YAMLs, marcadores e todos os links internos; se algo estiver errado, ele lista os problemas e não gera nada.
+- Se mudou o gerador, rode `python -m unittest discover ferramentas`.
+- Confira nos dois fundos, claro e escuro.
 - Se a página tem JS (simuladores, quizzes), confira que o console do navegador não mostra erros.
 - A página precisa funcionar em tela estreita (celular), sem rolagem horizontal no texto.
 
@@ -59,12 +95,12 @@ O autor está lendo *Fundamentals of Data Engineering* (Joe Reis e Matt Housley,
 Este repositório é usado no Orca, com vários agentes (Claude, Codex, Gemini) em paralelo.
 
 - Cada agente trabalha em sua própria worktree/branch. Não edite a `main` diretamente quando houver outros agentes ativos.
-- Mantenha cada tarefa restrita às páginas da área em questão. `index.html` e `README.md` são compartilhados: altere só o card ou a linha da sua página para reduzir conflitos.
-- Ao terminar, descreva o que mudou (páginas, seções, cards) para que o autor revise antes do merge.
+- Mantenha cada tarefa restrita ao YAML e às páginas do tema em questão. `assets/`, `ferramentas/` e `index.html` são compartilhados: altere só quando a tarefa for sobre eles.
+- Ao terminar, descreva o que mudou (temas, páginas, seções) para que o autor revise antes do merge.
 
 ## Git, rodar e publicar
 
-- Localmente: `python -m http.server 8000` e abra http://localhost:8000.
-- Publicação: GitHub Pages a partir da branch `main`, pasta raiz. Repo: `hugo-antunes19/engenharia-de-dados`. **Um push para `main` publica o site.**
+- Localmente: `pip install -r ferramentas/requirements.txt` uma vez; depois `python ferramentas/construir.py --servir` e abra http://localhost:8000. Abrir os arquivos direto, sem gerar, mostra o mapa vazio.
+- Publicação: GitHub Pages pelo GitHub Actions (`.github/workflows/publicar.yml`). Repo: `hugo-antunes19/engenharia-de-dados`. **Um push para `main` publica o site**, se a conferência passar. Se falhar, o site no ar continua como estava e a aba Actions mostra o motivo.
 - Commit, push e PR só quando o autor pedir.
 - Commits e PRs saem só em nome do usuário do Git configurado: sem `Co-Authored-By`, sem menção a IA/Claude/Codex/Gemini, sem "gerado com". Nunca altere `user.name`/`user.email` nem use `--author`.

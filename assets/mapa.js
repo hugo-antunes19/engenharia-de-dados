@@ -1,0 +1,448 @@
+// Mapa de temas da página inicial. Os dados vêm de temas.js, gerado a partir dos YAMLs de temas/.
+// Coordenadas "do mapa" são as de TEMAS; coordenadas "de tela" são pixels. A câmera liga as duas.
+(() => {
+  const $ = id => document.getElementById(id);
+  const mapa = $('mapa'), nos = $('nos'), malha = $('malha'), painel = $('painel'), comando = $('comando');
+  const cx = malha.getContext('2d'), corpo = document.body;
+  const semMovimento = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const LARGURA = 230, CABECALHO = 52, LINHA = 34; // iguais em mapa.css e construir.py
+  const ZOOM_ABRE = .95, ZOOM_MAX = 1.8, PAINEL = 390;
+
+  const limita = (v, min, max) => Math.max(min, Math.min(max, v));
+  const mistura = (a, b, t) => a + (b - a) * t;
+  const escapa = s => s.replace(/[&<>"]/g, c => `&#${c.charCodeAt(0)};`);
+  const semAcento = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+  /* ---------- índice de temas e assuntos ---------- */
+
+  const itens = {};
+  for (const t of TEMAS) {
+    itens[t.id] = { ...t, tema: t.id, assunto: false };
+    t.assuntos.forEach((a, ordem) => { itens[a.id] = { ...a, ajuda: [], tema: t.id, assunto: true, ordem }; });
+  }
+  const abertosPor = id => Object.values(itens).filter(i => i.precisa.includes(id)).map(i => i.id);
+  const ajudadosPor = id => Object.values(itens).filter(i => i.ajuda.includes(id)).map(i => i.id);
+
+  // Pré-requisitos de todos os níveis: Map de id para a distância até o tema escolhido.
+  function cadeia(id) {
+    const niveis = new Map([[id, 0]]);
+    const sobe = (atual, n) => itens[atual].precisa.forEach(p => {
+      if (niveis.has(p) && niveis.get(p) >= n) return;
+      niveis.set(p, n);
+      sobe(p, n + 1);
+    });
+    sobe(id, 1);
+    return niveis;
+  }
+
+  /* ---------- cartões ---------- */
+
+  const cartoes = TEMAS.map(t => {
+    const el = document.createElement('div');
+    el.className = `no${t.pub ? ' publicado' : ''}${t.central ? ' central' : ''}`;
+    el.innerHTML = `<button type="button" data-id="${t.id}">${escapa(t.nome)}<small>${t.assuntos.length}</small></button><ul>${
+      t.assuntos.map(a => `<li><button type="button" data-id="${a.id}" class="${a.pub ? 'publicado' : ''}" tabindex="-1">${escapa(a.nome)}</button></li>`).join('')}</ul>`;
+    nos.append(el);
+    // abre: 0 (só o nome) a 1 (com os assuntos). sx, sy e escala são recalculados a cada quadro.
+    return { id: t.id, el, lista: el.lastChild, x: t.x, y: t.y, linhas: t.assuntos.length, abre: 0, dx: 0, dy: 0, fase: Math.random() * 6 };
+  });
+  const cartao = Object.fromEntries(cartoes.map(c => [c.id, c]));
+  const botao = Object.fromEntries([...nos.querySelectorAll('[data-id]')].map(b => [b.dataset.id, b]));
+
+  /* ---------- câmera ---------- */
+
+  const xs = TEMAS.map(t => t.x), ys = TEMAS.map(t => t.y);
+  const borda = { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) };
+  let L = 0, A = 0; // largura e altura da tela
+  let camera = { x: 0, y: 0, k: .7 }, destino = { ...camera }, ancora = null, vx = 0, vy = 0;
+  const estreito = () => L < 760;
+  const comPainel = () => corpo.classList.contains('com-painel');
+
+  function mapaInteiro() {
+    if (estreito()) {
+      const centrais = TEMAS.filter(t => t.central), inicio = (centrais.length ? centrais : TEMAS).reduce((a, b) => b.x < a.x ? b : a);
+      return { x: inicio.x + 190, y: inicio.y, k: .52 };
+    }
+    const k = Math.min((L - 90) / (borda.x1 - borda.x0 + 290), (A - 215) / (borda.y1 - borda.y0 + 90), .93);
+    return { x: (borda.x0 + borda.x1) / 2, y: (borda.y0 + borda.y1) / 2 - 22 / k, k };
+  }
+  const zoomMin = () => Math.min(estreito() ? .3 : .42, mapaInteiro().k);
+
+  function mede() {
+    const primeira = !L, densidade = Math.min(2, devicePixelRatio || 1);
+    L = innerWidth; A = innerHeight;
+    malha.width = L * densidade; malha.height = A * densidade;
+    cx.setTransform(densidade, 0, 0, densidade, 0, 0);
+    if (escolhido) enquadra(escolhido); else { destino = mapaInteiro(); ancora = null; }
+    if (primeira) camera = { ...destino };
+  }
+  function prende(c) {
+    c.x = limita(c.x, borda.x0 - 80, borda.x1 + 80 + (comPainel() ? 400 : 0));
+    c.y = limita(c.y, borda.y0 - 60, borda.y1 + 60 + (estreito() ? 300 : 0));
+  }
+  function voa(x, y, k) {
+    vx = vy = 0; ancora = null;
+    const lateral = comPainel() && !estreito(), embaixo = comPainel() && estreito();
+    destino = { k, x: x + (lateral ? PAINEL / 2 / k : 0), y: y + (embaixo ? A * .24 / k : 0) };
+  }
+  // Zoom que mantém parado o ponto sob o cursor.
+  function zoom(fator, sx = L / 2, sy = A / 2) {
+    ancora = { sx, sy, x: camera.x + (sx - L / 2) / camera.k, y: camera.y + (sy - A / 2) / camera.k };
+    destino.k = limita(destino.k * fator, zoomMin(), ZOOM_MAX);
+    vx = vy = 0;
+  }
+  // Mostra de uma vez o tema, tudo o que vem antes e o que ele abre.
+  function enquadra(id) {
+    if (estreito()) { const c = cartao[itens[id].tema]; voa(c.x, c.y, .8); return; }
+    const grupo = [...cadeia(id).keys(), ...abertosPor(id), ...itens[id].ajuda].map(i => cartao[itens[i].tema]);
+    const gx = grupo.map(c => c.x), gy = grupo.map(c => c.y);
+    const x0 = Math.min(...gx), x1 = Math.max(...gx), y0 = Math.min(...gy), y1 = Math.max(...gy);
+    const k = limita(Math.min((L - PAINEL - 270) / (x1 - x0 || 1), (A - 380) / (y1 - y0 || 1)), Math.min(.42, mapaInteiro().k), 1.1);
+    voa((x0 + x1) / 2, (y0 + y1) / 2, k);
+  }
+
+  /* ---------- destaque dos caminhos ---------- */
+
+  let escolhido = null, sobre = null, foco = null;
+
+  function destaca() {
+    const id = sobre || escolhido;
+    if (id === (foco && foco.id)) return;
+    nos.querySelectorAll('.caminho, .depois, .escolhido, .ajuda').forEach(el => {
+      el.classList.remove('caminho', 'depois', 'escolhido', 'ajuda');
+      el.style.removeProperty('--espera');
+    });
+    nos.classList.toggle('em-foco', !!id);
+    if (!id) { foco = null; return; }
+
+    const niveis = cadeia(id), maior = Math.max(...niveis.values()), ehAssunto = itens[id].assunto, depois = abertosPor(id);
+    foco = { id, niveis, maior, ehAssunto, depois, inicio: performance.now() };
+    const marca = (el, classe, espera) => { el.classList.add(classe); el.style.setProperty('--espera', espera); };
+    niveis.forEach((n, i) => {
+      const espera = `${(maior - n) * .16}s`, el = cartao[itens[i].tema].el;
+      if (ehAssunto) marca(botao[i], n ? 'caminho' : 'escolhido', espera);
+      if (!el.classList.contains('caminho')) marca(el, 'caminho', espera);
+    });
+    if (!ehAssunto) {
+      cartao[id].el.classList.add('escolhido');
+      itens[id].ajuda.forEach(i => cartao[i].el.classList.add('ajuda'));
+    }
+    depois.forEach(i => {
+      const el = cartao[itens[i].tema].el;
+      if (ehAssunto) botao[i].classList.add('depois');
+      if (!el.classList.contains('caminho')) el.classList.add('depois');
+    });
+  }
+
+  /* ---------- painel ---------- */
+
+  const irPara = id => `<button type="button" data-ir="${id}">${escapa(itens[id].nome)}</button>`;
+
+  function arvore(id) {
+    const vistos = new Set(), linhas = [];
+    const ramo = (atual, recuo) => itens[atual].precisa.forEach((p, i, todos) => {
+      const fim = i === todos.length - 1;
+      linhas.push(`<li><span aria-hidden="true">${recuo}${fim ? '└─ ' : '├─ '}</span>${irPara(p)}</li>`);
+      if (vistos.has(p)) return;
+      vistos.add(p);
+      ramo(p, recuo + (fim ? '   ' : '│  '));
+    });
+    ramo(id, '');
+    return linhas.length
+      ? `<ul class="arvore"><li class="raiz">${escapa(itens[id].nome)}</li>${linhas.join('')}</ul>`
+      : '<p class="livre">Nada obrigatório. Dá para começar por aqui.</p>';
+  }
+
+  function mostraPainel(id) {
+    const i = itens[id], tema = itens[i.tema];
+    const secao = (titulo, ids, classe = '') => ids.length ? `<h3>${titulo}</h3><div class="fichas ${classe}">${ids.map(irPara).join('')}</div>` : '';
+    painel.innerHTML = `<button type="button" class="fecha">Fechar</button>
+      <h2>${escapa(i.nome)}</h2>
+      <p class="situacao">${i.assunto ? `Assunto de ${escapa(tema.nome)}. ` : ''}${i.pub ? 'Já publicado.' : 'Em breve.'}</p>
+      <p>${escapa(i.desc)}</p>
+      <h3>O que saber antes</h3>${arvore(id)}
+      ${secao('Ajuda, mas não é obrigatório', i.ajuda)}
+      ${secao('Depois dele, você pode ir para', abertosPor(id), 'depois')}
+      ${secao('Também ajuda a entender', ajudadosPor(id))}
+      <a class="abrir" href="${i.url}">${i.assunto && !i.pub ? `Ver em ${escapa(tema.nome)}` : 'Abrir a página'}</a>`;
+    painel.scrollTop = 0;
+  }
+
+  /* ---------- desenho ---------- */
+
+  let cores = {};
+  function leCores() {
+    const amostra = document.createElement('i'), tela = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+    corpo.append(amostra);
+    for (const nome of ['linha', 'suave', 'verde', 'ambar']) {
+      amostra.style.color = `var(--${nome})`;
+      tela.fillStyle = getComputedStyle(amostra).color;
+      tela.fillRect(0, 0, 1, 1);
+      cores[nome] = [...tela.getImageData(0, 0, 1, 1).data].slice(0, 3).join(',');
+    }
+    amostra.remove();
+  }
+  const cor = (nome, alfa) => `rgba(${cores[nome]},${alfa})`;
+
+  // Retângulo de um item na tela. y é a altura em que a ligação encosta: a linha do assunto ou o cabeçalho.
+  function caixa(id) {
+    const i = itens[id], c = cartao[i.tema], e = c.escala;
+    const y = i.assunto ? CABECALHO / 2 + c.abre * (CABECALHO / 2 + (i.ordem + .5) * LINHA) : CABECALHO / 2;
+    return { c, e, esq: c.sx, dir: c.sx + LARGURA * e, topo: c.sy, base: c.sy + c.altura * e, y: c.sy + y * e };
+  }
+  // Curva de Bézier entre dois itens: [x0, y0, cx0, cy0, cx1, cy1, x1, y1].
+  function curva(de, ate) {
+    const a = caixa(de), b = caixa(ate);
+    if (a.c === b.c) { const f = 34 * a.e; return [a.esq, a.y, a.esq - f, a.y, b.esq - f, b.y, b.esq - 2, b.y]; }
+    if (b.esq > a.dir - 20) { const f = Math.max(36, (b.esq - a.dir) * .5); return [a.dir, a.y, a.dir + f, a.y, b.esq - f, b.y, b.esq - 3, b.y]; }
+    if (a.esq > b.dir - 20) { const f = Math.max(36, (a.esq - b.dir) * .5); return [a.esq, a.y, a.esq - f, a.y, b.dir + f, b.y, b.dir + 3, b.y]; }
+    const ax = (a.esq + a.dir) / 2, bx = (b.esq + b.dir) / 2, sobe = a.topo > b.topo;
+    const y0 = sobe ? a.topo : a.base, y1 = sobe ? b.base + 3 : b.topo - 3, f = (y1 - y0) * .5;
+    return [ax, y0, ax, y0 + f, bx, y1 - f, bx, y1];
+  }
+  function ponto(p, t) {
+    const u = 1 - t, a = u * u * u, b = 3 * u * u * t, c = 3 * u * t * t, d = t * t * t;
+    return [a * p[0] + b * p[2] + c * p[4] + d * p[6], a * p[1] + b * p[3] + c * p[5] + d * p[7]];
+  }
+  function traco(p, estilo, espessura, { ate = 1, tracejado = false } = {}) {
+    cx.strokeStyle = estilo; cx.lineWidth = espessura; cx.setLineDash(tracejado ? [7, 7] : []);
+    cx.beginPath(); cx.moveTo(p[0], p[1]);
+    if (ate >= 1) cx.bezierCurveTo(...p.slice(2));
+    else for (let i = 1; i <= 26; i++) cx.lineTo(...ponto(p, i / 26 * ate));
+    cx.stroke(); cx.setLineDash([]);
+  }
+  function seta(p, estilo, tamanho) {
+    const x = p[6], y = p[7], [a, b] = ponto(p, .94), angulo = Math.atan2(y - b, x - a);
+    cx.fillStyle = estilo; cx.beginPath(); cx.moveTo(x, y);
+    for (const abre of [-.45, .45]) cx.lineTo(x - tamanho * Math.cos(angulo + abre), y - tamanho * Math.sin(angulo + abre));
+    cx.fill();
+  }
+  function bolinha(x, y, raio, estilo) { cx.fillStyle = estilo; cx.beginPath(); cx.arc(x, y, raio, 0, 7); cx.fill(); }
+
+  const ligacoes = TEMAS.flatMap(t => [...t.precisa.map(de => ({ de, ate: t.id })), ...t.ajuda.map(de => ({ de, ate: t.id, tracejado: true }))]);
+  const rato = { x: -999, y: -999, forca: 0, dentro: false };
+  let anterior = 0;
+
+  function moveCamera(dt, f) {
+    if (!arrasto && Math.abs(vx) + Math.abs(vy) > .01) { // inércia depois de soltar
+      destino.x -= vx * dt / camera.k; destino.y -= vy * dt / camera.k;
+      camera.x = destino.x; camera.y = destino.y;
+      const freio = Math.exp(-dt / 260); vx *= freio; vy *= freio;
+    }
+    prende(destino);
+    camera.k = Math.exp(mistura(Math.log(camera.k), Math.log(destino.k), f));
+    if (ancora) {
+      camera.x = ancora.x - (ancora.sx - L / 2) / camera.k; camera.y = ancora.y - (ancora.sy - A / 2) / camera.k;
+      prende(camera); destino.x = camera.x; destino.y = camera.y;
+      if (Math.abs(destino.k - camera.k) < .001) ancora = null;
+    } else { camera.x = mistura(camera.x, destino.x, f); camera.y = mistura(camera.y, destino.y, f); }
+  }
+
+  function moveCartoes(agora, f) {
+    const abertos = new Set(!escolhido ? [] : itens[escolhido].assunto ? [...cadeia(escolhido).keys()].map(i => itens[i].tema) : [escolhido]);
+    const k = camera.k;
+    for (const c of cartoes) {
+      const quer = c.linhas && (k > ZOOM_ABRE || abertos.has(c.id)) ? 1 : 0, antes = c.abre;
+      c.abre = Math.abs(quer - c.abre) < .004 ? quer : mistura(c.abre, quer, f);
+      if (c.abre !== antes || c.altura === undefined) {
+        c.altura = CABECALHO + c.linhas * LINHA * c.abre;
+        c.lista.style.height = `${c.linhas * LINHA * c.abre}px`;
+        const visivel = c.abre > .5;
+        if (visivel !== c.visivel) { c.visivel = visivel; c.lista.querySelectorAll('button').forEach(b => { b.tabIndex = visivel ? 0 : -1; }); }
+      }
+      const fechado = limita(k / .55, .5, 1), aberto = Math.min(1.7, Math.max(k, limita(k * 1.6, .7, .95)));
+      c.escala = mistura(fechado, aberto, c.abre);
+      let x = L / 2 + (c.x - camera.x) * k, y = A / 2 + (c.y - camera.y) * k;
+      if (!semMovimento) { // atração pelo mouse e um leve flutuar
+        const mx = rato.x - x, my = rato.y - y, puxa = Math.max(0, 1 - Math.hypot(mx, my) / 320) * rato.forca * (1 - c.abre * .85) * .09;
+        c.dx = mistura(c.dx, mx * puxa, f); c.dy = mistura(c.dy, my * puxa, f);
+        const flutua = 3 * (1 - c.abre);
+        x += c.dx + Math.sin(agora / 1700 + c.fase) * flutua; y += c.dy + Math.cos(agora / 2100 + c.fase) * flutua;
+      }
+      c.sx = x - LARGURA * c.escala / 2; c.sy = y - c.altura * c.escala / 2;
+      c.el.style.transform = `translate(${c.sx.toFixed(2)}px,${c.sy.toFixed(2)}px) scale(${c.escala.toFixed(4)})`;
+    }
+  }
+
+  // Malha de pontos que se abre em volta do mouse.
+  function desenhaMalha() {
+    const passo = 34, alcance = 220, resto = v => (v % passo + passo) % passo;
+    const x0 = resto(-camera.x * camera.k * .55) - passo, y0 = resto(-camera.y * camera.k * .55) - passo, perto = [];
+    cx.fillStyle = cor('linha', .75);
+    for (let x = x0; x < L + passo; x += passo) for (let y = y0; y < A + passo; y += passo) {
+      const dx = x - rato.x, dy = y - rato.y, d = Math.hypot(dx, dy);
+      if (d < alcance && rato.forca > .02) perto.push([x, y, dx, dy, d]); else cx.fillRect(x - 1, y - 1, 2, 2);
+    }
+    for (const [x, y, dx, dy, d] of perto) {
+      const g = (1 - d / alcance) * rato.forca, empurra = semMovimento ? 0 : g * g * 26 / (d || 1);
+      bolinha(x + dx * empurra, y + dy * empurra, 1 + g * 1.5, cor('verde', .25 + g * .55));
+    }
+  }
+
+  function desenhaLigacoes(agora) {
+    const luz = cx.createRadialGradient(rato.x, rato.y, 0, rato.x, rato.y, 330);
+    luz.addColorStop(0, cor('verde', .85 * rato.forca)); luz.addColorStop(1, cor('verde', 0));
+    ligacoes.forEach(({ de, ate, tracejado }, i) => {
+      const p = curva(de, ate), forca = foco ? .22 : .62;
+      traco(p, cor('suave', forca * (tracejado ? .75 : 1)), 1.6, { tracejado }); seta(p, cor('suave', forca + .1), 9);
+      if (foco) return;
+      traco(p, luz, 2.2, { tracejado });
+      if (!tracejado && !semMovimento) bolinha(...ponto(p, (agora / 5200 + i * .37) % 1), 3, cor('verde', .9));
+    });
+    if (!foco) return;
+
+    // Caminho em foco: acende da base para cima, depois mostra em âmbar o que o tema abre.
+    const { id, niveis, maior, ehAssunto, depois, inicio } = foco, passou = agora - inicio;
+    const avanco = (espera, dura) => semMovimento ? 1 : limita((passou - espera) / dura, 0, 1);
+    if (!ehAssunto) for (const a of itens[id].ajuda) { const p = curva(a, id); traco(p, cor('verde', .8), 2, { tracejado: true }); seta(p, cor('verde', .8), 10); }
+    for (const b of depois) {
+      const p = curva(id, b), ate = avanco(maior * 160 + 80, 380);
+      if (ate) traco(p, cor('ambar', .95), 2.2, { ate });
+      if (ate === 1) seta(p, cor('ambar', 1), 10);
+    }
+    niveis.forEach((n, i) => itens[i].precisa.forEach((a, j) => {
+      const p = curva(a, i), ate = avanco((maior - n - 1) * 160, 340);
+      if (ate) traco(p, cor('verde', 1), 2.8, { ate });
+      if (ate < 1) return;
+      seta(p, cor('verde', 1), 11);
+      if (!semMovimento) for (const m of [0, .5]) bolinha(...ponto(p, (agora / 2300 + m + j * .2) % 1), 3.6, cor('verde', 1));
+    }));
+  }
+
+  function quadro(agora) {
+    const dt = Math.min(50, agora - anterior || 16), f = semMovimento ? 1 : 1 - Math.exp(-dt / 110);
+    anterior = agora;
+    rato.forca = mistura(rato.forca, rato.dentro ? 1 : 0, f);
+    moveCamera(dt, f);
+    moveCartoes(agora, f);
+    cx.clearRect(0, 0, L, A);
+    desenhaMalha();
+    desenhaLigacoes(agora);
+    requestAnimationFrame(quadro);
+  }
+
+  /* ---------- mouse, toque e teclado ---------- */
+
+  let arrasto = null, foiClique = true, pinca = 0;
+  const dedos = new Map(), dica = $('dica');
+  const entreDedos = () => { const [a, b] = [...dedos.values()]; return { d: Math.hypot(a[0] - b[0], a[1] - b[1]), x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2 }; };
+
+  mapa.addEventListener('pointerdown', e => {
+    if (e.button) return;
+    dedos.set(e.pointerId, [e.clientX, e.clientY]);
+    foiClique = dedos.size === 1; vx = vy = 0; ancora = null;
+    if (dedos.size === 2) { pinca = entreDedos().d; arrasto = null; }
+    else { destino = { ...camera }; arrasto = { x: e.clientX, y: e.clientY, t: e.timeStamp, andou: 0 }; }
+  });
+  addEventListener('pointermove', e => {
+    if (e.pointerType === 'mouse') { rato.x = e.clientX; rato.y = e.clientY; rato.dentro = !!e.target.closest?.('#mapa'); }
+    if (!dedos.has(e.pointerId)) return;
+    dedos.set(e.pointerId, [e.clientX, e.clientY]);
+    if (dedos.size === 2) {
+      const { d, x, y } = entreDedos();
+      if (pinca) { zoom(d / pinca, x, y); camera.k = destino.k; }
+      pinca = d; return;
+    }
+    if (!arrasto) return;
+    const dx = e.clientX - arrasto.x, dy = e.clientY - arrasto.y;
+    arrasto.andou += Math.abs(dx) + Math.abs(dy);
+    if (arrasto.andou < 6) return;
+    if (foiClique) { foiClique = false; mapa.classList.add('arrasta'); dica.classList.add('some'); sobre = null; destaca(); }
+    const dt = Math.max(8, e.timeStamp - arrasto.t);
+    vx = limita(mistura(vx, dx / dt, .5), -2.2, 2.2); vy = limita(mistura(vy, dy / dt, .5), -2.2, 2.2);
+    destino.x -= dx / camera.k; destino.y -= dy / camera.k; prende(destino);
+    camera.x = destino.x; camera.y = destino.y;
+    arrasto.x = e.clientX; arrasto.y = e.clientY; arrasto.t = e.timeStamp;
+  });
+  const solta = e => {
+    dedos.delete(e.pointerId);
+    if (arrasto && e.timeStamp - arrasto.t > 80) vx = vy = 0;
+    arrasto = null; pinca = 0; mapa.classList.remove('arrasta');
+  };
+  addEventListener('pointerup', solta); addEventListener('pointercancel', solta);
+  document.documentElement.addEventListener('pointerleave', () => { rato.dentro = false; });
+  mapa.addEventListener('wheel', e => {
+    e.preventDefault(); dica.classList.add('some');
+    const giro = limita(e.deltaY * (e.deltaMode ? 30 : 1), -160, 160);
+    zoom(Math.exp(-giro * (e.ctrlKey ? .01 : .0024)), e.clientX, e.clientY);
+  }, { passive: false });
+  mapa.addEventListener('scroll', () => mapa.scrollTo(0, 0)); // o foco do teclado não pode rolar o mapa
+
+  nos.addEventListener('pointerover', e => { if (e.pointerType !== 'mouse' || arrasto) return; sobre = e.target.closest('[data-id]')?.dataset.id || null; destaca(); });
+  nos.addEventListener('pointerleave', () => { sobre = null; destaca(); });
+  nos.addEventListener('focusin', e => {
+    if (!e.target.matches(':focus-visible')) return;
+    sobre = e.target.dataset.id; destaca();
+    const c = cartao[itens[sobre].tema];
+    if (c.sx < 0 || c.sy < 0 || c.sx > L - 200 || c.sy > A - 100) voa(c.x, c.y, destino.k);
+  });
+  nos.addEventListener('focusout', () => { sobre = null; destaca(); });
+
+  const vai = id => { location.hash = id; };
+  mapa.addEventListener('click', e => {
+    if (!foiClique) return;
+    const id = e.target.closest('[data-id]')?.dataset.id;
+    if (id) vai(id); else if (escolhido) vai('');
+  });
+  addEventListener('keydown', e => {
+    if (e.target === comando || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && escolhido) { const volta = botao[escolhido]; vai(''); volta.focus({ preventScroll: true }); }
+    if (e.key === '+' || e.key === '=') zoom(1.35);
+    if (e.key === '-') zoom(.74);
+    const seta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
+    if (seta && !e.target.closest?.('#painel')) { ancora = null; destino.x += seta[0] * 110 / camera.k; destino.y += seta[1] * 110 / camera.k; e.preventDefault(); }
+  });
+  $('zoom').addEventListener('click', e => { const fator = e.target.dataset.zoom; if (fator) { zoom(+fator); dica.classList.add('some'); } });
+  $('ver-tudo').addEventListener('click', () => {
+    if (escolhido) { history.replaceState(null, '', location.pathname + location.search); escolhe(null); }
+    ancora = null; vx = vy = 0; destino = mapaInteiro(); dica.classList.remove('some');
+  });
+  painel.addEventListener('click', e => {
+    if (e.target.closest('.fecha')) vai('');
+    const ir = e.target.dataset.ir; if (ir) vai(ir);
+    const abrir = e.target.closest('.abrir');
+    if (!abrir || semMovimento || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault(); // mergulha no cartão antes de trocar de página
+    const c = cartao[itens[escolhido].tema];
+    corpo.classList.remove('com-painel'); voa(c.x, c.y, ZOOM_MAX);
+    setTimeout(() => { location.href = abrir.href; }, 320);
+  });
+
+  /* ---------- busca ---------- */
+
+  let opcao = 0, achados = [];
+  function sugere() {
+    const q = semAcento(comando.value.trim().replace(/^(ir para|cd)\s+/i, '')), noNome = i => semAcento(i.nome).includes(q);
+    achados = q ? Object.values(itens).filter(i => semAcento(`${i.nome} ${i.desc}`).includes(q)).sort((a, b) => noNome(b) - noNome(a)).slice(0, 5) : [];
+    opcao = limita(opcao, 0, Math.max(0, achados.length - 1));
+    $('sugestoes').innerHTML = achados.map((i, n) => `<button type="button" role="option" id="opcao-${n}" tabindex="-1" aria-selected="${n === opcao}" data-ir="${i.id}">${escapa(i.nome)}<small>${i.assunto ? escapa(itens[i.tema].nome) : 'tema'}</small></button>`).join('');
+    comando.setAttribute('aria-expanded', String(!!achados.length));
+    if (achados.length) comando.setAttribute('aria-activedescendant', `opcao-${opcao}`); else comando.removeAttribute('aria-activedescendant');
+  }
+  const acha = id => { comando.value = ''; sugere(); comando.blur(); vai(id); };
+  comando.addEventListener('input', () => { opcao = 0; sugere(); });
+  comando.addEventListener('keydown', e => {
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { opcao += e.key === 'ArrowDown' ? 1 : -1; sugere(); e.preventDefault(); }
+    if (e.key === 'Escape') { comando.value = ''; sugere(); }
+  });
+  $('busca').addEventListener('submit', e => { e.preventDefault(); if (achados[opcao]) acha(achados[opcao].id); });
+  $('sugestoes').addEventListener('pointerdown', e => { e.preventDefault(); const b = e.target.closest('[data-ir]'); if (b) acha(b.dataset.ir); });
+
+  /* ---------- endereço: index.html#tema ou #tema/assunto ---------- */
+
+  function escolhe(id) {
+    escolhido = id; sobre = null;
+    corpo.classList.toggle('com-painel', !!id);
+    if (id) { mostraPainel(id); enquadra(id); }
+    destaca();
+  }
+  const rota = () => { const id = decodeURIComponent(location.hash.slice(1)); escolhe(Object.hasOwn(itens, id) ? id : null); };
+
+  if (matchMedia('(pointer: coarse)').matches) dica.textContent = 'Toque em um tema para ver o que saber antes dele. Arraste para andar e use dois dedos para dar zoom.';
+  leCores(); mede(); rota();
+  addEventListener('resize', mede);
+  addEventListener('hashchange', rota);
+  addEventListener('trocafundo', leCores);
+  addEventListener('pageshow', e => { if (e.persisted) rota(); }); // voltou pelo botão do navegador
+  requestAnimationFrame(quadro);
+})();
