@@ -103,7 +103,7 @@ As fontes ficam em `referencias.yaml`. O gerador faz dele a página `referencias
 ## Verificação antes de entregar
 
 - Rode `python ferramentas/construir.py --servir` e abra a página alterada e o mapa. O comando também confere YAMLs, marcadores e todos os links internos; se algo estiver errado, ele lista os problemas e não gera nada.
-- Se mudou o gerador, rode `python -m unittest discover ferramentas`.
+- Rode `python -m unittest discover ferramentas`. Os testes conferem o gerador e abrem cada página no Chrome, em tamanho de computador e de celular: o título precisa aparecer na primeira tela, nada pode passar da largura e o JavaScript não pode dar erro.
 - Confira nos dois fundos, claro e escuro.
 - Se a página tem JS (simuladores, quizzes), confira que o console do navegador não mostra erros.
 - A página precisa funcionar em tela estreita (celular), sem rolagem horizontal no texto.
