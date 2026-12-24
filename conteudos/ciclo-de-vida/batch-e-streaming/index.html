@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Batch e streaming: processar em lotes ou evento a evento</title>
+<meta name="description" content="Entenda a diferença entre dados limitados e ilimitados, por que o tempo complica o streaming, o papel dos microlotes e como decidir sem cair no tempo real por vaidade.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#diferenca">Lote e fluxo contínuo</a></li>
+    <li><a href="#tempo">Por que o tempo complica</a></li>
+    <li><a href="#espectro">Micro-batch e unificação</a></li>
+    <li><a href="#comparacao">Comparação na prática</a></li>
+    <li><a href="#decidir">Como decidir de verdade</a></li>
+    <li><a href="#arquiteturas">Lambda e Kappa</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ciclo de vida · batch e streaming</div>
+<h1>Batch e streaming: processar em lotes ou evento a evento</h1>
+<p class="lead">Quase todo dado no mundo real nasce em fluxo contínuo: compras acontecem a todo segundo, sensores enviam leituras sem parar e cliques chegam a qualquer instante. Escolher entre <strong>batch</strong> (processamento em lote) e <strong>streaming</strong> (processamento em fluxo contínuo) é decidir se você vai fatiar esse rio em baldes ou trabalhar diretamente na correnteza.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="diferenca">Lote e fluxo contínuo: dados limitados e ilimitados</h2>
+<p>Imagine o sistema de pagamentos de uma loja virtual. A cada segundo, clientes passam cartões, geram boletos e confirmam pedidos via Pix. No banco transacional da aplicação — o lado <a href="../oltp-e-olap/">OLTP (processamento transacional)</a> dessa operação —, esses registros chegam sem parar enquanto houver gente comprando.</p>
+<p>Para levar esses registros até a plataforma analítica dentro do <a href="../">ciclo de vida dos dados</a>, existem duas posturas:</p>
+<ul>
+<li><strong>Batch (processamento em lote):</strong> você acumula os pedidos durante um período fechado — uma hora, um dia ou uma semana — e dispara uma execução que lê todo o bloco, calcula os totais e grava o resultado.</li>
+<li><strong>Streaming (processamento em fluxo contínuo):</strong> você trata cada pagamento como um evento individual e o processa assim que acontece, atualizando métricas, alertas ou modelos em segundos ou milissegundos.</li>
+</ul>
+<p>Para separar o conceito do dado da ferramenta escolhida, Tyler Akidau e coautores, em <em>Streaming Systems</em>, dividem os conjuntos de dados em dois tipos:</p>
+<div class="def"><b>Dados limitados × dados ilimitados</b><strong>Dados limitados</strong> (<em>bounded data</em>) formam um conjunto finito, com começo e fim definidos: todas as vendas fechadas de março, por exemplo. <strong>Dados ilimitados</strong> (<em>unbounded data</em>) formam um fluxo contínuo sem fim previsível, pois novos eventos seguem nascendo enquanto o sistema existir.</div>
+<p>Isso leva a uma ideia central de Joe Reis e Matt Housley em <em>Fundamentals of Data Engineering</em>: na origem, quase todo dado é ilimitado. O negócio não para às 23h59 para gerar uma tabela do dia. O <em>batch</em> é uma convenção prática — você traça um corte no relógio (ou no volume de arquivos) para transformar um fluxo infinito em um lote fechado, mais simples de processar.</p>
+<p>Também vale distinguir duas peças comuns da arquitetura de eventos. Uma <strong>fila de mensagens</strong> (<em>message queue</em>) funciona como um correio pontual: o sistema A envia um aviso para o sistema B ("dispare o e-mail de confirmação") e, após a entrega, a mensagem sai da fila. Já um <strong>stream</strong> (fluxo persistido) é um registro sequencial somente de acréscimo (<em>append-only log</em>). Os eventos ficam guardados em ordem por dias ou semanas, permitindo que vários consumidores leiam o mesmo histórico no próprio ritmo ou voltem atrás para recalcular.</p>
+<p>Em pipelines clássicos de <a href="../etl-e-elt/">ETL e ELT</a>, o padrão sempre foi o lote: extrair um recorte da origem de madrugada e transformá-lo antes do expediente. Quando o negócio exige respostas imediatas, entra em cena uma complicação que quase não incomoda quem trabalha só com lotes: o tempo.</p>
+
+<h2 id="tempo">Por que o tempo complica tudo no streaming</h2>
+<p>No lote diário, o tempo parece obediente: você espera as duas da manhã, consulta tudo do dia anterior e fecha o cálculo. No streaming, o dado atravessa redes instáveis, roteadores e filas antes de chegar. Por isso, o horário em que o fato ocorreu raramente bate com o horário em que seu código o enxerga. Você precisa acompanhar três relógios distintos:</p>
+<div class="etapa">
+<h3>1. Tempo do evento <span class="fase">(event time)</span></h3>
+<p>É quando o fato realmente aconteceu na origem: um entregador clicou em "pedido entregue" às 14h02min10s.</p>
+<div class="q"><b>Por que importa:</b> é o único horário fiel ao negócio. Para medir entregas entre 14h e 15h, é esse relógio que vale.</div>
+</div>
+<div class="etapa">
+<h3>2. Tempo de ingestão <span class="fase">(ingestion time)</span></h3>
+<p>É quando o evento entra na plataforma de dados. Com boa conexão, pode ser 14h02min12s; se o celular estava num túnel sem sinal, o dado só chega às 14h38min00s.</p>
+<div class="q"><b>Por que importa:</b> mede o atraso de rede e de coleta na origem antes de qualquer cálculo começar.</div>
+</div>
+<div class="etapa">
+<h3>3. Tempo de processamento <span class="fase">(processing time)</span></h3>
+<p>É a hora da máquina que executa a agregação — por exemplo, 14h38min02s — mais a duração que o cálculo leva para terminar.</p>
+<div class="q"><b>Por que importa:</b> é fácil de usar por não depender da origem, mas distorce o negócio sempre que há atrasos ou filas acumuladas.</div>
+</div>
+<p>Imagine um caminhão frigorífico que passa quarenta minutos sem sinal de celular na rodovia. O sensor guarda leituras localmente e, ao reconectar, envia tudo de uma vez. Se o pipeline agrupar pelo <em>tempo de processamento</em>, quarenta minutos de temperatura aparecem concentrados no instante da reconexão — e, num reprocessamento futuro, mudam de horário de novo.</p>
+<p>Para agregar um fluxo infinito pelo tempo do evento, precisamos fatiá-lo em <strong>janelas</strong> (<em>windows</em>), pois nunca dá para esperar "o fim dos dados". Os três tipos principais são:</p>
+<ul>
+<li><strong>Janelas fixas (<em>tumbling windows</em>):</strong> blocos consecutivos sem sobreposição, como contar pedidos de 5 em 5 minutos (14h00–14h05, 14h05–14h10).</li>
+<li><strong>Janelas deslizantes (<em>sliding windows</em>):</strong> intervalos sobrepostos, como calcular a média dos últimos 10 minutos atualizada a cada 1 minuto.</li>
+<li><strong>Janelas de sessão (<em>session windows</em>):</strong> agrupamentos guiados pela atividade. A janela permanece aberta enquanto o usuário interage e fecha após, digamos, 15 minutos de inatividade.</li>
+</ul>
+<p>Daqui nasce o dilema dos <strong>eventos atrasados e fora de ordem</strong> (<em>late data</em>). Fechar uma janela cedo entrega o painel rápido, mas descarta eventos que ainda estavam no túnel. Esperar tempo demais melhora a completude, mas destrói a baixa latência. Motores de streaming oferecem mecanismos para avançar o relógio lógico e corrigir resultados tardios, mas o preço conceitual é fixo: você troca a tranquilidade do lote por uma negociação constante entre <strong>latência</strong>, <strong>completude</strong> e <strong>custo</strong>.</p>
+
+<h2 id="espectro">Do lote ao contínuo: micro-batch e a unificação</h2>
+<p>Muita gente trata batch e streaming como duas caixas binárias, mas na prática existe um espectro entre eles. No meio do caminho fica o <strong>micro-batch</strong> (processamento em microlotes): em vez de acumular dados por horas ou reagir individualmente a cada evento em milissegundos, o motor coleta eventos em janelas bem curtas — por exemplo, a cada 10 segundos ou 1 minuto — e executa pequenos lotes em sequência rápida.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 340" role="img" aria-labelledby="bs-t">
+<title id="bs-t">Comparação visual da linha do tempo de chegada dos eventos e da execução em batch, micro-batch e streaming contínuo</title>
+<defs>
+  <marker id="seta-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M0,0L10,5L0,10z" fill="var(--verde)"/>
+  </marker>
+  <marker id="seta-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+    <path d="M0,0L10,5L0,10z" fill="var(--suave)"/>
+  </marker>
+</defs>
+
+<!-- Eixo superior: chegada de eventos -->
+<text x="20" y="28" font-size="14" font-weight="700" fill="var(--texto)">Eventos chegando na origem</text>
+<line x1="165" y1="48" x2="690" y2="48" stroke="var(--suave)" stroke-width="1.5" marker-end="url(#seta-s)"/>
+<text x="692" y="52" font-size="12" fill="var(--suave)">tempo</text>
+
+<!-- Pontos de eventos -->
+<g fill="var(--verde)">
+  <circle cx="185" cy="48" r="4.5"/><circle cx="205" cy="48" r="4.5"/><circle cx="232" cy="48" r="4.5"/>
+  <circle cx="258" cy="48" r="4.5"/><circle cx="290" cy="48" r="4.5"/><circle cx="315" cy="48" r="4.5"/>
+  <circle cx="348" cy="48" r="4.5"/><circle cx="372" cy="48" r="4.5"/><circle cx="404" cy="48" r="4.5"/>
+  <circle cx="430" cy="48" r="4.5"/><circle cx="465" cy="48" r="4.5"/><circle cx="492" cy="48" r="4.5"/>
+  <circle cx="520" cy="48" r="4.5"/><circle cx="548" cy="48" r="4.5"/><circle cx="580" cy="48" r="4.5"/>
+  <circle cx="610" cy="48" r="4.5"/><circle cx="640" cy="48" r="4.5"/>
+</g>
+<text x="165" y="70" font-size="12" fill="var(--suave)">t0 (início)</text>
+<text x="408" y="70" font-size="12" fill="var(--suave)">t + 30 min</text>
+<text x="622" y="70" font-size="12" fill="var(--suave)">t + 60 min</text>
+
+<!-- Linha 1: Batch -->
+<rect x="20" y="92" width="130" height="58" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
+<text x="85" y="117" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--texto)">Batch</text>
+<text x="85" y="136" text-anchor="middle" font-size="12" fill="var(--suave)">lotes fechados</text>
+
+<rect x="165" y="98" width="440" height="46" rx="6" fill="var(--painel)" stroke="var(--linha)" stroke-dasharray="5 4" stroke-width="1.5"/>
+<text x="385" y="125" text-anchor="middle" font-size="12.5" fill="var(--suave)">acumula em arquivo ou tabela até fechar o período</text>
+
+<rect x="610" y="98" width="84" height="46" rx="6" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
+<text x="652" y="119" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--texto)">Processa</text>
+<text x="652" y="135" text-anchor="middle" font-size="11.5" fill="var(--verde)">latência: h/d</text>
+
+<!-- Linha 2: Micro-batch -->
+<rect x="20" y="170" width="130" height="58" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
+<text x="85" y="195" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--texto)">Micro-batch</text>
+<text x="85" y="214" text-anchor="middle" font-size="12" fill="var(--suave)">microlotes curtos</text>
+
+<g stroke="var(--ambar)" stroke-width="1.5" fill="var(--painel)">
+  <rect x="165" y="178" width="76" height="42" rx="6"/>
+  <rect x="251" y="178" width="76" height="42" rx="6"/>
+  <rect x="337" y="178" width="76" height="42" rx="6"/>
+  <rect x="423" y="178" width="76" height="42" rx="6"/>
+  <rect x="509" y="178" width="76" height="42" rx="6"/>
+  <rect x="595" y="178" width="76" height="42" rx="6"/>
+</g>
+<g text-anchor="middle" font-size="11.5" fill="var(--texto)">
+  <text x="203" y="197">lote 1</text><text x="289" y="197">lote 2</text>
+  <text x="375" y="197">lote 3</text><text x="461" y="197">lote 4</text>
+  <text x="547" y="197">lote 5</text><text x="633" y="197">lote 6</text>
+</g>
+<g text-anchor="middle" font-size="11" fill="var(--ambar)">
+  <text x="203" y="212">entrega</text><text x="289" y="212">entrega</text>
+  <text x="375" y="212">entrega</text><text x="461" y="212">entrega</text>
+  <text x="547" y="212">entrega</text><text x="633" y="212">entrega</text>
+</g>
+
+<!-- Linha 3: Streaming -->
+<rect x="20" y="248" width="130" height="58" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
+<text x="85" y="273" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--texto)">Streaming</text>
+<text x="85" y="292" text-anchor="middle" font-size="12" fill="var(--suave)">evento a evento</text>
+
+<rect x="165" y="256" width="528" height="42" rx="6" fill="var(--painel)" stroke="var(--verde)" stroke-width="2"/>
+<line x1="180" y1="277" x2="672" y2="277" stroke="var(--verde)" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#seta-v)"/>
+<g fill="var(--verde)">
+  <circle cx="192" cy="277" r="4"/><circle cx="240" cy="277" r="4"/><circle cx="295" cy="277" r="4"/>
+  <circle cx="352" cy="277" r="4"/><circle cx="408" cy="277" r="4"/><circle cx="468" cy="277" r="4"/>
+  <circle cx="525" cy="277" r="4"/><circle cx="585" cy="277" r="4"/><circle cx="642" cy="277" r="4"/>
+</g>
+<text x="428" y="318" text-anchor="middle" font-size="12" fill="var(--verde)">cada evento é processado e atualizado na saída em milissegundos ou poucos segundos</text>
+</svg>
+<figcaption>Os eventos nascem de forma contínua na origem. O batch espera o período fechar para processar tudo de uma vez; o micro-batch divide o tempo em fatias curtas e repetidas; o streaming trata cada evento conforme ele atravessa o fluxo.</figcaption>
+</figure>
+
+<p>O micro-batch ganhou muito espaço com ferramentas como o Spark Structured Streaming porque aproveita um motor originalmente pensado para lotes e reduz a latência de horas para dezenas de segundos. Para a maioria dos painéis operacionais que precisam atualizar "a cada minuto", isso já parece tempo real aos olhos de quem olha para a tela.</p>
+<p>Nos últimos anos, o modelo conceitual conhecido como <strong>Dataflow Model</strong> (criado pelo Google e implementado no Apache Beam, influenciando também motores como Apache Flink e Spark) deu um passo além nessa aproximação. A tese é elegante: <em>o batch é apenas um caso especial do streaming</em>. Se todo dado nasce como um fluxo, um lote nada mais é do que um fluxo limitado colocado dentro de uma única janela fechada. Em teoria, você escreve a lógica de transformação uma única vez e escolhe na configuração se ela vai rodar sobre os últimos cinco anos de arquivo histórico ou sobre o fluxo ao vivo de hoje.</p>
+<div class="nota"><b>Leitura crítica sobre a unificação:</b> escrever batch e streaming com a mesma API resolve um problema real — o de manter duas bases de código separadas com regras que divergem —, mas <em>não elimina a diferença operacional</em>. Um job em lote roda por quinze minutos, lê arquivos ordenados e comprimidos em coluna no armazenamento de objetos e depois desliga o cluster. Um pipeline de streaming fica ligado 24 horas por dia, precisa manter estado na memória ou em disco local para fazer junções e janelas, depende de pontos de recuperação (<em>checkpoints</em>) e exige monitoramento constante de atraso na fila. Como observa Martin Kleppmann em <em>Designing Data-Intensive Applications</em>, ler um conjunto fechado permite ordenações globais e otimizações de disco que um fluxo sem fim simplesmente não pode fazer da mesma forma.</div>
+
+<h2 id="comparacao">Comparação na prática</h2>
+<p>Antes de escolher uma abordagem pela moda do mercado, vale colocar lado a lado o que muda em latência, esforço de operação, conta da nuvem e facilidade para corrigir erros passados.</p>
+<div class="tw"><table>
+<tr><th>Critério</th><th>Batch (lote)</th><th>Micro-batch (microlote)</th><th>Streaming contínuo</th></tr>
+<tr><td><strong>Latência típica</strong></td><td>Minutos a dias</td><td>Segundos a poucos minutos</td><td>Milissegundos a poucos segundos</td></tr>
+<tr><td><strong>Complexidade operacional</strong></td><td class="baixo">Baixa: agenda, roda e desliga; fácil de depurar</td><td class="medio">Média: job contínuo ou muito frequente, controle de arquivos pequenos</td><td class="alto">Alta: estado distribuído, janelas, eventos atrasados, monitoração 24/7</td></tr>
+<tr><td><strong>Custo de computação</strong></td><td class="baixo">Baixo: paga só enquanto o lote executa</td><td class="medio">Médio: recursos ativos em intervalos curtos ou contínuos</td><td class="alto">Alto: infraestrutura sempre ligada e replicada para não parar</td></tr>
+<tr><td><strong>Reprocessamento (backfill)</strong></td><td class="baixo">Simples: basta rodar o mesmo código na partição de data desejada</td><td class="medio">Razoável: pode reutilizar o motor em modo lote se o histórico estiver acessível</td><td class="alto">Trabalhoso: exige reler logs retidos ou ter trilha paralela para histórico longo</td></tr>
+<tr><td><strong>Dados fora de ordem</strong></td><td class="baixo">Pouco impacto: espera o período fechar antes de calcular</td><td class="medio">Impacto moderado: eventos atrasados caem no próximo microlote</td><td class="alto">Crítico: exige janelas, tolerância a atraso e regras de atualização de resultado</td></tr>
+<tr><td><strong>Casos de uso típicos</strong></td><td>Fechamento contábil, relatórios diários de BI, treino offline de modelos</td><td>Painéis operacionais de minuto em minuto, ingestão quase contínua em lakehouse</td><td>Antifraude em pagamentos, telemetria crítica, bloqueio ou alerta imediato</td></tr>
+</table></div>
+<p>Repare num detalhe importante na coluna do meio: o micro-batch costuma sofrer com um efeito colateral silencioso chamado <em>small files problem</em> (problema dos arquivos pequenos). Se você grava um novo arquivo Parquet no armazenamento de objetos a cada trinta segundos, ao fim de um mês terá quase noventa mil arquivos minúsculos, deixando qualquer leitura analítica futura lenta se não houver uma rotina periódica de compactação.</p>
+
+<h2 id="decidir">Como decidir de verdade sem cair no tempo real por vaidade</h2>
+<p>Um erro recorrente em projetos de dados é exigir "tempo real" apenas porque soa moderno. Um painel de faturamento atualizado a cada segundo não gera valor extra se a diretoria só o consulta às segundas-feiras de manhã. Reis e Housley chamam isso de projeto de vaidade: pagar o custo técnico e financeiro da alta complexidade para atender uma decisão que continua diária.</p>
+<p>Como mostramos em <a href="../requisitos/">levantar requisitos</a>, a pergunta certa nunca é "qual motor é mais rápido?", e sim: <strong>qual decisão muda se o dado chegar em 2 segundos em vez de 1 hora ou 1 dia?</strong></p>
+
+<div class="duo">
+<div><b>Quando o batch vence com folga</b><ul>
+<li><strong>Fechamento financeiro e contábil:</strong> exige reconciliação completa entre sistemas e espera por estornos ou ajustes do dia. Velocidade de segundos atrapalha mais do que ajuda.</li>
+<li><strong>Relatórios gerenciais e BI:</strong> metas mensais, retenção de clientes e margem são decisões humanas de ciclo diário ou semanal.</li>
+<li><strong>Treino offline de machine learning:</strong> exige varrer meses de histórico consolidado, tarefa ideal para lotes grandes e otimizados.</li>
+</ul></div>
+<div><b>Quando o streaming se paga</b><ul>
+<li><strong>Antifraude em pagamentos:</strong> quando um cartão é passado, a aprovação ou o bloqueio precisa sair em milissegundos, antes de a transação concluir.</li>
+<li><strong>Monitoramento operacional e alertas:</strong> detectar queda brusca de pedidos no checkout ou falha em sensor industrial para acionar resposta imediata.</li>
+<li><strong>Precificação e estoque dinâmico:</strong> evitar vender o último ingresso disponível ou ajustar tarifa por demanda durante a sessão do usuário.</li>
+</ul></div>
+</div>
+
+<p>Uma regra prática funciona bem na maioria dos times: <strong>comece pelo batch (ou por lotes curtos de hora em hora) até provar que a latência está custando dinheiro ou bloqueando uma ação automática</strong>. Muitas equipes descobrem que descer uma carga diária para incrementos de 15 em 15 minutos em SQL resolve quase todas as dores sem manter um cluster de streaming ligado 24 horas por dia.</p>
+<p>Vale também notar uma assimetria apontada em <em>Fundamentals of Data Engineering</em>: passar de streaming para batch depois é simples (basta agrupar o fluxo em janelas maiores), enquanto converter um pipeline pensado como lote em streaming exige repensar a origem, o estado e o tratamento de atrasos. Mesmo assim, essa porta difícil não justifica antecipar a conta do streaming antes de haver necessidade real.</p>
+
+<h2 id="arquiteturas">Lambda e Kappa: um olhar panorâmico</h2>
+<p>Quando uma empresa descobre que realmente precisa de respostas rápidas para algumas métricas e de histórico sólido para outras, surge uma dúvida clássica: como combinar os dois mundos na mesma plataforma? Na última década, dois nomes dominaram essa conversa.</p>
+<div class="conf"><h3>Arquitetura Lambda <span>×</span> duas trilhas paralelas</h3>
+<p>Popularizada nos anos 2010, a ideia divide o fluxo de entrada em dois caminhos independentes: uma <strong>camada de velocidade</strong> (<em>speed layer</em>) em streaming para entregar números aproximados em segundos, e uma <strong>camada de lote</strong> (<em>batch layer</em>) que reprocessa tudo com calma para entregar números exatos horas depois. Uma terceira camada junta os dois resultados na hora da consulta.</p>
+<div class="ex">O problema aparece na manutenção: você precisa escrever e manter a mesma regra de negócio duas vezes, em linguagens e motores diferentes. Quando o cálculo do streaming diverge do cálculo do batch, ninguém confia no número.</div></div>
+
+<div class="conf"><h3>Arquitetura Kappa <span>×</span> tudo como fluxo</h3>
+<p>Proposta por Jay Kreps em 2014 como reação à Lambda, a Kappa elimina a trilha paralela de batch. Toda a plataforma gira em torno de um fluxo contínuo persistido: tanto as métricas ao vivo quanto o reprocessamento do passado leem o mesmo registro de eventos em um motor único.</p>
+<div class="ex">Embora reduza a duplicação de código, manter meses ou anos de volume analítico dentro de uma plataforma de streaming e reprocessar tudo evento por evento costuma sair bem mais caro do que consultar arquivos colunares em lote.</div></div>
+
+<p>Hoje, tanto a Lambda pura quanto a Kappa pura perderam força como receitas prontas. Com o amadurecimento dos bancos analíticos na nuvem e de formatos de tabela aberta em <em>lakehouses</em> (como Apache Iceberg e Delta Lake), muitas equipes gravam eventos em fluxo contínuo ou microlotes diretamente nas mesmas tabelas que depois são consultadas e consolidadas em SQL por cargas em lote — mantendo uma única camada de armazenamento e escolhendo o ritmo conforme a necessidade de cada tabela. Esse desenho e seus compromissos serão aprofundados nos padrões de arquitetura; para entender como pesar simplicidade, custo e confiabilidade em decisões assim, vale ver também os <a href="../../arquitetura/principios/">princípios de arquitetura na prática</a>.</p>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li><strong>Dados ilimitados</strong> nascem continuamente sem fim previsto; <strong>dados limitados</strong> são recortes finitos desse fluxo. O <em>batch</em> fatia o rio em lotes fechados, enquanto o <em>streaming</em> processa evento a evento.</li>
+<li>No streaming, <strong>tempo do evento</strong>, <strong>tempo de ingestão</strong> e <strong>tempo de processamento</strong> se separam; eventos atrasados ou fora de ordem exigem janelas e um equilíbrio difícil entre latência e completude.</li>
+<li>O <strong>micro-batch</strong> processa pequenos lotes em segundos ou minutos e resolve grande parte das demandas de "tempo quase real" com muito menos atrito operacional.</li>
+<li>A ideia de que <em>batch é um caso especial de streaming</em> ajuda a unificar código (como no Dataflow Model), mas não elimina os custos de manter estado e infraestrutura rodando sem parar.</li>
+<li>Evite o <strong>tempo real por vaidade</strong>: comece pelo lote quando decisões são diárias ou exigem conciliação, e reserve o streaming para ações automáticas ou operacionais onde segundos mudam o resultado.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Pense em um relatório usado hoje na sua empresa ou nos seus estudos. Se o atraso dele caísse de 24 horas para 3 segundos, que decisão concreta mudaria na prática?</li>
+<li>Em um aplicativo de corridas ou entregas, dê um exemplo de situação em que o <em>tempo de processamento</em> daria um indicador errado se fosse usado no lugar do <em>tempo do evento</em>.</li>
+<li>Por que manter uma arquitetura Lambda (uma trilha em lote e outra em streaming fazendo a mesma métrica) costuma gerar problemas de confiança nos dados?</li>
+<li>Qual é a diferença prática entre usar uma fila de mensagens que apaga o aviso após a entrega e um <em>stream</em> que retém o histórico de eventos por semanas?</li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). Capítulos 2 (ingestão e lote × fluxo contínuo), 3 (Lambda, Kappa e Dataflow Model) e 5 (mensagens, streams e tipos de tempo).</li>
+<li><span class="tp">Livro</span><a href="http://www.streamingsystems.net/"><em>Streaming Systems</em></a>, de Tyler Akidau, Slava Chernyak e Reuven Lax (O'Reilly, 2018). A referência conceitual para dados limitados e ilimitados, tempo do evento, janelas e o Dataflow Model.</li>
+<li><span class="tp">Livro</span><a href="https://dataintensive.net/"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (O'Reilly). Capítulos sobre processamento em lote e em fluxo contínuo, e os limites físicos da unificação.</li>
+<li><span class="tp">Mapa</span>Outras indicações de leitura sobre streaming e processamento distribuído estão na página de <a href="../../../referencias/">referências do site</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A organização conceitual, os exemplos de decisão e a leitura crítica sobre custos operacionais são deste site. Os casos são ilustrativos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ciclo de vida</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

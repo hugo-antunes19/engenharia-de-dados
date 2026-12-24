@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OLTP e OLAP: por que o banco do sistema e o banco da análise são diferentes</title>
+<meta name="description" content="Por que consultas analíticas derrubam o banco transacional, o que define sistemas OLTP e OLAP, armazenamento por linha versus coluna, réplicas, HTAP e o papel dos pipelines.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#conflito">Dois trabalhos opostos</a></li>
+    <li><a href="#oltp">O que define um OLTP</a></li>
+    <li><a href="#olap">O que define um OLAP</a></li>
+    <li><a href="#armazenamento">Linha × coluna e tabela comparativa</a></li>
+    <li><a href="#fronteira">Quando a fronteira borra</a></li>
+    <li><a href="#pipelines">De onde nascem os pipelines</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ciclo de vida · OLTP e OLAP</div>
+<h1>OLTP e OLAP: por que o banco do sistema e o banco da análise são diferentes</h1>
+<p class="lead">Todo banco de dados guarda registros, mas o banco que atende o usuário clicando em "comprar" tem restrições opostas às do banco que responde quanto a empresa faturou nos últimos dois anos. Tentar fazer um único sistema cumprir bem os dois papéis costuma quebrar os dois.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="conflito">Dois trabalhos opostos: por que o relatório derruba o checkout</h2>
+<p>Imagine uma loja virtual na sexta-feira de promoção. Milhares de clientes fecham carrinhos ao mesmo tempo. A cada clique em "finalizar compra", a aplicação executa uma sequência rápida no banco relacional de produção: verifica o estoque, desconta a quantidade vendida, cria o pedido, grava os itens e confirma o pagamento. Tudo precisa acontecer em poucos milissegundos.</p>
+<p>Enquanto isso, a diretoria comercial abre uma ferramenta de BI conectada a esse mesmo banco e dispara um painel pesado: "faturamento líquido por categoria, estado e cupom, mês a mês, nos últimos 24 meses". Para responder, o banco varre dezenas de milhões de linhas da tabela de pedidos e cruza clientes, produtos e pagamentos.</p>
+<p>O resultado é previsível. A consulta analítica lê gigabytes do disco para a memória RAM e expulsa do cache os registros quentes que o checkout estava usando segundos antes. O disco satura, a CPU dispara e, dependendo do nível de isolamento e dos bloqueios (<em>locks</em>), compras passam a esperar por leituras longas. Em minutos, o checkout que levava 20 milissegundos sobe para 12 segundos — ou cai por <em>timeout</em>.</p>
+<p>Esse incidente não acontece porque o banco é "ruim", mas porque recebeu tarefas opostas. Ralph Kimball resume essa divisão no capítulo 1 de <em>The Data Warehouse Toolkit</em>: sistemas operacionais existem para <strong>colocar dados para dentro</strong> e girar a roda do negócio; sistemas analíticos existem para <strong>tirar dados para fora</strong> e avaliar como essa roda está girando.</p>
+
+<h2 id="oltp">O que define um sistema OLTP</h2>
+<p><strong>OLTP</strong> significa <em>Online Transaction Processing</em> (processamento transacional online). É a categoria do banco que sustenta aplicações em tempo real: o banco do aplicativo de entregas, do sistema bancário, do ERP ou do carrinho de compras. "Online" aqui significa estar disponível continuamente para atender requisições interativas, uma após a outra.</p>
+<p>O padrão de trabalho de um sistema OLTP tem quatro marcas bem claras:</p>
+<ul>
+<li><strong>Muitas transações curtas e simultâneas:</strong> milhares de usuários leem e escrevem ao mesmo tempo, mas cada operação toca pouquíssimos registros — buscar o perfil de um cliente pelo ID, atualizar o status de um pedido, inserir uma linha de pagamento.</li>
+<li><strong>Baixa latência acima de tudo:</strong> o usuário não aceita esperar cinco segundos para saber se o Pix foi enviado. O objetivo é responder em milissegundos previsíveis, medidos em transações por segundo (TPS).</li>
+<li><strong>Estado atual, não histórico completo:</strong> quando um cliente muda de endereço, a aplicação geralmente sobrescreve o campo na tabela de cadastro. O sistema operacional precisa saber onde entregar o pacote hoje, não onde o cliente morava há quatro anos (a menos que exista uma tabela específica de auditoria).</li>
+<li><strong>Modelo normalizado:</strong> tabelas são divididas na terceira forma normal (3FN) para evitar dados repetidos. Se o nome de um produto muda, altera-se uma única linha na tabela de produtos, sem precisar corrigir milhões de linhas de pedidos.</li>
+</ul>
+
+<h3>O papel das propriedades ACID</h3>
+<p>Quando milhares de pessoas alteram dados ao mesmo tempo, a maior preocupação é não corromper a realidade do negócio. Se duas pessoas tentam comprar a última unidade de um tênis no mesmo instante, apenas uma pode levar. Se uma transferência bancária debita R$ 200 da conta A e o servidor cai antes de creditar na conta B, o dinheiro não pode sumir. É para evitar esse tipo de desastre que os bancos relacionais OLTP oferecem transações com garantias <strong>ACID</strong>:</p>
+<div class="duo">
+<div><b>Atomicidade e Consistência</b><ul><li><strong>Atomicidade:</strong> uma transação é um pacote indivisível ("tudo ou nada"). Se qualquer passo falhar no meio, o banco desfaz o que já fez usando seu log de recuperação.</li><li><strong>Consistência:</strong> toda transação leva o banco de um estado válido a outro estado válido, respeitando restrições de integridade (chaves estrangeiras, saldos não negativos, regras de negócio).</li></ul></div>
+<div><b>Isolamento e Durabilidade</b><ul><li><strong>Isolamento:</strong> transações simultâneas não enxergam estados intermediários umas das outras; o resultado final equivale a executá-las uma de cada vez, controlado por bloqueios ou controle de concorrência multiversão (MVCC).</li><li><strong>Durabilidade:</strong> depois que o banco responde <em>commit</em> ao aplicativo, a gravação sobrevive até a uma queda de energia, pois já foi registrada em disco no log de transações.</li></ul></div>
+</div>
+<div class="nota"><b>Nem todo OLTP é ACID completo:</b> como observam Joe Reis e Matt Housley em <em>Fundamentals of Data Engineering</em>, bancos OLTP distribuídos (especialmente da família NoSQL, como alguns bancos de documentos e chave-valor) podem relaxar isolamento ou consistência forte para ganhar escala de escrita. Neles, uma leitura logo após uma escrita pode devolver um valor antigo por instantes (<em>consistência eventual</em>). Conhecer o contrato do banco de origem evita surpresas na extração.</div>
+
+<h2 id="olap">O que define um sistema OLAP</h2>
+<p><strong>OLAP</strong> significa <em>Online Analytical Processing</em> (processamento analítico online). É a categoria dos sistemas construídos para apoiar decisão, relatórios gerenciais, ciência de dados e exploração de métricas: data warehouses tradicionais, plataformas analíticas em nuvem (como BigQuery, Snowflake, Redshift) e motores distribuídos sobre data lakes e lakehouses.</p>
+<p>Se o OLTP é uma avenida movimentada cheia de motos entregando pacotes pequenos, o OLAP é uma ferrovia feita para trens de carga gigantes. Tudo muda:</p>
+<ul>
+<li><strong>Poucas consultas, mas gigantescas:</strong> em vez de dez mil requisições por segundo buscando uma linha cada, um sistema OLAP recebe dezenas de consultas por minuto — e cada uma pode varrer milhões ou bilhões de linhas de uma vez.</li>
+<li><strong>Agregação de poucas colunas:</strong> o analista raramente quer ver o cadastro completo de uma venda específica. Ele quer somar o valor vendido, contar pedidos distintos e calcular médias agrupadas por região, mês e categoria.</li>
+<li><strong>Foco em vazão (<em>throughput</em>):</strong> esperar 2 segundos por um gráfico que cruzou três anos de histórico é excelente. O que importa não é o tempo de busca de um registro isolado, mas quantos gigabytes por segundo o motor consegue ler, filtrar e agregar em paralelo.</li>
+<li><strong>Carga em lote ou fluxo contínuo:</strong> os dados entram em blocos periódicos (via <a href="../batch-e-streaming/">batch ou streaming</a>), quase sempre apenas adicionando novos eventos (<em>append-only</em>), em vez de ficar alterando linhas avulsas a cada segundo.</li>
+<li><strong>Histórico longo e modelo analítico:</strong> um OLAP guarda anos de dados para comparar tendências. Em vez de dezenas de tabelas altamente normalizadas que exigem junções caras, costuma usar modelos dimensionais (tabelas fato e dimensão, no formato estrela proposto por Kimball) ou tabelas largas parcialmente desnormalizadas, que facilitam tanto a escrita das consultas quanto a velocidade de execução.</li>
+</ul>
+
+<div class="nota"><b>Sobre a palavra "OLAP":</b> na literatura mais antiga, como em Silberschatz e nas primeiras edições de Kimball, "OLAP" costumava designar <strong>cubos multidimensionais</strong> pré-calculados em memória (MOLAP), com operações de <em>slice</em> (fatiar), <em>dice</em> (filtrar várias dimensões), <em>drill down</em> (descer ao detalhe) e <em>rollup</em> (subir para o resumo). Hoje, motores relacionais colunares (ROLAP e warehouses em nuvem) ficaram rápidos o bastante para agregar direto sobre dados detalhados. Na engenharia de dados atual, OLAP designa qualquer plataforma otimizada para análise em escala.</div>
+
+<h2 id="armazenamento">Linha × coluna e tabela comparativa</h2>
+<p>A diferença entre OLTP e OLAP não está apenas no desenho das tabelas ou no código SQL; ela começa no jeito como os bytes são gravados no disco e carregados na memória.</p>
+<p>Bancos OLTP tradicionais usam <strong>armazenamento orientado a linhas</strong> (<em>row-oriented</em>). Todos os atributos de um mesmo registro — ID, data, cliente, produto, valor — ficam gravados juntos, um ao lado do outro, na mesma página de disco. Quando o sistema busca o pedido <code>102</code> ou insere um novo pedido inteiro, uma única leitura ou escrita sequencial resolve quase tudo. Índices em árvore B+ ajudam a achar essa linha específica sem ler a tabela inteira (veja os detalhes em <a href="../../internos-de-bancos/indexacao-e-consultas/">indexação e planos de execução</a>).</p>
+<p>Bancos OLAP modernos usam <strong>armazenamento orientado a colunas</strong> (<em>column-oriented</em> ou colunar). Em vez de juntar todos os campos de uma linha, o sistema agrupa todos os valores da coluna <code>regiao</code> juntos, todos os valores da coluna <code>valor</code> juntos em outro bloco, e assim por diante. Silberschatz aponta quatro ganhos diretos dessa organização para análise:</p>
+<ul>
+<li><strong>Menos leitura de disco (I/O):</strong> se uma tabela tem 60 colunas e a consulta usa apenas <code>regiao</code> e <code>valor</code>, as outras 58 colunas nem sequer saem do disco para a memória.</li>
+<li><strong>Compressão muito maior:</strong> valores da mesma coluna têm o mesmo tipo e costumam se repetir em sequência (como nomes de estados ou categorias), permitindo taxas de compressão que reduzem drasticamente o tamanho lido.</li>
+<li><strong>Uso melhor do cache do processador:</strong> a CPU traz blocos contíguos da memória para seu cache interno. No formato colunar, o cache fica cheio apenas de valores úteis da coluna analisada, sem desperdiçar espaço com campos irrelevantes.</li>
+<li><strong>Execução vetorizada:</strong> com os números alinhados em vetores homogêneos, o processador aplica filtros e somas em lotes de valores ao mesmo tempo, em vez de processar registro por registro.</li>
+</ul>
+<p>O preço dessa velocidade analítica aparece na ponta oposta: tentar buscar todos os 60 campos de um único cliente em um banco colunar exige ir a 60 lugares diferentes para remontar a linha. E tentar atualizar uma única célula no meio de um bloco comprimido pode obrigar o banco a reescrever o bloco inteiro. É exatamente por isso que bancos colunares são ruins para OLTP e bancos orientados a linhas sofrem em OLAP.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 340" role="img" aria-labelledby="linha-col-t">
+<title id="linha-col-t">Comparação visual entre armazenamento orientado a linhas para OLTP e orientado a colunas para OLAP</title>
+<g font-family="var(--letra)">
+  <!-- Lado esquerdo: OLTP por linha -->
+  <rect x="16" y="14" width="332" height="312" rx="10" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
+  <text x="182" y="40" text-anchor="middle" font-size="16" font-weight="700" fill="var(--texto)">Por linha (OLTP)</text>
+  <text x="182" y="60" text-anchor="middle" font-size="12" font-family="var(--mono)" fill="var(--suave)">SELECT * FROM vendas WHERE id = 102</text>
+
+  <!-- Cabeçalho colunas -->
+  <g font-size="11.5" font-family="var(--mono)" fill="var(--suave)" text-anchor="middle">
+    <text x="56" y="84">id</text>
+    <text x="107" y="84">data</text>
+    <text x="166" y="84">regiao</text>
+    <text x="232" y="84">produto</text>
+    <text x="299" y="84">valor</text>
+  </g>
+
+  <!-- Linha 101 -->
+  <rect x="34" y="92" width="296" height="36" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
+  <g font-size="12" fill="var(--suave)" text-anchor="middle">
+    <text x="56" y="114">101</text><text x="107" y="114">10/12</text><text x="166" y="114">Sul</text><text x="232" y="114">Teclado</text><text x="299" y="114">250</text>
+  </g>
+
+  <!-- Linha 102 destacada -->
+  <rect x="34" y="136" width="296" height="36" rx="6" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
+  <g font-size="12" font-weight="700" fill="var(--verde)" text-anchor="middle">
+    <text x="56" y="158">102</text><text x="107" y="158">10/12</text><text x="166" y="158">Norte</text><text x="232" y="158">Monitor</text><text x="299" y="158">980</text>
+  </g>
+
+  <!-- Linha 103 -->
+  <rect x="34" y="180" width="296" height="36" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
+  <g font-size="12" fill="var(--suave)" text-anchor="middle">
+    <text x="56" y="202">103</text><text x="107" y="202">11/12</text><text x="166" y="202">Sul</text><text x="232" y="202">Mouse</text><text x="299" y="202">120</text>
+  </g>
+
+  <!-- Linha 104 -->
+  <rect x="34" y="224" width="296" height="36" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
+  <g font-size="12" fill="var(--suave)" text-anchor="middle">
+    <text x="56" y="246">104</text><text x="107" y="246">11/12</text><text x="166" y="246">Leste</text><text x="232" y="246">Cabo</text><text x="299" y="246">45</text>
+  </g>
+
+  <text x="182" y="286" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--verde)">1 acesso traz o registro inteiro</text>
+  <text x="182" y="306" text-anchor="middle" font-size="12" fill="var(--suave)">Somar "valor" carrega colunas não usadas</text>
+
+  <!-- Lado direito: OLAP por coluna -->
+  <rect x="372" y="14" width="332" height="312" rx="10" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
+  <text x="538" y="40" text-anchor="middle" font-size="16" font-weight="700" fill="var(--texto)">Por coluna (OLAP)</text>
+  <text x="538" y="60" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--suave)">SELECT SUM(valor) FROM vendas WHERE regiao = 'Sul'</text>
+
+  <!-- Coluna id -->
+  <text x="407" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--suave)">id</text>
+  <rect x="386" y="92" width="42" height="168" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
+  <g font-size="12" fill="var(--suave)" text-anchor="middle">
+    <text x="407" y="120">101</text><text x="407" y="158">102</text><text x="407" y="196">103</text><text x="407" y="234">104</text>
+  </g>
+
+  <!-- Coluna data -->
+  <text x="463" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--suave)">data</text>
+  <rect x="436" y="92" width="54" height="168" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
+  <g font-size="12" fill="var(--suave)" text-anchor="middle">
+    <text x="463" y="120">10/12</text><text x="463" y="158">10/12</text><text x="463" y="196">11/12</text><text x="463" y="234">11/12</text>
+  </g>
+
+  <!-- Coluna regiao destacada -->
+  <text x="527" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" font-weight="700" fill="var(--verde)">regiao</text>
+  <rect x="498" y="92" width="58" height="168" rx="6" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
+  <g font-size="12" font-weight="700" fill="var(--verde)" text-anchor="middle">
+    <text x="527" y="120">Sul</text><text x="527" y="158">Norte</text><text x="527" y="196">Sul</text><text x="527" y="234">Leste</text>
+  </g>
+
+  <!-- Coluna produto -->
+  <text x="596" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--suave)">produto</text>
+  <rect x="564" y="92" width="64" height="168" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
+  <g font-size="12" fill="var(--suave)" text-anchor="middle">
+    <text x="596" y="120">Teclado</text><text x="596" y="158">Monitor</text><text x="596" y="196">Mouse</text><text x="596" y="234">Cabo</text>
+  </g>
+
+  <!-- Coluna valor destacada -->
+  <text x="663" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" font-weight="700" fill="var(--verde)">valor</text>
+  <rect x="636" y="92" width="54" height="168" rx="6" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
+  <g font-size="12" font-weight="700" fill="var(--verde)" text-anchor="middle">
+    <text x="663" y="120">250</text><text x="663" y="158">980</text><text x="663" y="196">120</text><text x="663" y="234">45</text>
+  </g>
+
+  <text x="538" y="286" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--verde)">Lê apenas 2 colunas (menos disco e RAM)</text>
+  <text x="538" y="306" text-anchor="middle" font-size="12" fill="var(--suave)">Remontar 1 linha inteira exige 5 buscas</text>
+</g>
+</svg>
+<figcaption>No armazenamento por linha (esquerda), buscar um pedido específico lê um bloco contíguo. No armazenamento por coluna (direita), uma agregação lê apenas as colunas envolvidas e ignora o restante da tabela.</figcaption>
+</figure>
+
+<p>A tabela abaixo reúne as diferenças práticas entre os dois mundos:</p>
+<div class="tw"><table>
+<tr><th>Dimensão</th><th>OLTP (transacional)</th><th>OLAP (analítico)</th></tr>
+<tr><td><strong>Objetivo principal</strong></td><td>Executar a operação do negócio (vendas, pagamentos, cadastros)</td><td>Analisar desempenho, tendências e apoiar decisões</td></tr>
+<tr><td><strong>Padrão de leitura e escrita</strong></td><td>Muitas leituras e escritas curtas e concorrentes</td><td>Muitas leituras pesadas; escritas em lote ou fluxo contínuo (append)</td></tr>
+<tr><td><strong>Volume por consulta</strong></td><td>Poucas linhas (geralmente 1 a algumas dezenas)</td><td>Milhões a bilhões de linhas agregadas em poucas colunas</td></tr>
+<tr><td><strong>Métrica crítica</strong></td><td>Latência baixa por transação (ms) e transações por segundo (TPS)</td><td>Vazão de varredura (GB/s) e tempo de resposta de agregações</td></tr>
+<tr><td><strong>Consistência e concorrência</strong></td><td>Garantias ACID fortes para evitar corrupção em escritas simultâneas</td><td>Leitura consistente por instantâneo (<em>snapshot</em>) de dados já carregados</td></tr>
+<tr><td><strong>Modelagem típica</strong></td><td>Normalizada (3FN) para evitar redundância e anomalias de atualização</td><td>Dimensional (estrela) ou tabelas largas desnormalizadas para facilitar leitura</td></tr>
+<tr><td><strong>Armazenamento físico</strong></td><td>Orientado a linhas, apoiado por índices B+</td><td>Orientado a colunas, com compressão e execução vetorizada</td></tr>
+<tr><td><strong>Horizonte histórico</strong></td><td>Estado atual e histórico operacional recente</td><td>Anos de histórico consolidado de várias origens</td></tr>
+<tr><td><strong>Exemplos comuns</strong></td><td>PostgreSQL, MySQL, Oracle, SQL Server, MongoDB</td><td>BigQuery, Snowflake, Redshift, ClickHouse, DuckDB, formatos Parquet/Iceberg</td></tr>
+</table></div>
+
+<h2 id="fronteira">Quando a fronteira borra: réplicas, HTAP e baixa latência</h2>
+<p>Na teoria, a separação entre OLTP e OLAP é nítida. Na prática, poucas empresas começam montando um data warehouse no primeiro dia, e as tecnologias modernas estão aproximando esses dois mundos. Vale olhar com espírito crítico para as três pontes mais comuns entre eles.</p>
+
+<h3>Réplicas de leitura (read replicas)</h3>
+<p>Quando o primeiro relatório derruba o checkout, a reação mais rápida e sensata de uma equipe enxuta é criar uma <strong>réplica de leitura</strong> do banco transacional. O banco principal continua atendendo escritas e o aplicativo, enquanto uma cópia assíncrona recebe os dashboards e consultas da equipe de dados. Em <a href="../maturidade/">estágios iniciais de maturidade</a>, isso costuma resolver o problema imediato sem montar nenhuma infraestrutura nova.</p>
+<p>O erro é confundir uma réplica de leitura com um sistema analítico completo. Kimball critica esse padrão chamando-o de "falso data warehouse": isolar a carga de CPU resolve a briga com o checkout, mas não muda o motor nem o modelo por baixo:</p>
+<div class="sinais">
+<div class="bom"><b>Quando uma réplica basta</b><ul><li>Volume de dados pequeno ou moderado (dezenas de gigabytes).</li><li>Perguntas simples sobre uma única fonte de dados.</li><li>O estado atual basta; o negócio ainda não exige comparar cinco anos de mudanças históricas.</li></ul></div>
+<div class="ruim"><b>Quando ela deixa de resolver</b><ul><li>Consultas passam a varrer centenas de milhões de linhas em formato por linha e ficam lentas demais.</li><li>O esquema em 3FN exige dez junções para responder a uma pergunta simples de faturamento.</li><li>Dados de CRM, ERP, planilhas e logs precisam ser cruzados e limpos num mesmo lugar.</li><li>Relatórios pesados atrasam a aplicação dos logs de replicação (<em>replication lag</em>) ou disputam recursos na réplica.</li></ul></div>
+</div>
+
+<h3>Bancos HTAP e aplicações orientadas a dados</h3>
+<p>Alguns sistemas tentam quebrar a dicotomia oferecendo <strong>HTAP</strong> (<em>Hybrid Transactional/Analytical Processing</em> — processamento híbrido transacional e analítico). Bancos como TiDB, SingleStore, AlloyDB ou extensões analíticas acopladas a motores relacionais mantêm os dados em formato por linha para as transações rápidas e, nos bastidores, replicam e organizam cópias em formato colunar na memória ou em nós separados para responder a agregações.</p>
+<p>Essa abordagem brilha no que Reis e Housley chamam de <em>data applications</em>: produtos SaaS que precisam mostrar ao cliente um painel analítico em tempo real alimentado pelo que acabou de acontecer no sistema — por exemplo, um painel de vendedor vendo vendas do último minuto junto com o saldo atual de estoque. Ainda assim, HTAP raramente substitui um data warehouse corporativo quando a empresa precisa juntar dez sistemas diferentes, aplicar regras complexas de limpeza e guardar cinco anos de histórico frio com custo baixo.</p>
+
+<h3>OLAP de baixa latência</h3>
+<p>Do lado analítico, também existe confusão. Ferramentas como ClickHouse, Apache Pinot e Apache Druid respondem a consultas analíticas em poucos milissegundos, atendendo milhares de usuários simultâneos em painéis públicos ou detecção de fraude. Mesmo com latência baixíssima, eles continuam sendo sistemas OLAP: são otimizados para leitura colunar, inserções em lote ou streaming e agregações massivas — e não foram feitos para receber milhares de <code>UPDATE</code> concorrentes por segundo em linhas individuais com transações ACID complexas.</p>
+
+<h2 id="pipelines">De onde nascem os pipelines</h2>
+<p>Se o banco do sistema precisa gravar uma linha de cada vez em formato normalizado, e o banco da análise precisa varrer milhões de linhas em formato colunar com histórico preservado, os dados não atravessam essa ponte sozinhos.</p>
+<p>É dessa separação que nascem os <strong>pipelines (fluxos de dados)</strong>. Um processo automatizado precisa extrair pedidos do banco transacional sem derrubar a produção (via consultas incrementais ou lendo o log de alterações por CDC, <em>Change Data Capture</em>), limpar formatos inconsistentes, cruzar com outras fontes, remodelar para análise e carregar no sistema OLAP.</p>
+<p>Aceita a separação, surge a primeira decisão de desenho: <em>quando e onde</em> transformar o dado entre a origem transacional e o destino analítico? É essa escolha que separa <a href="../etl-e-elt/">ETL e ELT</a>.</p>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li><strong>OLTP</strong> atende a operação do sistema: muitas transações curtas, leituras e escritas concorrentes, baixa latência, modelo normalizado (3FN), estado atual e garantias <strong>ACID</strong>.</li>
+<li><strong>OLAP</strong> atende a análise e decisão: poucas consultas varrendo milhões ou bilhões de linhas, foco em vazão (<em>throughput</em>), histórico longo e modelos dimensionais ou desnormalizados.</li>
+<li>A divisão começa no disco: armazenamento <strong>por linha</strong> acelera buscar ou gravar um registro inteiro; armazenamento <strong>por coluna</strong> reduz I/O, melhora a compressão e acelera agregações em poucas colunas.</li>
+<li><strong>Réplicas de leitura</strong> ajudam no início, mas herdam o modelo normalizado e o formato por linha do OLTP. Bancos <strong>HTAP</strong> reduzem o atrito em aplicações híbridas, mas não eliminam a necessidade de plataformas analíticas dedicadas em escala.</li>
+<li>Os <strong>pipelines de dados</strong> existem justamente para atravessar a fronteira entre esses dois mundos sem sacrificar nem o sistema de produção nem a qualidade da análise.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Por que adicionar apenas mais memória RAM ou criar uma réplica de leitura do banco transacional acaba encontrando um limite quando o volume de histórico e o número de fontes crescem?</li>
+<li>Em uma tabela de vendas com 80 colunas, por que uma consulta como <code>SELECT canal, SUM(valor) FROM vendas GROUP BY canal</code> costuma ser ordens de grandeza mais rápida em um banco colunar do que em um banco orientado a linhas?</li>
+<li>Qual propriedade ACID (Atomicidade, Consistência, Isolamento ou Durabilidade) seria violada se um erro de rede interrompesse uma transferência bancária depois de debitar a conta de origem e antes de creditar a conta de destino?</li>
+<li>Dê um exemplo de caso de uso em que um sistema HTAP (ou uma réplica com atualização contínua) faz sentido, e outro em que um data warehouse separado continua indispensável.</li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/"><em>Fundamentals of Data Engineering</em></a>, Joe Reis e Matt Housley (O'Reilly, 2022). Capítulos 3 (data warehouse e separação entre OLAP e produção) e 5 (bancos de aplicação, ACID e OLAP).</li>
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, Silberschatz, Korth e Sudarshan (McGraw-Hill, 7ª edição, 2019). Capítulos 11 (data warehousing e OLAP), 13 (seção 13.6 sobre armazenamento colunar), 17 (transações ACID) e 25 (benchmarks TPC-C e TPC-H).</li>
+<li><span class="tp">Livro</span><a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a>, Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013). Capítulo 1 ("Different Worlds of Data Capture and Data Analysis", normalização vs. modelagem dimensional).</li>
+<li><span class="tp">Livro</span><a href="https://dataintensive.net/"><em>Designing Data-Intensive Applications</em></a>, Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026). Discussão sobre motores de armazenamento transacionais versus analíticos e layout colunar.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A síntese comparativa, o cenário de conflito no checkout e a leitura crítica sobre réplicas e HTAP são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ciclo de vida</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

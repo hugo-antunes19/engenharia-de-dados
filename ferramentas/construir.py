@@ -18,6 +18,7 @@ import random
 import re
 import shutil
 import sys
+import unicodedata
 from html.parser import HTMLParser
 from pathlib import Path
 
@@ -27,6 +28,8 @@ RAIZ = Path(__file__).resolve().parent.parent
 CAMPOS_TEMA = {"nome", "descricao", "central", "precisa", "ajuda", "posicao", "assuntos"}
 CAMPOS_ASSUNTO = {"id", "nome", "descricao", "precisa", "pagina"}
 CAMPOS_REFERENCIA = {"tipo", "titulo", "autor", "essencial", "nivel", "gratis", "idioma", "link", "tambem", "nota", "temas"}
+CAMPOS_GLOSSARIO = {"id", "termo", "nome", "categoria", "resumo", "onde"}
+CATEGORIAS_GLOSSARIO = ("Papel", "Conceito", "Arquitetura", "Armazenamento", "Processamento", "Gestão")
 ID_VALIDO = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
 # Seções da página de referências: tipo no YAML -> título da seção.
@@ -242,6 +245,41 @@ def le_referencias(arquivo, temas):
         if not r["temas"]:
             erros.append(f"{onde}: diga em 'temas' a que temas a referência serve.")
         erros += [f"{onde}: o tema '{t}' não existe.{sugestao(t, temas)}" for t in r["temas"] if t not in temas]
+    if erros:
+        raise Problemas(erros)
+    return lista
+
+
+def le_glossario(arquivo, temas):
+    """Lê glossario.yaml, o dicionário de termos e papéis. Sem o arquivo, a lista fica vazia."""
+    if not arquivo.exists():
+        return []
+    try:
+        lista = yaml.load(arquivo.read_text(encoding="utf-8"), LeitorYaml)
+    except yaml.YAMLError as erro:
+        raise Problemas([f"{arquivo.name}: o YAML está com erro de escrita. {erro}"]) from None
+    if not isinstance(lista, list):
+        raise Problemas([f"{arquivo.name}: o arquivo deve ser uma lista, com um '- id:' para cada termo."])
+    erros, vistos, alvos = [], set(), {**temas, **todos_os_assuntos(temas)}
+    for n, g in enumerate(lista, 1):
+        if not isinstance(g, dict):
+            erros.append(f"{arquivo.name}, item {n}: deve ter campos, como id, termo e resumo.")
+            continue
+        onde = f"{arquivo.name}, '{g.get('termo', g.get('id', f'item {n}'))}'"
+        confere_campos(g, CAMPOS_GLOSSARIO, onde, erros, ("id", "termo", "categoria", "resumo"))
+        gid = g.get("id")
+        if isinstance(gid, str):
+            if not ID_VALIDO.fullmatch(gid):
+                erros.append(f"{onde}: o id '{gid}' deve usar só letras minúsculas, números e hífen.")
+            if gid in vistos:
+                erros.append(f"{onde}: o id '{gid}' aparece duas vezes.")
+            vistos.add(gid)
+        if g.get("categoria") not in CATEGORIAS_GLOSSARIO:
+            erros.append(f"{onde}: o campo 'categoria' deve ser um destes: {', '.join(CATEGORIAS_GLOSSARIO)}.")
+        g["onde"] = lista_de_ids(g, "onde", onde, erros)
+        if not g["onde"]:
+            erros.append(f"{onde}: diga em 'onde' em quais temas ou assuntos o termo é aprofundado.")
+        erros += [f"{onde}: o destino '{t}' não existe.{sugestao(t, alvos)}" for t in g["onde"] if t not in alvos]
     if erros:
         raise Problemas(erros)
     return lista
@@ -519,6 +557,30 @@ def blocos(ids, temas, base):
     if ajuda:
         bloco += f'\n<p class="tambem">Também ajuda conhecer: {", ".join(map(elo, ajuda))}.</p>'
 
+    tema = temas[tid]
+    trilha = []
+    if tema.get("hub"):
+        trilha.append((tema["url"], f'{tema["nome"]} (visão geral)'))
+    vistos_url = {url for url, _ in trilha}
+    for a in tema["assuntos"].values():
+        url_base = a["url"].split("#")[0]
+        if a.get("pub") and url_base not in vistos_url:
+            vistos_url.add(url_base)
+            trilha.append((url_base, a["nome"]))
+    url_atual = (tema["url"] if ids == [tid] else grupo[ids[0]]["url"]).split("#")[0]
+    pos = next((n for n, (u, _) in enumerate(trilha) if u == url_atual), None)
+    seq_el, topo_seq = [], []
+    if pos is not None and len(trilha) > 1:
+        if pos > 0:
+            u, n = trilha[pos - 1]
+            seq_el.append(f'<a class="ant" rel="prev" href="{base}{u}"><span>← Anterior</span><strong>{e(n)}</strong></a>')
+            topo_seq.append(f'<a class="nav-topo ant" rel="prev" href="{base}{u}" title="Anterior: {e(n)}" aria-label="Anterior: {e(n)}">← Anterior</a>')
+        if pos + 1 < len(trilha):
+            u, n = trilha[pos + 1]
+            seq_el.append(f'<a class="prox" rel="next" href="{base}{u}"><span>Próximo →</span><strong>{e(n)}</strong></a>')
+            topo_seq.append(f'<a class="nav-topo prox" rel="next" href="{base}{u}" title="Próximo: {e(n)}" aria-label="Próximo: {e(n)}">Próximo →</a>')
+    seq = f'<nav class="seq" aria-label="Sequência deste tema">{"".join(seq_el)}</nav>' if seq_el else ""
+
     proximos = [i for i in grupo if i not in ids and set(grupo[i]["precisa"]) & set(ids)]
     depois = f'<div class="depois"><h2>Para onde ir depois</h2><div class="fichas">{"".join(map(elo, proximos))}</div></div>' if proximos else ""
 
@@ -527,9 +589,11 @@ def blocos(ids, temas, base):
     else:
         pasta = grupo[ids[0]]["url"].split("#")[0].removeprefix(f"conteudos/{tid}/").strip("/")
         caminho = f'~/conteudos/<a href="{base}conteudos/{tid}/">{tid}</a>/{pasta}'
+    nav_topo = f'<nav class="topo-seq" aria-label="Navegação no tema">{"".join(topo_seq)}</nav>' if topo_seq else ""
     topo = (f'<div class="topo"><a class="volta" href="{base}#{ids[0]}">Voltar ao mapa</a>'
-            f'<span class="caminho">{caminho}</span><button type="button" class="troca-fundo">Fundo claro</button></div>')
-    return {"topo": topo, "prerequisitos": bloco, "depois": depois}
+            f'<span class="caminho">{caminho}</span>'
+            f'<div class="topo-acoes">{nav_topo}<button type="button" class="troca-fundo">Fundo claro</button></div></div>')
+    return {"topo": topo, "prerequisitos": bloco, "depois": depois, "seq": seq}
 
 
 def item_de_referencia(r, temas=None, base=""):
@@ -570,6 +634,52 @@ def pagina_de_referencias(referencias, temas, modelo):
     trocas = {"titulo": "Livros, cursos e vídeos", "indice": "\n".join(indice), "assuntos": "\n\n".join(partes),
               "descricao": "O que recomendamos para estudar engenharia de dados, do introdutório ao avançado. São também as fontes que usamos para escrever este site."}
     topo = ('<div class="topo"><a class="volta" href="../">Voltar ao mapa</a><span class="caminho">~/referencias</span>'
+            '<button type="button" class="troca-fundo">Fundo claro</button></div>')
+    texto = re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo.replace("../../assets", "../assets").replace("<!-- topo -->", topo))
+    return texto.replace("<!-- prerequisitos -->", "").replace("<!-- depois -->", "")
+
+
+def chave_alfabetica(texto):
+    sem_acento = "".join(ch for ch in unicodedata.normalize("NFD", texto) if unicodedata.category(ch) != "Mn")
+    return sem_acento.casefold()
+
+
+def pagina_de_glossario(glossario, temas, modelo):
+    """A página glossario/: dicionário em ordem alfabética, com resumo e links para as aulas."""
+    e, assuntos = html.escape, todos_os_assuntos(temas)
+    grupos = {}
+    for g in sorted(glossario, key=lambda item: chave_alfabetica(item["termo"])):
+        letra = chave_alfabetica(g["termo"])[0].upper()
+        grupos.setdefault(letra, []).append(g)
+
+    def link_alvo(alvo):
+        if "/" in alvo:
+            tid = alvo.split("/")[0]
+            a = assuntos[alvo]
+            selo = "" if a["pub"] else ' <span class="soon">em breve</span>'
+            return f'<a href="../{a["url"]}">{e(temas[tid]["nome"])} · {e(a["nome"])}</a>{selo}'
+        t = temas[alvo]
+        selo = "" if t["pub"] else ' <span class="soon">em breve</span>'
+        return f'<a href="../{t["url"]}">{e(t["nome"])}</a>{selo}'
+
+    partes, indice = [], []
+    for letra, itens in grupos.items():
+        ancora = f"letra-{letra.lower()}"
+        indice.append(f'<li><a href="#{ancora}">{letra}</a></li>')
+        linhas = []
+        for g in itens:
+            nome = f' <span class="exp">({e(g["nome"])})</span>' if g.get("nome") else ""
+            onde = ", ".join(link_alvo(a) for a in g["onde"])
+            linhas.append(
+                f'<li id="{e(g["id"])}"><span class="tp">{e(g["categoria"])}</span>'
+                f'<strong>{e(g["termo"])}</strong>{nome}. {e(g["resumo"])}'
+                f'<span class="dados">Aprofunde em: {onde}.</span></li>'
+            )
+        partes.append(f'<h2 id="{ancora}">{letra}</h2>\n<ul class="rec glossario">{"".join(linhas)}</ul>')
+
+    trocas = {"titulo": "Glossário", "indice": "\n".join(indice), "assuntos": "\n\n".join(partes),
+              "descricao": "Dicionário curto dos termos, siglas e papéis que aparecem nas páginas do site, sempre com o link para onde cada assunto é aprofundado."}
+    topo = ('<div class="topo"><a class="volta" href="../">Voltar ao mapa</a><span class="caminho">~/glossario</span>'
             '<button type="button" class="troca-fundo">Fundo claro</button></div>')
     texto = re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo.replace("../../assets", "../assets").replace("<!-- topo -->", topo))
     return texto.replace("<!-- prerequisitos -->", "").replace("<!-- depois -->", "")
@@ -630,6 +740,7 @@ def constroi(raiz=RAIZ, destino=None):
     conteudos = raiz / "conteudos"
     temas = le_temas(raiz / "temas")
     referencias = le_referencias(raiz / "referencias.yaml", temas)
+    glossario = le_glossario(raiz / "glossario.yaml", temas)
     lugar, vias = distribui(temas)
     donos = liga_paginas(temas, conteudos)
 
@@ -655,11 +766,22 @@ def constroi(raiz=RAIZ, destino=None):
     modelo = (raiz / "ferramentas" / "modelo-tema.html").read_text(encoding="utf-8")
     (novo / "referencias").mkdir()
     (novo / "referencias" / "index.html").write_text(pagina_de_referencias(referencias, temas, modelo), encoding="utf-8", newline="\n")
+    (novo / "glossario").mkdir()
+    (novo / "glossario" / "index.html").write_text(pagina_de_glossario(glossario, temas, modelo), encoding="utf-8", newline="\n")
     prontas = [(arquivo.relative_to(raiz), arquivo.read_text(encoding="utf-8"), ids) for arquivo, ids in donos.items()]
     prontas += [(Path("conteudos", t["id"], "index.html"), pagina_em_breve(t, temas, modelo, referencias), [t["id"]])
                 for t in temas.values() if not t["hub"]]
     for caminho, texto, ids in prontas:
-        for marca, bloco in blocos(ids, temas, "../" * (len(caminho.parts) - 1)).items():
+        partes = blocos(ids, temas, "../" * (len(caminho.parts) - 1))
+        seq = partes.pop("seq")
+        if seq:
+            if "<!-- sequencia -->" in texto:
+                texto = texto.replace("<!-- sequencia -->", seq)
+            elif m := re.search(r'<h2\s+id="(?:alem|fontes)">', texto):
+                texto = texto[:m.start()] + seq + "\n\n" + texto[m.start():]
+            else:
+                partes["depois"] = "\n".join(filter(None, [seq, partes["depois"]]))
+        for marca, bloco in partes.items():
             texto = texto.replace(f"<!-- {marca} -->", bloco)
         (novo / caminho).parent.mkdir(parents=True, exist_ok=True)
         (novo / caminho).write_text(texto, encoding="utf-8", newline="\n")

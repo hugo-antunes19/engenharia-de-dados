@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Levantar requisitos antes de construir</title>
+<meta name="description" content="Como descobrir o que quem usa o dado realmente precisa antes de escrever código: perguntas essenciais, escolas de levantamento, requisitos funcionais e não funcionais, contratos e um caso prático.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#porque">Por que pipelines perfeitos fracassam</a></li>
+    <li><a href="#essencial">O que levantar antes do código</a></li>
+    <li><a href="#escolas">Entrevistas estruturadas × entrega iterativa</a></li>
+    <li><a href="#funcionais">Funcionais, não funcionais e contratos</a></li>
+    <li><a href="#pratica">Na prática: de um pedido vago a requisitos claros</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ciclo de vida · levantar requisitos</div>
+<h1>Levantar requisitos</h1>
+<p class="lead">Um pipeline (fluxo de dados) pode rodar sem erros, processar terabytes em segundos e ainda assim ser inútil se ninguém o usar para decidir nada. Levantar requisitos é descobrir qual problema precisa de resposta, com que regras e com que garantias, antes de escolher ferramentas ou escrever código.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="porque">Por que pipelines perfeitos fracassam</h2>
+<p>Quem começa em engenharia de dados costuma temer os problemas técnicos: falta de memória na carga, SQL lento ou API da origem que muda sem aviso. Na prática, porém, o motivo mais comum de um pipeline ser abandonado é outro: ele entrega o número errado para a pergunta errada, ou responde a algo que não muda nenhuma decisão.</p>
+<p>Em <em>Fundamentals of Data Engineering</em>, Joe Reis e Matt Housley apontam que projetos de dados raramente fracassam por limitação da tecnologia; falham por ruído entre quem constrói e quem usa. Como vimos em <a href="../papel/">O papel da área</a>, a engenharia de dados existe para atender consumidores — analistas, cientistas de dados, executivos ou aplicações — e não para empilhar tabelas no vácuo.</p>
+<p>Esse desencontro quase sempre começa na primeira conversa: quem pede já chega com uma solução na cabeça, disfarçada de necessidade.</p>
+
+<div class="sinais">
+<div class="ruim"><b>Pedido de solução (armadilha)</b>
+<ul>
+<li>"Preciso de todos os pedidos do ERP no data lake (lago de dados)."</li>
+<li>"Quero um dashboard (painel visual) de vendas em tempo real."</li>
+<li>"Dá para replicar a base do CRM para o marketing?"</li>
+</ul>
+</div>
+<div class="bom"><b>Problema de negócio (o que destrava)</b>
+<ul>
+<li>"Não sabemos quais pedidos atrasam mais de 48h na separação para agir antes do cancelamento."</li>
+<li>"A diretoria abre a reunião das 8h sem saber quanto vendeu ontem por região."</li>
+<li>"O marketing envia campanha para quem acabou de pedir cancelamento no suporte."</li>
+</ul>
+</div>
+</div>
+
+<p>Aceitar o pedido da esquerda ao pé da letra empurra o time direto para o "como" — qual orquestrador subir, qual formato gravar — antes de saber "o quê" precisa acontecer. Como detalha <a href="../../arquitetura/">Arquitetura de dados</a>, a <strong>arquitetura operacional</strong> (processos, prazos, decisões e critérios de confiança) vem antes da <strong>arquitetura técnica</strong> (pipelines, bancos e infraestrutura). Levantar requisitos é justamente fechar essa camada operacional antes de escrever código.</p>
+<div class="nota"><b>Distinção útil:</b> quando você chega a uma empresa cheia de sistemas legados para mapear o que já existe, o roteiro é o <a href="../../arquitetura/diagnostico/">diagnóstico da arquitetura atual</a>. Aqui o foco é alinhar uma nova entrega antes de construir.</div>
+
+<h2 id="essencial">O que levantar antes do código</h2>
+<p>Sete perguntas cobrem quase tudo o que define se um pipeline vai ser simples ou complexo, barato ou caro, confiável ou fonte de divergência. Pular qualquer uma delas costuma cobrar juros lá na frente.</p>
+
+<div class="tw"><table>
+<tr><th>O que descobrir</th><th>Pergunta-chave</th><th>O que muda na construção</th></tr>
+<tr><td><strong>1. Decisão</strong></td><td>Que ação muda se esse número subir, cair ou atrasar?</td><td>Se nada muda na prática, o pedido não é prioridade. Evita painéis de enfeite.</td></tr>
+<tr><td><strong>2. Consumidor</strong></td><td>Quem lê (BI, SQL ad hoc, modelo de ML ou outra aplicação)?</td><td>Analista quer detalhe explorável; diretoria quer métrica fechada; aplicação exige contrato rígido.</td></tr>
+<tr><td><strong>3. Definição da métrica</strong></td><td>O que entra, o que sai e qual data vale? Quem é dono da regra?</td><td>Evita que áreas diferentes calculem "faturamento" de jeitos opostos usando a mesma origem.</td></tr>
+<tr><td><strong>4. Granularidade</strong></td><td>O que representa uma linha do resultado?</td><td>Define se gravamos item do pedido, pedido inteiro ou resumo diário. Agregar cedo demais trava análises futuras.</td></tr>
+<tr><td><strong>5. Frequência e atraso</strong></td><td>Qual o atraso máximo aceitável entre o evento e a consulta?</td><td>Decide se um lote (<em>batch</em>) diário resolve ou se o custo de fluxo contínuo (<em>streaming</em>) se justifica.</td></tr>
+<tr><td><strong>6. Histórico</strong></td><td>Quantos anos precisam existir e mudanças antigas importam?</td><td>Muda volume inicial, carga incremental e necessidade de guardar versões passadas de cadastros.</td></tr>
+<tr><td><strong>7. Qualidade e confiança</strong></td><td>Como saberemos que o dado está certo o bastante para decidir?</td><td>Define testes automáticos na entrega: nulos, unicidade e batimento com a origem.</td></tr>
+</table></div>
+
+<p>Vale destacar a <strong>granularidade</strong> (o grão da tabela): quem pede raramente usa essa palavra, mas dá pistas claras. Se a gerente diz "hoje olho o total por loja, mas logo vou querer filtrar por categoria e pagamento", entregar uma tabela já somada por dia e loja trava o projeto na segunda semana. Como Ralph Kimball defende em <em>The Data Warehouse Toolkit</em>, guardar o menor nível atômico disponível no evento costuma resistir bem às perguntas futuras que ninguém previu hoje.</p>
+<p>Repare também na ordem desse encadeamento. Primeiro fechamos o lado operacional e o confrontamos com a realidade dos sistemas de origem — não adianta prometer cinco anos de histórico se a origem apaga dados após noventa dias. Só depois dessa checagem traduzimos tudo em escolhas técnicas.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 760 322" role="img" aria-labelledby="req-flow-t">
+<title id="req-flow-t">Fluxo do levantamento de requisitos: quatro etapas da arquitetura operacional passam por uma checagem de viabilidade na origem antes de virar decisões técnicas</title>
+<defs>
+  <marker id="req-av" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M0,0L10,5L0,10z" fill="var(--verde)"/>
+  </marker>
+  <marker id="req-aa" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M0,0L10,5L0,10z" fill="var(--ambar)"/>
+  </marker>
+  <marker id="req-al" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+    <path d="M0,0L10,5L0,10z" fill="var(--suave)"/>
+  </marker>
+</defs>
+<text x="20" y="21" font-size="13" font-weight="600" fill="var(--verde)">Arquitetura operacional (definir o quê antes do código)</text>
+<g text-anchor="middle">
+  <g fill="var(--painel)" stroke="var(--verde)" stroke-width="1.8">
+    <rect x="20" y="32" width="160" height="72" rx="8"/>
+    <rect x="205" y="32" width="160" height="72" rx="8"/>
+    <rect x="390" y="32" width="160" height="72" rx="8"/>
+    <rect x="575" y="32" width="165" height="72" rx="8"/>
+  </g>
+  <g font-size="13" font-weight="600" fill="var(--texto)">
+    <text x="100" y="54">1. Decisão e uso</text>
+    <text x="285" y="54">2. Regras e grão</text>
+    <text x="470" y="54">3. Prazo e histórico</text>
+    <text x="657" y="54">4. Confiança</text>
+  </g>
+  <g font-size="11.5" fill="var(--suave)">
+    <text x="100" y="74">Quem consome e o</text><text x="100" y="89">que muda na prática</text>
+    <text x="285" y="74">Cálculo oficial e nível</text><text x="285" y="89">de detalhe da linha</text>
+    <text x="470" y="74">Atraso aceitável e</text><text x="470" y="89">anos para trás</text>
+    <text x="657" y="74">Qualidade mínima e</text><text x="657" y="89">critérios de aceite</text>
+  </g>
+  <g stroke="var(--verde)" stroke-width="1.8" marker-end="url(#req-av)">
+    <line x1="182" y1="68" x2="201" y2="68"/>
+    <line x1="367" y1="68" x2="386" y2="68"/>
+    <line x1="552" y1="68" x2="571" y2="68"/>
+  </g>
+  <line x1="380" y1="106" x2="380" y2="128" stroke="var(--ambar)" stroke-width="2" marker-end="url(#req-aa)"/>
+  <rect x="45" y="132" width="670" height="38" rx="8" fill="var(--realce)" stroke="var(--ambar)" stroke-width="1.8"/>
+  <text x="380" y="155" font-size="12.5" font-weight="600" fill="var(--texto)">Checagem de realidade na origem: o dado nasce completo, guarda histórico e suporta leitura?</text>
+  <line x1="380" y1="170" x2="380" y2="212" stroke="var(--suave)" stroke-width="1.8"/>
+</g>
+<text x="20" y="200" font-size="13" font-weight="600" fill="var(--suave)">Arquitetura técnica (decidir o como)</text>
+<g stroke="var(--suave)" stroke-width="1.6" fill="none">
+  <line x1="100" y1="212" x2="657" y2="212"/>
+  <line x1="100" y1="212" x2="100" y2="229" marker-end="url(#req-al)"/>
+  <line x1="285" y1="212" x2="285" y2="229" marker-end="url(#req-al)"/>
+  <line x1="470" y1="212" x2="470" y2="229" marker-end="url(#req-al)"/>
+  <line x1="657" y1="212" x2="657" y2="229" marker-end="url(#req-al)"/>
+</g>
+<g text-anchor="middle">
+  <g fill="var(--painel)" stroke="var(--linha)" stroke-width="1.8">
+    <rect x="20" y="233" width="160" height="72" rx="8"/>
+    <rect x="205" y="233" width="160" height="72" rx="8"/>
+    <rect x="390" y="233" width="160" height="72" rx="8"/>
+    <rect x="575" y="233" width="165" height="72" rx="8"/>
+  </g>
+  <g font-size="13" font-weight="600" fill="var(--texto)">
+    <text x="100" y="255">Entrega e acesso</text>
+    <text x="285" y="255">Modelo e código</text>
+    <text x="470" y="255">Cadência e carga</text>
+    <text x="657" y="255">Contrato e testes</text>
+  </g>
+  <g font-size="11.5" fill="var(--suave)">
+    <text x="100" y="275">Tabela, API ou painel</text><text x="100" y="290">e quem pode ler</text>
+    <text x="285" y="275">Esquema, chaves e</text><text x="285" y="290">regras versionadas</text>
+    <text x="470" y="275">Lote ou streaming,</text><text x="470" y="290">incremental e retenção</text>
+    <text x="657" y="275">Acordo com origem e</text><text x="657" y="290">alertas automáticos</text>
+  </g>
+</g>
+</svg>
+<figcaption>A tecnologia só entra depois que o uso, as definições e a realidade da origem estão claros. Pular a faixa âmbar no meio leva a promessas impossíveis; pular a faixa verde leva a soluções tecnicamente boas para o problema errado.</figcaption>
+</figure>
+
+<h2 id="escolas">Entrevistas estruturadas × entrega iterativa</h2>
+<p>Como conduzir esse levantamento na prática? Duas tradições diferentes ganharam força ao longo do tempo, e conhecer o ponto forte e o ponto cego de cada uma evita cair nos extremos.</p>
+
+<h3>A escola clássica de Kimball</h3>
+<p>No capítulo de ciclo de vida de <em>The Data Warehouse Toolkit</em>, Ralph Kimball e Margy Ross descrevem um roteiro estruturado antes da modelagem. Você não pergunta a um diretor qual a granularidade da tabela fato; conduz <strong>entrevistas de requisitos de negócio</strong> abertas com executivos, gerentes e analistas — combinadas com sessões técnicas com os donos das origens para confirmar se os dados realmente existem.</p>
+<p>Desse levantamento saem dois artefatos muito úteis até hoje:</p>
+<ul>
+<li><strong>Matriz de barramento</strong> (<em>enterprise data warehouse bus matrix</em>): tabela com processos de negócio nas linhas (pedido, faturamento, estoque) e dimensões compartilhadas nas colunas (data, cliente, produto, loja). Mostra antes de construir quais processos dividem os mesmos cadastros, evitando definições conflitantes entre áreas.</li>
+<li><strong>Grade de priorização</strong> (impacto × viabilidade): ordena os processos pelo valor esperado contra a dificuldade real na origem. O trabalho começa pelo quadrante de alto impacto e alta viabilidade.</li>
+</ul>
+
+<h3>A crítica ágil e a visão de produto de dados</h3>
+<p>O método de Kimball funciona bem em processos estáveis, mas vira armadilha quando degenera em burocracia: meses escrevendo especificações fechadas para tentar prever todas as perguntas do próximo ano. Quando o pipeline finalmente entra no ar, a regra mudou ou o solicitante descobre o que realmente queria só ao ver os primeiros números na tela.</p>
+<p>Por isso, times atuais tratam entregas como <strong>produtos de dados</strong> construídos em ciclos curtos. Como lembra o <em>DAMA-DMBOK</em> ao recomendar protótipos no levantamento, colocar cedo um recorte pequeno e real diante de quem usa destrava conversas que horas de entrevista não alcançam. Em vez de prometer o armazém de dados (<em>data warehouse</em>) inteiro, entrega-se uma fatia vertical funcional em dias ou poucas semanas.</p>
+
+<div class="conf"><h3>Planejamento amplo <span>×</span> iteração curta</h3>
+<p>Especificar tudo num caderno gigante antes de construir gera atraso e retrabalho. Sair codando entregas curtas sem olhar o conjunto cria ilhas isoladas: o número de vendas da semana 1 não bate com o de devoluções da semana 3.</p>
+<div class="ex">O equilíbrio é usar a matriz de processos como mapa leve — desenhado em horas, não em meses — e entregar <strong>um processo por vez</strong> em ciclos curtos, mantendo os cadastros centrais (cliente, produto, calendário) consistentes desde o início. A dosagem varia com a <a href="../maturidade/">maturidade de dados</a>: times iniciais precisam gerar valor rápido; organizações maduras precisam coordenar dezenas de consumidores.</div>
+</div>
+
+<h2 id="funcionais">Funcionais, não funcionais e contratos</h2>
+<p>Depois das conversas iniciais, organize o levantamento em dois blocos: requisitos <strong>funcionais</strong> e <strong>não funcionais</strong>. Misturá-los distorce prazos e orçamento, porque um fluxo pode acertar a fórmula matemática e ainda assim falhar na operação.</p>
+
+<div class="duo">
+<div><b>Requisitos funcionais (o que o dado faz)</b>
+<ul>
+<li>Quais eventos entram ou ficam de fora (ex.: pedidos cancelados).</li>
+<li>Fórmulas oficiais de métricas, moedas e fusos horários.</li>
+<li>Granularidade e atributos necessários para filtros e quebras.</li>
+<li>Janela de histórico inicial e correções retroativas.</li>
+</ul>
+</div>
+<div><b>Requisitos não funcionais (como a entrega se comporta)</b>
+<ul>
+<li>Atraso máximo tolerado entre o evento nascer e poder ser lido.</li>
+<li>Confiabilidade: o que ocorre em caso de falha e quem recebe alerta.</li>
+<li>Segurança e privacidade: quem acessa dados pessoais (LGPD) ou sensíveis.</li>
+<li>Teto de custo e facilidade de reprocessar períodos com erro.</li>
+</ul>
+</div>
+</div>
+
+<p>Metas detalhadas de disponibilidade e recuperação ficam para a área de <a href="../../arquitetura/">Arquitetura</a>; aqui o essencial é registrar os não funcionais por escrito desde o início, pois são eles que multiplicam o custo técnico. Entregar o resultado de ontem às 8h custa uma fração do que custa atualizar em segundos, e restringir acesso por loja ou ocultar CPF exige desenho prévio.</p>
+
+<h3>Contratos entre quem produz e quem consome</h3>
+<p>Mesmo um ótimo levantamento quebra se a origem mudar uma coluna amanhã sem aviso. Como observam Reis e Housley, a engenharia de dados fica entre os consumidores finais (<em>downstream</em>) e os times de software ou fornecedores das origens (<em>upstream</em>), que raramente têm incentivo para pensar no relatório analítico.</p>
+<p>Para fechar essa lacuna entram os <strong>contratos de dados</strong> (<em>data contracts</em>), tema detalhado por Andrew Jones em <em>Driving Data Quality with Data Contracts</em>: acordos explícitos e versionados entre produtor e consumidor sobre quatro pontos:</p>
+<ul>
+<li><strong>Esquema:</strong> nomes, tipos e significado dos campos, com aviso prévio antes de alterações incompatíveis.</li>
+<li><strong>Semântica:</strong> o sentido exato de códigos e status (ex.: se <code>cancelled</code> inclui estorno parcial).</li>
+<li><strong>Qualidade mínima:</strong> campos obrigatórios, unicidade de chave e faixas válidas.</li>
+<li><strong>Responsável:</strong> quem corrige quando o acordo quebra e quem é notificado.</li>
+</ul>
+<p>Não exige ferramenta cara no primeiro dia: um arquivo YAML versionado e revisado pelos dois times já transforma suposições silenciosas em combinado claro.</p>
+
+<h2 id="pratica">Na prática: de um pedido vago a requisitos claros</h2>
+<p>Para ver como esse roteiro funciona numa conversa real, acompanhe um pedido fictício — mas muito comum — chegando ao time de dados de uma rede varejista.</p>
+
+<div class="caso"><b>O pedido inicial</b>
+Na segunda-feira de manhã, a gerente comercial manda mensagem: <em>"Precisamos de um dashboard de vendas em tempo real para os gerentes de loja acompanharem a meta. O ERP já tem tudo lá, deve ser rápido."</em></div>
+
+<p>Aceitar esse pedido sem perguntas levaria a consultas pesadas direto na produção do ERP, sem consenso sobre o que é "venda" e com custo alto de tempo real para uma dor que talvez nem exija segundos. Cinco passos curtos de conversa destravam o problema:</p>
+
+<div class="passo">
+<h3>Passo 1 — Achar a decisão real</h3>
+<div class="q"><b>Pergunta que destrava:</b> "Se esse painel atualizar agora diante de você, que ação concreta um gerente toma na próxima hora?"</div>
+<p>Na conversa aparece a necessidade verdadeira: o gerente não altera preços minuto a minuto. Ele faz uma reunião rápida às 9h (olhando o fechamento de ontem) e outra às 14h (para reforçar alguma categoria abaixo da meta do dia). "Tempo real" significava, na prática, "não esperar até o fechamento do mês na planilha".</p>
+</div>
+
+<div class="passo">
+<h3>Passo 2 — Fechar definição e granularidade</h3>
+<div class="q"><b>Pergunta que destrava:</b> "Venda cancelada ou devolvida depois entra na meta? E o frete da compra online conta como venda da loja?"</div>
+<p>Comercial e financeiro divergiam: o primeiro olhava o pedido bruto; o segundo descontava devoluções e frete. Ficou acordado que o painel usa o <strong>valor líquido de mercadoria</strong> (já sem cancelamentos, trocas ou frete), validado pelas duas diretorias, na granularidade de <strong>item da venda</strong> — permitindo filtrar por loja ou categoria sem refazer a tabela depois.</p>
+</div>
+
+<div class="passo">
+<h3>Passo 3 — Calibrar frequência, histórico e acesso</h3>
+<div class="q"><b>Pergunta que destrava:</b> "Fechamento às 8h30 e parcial a cada duas horas atendem às reuniões das 9h e das 14h? Quantos anos para trás precisam comparar?"</div>
+<p>A gerente confirma que atualização a cada duas horas no horário comercial resolve 100% da rotina, dispensando infraestrutura em segundos. Para comparar sazonalidade (como Black Friday e Dia das Mães), bastam <strong>24 meses</strong> de histórico. Surge ainda uma restrição de segurança ausente no pedido inicial: cada gerente vê apenas a própria loja e a média da rede.</p>
+</div>
+
+<div class="passo">
+<h3>Passo 4 — Checar a realidade da origem</h3>
+<div class="q"><b>Pergunta para o dono do ERP:</b> "Existe réplica de leitura ou API? E como o sistema registra cancelamentos e devoluções?"</div>
+<p>A TI do ERP informa duas restrições decisivas: consultar o banco de produção trava o caixa no pico, exigindo leitura via réplica ou extração incremental; além disso, devoluções geram um lançamento novo ligado à nota original, e não uma alteração da linha antiga — detalhe que, se ignorado, inflaria todas as vendas.</p>
+</div>
+
+<div class="passo">
+<h3>Passo 5 — Consolidar o acordo verificável</h3>
+<p>Em poucos dias de conversa, o pedido vago vira uma especificação objetiva:</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Requisito fechado</th></tr>
+<tr><td><strong>Objetivo e uso</strong></td><td>Apoiar reuniões de meta às 9h e às 14h para 35 gerentes de loja via painel de BI.</td></tr>
+<tr><td><strong>Regra e grão</strong></td><td>Item de venda líquido (sem cancelamentos, devoluções e frete), validado por comercial e financeiro.</td></tr>
+<tr><td><strong>Cadência e histórico</strong></td><td>Carga incremental a cada 2h (8h–20h), fechamento até 8h30; 24 meses de histórico inicial.</td></tr>
+<tr><td><strong>Acesso</strong></td><td>Filtro automático por loja do gerente, sem expor CPF de clientes no painel.</td></tr>
+<tr><td><strong>Critério de aceite</strong></td><td>Diferença zero na contagem de notas e abaixo de 0,1% no valor total frente ao fechamento do ERP, com alerta se a carga atrasar mais de 30 minutos.</td></tr>
+</table></div>
+</div>
+
+<p>Repare que ninguém escolheu ainda ferramentas de ingestão ou banco analítico — mas todas as decisões técnicas pesadas já ficaram claras porque o lado operacional foi fechado primeiro.</p>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo">
+<ul>
+<li>Pipelines tecnicamente impecáveis fracassam quando respondem a um pedido de ferramenta ("tabela X", "tempo real") em vez de um problema real de decisão.</li>
+<li>Antes de escrever código, levante sete pontos: decisão, consumidor, definição da métrica, granularidade, frequência/atraso, histórico e critérios de confiança.</li>
+<li>A arquitetura operacional (o quê precisa acontecer) precede a arquitetura técnica (como construir) e deve sempre ser confrontada com a realidade do sistema de origem.</li>
+<li>A escola de Kimball ensina a ouvir processos de negócio e mapear dimensões compartilhadas (matriz de barramento); a prática moderna adapta isso para ciclos curtos de entrega para não congelar requisitos num documento gigante.</li>
+<li>Separar requisitos funcionais (regras, grão, histórico) de não funcionais (latência, confiabilidade, acesso, custo) evita surpresas caras na operação, e contratos explícitos protegem a entrega contra mudanças na origem.</li>
+</ul>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Pense em algum relatório ou planilha que alguém pediu recentemente no seu trabalho ou estudo. Qual era a decisão real por trás do pedido — e o que mudaria se o dado atrasasse um dia?</li>
+<li>Por que começar pela granularidade mais detalhada de um processo de negócio costuma ser mais seguro do que já gravar a tabela agregada por mês ou por departamento?</li>
+<li>Em que situação vale investir em várias entrevistas formais antes de modelar (estilo Kimball), e quando faz mais sentido construir uma primeira fatia em poucos dias para validar com quem consome?</li>
+<li>Se o dono do sistema de origem diz "podem ler direto do nosso banco, nunca mudamos nada", quais três perguntas você ainda faria antes de assinar o acordo de entrega?</li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/"><em>Fundamentals of Data Engineering</em></a>, Joe Reis e Matt Housley (O'Reilly, 2022). Capítulos 1 (responsabilidades de negócio e partes interessadas) e 3 (arquitetura operacional versus técnica). <a href="https://novatec.com.br/livros/fundamentos-de-engenharia-de-dados/">Tradução em português (Novatec)</a>.</li>
+<li><span class="tp">Livro</span><a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a>, Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013). Capítulos 1, 2 e 17, sobre entrevistas de requisitos de negócio, granularidade atômica e matriz de barramento. <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/">Resumo das técnicas</a>.</li>
+<li><span class="tp">Livro</span><a href="https://dama.org/learning-resources/dama-data-management-body-of-knowledge-dmbok/"><em>DAMA-DMBOK: Data Management Body of Knowledge</em></a>, DAMA International (2ª edição, 2017). Capítulos sobre arquitetura de dados, engajamento de partes interessadas e prototipação de requisitos.</li>
+<li><span class="tp">Livro</span><em>Driving Data Quality with Data Contracts</em>, Andrew Jones (Packt, 2023). Acordos explícitos de esquema, semântica e qualidade entre produtores e consumidores.</li>
+<li><span class="tp">Livro</span><em>Agile Data Warehouse Design</em>, Lawrence Corr e Jim Stagnitto (DecisionOne Press, 2011). Complemento iterativo para modelagem colaborativa com o negócio.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O quadro das sete perguntas, o diagrama do fluxo de decisão e o caso da rede varejista são elaborações didáticas deste site. Veja também outras referências em <a href="../../../referencias/">Livros, cursos e vídeos</a>.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ciclo de vida</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

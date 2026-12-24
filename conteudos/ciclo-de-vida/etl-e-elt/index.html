@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ETL e ELT: transformar antes ou depois de carregar</title>
+<meta name="description" content="O que significam ETL e ELT, por que a ordem entre transformação e carga mudou com a nuvem, os riscos de carregar tudo bruto, o padrão híbrido EtLT e o que há por trás de Reverse ETL e Zero-ETL.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ordem">Por que a ordem importa</a></li>
+    <li><a href="#etl">ETL clássico</a></li>
+    <li><a href="#elt">ELT e a virada da nuvem</a></li>
+    <li><a href="#comparacao">ETL vs. ELT na prática</a></li>
+    <li><a href="#critica">Riscos do ELT e o modelo EtLT</a></li>
+    <li><a href="#alem-do-basico">Reverse ETL e Zero-ETL</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ciclo de vida · ETL e ELT</div>
+<h1>ETL e ELT: transformar antes ou depois de carregar</h1>
+<p class="lead">Mover dados do banco transacional para a plataforma analítica envolve três verbos: extrair, transformar e carregar. Trocar a ordem dos dois últimos parece um detalhe de sigla, mas muda onde o processamento roda, quanto custa errar e quem controla o acesso aos dados.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ordem">Extrair, transformar, carregar: por que a ordem importa</h2>
+<p>Como vimos em <a href="../oltp-e-olap/">OLTP e OLAP</a>, o banco que atende o aplicativo em produção não serve para análises pesadas. É preciso tirar os dados de lá e levá-los até um ambiente analítico. No <a href="../">ciclo de vida</a> da engenharia de dados, essa travessia passa por três operações básicas:</p>
+<ul>
+<li><strong>Extrair (<em>Extract</em>):</strong> ler os dados dos sistemas de origem, como bancos relacionais, APIs de terceiros, arquivos CSV ou fluxos de eventos, sem derrubar nem travar a operação.</li>
+<li><strong>Transformar (<em>Transform</em>):</strong> converter o dado bruto em algo confiável e útil. Isso inclui corrigir tipos e datas, remover duplicatas, mascarar campos sensíveis, cruzar pedidos com clientes e aplicar regras de negócio.</li>
+<li><strong>Carregar (<em>Load</em>):</strong> gravar os dados no destino analítico, seja um <em>data warehouse</em> (armazém de dados), um <em>data lake</em> (lago de dados) ou um <em>lakehouse</em>.</li>
+</ul>
+
+<div class="def"><b>A diferença central:</b> no <strong>ETL</strong> (<em>Extract, Transform, Load</em>), o dado é limpo e modelado <em>antes</em> de entrar no destino analítico. No <strong>ELT</strong> (<em>Extract, Load, Transform</em>), o dado entra no destino <em>em estado bruto</em>, e a transformação acontece lá dentro.</div>
+
+<p>À primeira vista, parece apenas uma questão de preferência. Só que decidir se o <strong>T</strong> vem antes ou depois do <strong>L</strong> define cinco coisas concretas na arquitetura:</p>
+<ol>
+<li><strong>Onde a conta de processamento cai:</strong> num servidor intermediário dedicado ao ETL ou no motor do próprio warehouse em nuvem.</li>
+<li><strong>Se o histórico bruto sobrevive:</strong> se você descartar campos na transformação antes da carga, não consegue recalculá-los depois sem voltar à origem.</li>
+<li><strong>Quando dados sensíveis ficam expostos:</strong> carregar primeiro significa, muitas vezes, colocar CPFs e salários dentro da plataforma analítica antes de ocultá-los.</li>
+<li><strong>Que perfil de pessoa constrói o pipeline (fluxo de dados):</strong> engenheiros mantendo código ou ferramentas visuais fora do banco versus analistas e engenheiros de analytics escrevendo SQL versionado dentro do warehouse.</li>
+<li><strong>Como o erro aparece:</strong> no ETL, um campo inesperado costuma quebrar a carga na entrada; no ELT, o dado entra mesmo torto, e o problema aparece na consulta ou nos testes posteriores.</li>
+</ol>
+
+<div class="caso"><b>Um exemplo simples: pedidos com JSON e fusos diferentes</b>Imagine uma loja on-line cujo banco de pedidos grava o campo <code>metadata</code> como texto JSON e salva horários no fuso local de cada servidor. No <strong>ETL</strong>, um serviço intermediário abre o JSON, extrai o cupom de desconto, converte todas as datas para UTC, descarta pedidos de teste e só então grava uma tabela limpa de vendas no warehouse. No <strong>ELT</strong>, a cópia bruta da tabela inteira entra no warehouse com o JSON intacto; em seguida, consultas SQL dentro do próprio warehouse extraem o cupom, ajustam os fusos e constroem a tabela final de vendas.</div>
+
+<h2 id="etl">ETL clássico: transformar antes de carregar</h2>
+<p>Durante décadas, ETL foi praticamente sinônimo de construir um data warehouse. Ralph Kimball, em <em>The Data Warehouse Toolkit</em>, descreve o sistema de ETL como a "sala dos fundos" (<em>back room</em>) do ambiente analítico: tudo o que acontece entre os sistemas operacionais e a área de apresentação que o pessoal de negócios consulta.</p>
+<p>Essa separação não nasceu por capricho. Ela era uma resposta direta às restrições físicas da era <em>on-premises</em> (servidores próprios no data center da empresa):</p>
+<ul>
+<li><strong>Armazenamento e CPU caríssimos no warehouse:</strong> bancos analíticos MPP (<em>massively parallel processing</em>, processamento massivamente paralelo) rodavam em hardware proprietário dimensionado para anos à frente. Cada gigabyte de disco e cada ciclo de CPU custavam muito caro. Guardar cópias brutas, sujas e redundantes dentro do warehouse era desperdício puro.</li>
+<li><strong>Acoplamento entre armazenamento e computação:</strong> se um processo pesado de limpeza rodasse dentro do warehouse ao mesmo tempo em que a diretoria abria os relatórios da manhã, todos disputavam os mesmos discos e processadores.</li>
+<li><strong>Modelagem rígida na entrada:</strong> como o objetivo era entregar tabelas dimensionais prontas (fatos e dimensões no modelo estrela), fazia sentido pagar o custo de limpar, padronizar chaves e resolver conflitos de código numa área de preparação externa (<em>staging area</em>) antes de publicar o dado na vitrine.</li>
+</ul>
+
+<p>Na prática, o ETL clássico funcionava com um servidor intermediário — rodando ferramentas visuais proprietárias como Informatica, IBM DataStage e Pentaho, ou scripts em Python e Java — que puxava lotes noturnos do banco transacional, fazia ordenações e cruzamentos em disco ou memória fora do warehouse e só carregava o resultado pronto.</p>
+
+<div class="nota"><b>O que Kimball acertou e o que mudou:</b> os 34 subsistemas de ETL descritos por Kimball (perfilamento, limpeza, conformação de dimensões, chaves substitutas, linhagem e auditoria) continuam tão necessários hoje quanto há vinte anos. O que mudou não foi a <em>necessidade</em> dessas etapas, mas <em>onde</em> e com que ferramentas elas são executadas.</div>
+
+<p>E engana-se quem acha que o ETL morreu. Ele continua sendo a escolha certa em cenários bem definidos: quando dados regulados não podem nem tocar a nuvem sem anonimização prévia; quando a transformação exige lógica procedural complexa (como processamento de imagens, texto livre ou modelos estatísticos difíceis de escrever em SQL); ou quando o banco analítico de destino tem capacidade limitada e precisa receber dados já enxutos e pré-agregados.</p>
+
+<h2 id="elt">ELT: o que a nuvem mudou</h2>
+<p>A virada para o ELT aconteceu quando as premissas de custo da era on-premises desabaram. Como explicam Joe Reis e Matt Housley em <em>Fundamentals of Data Engineering</em>, três mudanças na arquitetura de nuvem inverteram a ordem natural do pipeline:</p>
+
+<div class="duo">
+<div><b>1. Armazenamento de objetos barato</b>Serviços como S3, Google Cloud Storage e Azure Data Lake Storage derrubaram o preço de guardar terabytes de arquivos. Guardar a cópia bruta dos dados de origem deixou de ser um luxo e virou seguro barato contra mudanças futuras.</div>
+<div><b>2. Separação entre armazenamento e computação</b>Warehouses em nuvem modernos e arquiteturas de lakehouse guardam os dados em armazenamento de objetos e permitem ligar motores de computação elásticos sob demanda. A carga de transformação não precisa mais competir com os dashboards da manhã.</div>
+</div>
+
+<p>A terceira mudança foi de formato e de fluxo de trabalho. Warehouses modernos passaram a aceitar tipos semiestruturados (como JSON e arrays) nativamente, e formatos colunares abertos como Parquet, aliados a formatos de tabela com transações como Apache Iceberg e Delta Lake, permitiram que o mesmo armazenamento servisse a múltiplos motores de consulta.</p>
+<p>Com poder de processamento paralelo sob demanda dentro da própria plataforma analítica, manter um servidor intermediário caro para ficar convertendo datas e fazendo <code>JOIN</code> perdeu sentido na maioria dos projetos de BI. O novo padrão ficou simples:</p>
+<ol>
+<li><strong>Extrair e carregar rápido:</strong> conectores padronizados ou pipelines simples copiam as tabelas e eventos da origem para uma camada bruta na plataforma, alterando o mínimo possível (apenas garantindo formato legível e metadados de quando o dado chegou).</li>
+<li><strong>Transformar em camadas dentro da plataforma:</strong> usando o próprio motor SQL do warehouse ou um motor distribuído como Spark sobre o lakehouse, o time organiza o dado por estágios — padrão conhecido como arquitetura medalhão: camada bruta (bronze), limpa e padronizada (prata) e modelada para o negócio (ouro).</li>
+</ol>
+
+<p>Esse movimento deu origem à figura do <strong>engenheiro de analytics</strong> e popularizou ferramentas como o <strong>dbt</strong> (<em>data build tool</em>). Em vez de arrastar caixinhas numa interface gráfica proprietária, o time escreve transformações modulares em SQL, versiona tudo em Git, revisa código em <em>pull requests</em> e roda testes automáticos de nulidade e unicidade a cada atualização.</p>
+
+<p>A maior vantagem prática do ELT é a <strong>reprocessabilidade</strong>. Suponha que, durante seis meses, o pipeline de ETL descartou pedidos com status "cancelado" antes de carregar o warehouse. Se o time comercial decidir analisar a taxa de cancelamento por região, o dado histórico não está lá. No ELT, como o dado bruto permaneceu salvo na camada inicial, basta ajustar o código SQL e reprocessar as tabelas finais sem sobrecarregar o banco de produção.</p>
+
+<h2 id="comparacao">ETL vs. ELT na prática</h2>
+<p>O diagrama abaixo contrasta o caminho do dado nas duas abordagens. Repare onde a fronteira da plataforma analítica começa em cada desenho e em que ponto o dado bruto deixa de existir ou fica guardado.</p>
+
+<figure class="fig">
+<svg viewBox="0 0 720 330" role="img" aria-labelledby="etl-elt-t">
+<title id="etl-elt-t">Comparação do fluxo de dados entre ETL clássico, que transforma em servidor intermediário antes de carregar, e ELT na nuvem, que carrega o dado bruto primeiro e transforma dentro da plataforma</title>
+<defs>
+  <marker id="seta-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
+  <marker id="seta-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ambar)"/></marker>
+</defs>
+
+<!-- Faixa ETL -->
+<text x="20" y="26" font-size="14" font-weight="700" fill="var(--texto)">ETL clássico: transforma fora antes de carregar</text>
+<g text-anchor="middle">
+  <rect x="20" y="42" width="125" height="72" rx="10" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
+  <text x="82.5" y="72" font-size="14" font-weight="700" fill="var(--texto)">Origem (OLTP)</text>
+  <text x="82.5" y="92" font-size="12" fill="var(--suave)">bancos e APIs</text>
+
+  <line x1="147" y1="78" x2="188" y2="78" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-v)"/>
+  <text x="167.5" y="68" font-size="12" font-weight="600" fill="var(--verde)">E</text>
+
+  <rect x="192" y="42" width="195" height="72" rx="10" fill="var(--realce)" stroke="var(--ambar)" stroke-width="1.5"/>
+  <text x="289.5" y="69" font-size="14" font-weight="700" fill="var(--texto)">Servidor de ETL (T)</text>
+  <text x="289.5" y="88" font-size="12" fill="var(--suave)">limpa, mascara, modela</text>
+  <text x="289.5" y="103" font-size="12" fill="var(--ambar)">antes de gravar no destino</text>
+
+  <line x1="389" y1="78" x2="430" y2="78" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-v)"/>
+  <text x="409.5" y="68" font-size="12" font-weight="600" fill="var(--verde)">L</text>
+
+  <rect x="434" y="42" width="266" height="72" rx="10" fill="var(--painel)" stroke="var(--verde)" stroke-width="2"/>
+  <text x="567" y="72" font-size="14" font-weight="700" fill="var(--texto)">Data Warehouse (OLAP)</text>
+  <text x="567" y="92" font-size="12" fill="var(--suave)">recebe apenas dado pronto para BI</text>
+</g>
+
+<!-- Divisor -->
+<line x1="20" y1="140" x2="700" y2="140" stroke="var(--linha)" stroke-width="1" stroke-dasharray="5 5"/>
+
+<!-- Faixa ELT -->
+<text x="20" y="170" font-size="14" font-weight="700" fill="var(--texto)">ELT na nuvem: carrega bruto e transforma dentro da plataforma</text>
+<g text-anchor="middle">
+  <rect x="20" y="192" width="125" height="92" rx="10" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
+  <text x="82.5" y="232" font-size="14" font-weight="700" fill="var(--texto)">Origem (OLTP)</text>
+  <text x="82.5" y="252" font-size="12" fill="var(--suave)">bancos e APIs</text>
+
+  <line x1="147" y1="238" x2="210" y2="238" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-v)"/>
+  <text x="178.5" y="228" font-size="12" font-weight="600" fill="var(--verde)">E + L</text>
+
+  <!-- Caixa grande da plataforma -->
+  <rect x="214" y="182" width="486" height="114" rx="12" fill="var(--painel)" stroke="var(--verde)" stroke-width="2"/>
+  <text x="457" y="202" font-size="12.5" font-weight="700" fill="var(--verde)">Plataforma analítica na nuvem (armazenamento + computação elástica)</text>
+
+  <rect x="230" y="214" width="175" height="68" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
+  <text x="317.5" y="242" font-size="13.5" font-weight="700" fill="var(--texto)">Camada bruta</text>
+  <text x="317.5" y="261" font-size="12" fill="var(--suave)">histórico fiel e barato</text>
+
+  <line x1="407" y1="248" x2="462" y2="248" stroke="var(--ambar)" stroke-width="2" marker-end="url(#seta-a)"/>
+  <text x="434.5" y="238" font-size="12" font-weight="700" fill="var(--ambar)">T</text>
+
+  <rect x="466" y="214" width="218" height="68" rx="8" fill="var(--realce)" stroke="var(--verde)" stroke-width="1.5"/>
+  <text x="575" y="242" font-size="13.5" font-weight="700" fill="var(--texto)">Camada modelada</text>
+  <text x="575" y="261" font-size="12" fill="var(--suave)">SQL / Spark para BI e ML</text>
+</g>
+<text x="360" y="318" text-anchor="middle" font-size="12" fill="var(--suave)">Em arquiteturas híbridas (EtLT), uma limpeza leve ocorre no caminho antes da carga na camada bruta</text>
+</svg>
+<figcaption>No ETL, o processamento pesado e a limpeza ficam num servidor fora do warehouse. No ELT, o destino recebe a cópia bruta e usa seu próprio motor elástico para transformá-la em camadas.</figcaption>
+</figure>
+
+<p>A tabela resume as trocas práticas entre os dois modelos:</p>
+<div class="tw"><table>
+<tr><th>Critério</th><th>ETL clássico</th><th>ELT moderno</th></tr>
+<tr><td><strong>Armazenamento</strong></td><td>Enxuto: só entra o que foi limpo e modelado.</td><td>Maior volume: guarda camadas brutas e intermediárias (barato em nuvem).</td></tr>
+<tr><td><strong>Computação</strong></td><td>Concentrada no servidor de ETL fora do destino.</td><td>Concentrada no motor do warehouse ou lakehouse (cuidado com a fatura).</td></tr>
+<tr><td><strong>Flexibilidade</strong></td><td>Mudar uma regra antiga exige reextrair da origem ou manter staging externo.</td><td>Alta: basta ajustar o código de transformação e reprocessar do bruto.</td></tr>
+<tr><td><strong>Privacidade e LGPD</strong></td><td class="baixo">Forte na entrada: dá para mascarar ou descartar PII antes de carregar.</td><td class="alto">Risco maior: dados pessoais crus entram na plataforma se não houver cuidado antes.</td></tr>
+<tr><td><strong>Governança inicial</strong></td><td>Exige esquema e mapeamento definidos antes da primeira carga.</td><td>Rápido para ingerir, mas pode virar pântano de tabelas brutas sem dono.</td></tr>
+<tr><td><strong>Latência até o uso</strong></td><td>Maior em lote, porque todo o pipeline roda antes do dado aparecer no destino.</td><td>Dado bruto chega rápido; o atraso fica apenas na etapa de transformação.</td></tr>
+<tr><td><strong>Perfil e ferramentas</strong></td><td>Engenheiros de ETL, ferramentas visuais, Python, Spark externo.</td><td>Engenheiros de dados e de analytics, SQL versionado (dbt), motores em nuvem.</td></tr>
+</table></div>
+
+<p>Vale lembrar que a escolha entre ETL e ELT também cruza com a decisão entre <a href="../batch-e-streaming/">batch e streaming</a>. Em fluxos contínuos de eventos, é comum transformar registros em voo (<em>in-flight</em>) — enriquecendo um evento com dados de cadastro ou calculando janelas de tempo antes de gravar — o que, na prática, aproxima o streaming de um ETL contínuo, embora nada impeça gravar eventos crus num data lake para transformá-los depois em lote.</p>
+
+<h2 id="critica">Leitura crítica: os riscos do ELT e o modelo EtLT</h2>
+<p>Por causa do entusiasmo com o chamado <em>modern data stack</em> (pilha moderna de dados na nuvem), muitos textos tratam o ELT como evolução absoluta e o ETL como relíquia do passado. Na prática de mercado, essa simplificação custa caro por três motivos:</p>
+
+<div class="sinais">
+<div class="ruim"><b>Onde o ELT mal feito dá errado</b>
+<ul>
+<li><strong>Fatura de computação fora de controle:</strong> o armazenamento no warehouse é barato, mas reprocessar terabytes inteiros de hora em hora com consultas SQL pesadas e sem carga incremental faz a conta mensal disparar.</li>
+<li><strong>Pântano de dados (<em>data swamp</em>):</strong> como apontam críticos como Bill Inmon e o guia <em>DAMA-DMBOK</em>, carregar tudo com a promessa de "modelar depois" costuma gerar milhares de tabelas brutas sem documentação, sem dono e sem uso real seis meses depois.</li>
+<li><strong>Exposição de dados sensíveis:</strong> despejar tabelas de clientes com CPF, telefone e histórico médico na camada bruta do warehouse antes de qualquer controle cria um alvo valioso e viola a minimização de dados exigida pela LGPD.</li>
+</ul></div>
+<div class="bom"><b>Como evitar a armadilha</b>
+<ul>
+<li><strong>Carga incremental desde cedo:</strong> processe apenas o que mudou desde a última execução sempre que o volume crescer, em vez de reconstruir tabelas históricas inteiras todo dia.</li>
+<li><strong>Contrato e catálogo na entrada:</strong> ingira apenas tabelas com propósito claro, dono definido e política de retenção.</li>
+<li><strong>EtLT quando houver dado sensível:</strong> filtre ou mascare campos restritos <em>antes</em> que eles toquem a camada compartilhada na nuvem.</li>
+</ul></div>
+</div>
+
+<p>É exatamente daí que nasce o padrão híbrido chamado <strong>EtLT</strong> (<em>Extract, transform, Load, Transform</em> — com um <code>t</code> minúsculo antes da carga e um <code>T</code> maiúsculo depois). A ideia é dividir o trabalho conforme o que faz mais sentido em cada lugar:</p>
+<ul>
+<li><strong><code>t</code> minúsculo (antes do Load):</strong> transformações leves e obrigatórias no caminho da ingestão — validar o esquema básico, corrigir codificação de caracteres, descartar registros corrompidos e <strong>anonimizar ou remover dados pessoais (PII)</strong> exigidos por lei.</li>
+<li><strong><code>T</code> maiúsculo (depois do Load):</strong> transformações pesadas e dependentes do negócio dentro do warehouse ou lakehouse — junções entre dezenas de tabelas, aplicação de regras contábeis, métricas corporativas e modelagem dimensional.</li>
+</ul>
+
+<p>Além disso, os autores de <em>Fundamentals of Data Engineering</em> fazem uma observação importante no capítulo sobre transformações: num <em>lakehouse</em> moderno, em que arquivos abertos ficam no armazenamento de objetos e vários motores diferentes leem e escrevem neles, a própria linha entre "dentro" e "fora" do banco ficou borrada. Mais útil do que declarar que "a empresa usa ELT" é decidir <strong>no nível de cada pipeline</strong> o que precisa ser transformado no trajeto e o que deve ficar bruto para modelagem posterior — exatamente o tipo de equilíbrio entre princípios de custo, segurança e agilidade discutido em <a href="../../arquitetura/principios/">princípios de arquitetura na prática</a>.</p>
+
+<h2 id="alem-do-basico">Além do rótulo: Reverse ETL e Zero-ETL</h2>
+<p>Nos últimos anos, fornecedores de ferramentas criaram novos nomes a partir da sigla ETL. Vale entendê-los sem comprar o discurso de marketing ao pé da letra:</p>
+
+<h3>Reverse ETL</h3>
+<p>O pipeline tradicional leva dados dos sistemas operacionais para o warehouse para gerar dashboards. O <strong>Reverse ETL</strong> (ETL reverso) faz o caminho de volta: pega métricas consolidadas ou pontuações calculadas por modelos de <em>machine learning</em> no warehouse e grava esses resultados de volta em sistemas operacionais ou plataformas SaaS — como enviar a probabilidade de cancelamento de um cliente para o CRM do time comercial ou atualizar listas de audiência numa ferramenta de anúncios.</p>
+<p>Como destacam Reis e Housley, isso sempre existiu na prática — muitas vezes na base de analistas baixando uma planilha do BI e subindo um CSV manualmente no sistema de vendas. Ferramentas especializadas automatizaram essa ponte. O ponto de atenção é arquitetural: ao devolver dados do OLAP para o OLTP, você cria uma dependência circular entre análise e operação e precisa respeitar limites de API e consistência do sistema de destino.</p>
+
+<h3>Zero-ETL</h3>
+<p>Vários provedores de nuvem passaram a divulgar integrações chamadas de <strong>Zero-ETL</strong>, que replicam automaticamente tabelas de um banco transacional gerenciado direto para um warehouse do mesmo fornecedor, em quase tempo real, sem que o engenheiro precise escrever e agendar scripts de extração e carga.</p>
+
+<div class="nota"><b>Leitura crítica sobre o Zero-ETL:</b> o nome é enganoso. O que desaparece é a tubulação de <strong>extração e carga (E e L)</strong> entre serviços do mesmo fornecedor — e, com frequência, ao custo de aumentar o <em>lock-in</em> (aprisionamento ao provedor). A parte mais difícil, o <strong>T (transformação)</strong> — limpar sujeira da origem, unificar definições entre sistemas diferentes e modelar para análise — continua inteira nas mãos do time de dados, dentro do warehouse. Ou seja, "Zero-ETL" é, na verdade, ELT com ingestão automatizada.</div>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li><strong>ETL</strong> transforma os dados fora do destino antes de carregar; <strong>ELT</strong> carrega o dado bruto no destino e transforma lá dentro usando seu motor de computação.</li>
+<li>O ETL clássico nasceu da escassez e do alto custo de disco e CPU nos warehouses <em>on-premises</em>, mas continua útil para anonimização prévia e lógicas difíceis em SQL.</li>
+<li>A nuvem viabilizou o ELT ao baratear o armazenamento de objetos, separar armazenamento de computação e permitir reprocessar dados históricos sem voltar à origem.</li>
+<li>ELT sem disciplina gera custos altos de computação, exposição de dados sensíveis (LGPD) e pântanos de tabelas brutas sem dono.</li>
+<li>Na prática, muitas plataformas usam <strong>EtLT</strong> (limpeza e mascaramento leve antes da carga, modelagem pesada depois) e escolhem a abordagem por pipeline, não por dogma.</li>
+<li><strong>Reverse ETL</strong> devolve dados do warehouse para ferramentas operacionais; <strong>Zero-ETL</strong> automatiza extração e carga dentro do mesmo provedor, mas não elimina a transformação.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Uma empresa de saúde quer centralizar exames e prontuários num warehouse em nuvem compartilhado com o time de BI. Você escolheria ELT puro, ETL ou EtLT? Por quê?</li>
+<li>Por que guardar o dado bruto numa camada inicial torna muito mais fácil corrigir um erro descoberto seis meses depois numa regra de cálculo de faturamento?</li>
+<li>O orçamento da nuvem de uma startup dobrou depois que o time passou a rodar modelos SQL em ELT a cada 15 minutos sobre tabelas de eventos inteiras. Que duas mudanças você investigaria primeiro?</li>
+<li>Se um fornecedor promete "Zero-ETL" entre o banco transacional da aplicação e o warehouse, o que exatamente deixa de ser trabalho do engenheiro de dados e o que continua sendo?</li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/"><em>Fundamentals of Data Engineering</em></a>, Joe Reis e Matt Housley (O'Reilly, 2022). Capítulos 2, 3, 7 e 8 (ETL, ELT, modern data stack, transformação em SQL e reverse ETL).</li>
+<li><span class="tp">Livro</span><a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a>, Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013). Capítulos 1 e 19 (arquitetura de ETL clássico, staging area e os 34 subsistemas).</li>
+<li><span class="tp">Livro</span><a href="https://dama.org/learning-resources/dama-data-management-body-of-knowledge-dmbok/"><em>DAMA-DMBOK: Data Management Body of Knowledge</em></a>, DAMA International (2ª edição, 2017). Capítulos 8 e 14 (fluxos ETL/ELT e implicações de governança em dados brutos).</li>
+<li><span class="tp">Livro</span><em>Analytics Engineering with SQL and dbt</em>, Rui Machado e Hélder Russa (O'Reilly, 2023). Organização de transformações em SQL dentro do warehouse.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os exemplos, a síntese comparativa sobre EtLT e a leitura crítica sobre Zero-ETL são elaborações deste site. Links conferidos em <a href="../../../referencias/">referências</a>.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ciclo de vida</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

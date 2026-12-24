@@ -123,6 +123,32 @@ class Site(Base):
         c.constroi(self.raiz)
         self.assertIn("Nada obrigatório", self.lido("conteudos/a/junto/index.html"))
 
+    def test_navegacao_sequencial_entre_paginas_do_tema(self):
+        self.tema("a", "assuntos:\n  - {id: x, nome: Primeiro, descricao: d}\n"
+                       "  - {id: y, nome: Segundo, descricao: d}\n"
+                       "  - {id: z, nome: Em breve, descricao: d}\n", nome="Tema A")
+        com_leitura = PAGINA.replace("<!-- depois -->", '<h2 id="pensar">Para pensar</h2><h2 id="alem">Para ir além</h2><h2 id="fontes">Fontes</h2><!-- depois -->')
+        com_fontes = PAGINA.replace("<!-- depois -->", '<h2 id="pensar">Para pensar</h2><h2 id="fontes">Fontes</h2><!-- depois -->')
+        self.pagina("a", com_leitura)
+        self.pagina("a/x", com_fontes)
+        self.pagina("a/y")
+        c.constroi(self.raiz)
+        hub = self.lido("conteudos/a/index.html")
+        self.assertNotIn('rel="prev"', hub)
+        self.assertIn('rel="next" href="../../conteudos/a/x/"', hub)
+        self.assertLess(hub.index('id="pensar"'), hub.index('class="seq"'))
+        self.assertLess(hub.index('class="seq"'), hub.index('id="alem"'))
+        p1 = self.lido("conteudos/a/x/index.html")
+        self.assertIn('rel="prev" href="../../../conteudos/a/"', p1)
+        self.assertIn('rel="next" href="../../../conteudos/a/y/"', p1)
+        self.assertIn('class="nav-topo ant" rel="prev" href="../../../conteudos/a/"', p1)
+        self.assertIn('class="nav-topo prox" rel="next" href="../../../conteudos/a/y/"', p1)
+        self.assertLess(p1.index('id="pensar"'), p1.index('class="seq"'))
+        self.assertLess(p1.index('class="seq"'), p1.index('id="fontes"'))
+        p2 = self.lido("conteudos/a/y/index.html")
+        self.assertIn('rel="prev" href="../../../conteudos/a/x/"', p2)
+        self.assertNotIn('rel="next"', p2)
+
     def test_texto_do_yaml_nao_vira_html(self):
         self.tema("a", nome="'<b>E&R</b>'")
         c.constroi(self.raiz)
@@ -150,6 +176,27 @@ class Site(Base):
         erros = self.erros()
         for trecho in ("Você quis dizer 'modelagem'?", "deve começar com http", "idade"):
             self.assertIn(trecho, erros)
+
+    def test_glossario_gera_pagina_e_valida_destinos(self):
+        self.tema("a", "assuntos: [{id: x, nome: Assunto X, descricao: d}]\n", nome="Tema A")
+        self.pagina("a/x")
+        (self.raiz / "glossario.yaml").write_text(
+            "- {id: mpp, termo: MPP, nome: Processamento paralelo, categoria: Processamento, resumo: Divide consultas., onde: [a/x]}\n",
+            encoding="utf-8",
+        )
+        c.constroi(self.raiz)
+        pagina = self.lido("glossario/index.html")
+        self.assertIn('id="mpp"', pagina)
+        self.assertIn('<a href="../conteudos/a/x/">Tema A · Assunto X</a>', pagina)
+        self.assertNotIn("em breve", pagina)
+
+    def test_glossario_com_destino_inexistente_falha(self):
+        self.tema("a")
+        (self.raiz / "glossario.yaml").write_text(
+            "- {id: mpp, termo: MPP, categoria: Processamento, resumo: Divide consultas., onde: [a/nada]}\n",
+            encoding="utf-8",
+        )
+        self.assertIn("o destino 'a/nada' não existe", self.erros())
 
     def test_mudar_um_arquivo_muda_o_endereco_dele(self):
         self.tema("a")
