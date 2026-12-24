@@ -1,4 +1,4 @@
-"""Monta o site a partir dos YAMLs de temas/, de referencias.yaml e das páginas de conteudos/.
+"""Monta o site a partir dos YAMLs (temas/, referencias.yaml, glossario.yaml e aurora.yaml) e das páginas de conteudos/.
 
     python ferramentas/construir.py            confere tudo e gera _site/
     python ferramentas/construir.py --servir   gera e abre em http://localhost:8000
@@ -17,6 +17,7 @@ import os
 import random
 import re
 import shutil
+import sqlite3
 import sys
 import unicodedata
 from html.parser import HTMLParser
@@ -24,11 +25,15 @@ from pathlib import Path
 
 import yaml
 
+import aurora
+
 RAIZ = Path(__file__).resolve().parent.parent
 CAMPOS_TEMA = {"nome", "descricao", "central", "precisa", "ajuda", "posicao", "assuntos"}
 CAMPOS_ASSUNTO = {"id", "nome", "descricao", "precisa", "pagina"}
 CAMPOS_REFERENCIA = {"tipo", "titulo", "autor", "essencial", "nivel", "gratis", "idioma", "link", "tambem", "nota", "temas"}
 CAMPOS_GLOSSARIO = {"id", "termo", "nome", "categoria", "resumo", "onde"}
+CAMPOS_AURORA = {"gente": ("id", "nome", "papel", "texto"), "origens": ("nome", "guarda", "dono", "saida"),
+                 "problemas": ("id", "nome", "texto", "quem", "onde")}
 CATEGORIAS_GLOSSARIO = ("Papel", "Conceito", "Arquitetura", "Armazenamento", "Processamento", "Gestão")
 ID_VALIDO = re.compile(r"[a-z0-9]+(-[a-z0-9]+)*")
 
@@ -80,6 +85,18 @@ def confere_campos(dados, validos, onde, erros, com_texto=("nome", "descricao"))
     for campo in com_texto:
         if not isinstance(dados.get(campo), str) or not dados[campo].strip():
             erros.append(f"{onde}: falta o texto do campo '{campo}'.")
+
+
+def confere_id(dados, onde, erros, vistos):
+    """Aponta o id repetido ou com letra que não pode. Quem aponta a falta dele é confere_campos."""
+    i = dados.get("id")
+    if not isinstance(i, str):
+        return
+    if not ID_VALIDO.fullmatch(i):
+        erros.append(f"{onde}: o id '{i}' deve usar só letras minúsculas, números e hífen.")
+    if i in vistos:
+        erros.append(f"{onde}: o id '{i}' aparece duas vezes.")
+    vistos.add(i)
 
 
 def lista_de_ids(dados, campo, onde, erros):
@@ -209,16 +226,22 @@ def acha_volta(grupo):
     return None
 
 
-def le_referencias(arquivo, temas):
-    """Lê referencias.yaml, a lista de livros, cursos e vídeos. Sem o arquivo, a lista fica vazia."""
+def le_yaml(arquivo, vazio, formato):
+    """O conteúdo de um YAML da raiz, que tem o mesmo tipo de vazio. Sem o arquivo, devolve o próprio vazio."""
     if not arquivo.exists():
-        return []
+        return vazio
     try:
-        lista = yaml.load(arquivo.read_text(encoding="utf-8"), LeitorYaml)
+        dados = yaml.load(arquivo.read_text(encoding="utf-8"), LeitorYaml)
     except yaml.YAMLError as erro:
         raise Problemas([f"{arquivo.name}: o YAML está com erro de escrita. {erro}"]) from None
-    if not isinstance(lista, list):
-        raise Problemas([f"{arquivo.name}: o arquivo deve ser uma lista, com um '- tipo:' para cada item."])
+    if not isinstance(dados, type(vazio)):
+        raise Problemas([f"{arquivo.name}: o arquivo {formato}."])
+    return dados
+
+
+def le_referencias(arquivo, temas):
+    """Lê referencias.yaml, a lista de livros, cursos e vídeos. Sem o arquivo, a lista fica vazia."""
+    lista = le_yaml(arquivo, [], "deve ser uma lista, com um '- tipo:' para cada item")
     erros, vistos = [], set()
 
     def endereco(valor):
@@ -252,14 +275,7 @@ def le_referencias(arquivo, temas):
 
 def le_glossario(arquivo, temas):
     """Lê glossario.yaml, o dicionário de termos e papéis. Sem o arquivo, a lista fica vazia."""
-    if not arquivo.exists():
-        return []
-    try:
-        lista = yaml.load(arquivo.read_text(encoding="utf-8"), LeitorYaml)
-    except yaml.YAMLError as erro:
-        raise Problemas([f"{arquivo.name}: o YAML está com erro de escrita. {erro}"]) from None
-    if not isinstance(lista, list):
-        raise Problemas([f"{arquivo.name}: o arquivo deve ser uma lista, com um '- id:' para cada termo."])
+    lista = le_yaml(arquivo, [], "deve ser uma lista, com um '- id:' para cada termo")
     erros, vistos, alvos = [], set(), {**temas, **todos_os_assuntos(temas)}
     for n, g in enumerate(lista, 1):
         if not isinstance(g, dict):
@@ -267,13 +283,7 @@ def le_glossario(arquivo, temas):
             continue
         onde = f"{arquivo.name}, '{g.get('termo', g.get('id', f'item {n}'))}'"
         confere_campos(g, CAMPOS_GLOSSARIO, onde, erros, ("id", "termo", "categoria", "resumo"))
-        gid = g.get("id")
-        if isinstance(gid, str):
-            if not ID_VALIDO.fullmatch(gid):
-                erros.append(f"{onde}: o id '{gid}' deve usar só letras minúsculas, números e hífen.")
-            if gid in vistos:
-                erros.append(f"{onde}: o id '{gid}' aparece duas vezes.")
-            vistos.add(gid)
+        confere_id(g, onde, erros, vistos)
         if g.get("categoria") not in CATEGORIAS_GLOSSARIO:
             erros.append(f"{onde}: o campo 'categoria' deve ser um destes: {', '.join(CATEGORIAS_GLOSSARIO)}.")
         g["onde"] = lista_de_ids(g, "onde", onde, erros)
@@ -283,6 +293,32 @@ def le_glossario(arquivo, temas):
     if erros:
         raise Problemas(erros)
     return lista
+
+
+def le_aurora(arquivo, temas):
+    """Lê aurora.yaml, a empresa dos exemplos: gente, origens dos dados e problemas. Sem o arquivo, as listas ficam vazias."""
+    dados = le_yaml(arquivo, {}, "deve ter três partes: gente, origens e problemas")
+    empresa = {parte: dados.get(parte) or [] for parte in CAMPOS_AURORA}
+    erros = [f"{arquivo.name}: '{parte}' deve ser uma lista, com um '- nome:' para cada item." for parte, itens in empresa.items()
+             if not isinstance(itens, list) or not all(isinstance(item, dict) for item in itens)]
+    if erros:
+        raise Problemas(erros)
+    vistos, assuntos = set(), todos_os_assuntos(temas)
+    erros += [f"{arquivo.name}: a parte '{p}' não existe.{sugestao(p, CAMPOS_AURORA)}" for p in dados if p not in CAMPOS_AURORA]
+    for parte, campos in CAMPOS_AURORA.items():
+        for item in empresa[parte]:
+            onde = f"{arquivo.name}, {parte}, '{item.get('nome')}'"
+            confere_campos(item, campos, onde, erros, [c for c in campos if c not in ("quem", "onde")])
+            confere_id(item, onde, erros, vistos)
+    pessoas = {g["id"] for g in empresa["gente"] if isinstance(g.get("id"), str)}
+    for item in empresa["problemas"]:
+        onde = f"{arquivo.name}, problemas, '{item.get('nome')}'"
+        item["quem"], item["onde"] = lista_de_ids(item, "quem", onde, erros), lista_de_ids(item, "onde", onde, erros)
+        erros += [f"{onde}: a pessoa '{q}' não existe.{sugestao(q, pessoas)}" for q in item["quem"] if q not in pessoas]
+        erros += [f"{onde}: o assunto '{a}' não existe.{sugestao(a, assuntos)}" for a in item["onde"] if a not in assuntos]
+    if erros:
+        raise Problemas(erros)
+    return empresa
 
 
 # ---------- posição dos temas no mapa ----------
@@ -526,6 +562,21 @@ def liga_paginas(temas, conteudos):
     return donos
 
 
+def confere_aulas_da_aurora(empresa, temas, raiz):
+    """A página aurora/ diz que aulas usam cada problema. Então cada aula publicada precisa ter um link para ele."""
+    erros, assuntos = [], todos_os_assuntos(temas)
+    for p in empresa["problemas"]:
+        for a in p["onde"]:
+            if not assuntos[a]["pub"]:
+                continue
+            aula = raiz / assuntos[a]["url"].split("#")[0] / "index.html"
+            if not any(link.endswith(f"aurora/#{p['id']}") for link in Html(aula.read_text(encoding="utf-8")).enderecos):
+                erros.append(f"aurora.yaml, problemas, '{p['nome']}': a página de '{a}' não tem link para aurora/#{p['id']}. "
+                             "Use o problema na aula ou tire o assunto de 'onde'.")
+    if erros:
+        raise Problemas(erros)
+
+
 def blocos(ids, temas, base):
     """Gera topo, pré-requisitos e próximos passos da página que trata dos ids. base é o caminho até a raiz."""
     grupo = temas if ids[0] in temas else todos_os_assuntos(temas)
@@ -596,6 +647,12 @@ def blocos(ids, temas, base):
     return {"topo": topo, "prerequisitos": bloco, "depois": depois, "seq": seq}
 
 
+def topo_da_raiz(pasta):
+    """O topo das páginas que não são de um tema: referencias/, glossario/ e aurora/."""
+    return (f'<div class="topo"><a class="volta" href="../">Voltar ao mapa</a><span class="caminho">~/{pasta}</span>'
+            '<button type="button" class="troca-fundo">Fundo claro</button></div>')
+
+
 def item_de_referencia(r, temas=None, base=""):
     """Uma linha da lista de referências. Com temas, mostra também a que temas ela serve."""
     e = html.escape
@@ -633,9 +690,7 @@ def pagina_de_referencias(referencias, temas, modelo):
                 partes.append(f'<h3>{nivel.capitalize()}</h3>\n<ul class="rec">{"".join(item_de_referencia(r, temas, "../") for r in do_nivel)}</ul>')
     trocas = {"titulo": "Livros, cursos e vídeos", "indice": "\n".join(indice), "assuntos": "\n\n".join(partes),
               "descricao": "O que recomendamos para estudar engenharia de dados, do introdutório ao avançado. São também as fontes que usamos para escrever este site."}
-    topo = ('<div class="topo"><a class="volta" href="../">Voltar ao mapa</a><span class="caminho">~/referencias</span>'
-            '<button type="button" class="troca-fundo">Fundo claro</button></div>')
-    texto = re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo.replace("../../assets", "../assets").replace("<!-- topo -->", topo))
+    texto = re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo.replace("../../assets", "../assets").replace("<!-- topo -->", topo_da_raiz("referencias")))
     return texto.replace("<!-- prerequisitos -->", "").replace("<!-- depois -->", "")
 
 
@@ -679,10 +734,38 @@ def pagina_de_glossario(glossario, temas, modelo):
 
     trocas = {"titulo": "Glossário", "indice": "\n".join(indice), "assuntos": "\n\n".join(partes),
               "descricao": "Dicionário curto dos termos, siglas e papéis que aparecem nas páginas do site, sempre com o link para onde cada assunto é aprofundado."}
-    topo = ('<div class="topo"><a class="volta" href="../">Voltar ao mapa</a><span class="caminho">~/glossario</span>'
-            '<button type="button" class="troca-fundo">Fundo claro</button></div>')
-    texto = re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo.replace("../../assets", "../assets").replace("<!-- topo -->", topo))
+    texto = re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo.replace("../../assets", "../assets").replace("<!-- topo -->", topo_da_raiz("glossario")))
     return texto.replace("<!-- prerequisitos -->", "").replace("<!-- depois -->", "")
+
+
+def pagina_da_aurora(empresa, temas, modelo, pasta):
+    """A página aurora/: a empresa dos exemplos, com links para as aulas e a explicação do banco que está na pasta."""
+    e, assuntos = html.escape, todos_os_assuntos(temas)
+    nomes = {g["id"]: g["nome"] for g in empresa["gente"]}
+
+    def problema(p):
+        aulas = {pub: ", ".join(f'<a href="../{assuntos[a]["url"]}">{e(assuntos[a]["nome"])}</a>' for a in p["onde"] if assuntos[a]["pub"] is pub)
+                 for pub in (True, False)}
+        com = " e ".join(f'<a href="#{q}">{e(nomes[q])}</a>' for q in p["quem"])
+        dados = [f"Com {com}."] * bool(com) + [f"{titulo}: {aulas[pub]}." for titulo, pub in (("Nas aulas", True), ("Em breve", False)) if aulas[pub]]
+        return f'<li id="{e(p["id"])}"><h3>{e(p["nome"])}</h3>{e(p["texto"])}<span class="dados">{" ".join(dados)}</span></li>'
+
+    def tamanho(nome):
+        return f"{(pasta / nome).stat().st_size / 1e6:.1f} MB".replace(".", ",")
+
+    banco = sqlite3.connect(pasta / "aurora.db")
+    tabelas = []
+    for tabela, (explicacao, colunas) in aurora.dicionario().items():
+        linhas = f'{banco.execute(f"SELECT count(*) FROM {tabela}").fetchone()[0]:_}'.replace("_", ".")
+        tabelas.append(f'<details id="{tabela}"><summary><code>{tabela}</code> {e(explicacao)} <span class="dados">{linhas} linhas</span></summary>'
+                       f'<table><tr><th>Coluna</th><th>O que guarda</th></tr>'
+                       + "".join(f"<tr><td><code>{c}</code></td><td>{e(texto)}</td></tr>" for c, texto in colunas.items()) + "</table></details>")
+    banco.close()
+    trocas = {"gente": "\n".join(f'<div id="{e(g["id"])}"><b>{e(g["nome"])}</b>{e(g["papel"])}. {e(g["texto"])}</div>' for g in empresa["gente"]),
+              "origens": "\n".join("<tr>" + "".join(f"<td>{e(o[c])}</td>" for c in CAMPOS_AURORA["origens"]) + "</tr>" for o in empresa["origens"]),
+              "problemas": "\n".join(map(problema, empresa["problemas"])), "tabelas": "\n".join(tabelas),
+              "tamanho_do_banco": tamanho("aurora.db"), "tamanho_do_zip": tamanho("aurora-csv.zip")}
+    return re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], modelo.replace("<!-- topo -->", topo_da_raiz("aurora")))
 
 
 def pagina_em_breve(tema, temas, modelo, referencias=()):
@@ -741,8 +824,10 @@ def constroi(raiz=RAIZ, destino=None):
     temas = le_temas(raiz / "temas")
     referencias = le_referencias(raiz / "referencias.yaml", temas)
     glossario = le_glossario(raiz / "glossario.yaml", temas)
+    empresa = le_aurora(raiz / "aurora.yaml", temas)
     lugar, vias = distribui(temas)
     donos = liga_paginas(temas, conteudos)
+    confere_aulas_da_aurora(empresa, temas, raiz)
 
     novo = destino.with_name(destino.name + ".novo")
     shutil.rmtree(novo, ignore_errors=True)
@@ -768,6 +853,11 @@ def constroi(raiz=RAIZ, destino=None):
     (novo / "referencias" / "index.html").write_text(pagina_de_referencias(referencias, temas, modelo), encoding="utf-8", newline="\n")
     (novo / "glossario").mkdir()
     (novo / "glossario" / "index.html").write_text(pagina_de_glossario(glossario, temas, modelo), encoding="utf-8", newline="\n")
+    (novo / "aurora").mkdir()
+    for nome, conteudo in aurora.arquivos().items():
+        (novo / "aurora" / nome).write_bytes(conteudo)
+    modelo_da_aurora = (raiz / "ferramentas" / "modelo-aurora.html").read_text(encoding="utf-8")
+    (novo / "aurora" / "index.html").write_text(pagina_da_aurora(empresa, temas, modelo_da_aurora, novo / "aurora"), encoding="utf-8", newline="\n")
     prontas = [(arquivo.relative_to(raiz), arquivo.read_text(encoding="utf-8"), ids) for arquivo, ids in donos.items()]
     prontas += [(Path("conteudos", t["id"], "index.html"), pagina_em_breve(t, temas, modelo, referencias), [t["id"]])
                 for t in temas.values() if not t["hub"]]

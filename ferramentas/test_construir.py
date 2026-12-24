@@ -22,7 +22,8 @@ class Base(unittest.TestCase):
             (self.raiz / pasta).mkdir()
         shutil.copytree(c.RAIZ / "assets", self.raiz / "assets")
         shutil.copy(c.RAIZ / "index.html", self.raiz)
-        shutil.copy(c.RAIZ / "ferramentas" / "modelo-tema.html", self.raiz / "ferramentas")
+        for modelo in (c.RAIZ / "ferramentas").glob("modelo-*.html"):
+            shutil.copy(modelo, self.raiz / "ferramentas")
 
     def tema(self, tid, extra="", nome="Nome"):
         (self.raiz / "temas" / f"{tid}.yaml").write_text(f"nome: {nome}\ndescricao: Texto\n{extra}", encoding="utf-8")
@@ -197,6 +198,65 @@ class Site(Base):
             encoding="utf-8",
         )
         self.assertIn("o destino 'a/nada' não existe", self.erros())
+
+    def aurora(self, onde, quem="ana"):
+        (self.raiz / "aurora.yaml").write_text(
+            "gente: [{id: ana, nome: Ana, papel: Diretora, texto: Quer um número só.}]\n"
+            "origens: [{nome: ERP, guarda: Pedidos, dono: Ana, saida: Consulta direta}]\n"
+            f"problemas: [{{id: em-dobro, nome: Cliente em dobro, texto: Dois cadastros., quem: [{quem}], onde: [{onde}]}}]\n", encoding="utf-8")
+
+    def test_aurora_liga_cada_problema_a_pessoas_e_aulas(self):
+        self.tema("a", "assuntos: [{id: x, nome: Assunto X, descricao: d}, {id: y, nome: Assunto Y, descricao: d}]\n")
+        self.pagina("a/x", PAGINA.replace("<h1>", '<a href="../../../aurora/#em-dobro">Aurora</a><h1>'))
+        self.aurora("a/y, a/x")
+        c.constroi(self.raiz)
+        pagina = self.lido("aurora/index.html")
+        self.assertIn('id="em-dobro"', pagina)
+        self.assertIn('<a href="#ana">Ana</a>', pagina)
+        self.assertIn('Nas aulas: <a href="../conteudos/a/x/">Assunto X</a>. Em breve: <a href="../conteudos/a/#y">Assunto Y</a>.', pagina)
+        self.assertNotIn("{{", pagina)
+
+    def test_aula_citada_na_aurora_precisa_usar_o_problema(self):
+        self.tema("a", "assuntos: [{id: x, nome: Assunto X, descricao: d}, {id: y, nome: Assunto Y, descricao: d}]\n")
+        self.pagina("a/x")
+        self.aurora("a/y, a/x")
+        self.assertEqual(self.erros(), "aurora.yaml, problemas, 'Cliente em dobro': a página de 'a/x' não tem link para aurora/#em-dobro. "
+                                       "Use o problema na aula ou tire o assunto de 'onde'.")
+
+    def test_aurora_publica_o_banco_e_explica_cada_tabela(self):
+        self.tema("a")
+        c.constroi(self.raiz)
+        pagina = self.lido("aurora/index.html")
+        for nome in ("aurora.db", "aurora-csv.zip"):
+            self.assertIn(f'href="{nome}"', pagina)
+            self.assertGreater((self.raiz / "_site" / "aurora" / nome).stat().st_size, 100_000)
+        for tabela in ("erp_pedidos", "planilha_devolucoes", "caminhao_leituras"):
+            self.assertIn(f'id="{tabela}"', pagina)
+        self.assertIn("Dia em que o pedido entrou no ERP.", pagina)
+
+    def test_aurora_errada_impede_a_geracao(self):
+        self.tema("sql", "assuntos: [{id: juncoes, nome: X, descricao: d}]\n")
+        self.aurora("sql/junções", quem="anna")
+        erros = self.erros()
+        self.assertIn("Você quis dizer 'sql/juncoes'?", erros)
+        self.assertIn("a pessoa 'anna' não existe. Você quis dizer 'ana'?", erros)
+        (self.raiz / "aurora.yaml").write_text("gente: [{id: ana, nome: Ana, papel: Diretora, texto: Oi., idade: 40}]\npessoas: []\n", encoding="utf-8")
+        erros = self.erros()
+        self.assertIn("o campo 'idade' não existe", erros)
+        self.assertIn("a parte 'pessoas' não existe", erros)
+        for texto in ("gente: Ana\n", "gente: [Ana]\n"):
+            (self.raiz / "aurora.yaml").write_text(texto, encoding="utf-8")
+            self.assertIn("'gente' deve ser uma lista, com um '- nome:' para cada item", self.erros())
+
+    def test_item_da_aurora_sem_id_diz_o_que_falta(self):
+        self.tema("a", "assuntos: [{id: x, nome: X, descricao: d}]\n")
+        (self.raiz / "aurora.yaml").write_text(
+            "gente: [{nome: Ana, papel: Diretora, texto: Oi.}, {id: bia, nome: Bia, papel: Analista, texto: Oi.}]\n"
+            "problemas: [{nome: Em dobro, texto: Dois cadastros., quem: [ana], onde: [a/x]}]\n", encoding="utf-8")
+        self.assertEqual(self.erros().splitlines(), [
+            "aurora.yaml, gente, 'Ana': falta o texto do campo 'id'.",
+            "aurora.yaml, problemas, 'Em dobro': falta o texto do campo 'id'.",
+            "aurora.yaml, problemas, 'Em dobro': a pessoa 'ana' não existe."])
 
     def test_mudar_um_arquivo_muda_o_endereco_dele(self):
         self.tema("a")

@@ -34,10 +34,10 @@
 
 <!-- prerequisitos -->
 
-<h2 id="conflito">Dois trabalhos opostos: por que o relatório derruba o checkout</h2>
-<p>Imagine uma loja virtual na sexta-feira de promoção. Milhares de clientes fecham carrinhos ao mesmo tempo. A cada clique em "finalizar compra", a aplicação executa uma sequência rápida no banco relacional de produção: verifica o estoque, desconta a quantidade vendida, cria o pedido, grava os itens e confirma o pagamento. Tudo precisa acontecer em poucos milissegundos.</p>
-<p>Enquanto isso, a diretoria comercial abre uma ferramenta de BI conectada a esse mesmo banco e dispara um painel pesado: "faturamento líquido por categoria, estado e cupom, mês a mês, nos últimos 24 meses". Para responder, o banco varre dezenas de milhões de linhas da tabela de pedidos e cruza clientes, produtos e pagamentos.</p>
-<p>O resultado é previsível. A consulta analítica lê gigabytes do disco para a memória RAM e expulsa do cache os registros quentes que o checkout estava usando segundos antes. O disco satura, a CPU dispara e, dependendo do nível de isolamento e dos bloqueios (<em>locks</em>), compras passam a esperar por leituras longas. Em minutos, o checkout que levava 20 milissegundos sobe para 12 segundos — ou cai por <em>timeout</em>.</p>
+<h2 id="conflito">Dois trabalhos opostos: por que o relatório trava o ERP</h2>
+<p>Imagine o último dia do mês na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes. O time inteiro digita pedidos e emite notas no ERP (o sistema de gestão) ao mesmo tempo. A cada pedido, o sistema executa uma sequência rápida no banco relacional de produção: confere o estoque, reserva a quantidade vendida, cria o pedido e grava os itens. A cada nota, faz outra parecida. Tudo precisa acontecer em poucos milissegundos.</p>
+<p>Enquanto isso, o financeiro abre uma ferramenta de BI conectada a esse mesmo banco e dispara um painel pesado: "faturamento líquido por categoria, cidade e representante, mês a mês, nos últimos 24 meses". Para responder, o banco varre quase um milhão de notas e 4 milhões de itens e cruza clientes, produtos e devoluções.</p>
+<p>O resultado é previsível. A consulta analítica traz o histórico inteiro do disco para a memória RAM e expulsa do cache os registros quentes que a emissão de notas estava usando segundos antes. O disco satura, a CPU dispara e, dependendo do nível de isolamento e dos bloqueios (<em>locks</em>), pedidos e notas passam a esperar por leituras longas. Em minutos, gravar um pedido, que levava 20 milissegundos, passa a levar 12 segundos, ou nem termina, por <em>timeout</em>. Na Aurora, <a href="../../../aurora/#erp-travado">isso já aconteceu num fechamento de mês</a>.</p>
 <p>Esse incidente não acontece porque o banco é "ruim", mas porque recebeu tarefas opostas. Ralph Kimball resume essa divisão no capítulo 1 de <em>The Data Warehouse Toolkit</em>: sistemas operacionais existem para <strong>colocar dados para dentro</strong> e girar a roda do negócio; sistemas analíticos existem para <strong>tirar dados para fora</strong> e avaliar como essa roda está girando.</p>
 
 <h2 id="oltp">O que define um sistema OLTP</h2>
@@ -193,8 +193,8 @@
 <p>Na teoria, a separação entre OLTP e OLAP é nítida. Na prática, poucas empresas começam montando um data warehouse no primeiro dia, e as tecnologias modernas estão aproximando esses dois mundos. Vale olhar com espírito crítico para as três pontes mais comuns entre eles.</p>
 
 <h3>Réplicas de leitura (read replicas)</h3>
-<p>Quando o primeiro relatório derruba o checkout, a reação mais rápida e sensata de uma equipe enxuta é criar uma <strong>réplica de leitura</strong> do banco transacional. O banco principal continua atendendo escritas e o aplicativo, enquanto uma cópia assíncrona recebe os dashboards e consultas da equipe de dados. Em <a href="../maturidade/">estágios iniciais de maturidade</a>, isso costuma resolver o problema imediato sem montar nenhuma infraestrutura nova.</p>
-<p>O erro é confundir uma réplica de leitura com um sistema analítico completo. Kimball critica esse padrão chamando-o de "falso data warehouse": isolar a carga de CPU resolve a briga com o checkout, mas não muda o motor nem o modelo por baixo:</p>
+<p>Quando o primeiro relatório trava o ERP, a reação mais rápida e sensata de uma equipe enxuta é criar uma <strong>réplica de leitura</strong> do banco transacional. O banco principal continua atendendo escritas e o aplicativo, enquanto uma cópia assíncrona recebe os dashboards e consultas da equipe de dados. Em <a href="../maturidade/">estágios iniciais de maturidade</a>, isso costuma resolver o problema imediato sem montar nenhuma infraestrutura nova.</p>
+<p>O erro é confundir uma réplica de leitura com um sistema analítico completo. Kimball critica esse padrão chamando-o de "falso data warehouse": isolar a carga de CPU resolve a briga com o ERP, mas não muda o motor nem o modelo por baixo:</p>
 <div class="sinais">
 <div class="bom"><b>Quando uma réplica basta</b><ul><li>Volume de dados pequeno ou moderado (dezenas de gigabytes).</li><li>Perguntas simples sobre uma única fonte de dados.</li><li>O estado atual basta; o negócio ainda não exige comparar cinco anos de mudanças históricas.</li></ul></div>
 <div class="ruim"><b>Quando ela deixa de resolver</b><ul><li>Consultas passam a varrer centenas de milhões de linhas em formato por linha e ficam lentas demais.</li><li>O esquema em 3FN exige dez junções para responder a uma pergunta simples de faturamento.</li><li>Dados de CRM, ERP, planilhas e logs precisam ser cruzados e limpos num mesmo lugar.</li><li>Relatórios pesados atrasam a aplicação dos logs de replicação (<em>replication lag</em>) ou disputam recursos na réplica.</li></ul></div>
@@ -236,7 +236,7 @@
 <li><span class="tp">Livro</span><a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a>, Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013). Capítulo 1 ("Different Worlds of Data Capture and Data Analysis", normalização vs. modelagem dimensional).</li>
 <li><span class="tp">Livro</span><a href="https://dataintensive.net/"><em>Designing Data-Intensive Applications</em></a>, Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026). Discussão sobre motores de armazenamento transacionais versus analíticos e layout colunar.</li>
 </ul>
-<p style="font-size:16px;color:var(--suave)">A síntese comparativa, o cenário de conflito no checkout e a leitura crítica sobre réplicas e HTAP são deste site. Links conferidos em dezembro de 2026.</p>
+<p style="font-size:16px;color:var(--suave)">A síntese comparativa, o cenário de conflito no ERP e a leitura crítica sobre réplicas e HTAP são deste site. Links conferidos em dezembro de 2026.</p>
 
 <!-- depois -->
 

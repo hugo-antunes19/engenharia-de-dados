@@ -72,7 +72,7 @@
 <tr><td><strong>7. Qualidade e confiança</strong></td><td>Como saberemos que o dado está certo o bastante para decidir?</td><td>Define testes automáticos na entrega: nulos, unicidade e batimento com a origem.</td></tr>
 </table></div>
 
-<p>Vale destacar a <strong>granularidade</strong> (o grão da tabela): quem pede raramente usa essa palavra, mas dá pistas claras. Se a gerente diz "hoje olho o total por loja, mas logo vou querer filtrar por categoria e pagamento", entregar uma tabela já somada por dia e loja trava o projeto na segunda semana. Como Ralph Kimball defende em <em>The Data Warehouse Toolkit</em>, guardar o menor nível atômico disponível no evento costuma resistir bem às perguntas futuras que ninguém previu hoje.</p>
+<p>Vale destacar a <strong>granularidade</strong> (o grão da tabela): quem pede raramente usa essa palavra, mas dá pistas claras. Se o gerente diz "hoje olho o total por representante, mas logo vou querer filtrar por cidade e categoria", entregar uma tabela já somada por dia e representante trava o projeto na segunda semana. Como Ralph Kimball defende em <em>The Data Warehouse Toolkit</em>, guardar o menor nível atômico disponível no evento costuma resistir bem às perguntas futuras que ninguém previu hoje.</p>
 <p>Repare também na ordem desse encadeamento. Primeiro fechamos o lado operacional e o confrontamos com a realidade dos sistemas de origem — não adianta prometer cinco anos de histórico se a origem apaga dados após noventa dias. Só depois dessa checagem traduzimos tudo em escolhas técnicas.</p>
 
 <figure class="fig">
@@ -193,7 +193,7 @@
 </div>
 </div>
 
-<p>Metas detalhadas de disponibilidade e recuperação ficam para a área de <a href="../../arquitetura/">Arquitetura</a>; aqui o essencial é registrar os não funcionais por escrito desde o início, pois são eles que multiplicam o custo técnico. Entregar o resultado de ontem às 8h custa uma fração do que custa atualizar em segundos, e restringir acesso por loja ou ocultar CPF exige desenho prévio.</p>
+<p>Metas detalhadas de disponibilidade e recuperação ficam para a área de <a href="../../arquitetura/">Arquitetura</a>; aqui o essencial é registrar os não funcionais por escrito desde o início, pois são eles que multiplicam o custo técnico. Entregar o resultado de ontem às 8h custa uma fração do que custa atualizar em segundos, e restringir acesso por representante ou ocultar CPF exige desenho prévio.</p>
 
 <h3>Contratos entre quem produz e quem consome</h3>
 <p>Mesmo um ótimo levantamento quebra se a origem mudar uma coluna amanhã sem aviso. Como observam Reis e Housley, a engenharia de dados fica entre os consumidores finais (<em>downstream</em>) e os times de software ou fornecedores das origens (<em>upstream</em>), que raramente têm incentivo para pensar no relatório analítico.</p>
@@ -207,35 +207,35 @@
 <p>Não exige ferramenta cara no primeiro dia: um arquivo YAML versionado e revisado pelos dois times já transforma suposições silenciosas em combinado claro.</p>
 
 <h2 id="pratica">Na prática: de um pedido vago a requisitos claros</h2>
-<p>Para ver como esse roteiro funciona numa conversa real, acompanhe um pedido fictício — mas muito comum — chegando ao time de dados de uma rede varejista.</p>
+<p>Para ver como esse roteiro funciona numa conversa real, acompanhe um pedido muito comum na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site. Ela entrega alimentos em mercados e restaurantes, e 110 representantes visitam os clientes para vender.</p>
 
 <div class="caso"><b>O pedido inicial</b>
-Na segunda-feira de manhã, a gerente comercial manda mensagem: <em>"Precisamos de um dashboard de vendas em tempo real para os gerentes de loja acompanharem a meta. O ERP já tem tudo lá, deve ser rápido."</em></div>
+Na segunda-feira de manhã, Renato, o gerente comercial, manda mensagem: <em>"Precisamos de um dashboard de vendas <a href="../../../aurora/#tempo-real">em tempo real</a> para os representantes acompanharem a meta. O ERP já tem tudo lá, deve ser rápido."</em></div>
 
 <p>Aceitar esse pedido sem perguntas levaria a consultas pesadas direto na produção do ERP, sem consenso sobre o que é "venda" e com custo alto de tempo real para uma dor que talvez nem exija segundos. Cinco passos curtos de conversa destravam o problema:</p>
 
 <div class="passo">
 <h3>Passo 1 — Achar a decisão real</h3>
-<div class="q"><b>Pergunta que destrava:</b> "Se esse painel atualizar agora diante de você, que ação concreta um gerente toma na próxima hora?"</div>
-<p>Na conversa aparece a necessidade verdadeira: o gerente não altera preços minuto a minuto. Ele faz uma reunião rápida às 9h (olhando o fechamento de ontem) e outra às 14h (para reforçar alguma categoria abaixo da meta do dia). "Tempo real" significava, na prática, "não esperar até o fechamento do mês na planilha".</p>
+<div class="q"><b>Pergunta que destrava:</b> "Se esse painel atualizar agora diante de você, que ação concreta um representante toma na próxima hora?"</div>
+<p>Na conversa aparece a necessidade verdadeira: o representante não muda a rota minuto a minuto. Ele decide quem visitar numa reunião rápida às 9h, olhando o que vendeu até ontem e quanto falta para a meta. "Tempo real" significava, na prática, "não esperar a planilha que eu monto uma vez por semana".</p>
 </div>
 
 <div class="passo">
 <h3>Passo 2 — Fechar definição e granularidade</h3>
-<div class="q"><b>Pergunta que destrava:</b> "Venda cancelada ou devolvida depois entra na meta? E o frete da compra online conta como venda da loja?"</div>
-<p>Comercial e financeiro divergiam: o primeiro olhava o pedido bruto; o segundo descontava devoluções e frete. Ficou acordado que o painel usa o <strong>valor líquido de mercadoria</strong> (já sem cancelamentos, trocas ou frete), validado pelas duas diretorias, na granularidade de <strong>item da venda</strong> — permitindo filtrar por loja ou categoria sem refazer a tabela depois.</p>
+<div class="q"><b>Pergunta que destrava:</b> "Mercadoria devolvida conta para a meta? E vale a data do pedido ou a data da nota fiscal?"</div>
+<p>Comercial e financeiro divergiam: o primeiro somava os pedidos, pela data do pedido; o segundo somava as notas e descontava as devoluções. É por isso que o <a href="../../../aurora/#faturamento">faturamento nunca bate</a> entre os dois. Ficou acordado que a meta usa a <strong>venda líquida</strong> (notas emitidas menos devoluções, pela data da nota), validada pelas duas diretorias, na granularidade de <strong>item da nota</strong>. Assim dá para filtrar por representante, cidade ou categoria sem refazer a tabela depois.</p>
 </div>
 
 <div class="passo">
 <h3>Passo 3 — Calibrar frequência, histórico e acesso</h3>
-<div class="q"><b>Pergunta que destrava:</b> "Fechamento às 8h30 e parcial a cada duas horas atendem às reuniões das 9h e das 14h? Quantos anos para trás precisam comparar?"</div>
-<p>A gerente confirma que atualização a cada duas horas no horário comercial resolve 100% da rotina, dispensando infraestrutura em segundos. Para comparar sazonalidade (como Black Friday e Dia das Mães), bastam <strong>24 meses</strong> de histórico. Surge ainda uma restrição de segurança ausente no pedido inicial: cada gerente vê apenas a própria loja e a média da rede.</p>
+<div class="q"><b>Pergunta que destrava:</b> "As vendas de ontem, prontas às 8h, atendem à reunião das 9h? Quantos anos para trás vocês precisam comparar?"</div>
+<p>Renato confirma que uma carga por dia resolve a rotina, sem infraestrutura de tempo real. Para comparar com a mesma época do ano passado (como Páscoa e Natal), bastam <strong>24 meses</strong> de histórico. Surge ainda uma restrição de segurança ausente no pedido inicial: cada representante vê apenas a própria carteira. Hoje, <a href="../../../aurora/#acesso">todos veem as vendas e as comissões dos colegas</a>.</p>
 </div>
 
 <div class="passo">
 <h3>Passo 4 — Checar a realidade da origem</h3>
 <div class="q"><b>Pergunta para o dono do ERP:</b> "Existe réplica de leitura ou API? E como o sistema registra cancelamentos e devoluções?"</div>
-<p>A TI do ERP informa duas restrições decisivas: consultar o banco de produção trava o caixa no pico, exigindo leitura via réplica ou extração incremental; além disso, devoluções geram um lançamento novo ligado à nota original, e não uma alteração da linha antiga — detalhe que, se ignorado, inflaria todas as vendas.</p>
+<p>Nelson, que cuida do ERP, informa duas restrições decisivas. Consultar o banco de produção já travou o sistema num fechamento de mês, o que exige ler de uma réplica ou extrair só o que mudou. E as devoluções não estão no ERP: ficam numa planilha que o financeiro digita toda segunda-feira. Sem ela, o painel inflaria todas as vendas. Com ela, o desconto da semana só aparece na terça, e isso precisa estar escrito no acordo.</p>
 </div>
 
 <div class="passo">
@@ -243,11 +243,11 @@ Na segunda-feira de manhã, a gerente comercial manda mensagem: <em>"Precisamos 
 <p>Em poucos dias de conversa, o pedido vago vira uma especificação objetiva:</p>
 <div class="tw"><table>
 <tr><th>Item</th><th>Requisito fechado</th></tr>
-<tr><td><strong>Objetivo e uso</strong></td><td>Apoiar reuniões de meta às 9h e às 14h para 35 gerentes de loja via painel de BI.</td></tr>
-<tr><td><strong>Regra e grão</strong></td><td>Item de venda líquido (sem cancelamentos, devoluções e frete), validado por comercial e financeiro.</td></tr>
-<tr><td><strong>Cadência e histórico</strong></td><td>Carga incremental a cada 2h (8h–20h), fechamento até 8h30; 24 meses de histórico inicial.</td></tr>
-<tr><td><strong>Acesso</strong></td><td>Filtro automático por loja do gerente, sem expor CPF de clientes no painel.</td></tr>
-<tr><td><strong>Critério de aceite</strong></td><td>Diferença zero na contagem de notas e abaixo de 0,1% no valor total frente ao fechamento do ERP, com alerta se a carga atrasar mais de 30 minutos.</td></tr>
+<tr><td><strong>Objetivo e uso</strong></td><td>Apoiar a reunião de meta das 9h, em que 110 representantes decidem quem visitar, via painel de BI.</td></tr>
+<tr><td><strong>Regra e grão</strong></td><td>Item de nota emitida, menos as devoluções, pela data da nota. Validado por comercial e financeiro.</td></tr>
+<tr><td><strong>Cadência e histórico</strong></td><td>Carga diária, pronta até as 8h; devoluções da semana atualizadas na terça; 24 meses de histórico inicial.</td></tr>
+<tr><td><strong>Acesso</strong></td><td>Filtro automático pela carteira do representante, sem e-mail nem telefone de cliente no painel.</td></tr>
+<tr><td><strong>Critério de aceite</strong></td><td>A mesma quantidade de notas do ERP, e diferença abaixo de 0,1% no valor delas antes de descontar as devoluções. Alerta se a carga não terminar até as 7h30.</td></tr>
 </table></div>
 </div>
 
@@ -280,7 +280,7 @@ Na segunda-feira de manhã, a gerente comercial manda mensagem: <em>"Precisamos 
 <li><span class="tp">Livro</span><em>Driving Data Quality with Data Contracts</em>, Andrew Jones (Packt, 2023). Acordos explícitos de esquema, semântica e qualidade entre produtores e consumidores.</li>
 <li><span class="tp">Livro</span><em>Agile Data Warehouse Design</em>, Lawrence Corr e Jim Stagnitto (DecisionOne Press, 2011). Complemento iterativo para modelagem colaborativa com o negócio.</li>
 </ul>
-<p style="font-size:16px;color:var(--suave)">O quadro das sete perguntas, o diagrama do fluxo de decisão e o caso da rede varejista são elaborações didáticas deste site. Veja também outras referências em <a href="../../../referencias/">Livros, cursos e vídeos</a>.</p>
+<p style="font-size:16px;color:var(--suave)">O quadro das sete perguntas, o diagrama do fluxo de decisão e o caso da Aurora são elaborações didáticas deste site. Veja também outras referências em <a href="../../../referencias/">Livros, cursos e vídeos</a>.</p>
 
 <!-- depois -->
 

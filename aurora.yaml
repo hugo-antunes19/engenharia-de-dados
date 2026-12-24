@@ -1,0 +1,145 @@
+# A Distribuidora Aurora, a empresa fictícia dos exemplos das aulas.
+# Este arquivo vira a página aurora/ e é a referência de quem escreve: um fato novo sobre a empresa entra aqui
+# antes de aparecer numa aula. Os dados estão em ferramentas/aurora.py. As regras de uso estão em AGENTS.md.
+
+gente:
+  - id: otavio
+    nome: Otávio
+    papel: Diretor financeiro
+    texto: Contratou o projeto de dados. Quer um número só de faturamento e o mês fechado em um dia. Hoje leva cinco.
+  - id: sonia
+    nome: Sônia
+    papel: Analista financeira
+    texto: Digita as devoluções numa planilha toda segunda-feira e confere o fechamento do mês linha por linha.
+  - id: renato
+    nome: Renato
+    papel: Gerente comercial
+    texto: Exporta os pedidos do ERP e monta a própria planilha para cobrar metas e calcular comissões.
+  - id: nelson
+    nome: Nelson
+    papel: Analista de sistemas
+    texto: Cuida do ERP e da carga das 2h, que copia os dados para os relatórios. Ninguém mais sabe reiniciar a carga.
+  - id: dalva
+    nome: Dalva
+    papel: Compradora
+    texto: Decide quanto pedir a cada fornecedor. Se compra demais, a comida vence. Se compra de menos, falta.
+  - id: tania
+    nome: Tânia
+    papel: Coordenadora de logística
+    texto: Cuida das entregas e dos caminhões refrigerados. Só sabe que um baú esquentou quando o cliente recusa a mercadoria.
+  - id: ivone
+    nome: Ivone
+    papel: Representante comercial
+    texto: Visita os clientes da região Serra e ganha comissão. No painel, vê as vendas de todos os colegas.
+  - id: bruna
+    nome: Bruna
+    papel: Analista de marketing
+    texto: Baixa a lista de clientes uma vez por mês para mandar e-mails. Já escreveu para quem tinha fechado as portas.
+  - id: voce
+    nome: Você
+    papel: Primeira pessoa de dados
+    texto: Acabou de chegar. Ainda não há time, plataforma nem documentação.
+
+origens:
+  - nome: ERP
+    guarda: Clientes, produtos, pedidos e notas fiscais
+    dono: Nelson e o fornecedor do ERP
+    saida: A carga das 2h consulta direto o banco em uso
+  - nome: Loja online
+    guarda: Pedidos de quem compra sem representante
+    dono: Uma agência externa
+    saida: Não sai. Alguém digita cada pedido de novo no ERP
+  - nome: CRM
+    guarda: Contatos dos clientes e de quem ainda não comprou
+    dono: Renato e o time comercial
+    saida: Um CSV baixado à mão, uma vez por mês
+  - nome: Planilha de devoluções
+    guarda: O que voltou, de qual nota e por quê
+    dono: Sônia
+    saida: A carga das 2h lê o arquivo na pasta da rede
+  - nome: Arquivos de frete
+    guarda: Data e custo das entregas terceirizadas
+    dono: A transportadora
+    saida: Um CSV por semana, por e-mail
+  - nome: Sensores dos caminhões
+    guarda: Temperatura do baú, a cada dois minutos
+    dono: Tânia e o fornecedor do rastreador
+    saida: Só aparecem no site do fornecedor
+
+# Em 'onde', as aulas que usam o problema ou que devem usar quando forem escritas.
+problemas:
+  - id: faturamento
+    nome: O faturamento que nunca bate
+    quem: [otavio, renato]
+    texto: O financeiro soma as notas pela data de emissão e desconta as devoluções. O comercial soma os pedidos pela data do pedido e não desconta nada. Cada um está certo dentro da própria definição.
+    onde: [arquitetura/diagnostico, ciclo-de-vida/papel, ciclo-de-vida/requisitos, sql/agregacoes, transformacao/regras-de-negocio, qualidade/reconciliacao, governanca/linhagem, disponibilizacao/camada-semantica]
+  - id: planilha
+    nome: A planilha no meio do caminho
+    quem: [sonia]
+    texto: As devoluções são digitadas à mão, com três formatos de data e valores em texto. Como a digitação só acontece na segunda-feira, o total do mês muda sozinho durante a semana.
+    onde: [arquitetura/diagnostico, geracao/arquivos-e-planilhas, sql/nulos-e-tipos, transformacao/limpeza, qualidade/testes-de-dados, qualidade/quarentena]
+  - id: cliente-repetido
+    nome: O mesmo cliente com três cadastros
+    quem: [renato, bruna]
+    texto: Alguns clientes têm dois códigos no ERP e um terceiro no CRM, com o nome escrito de outro jeito. Só o CNPJ liga um ao outro, e no CRM ele às vezes está vazio.
+    onde: [arquitetura/diagnostico, governanca/dados-mestres, sql/juncoes, transformacao/combinar-fontes, transformacao/deduplicacao, modelagem-dimensional/chaves-substitutas, modelagem-dimensional/dimensoes-conformadas]
+  - id: cliente-ativo
+    nome: Quantos clientes ativos?
+    quem: [bruna, renato]
+    texto: Para o painel, ativo é quem comprou nos últimos 90 dias. Para o CRM, é quem está com esse status, que o comercial só atualiza quando lembra. Na região Serra, um conta 96 e o outro conta 104.
+    onde: [ciclo-de-vida/maturidade, ciclo-de-vida/papel, governanca/glossario, governanca/dono-do-dado, disponibilizacao/autosservico, dados-para-ml/rotulos]
+  - id: loja
+    nome: Os pedidos digitados de novo
+    quem: [renato, sonia]
+    texto: A loja online não conversa com o ERP, então cada pedido é digitado outra vez. Alguns somem, alguns entram em dobro e alguns ganham um zero a mais, que volta como devolução.
+    onde: [arquitetura/diagnostico, ciclo-de-vida/papel, ciclo-de-vida/etl-e-elt, sql/json, geracao/apis, ingestao/extracao-de-apis, ingestao/cdc, padroes-de-arquitetura/orientada-a-eventos]
+  - id: frete
+    nome: O arquivo que muda sem aviso
+    quem: [tania]
+    texto: A transportadora manda um CSV por semana. Em 2025, o formato mudou em julho e em outubro, com outro separador, outro formato de data e uma coluna nova no meio.
+    onde: [geracao/acordo-com-a-origem, ingestao/ingestao-de-arquivos, ingestao/mudanca-de-esquema, qualidade/contratos-de-dados]
+  - id: madrugada
+    nome: A carga que falha de madrugada
+    quem: [nelson, otavio]
+    texto: A carga das 2h falhou 54 vezes em 2025. Em 43 delas, quem percebeu foi alguém que abriu o painel de manhã e achou o número velho. E só Nelson sabe reiniciar.
+    onde: [arquitetura/diagnostico, ciclo-de-vida/maturidade, orquestracao/falhas-e-tentativas, orquestracao/idempotencia, orquestracao/reprocessamento, dataops/alertas, dataops/incidentes, engenharia-de-software/codigo-de-pipeline]
+  - id: erp-travado
+    nome: O relatório que trava o ERP
+    quem: [nelson]
+    texto: A carga e os relatórios pesados consultam o mesmo banco que grava os pedidos. Num fechamento de mês, o ERP já travou com todo mundo trabalhando nele.
+    onde: [arquitetura/diagnostico, ciclo-de-vida/oltp-e-olap, geracao/bancos-transacionais, ingestao/completa-e-incremental, armazenamento/linha-e-coluna, desempenho-e-custo/filas-e-prioridades, sistemas-distribuidos/replicacao]
+  - id: sem-historico
+    nome: O passado que some
+    quem: [otavio, ivone]
+    texto: A tabela dos relatórios é apagada e refeita toda noite, e ninguém consegue mostrar o faturamento de março como ele foi apresentado em abril. E, desde que o representante Jonas saiu, as vendas dele aparecem no nome de quem herdou os clientes.
+    onde: [arquitetura/diagnostico, modelagem-dimensional/historico-de-mudancas, modelagem-dimensional/tipos-de-fato, formatos-de-tabela/versoes-da-tabela, modelagem/data-vault]
+  - id: acesso
+    nome: Todo mundo vê tudo
+    quem: [ivone]
+    texto: No painel, cada representante vê as vendas e as comissões dos colegas. O nome, o e-mail e o telefone de quem compra circulam em planilhas, sem prazo para apagar.
+    onde: [arquitetura/diagnostico, ciclo-de-vida/requisitos, seguranca/acesso, seguranca/linhas-e-colunas, privacidade/dados-pessoais, privacidade/lgpd, privacidade/mascaramento, privacidade/retencao-e-descarte]
+  - id: caminhao
+    nome: O caminhão que esquentou na serra
+    quem: [tania]
+    texto: Em 13 de novembro, o caminhão C2 ficou 40 minutos sem sinal, e a refrigeração falhou nesse trecho. As leituras chegaram todas de uma vez, quando a mercadoria já estava perdida.
+    onde: [ciclo-de-vida/batch-e-streaming, geracao/sensores, streaming/tempo-do-evento, streaming/dados-atrasados, streaming/janelas, mensageria/filas-e-logs, bancos-nosql/series-temporais]
+  - id: tempo-real
+    nome: O painel em tempo real
+    quem: [renato]
+    texto: Renato pede um painel de vendas atualizado a cada segundo. O que falta para ele é ver as vendas de ontem na reunião das 9h. Hoje elas só aparecem uma vez por semana, quando ele monta a planilha.
+    onde: [ciclo-de-vida/requisitos, arquitetura/principios, arquitetura/requisitos-nao-funcionais, disponibilizacao/paineis]
+  - id: previsao
+    nome: Prever a compra de comida que vence
+    quem: [dalva]
+    texto: A diretoria quer um modelo que diga quanto comprar de cada produto. O histórico tem pedidos em dobro, devoluções atrasadas e preços antigos que o ERP não guardou.
+    onde: [ciclo-de-vida/maturidade, dados-para-ml/ciclo-de-ml, dados-para-ml/atributos, dados-para-ml/conjuntos-de-treino, dados-para-ml/desvio-de-dados]
+  - id: custo
+    nome: Ninguém sabe quanto custa
+    quem: [otavio]
+    texto: Licenças, servidor e horas gastas em planilha nunca foram somados. Sem esse número, qualquer proposta parece cara.
+    onde: [arquitetura/principios, arquitetura/escolha-de-tecnologias, infraestrutura/modelos-de-nuvem, desempenho-e-custo/custo-na-nuvem]
+  - id: documentos
+    nome: A resposta está num PDF
+    quem: [ivone]
+    texto: Regras de troca, fichas de produto e contratos de fornecedor são PDFs numa pasta da rede. Os representantes perguntam uns aos outros, e cada um responde de um jeito.
+    onde: [dados-para-ia/dados-nao-estruturados, dados-para-ia/divisao-em-trechos, dados-para-ia/rag, dados-para-ia/avaliacao]

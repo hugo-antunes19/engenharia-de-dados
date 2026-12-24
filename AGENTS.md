@@ -26,9 +26,11 @@ temas/<tema>.yaml               um arquivo por tema: assuntos e pré-requisitos
 conteudos/<tema>/index.html     página do tema (hub)
 conteudos/<tema>/<assunto>/     página de um assunto, com seu index.html
 referencias.yaml                livros, cursos e vídeos recomendados, ligados aos temas
+aurora.yaml                     a empresa fictícia dos exemplos: gente, origens dos dados e problemas
 index.html                      página inicial: a casca do mapa
 assets/                         CSS, JS e letras compartilhados
 ferramentas/construir.py        confere tudo e gera o site em _site/
+ferramentas/aurora.py           cria o banco de dados da empresa, para baixar em aurora/
 .github/workflows/publicar.yml  publica a cada push na main
 ```
 
@@ -83,6 +85,17 @@ assuntos:
 5. Se um assunto ainda não tem página própria, mas é tratado no hub, dê ao trecho o `id` do assunto. O mapa leva direto a ele.
 6. Não adicione frameworks, bundlers nem dependências externas. A única dependência é o PyYAML, usado só para gerar o site.
 
+## A empresa dos exemplos
+
+Exemplo de empresa acontece na **Distribuidora Aurora**, uma distribuidora de alimentos fictícia. Quem lê já conhece a situação e se concentra no conceito. `aurora.yaml` guarda quem trabalha lá, de onde vêm os dados e o que dá errado, e vira a página `aurora/`. Se o caso não couber numa distribuidora (antifraude de cartão, rede social), use outra empresa, sem dar nome a ela.
+
+1. Procure o assunto em `aurora.yaml`. Os problemas que o citam em `onde` são os exemplos previstos para a aula. Se nenhum citar, escolha o que combina e acrescente o assunto a ele.
+2. Na aula, faça um link para `aurora/#<id do problema>`. O gerador confere.
+3. Na primeira menção, diga em uma frase o que a Aurora é, com link para `aurora/`. A aula precisa fazer sentido para quem chegou direto nela.
+4. Um fato novo entra primeiro na referência, de acordo com as aulas que já existem: pessoa, sistema ou problema em `aurora.yaml`; tamanho da empresa na abertura de `ferramentas/modelo-aurora.html`.
+
+Os números têm duas escalas, e o texto diz qual usa: a empresa inteira, com 40 mil notas por mês, ou o banco para baixar, só com a região Serra em 2025. Todo número tirado do banco entra em `NUMEROS_CITADOS`, em `ferramentas/test_aurora.py`, com a consulta que o calcula. Essa lista é a exceção à regra de não mexer em `ferramentas/`.
+
 ## Fontes e fluxo de escrita
 
 O autor está lendo *Fundamentals of Data Engineering* (Joe Reis e Matt Housley, O'Reilly) e manda tópicos e perguntas. O livro é **uma fonte**, não a espinha do site.
@@ -103,7 +116,7 @@ As fontes ficam em `referencias.yaml`. O gerador faz dele a página `referencias
 ## Verificação antes de entregar
 
 - Rode `python ferramentas/construir.py --servir` e abra a página alterada e o mapa. O comando também confere YAMLs, marcadores e todos os links internos; se algo estiver errado, ele lista os problemas e não gera nada.
-- Rode `python -m unittest discover ferramentas`. Os testes conferem o gerador e abrem cada página no Chrome, em tamanho de computador e de celular: o título precisa aparecer na primeira tela, nada pode passar da largura e o JavaScript não pode dar erro.
+- Rode `python -m unittest discover ferramentas`. Os testes conferem o gerador e os números da Aurora e abrem cada página no Chrome, em tamanho de computador, de tablet e de celular: o título precisa aparecer na primeira tela, nada pode passar da largura e o JavaScript não pode dar erro.
 - Confira nos dois fundos, claro e escuro.
 - Se a página tem JS (simuladores, quizzes), confira que o console do navegador não mostra erros.
 - A página precisa funcionar em tela estreita (celular), sem rolagem horizontal no texto.

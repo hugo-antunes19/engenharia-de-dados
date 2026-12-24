@@ -35,14 +35,14 @@
 <!-- prerequisitos -->
 
 <h2 id="diferenca">Lote e fluxo contínuo: dados limitados e ilimitados</h2>
-<p>Imagine o sistema de pagamentos de uma loja virtual. A cada segundo, clientes passam cartões, geram boletos e confirmam pedidos via Pix. No banco transacional da aplicação — o lado <a href="../oltp-e-olap/">OLTP (processamento transacional)</a> dessa operação —, esses registros chegam sem parar enquanto houver gente comprando.</p>
+<p>Pense nos caminhões refrigerados da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes. Um sensor no baú mede a temperatura a cada dois minutos e manda a leitura para a empresa. Enquanto houver caminhão na rua, as leituras chegam sem parar. Os pedidos também são assim: no ERP, o lado <a href="../oltp-e-olap/">OLTP (processamento transacional)</a> da operação, eles entram durante o dia inteiro.</p>
 <p>Para levar esses registros até a plataforma analítica dentro do <a href="../">ciclo de vida dos dados</a>, existem duas posturas:</p>
 <ul>
-<li><strong>Batch (processamento em lote):</strong> você acumula os pedidos durante um período fechado — uma hora, um dia ou uma semana — e dispara uma execução que lê todo o bloco, calcula os totais e grava o resultado.</li>
-<li><strong>Streaming (processamento em fluxo contínuo):</strong> você trata cada pagamento como um evento individual e o processa assim que acontece, atualizando métricas, alertas ou modelos em segundos ou milissegundos.</li>
+<li><strong>Batch (processamento em lote):</strong> você acumula as leituras durante um período fechado — uma hora, um dia ou uma semana — e dispara uma execução que lê todo o bloco, faz as contas e grava o resultado.</li>
+<li><strong>Streaming (processamento em fluxo contínuo):</strong> você trata cada leitura como um evento individual e a processa assim que ela chega, atualizando métricas, alertas ou modelos em segundos ou milissegundos.</li>
 </ul>
 <p>Para separar o conceito do dado da ferramenta escolhida, Tyler Akidau e coautores, em <em>Streaming Systems</em>, dividem os conjuntos de dados em dois tipos:</p>
-<div class="def"><b>Dados limitados × dados ilimitados</b><strong>Dados limitados</strong> (<em>bounded data</em>) formam um conjunto finito, com começo e fim definidos: todas as vendas fechadas de março, por exemplo. <strong>Dados ilimitados</strong> (<em>unbounded data</em>) formam um fluxo contínuo sem fim previsível, pois novos eventos seguem nascendo enquanto o sistema existir.</div>
+<div class="def"><strong>Dados limitados</strong> (<em>bounded data</em>) formam um conjunto finito, com começo e fim definidos: todas as vendas fechadas de março, por exemplo. <strong>Dados ilimitados</strong> (<em>unbounded data</em>) formam um fluxo contínuo sem fim previsível, pois novos eventos seguem nascendo enquanto o sistema existir.</div>
 <p>Isso leva a uma ideia central de Joe Reis e Matt Housley em <em>Fundamentals of Data Engineering</em>: na origem, quase todo dado é ilimitado. O negócio não para às 23h59 para gerar uma tabela do dia. O <em>batch</em> é uma convenção prática — você traça um corte no relógio (ou no volume de arquivos) para transformar um fluxo infinito em um lote fechado, mais simples de processar.</p>
 <p>Também vale distinguir duas peças comuns da arquitetura de eventos. Uma <strong>fila de mensagens</strong> (<em>message queue</em>) funciona como um correio pontual: o sistema A envia um aviso para o sistema B ("dispare o e-mail de confirmação") e, após a entrega, a mensagem sai da fila. Já um <strong>stream</strong> (fluxo persistido) é um registro sequencial somente de acréscimo (<em>append-only log</em>). Os eventos ficam guardados em ordem por dias ou semanas, permitindo que vários consumidores leiam o mesmo histórico no próprio ritmo ou voltem atrás para recalcular.</p>
 <p>Em pipelines clássicos de <a href="../etl-e-elt/">ETL e ELT</a>, o padrão sempre foi o lote: extrair um recorte da origem de madrugada e transformá-lo antes do expediente. Quando o negócio exige respostas imediatas, entra em cena uma complicação que quase não incomoda quem trabalha só com lotes: o tempo.</p>
@@ -51,12 +51,12 @@
 <p>No lote diário, o tempo parece obediente: você espera as duas da manhã, consulta tudo do dia anterior e fecha o cálculo. No streaming, o dado atravessa redes instáveis, roteadores e filas antes de chegar. Por isso, o horário em que o fato ocorreu raramente bate com o horário em que seu código o enxerga. Você precisa acompanhar três relógios distintos:</p>
 <div class="etapa">
 <h3>1. Tempo do evento <span class="fase">(event time)</span></h3>
-<p>É quando o fato realmente aconteceu na origem: um entregador clicou em "pedido entregue" às 14h02min10s.</p>
-<div class="q"><b>Por que importa:</b> é o único horário fiel ao negócio. Para medir entregas entre 14h e 15h, é esse relógio que vale.</div>
+<p>É quando o fato realmente aconteceu na origem: o sensor do caminhão C2 mediu 5,9&nbsp;°C às 14h02min10s.</p>
+<div class="q"><b>Por que importa:</b> é o único horário fiel ao negócio. Para saber por quanto tempo a carga passou do limite de temperatura, é esse relógio que vale.</div>
 </div>
 <div class="etapa">
 <h3>2. Tempo de ingestão <span class="fase">(ingestion time)</span></h3>
-<p>É quando o evento entra na plataforma de dados. Com boa conexão, pode ser 14h02min12s; se o celular estava num túnel sem sinal, o dado só chega às 14h38min00s.</p>
+<p>É quando o evento entra na plataforma de dados. Com boa conexão, seria às 14h02min12s. Como o caminhão estava sem sinal, a leitura só chegou às 14h38min00s.</p>
 <div class="q"><b>Por que importa:</b> mede o atraso de rede e de coleta na origem antes de qualquer cálculo começar.</div>
 </div>
 <div class="etapa">
@@ -64,14 +64,15 @@
 <p>É a hora da máquina que executa a agregação — por exemplo, 14h38min02s — mais a duração que o cálculo leva para terminar.</p>
 <div class="q"><b>Por que importa:</b> é fácil de usar por não depender da origem, mas distorce o negócio sempre que há atrasos ou filas acumuladas.</div>
 </div>
-<p>Imagine um caminhão frigorífico que passa quarenta minutos sem sinal de celular na rodovia. O sensor guarda leituras localmente e, ao reconectar, envia tudo de uma vez. Se o pipeline agrupar pelo <em>tempo de processamento</em>, quarenta minutos de temperatura aparecem concentrados no instante da reconexão — e, num reprocessamento futuro, mudam de horário de novo.</p>
+<p>Esse caminhão é um <a href="../../../aurora/#caminhao">caso da Aurora</a>. Em 13 de novembro de 2025, o C2 passou quarenta minutos sem sinal de celular na serra, e a refrigeração falhou justo nesse trecho: o baú passou de 7&nbsp;°C às 14h08. O sensor guardou as leituras e, ao reconectar, enviou tudo de uma vez. Se o pipeline agrupar pelo <em>tempo de processamento</em>, quarenta minutos de temperatura aparecem concentrados no instante da reconexão — e, num reprocessamento futuro, mudam de horário de novo.</p>
+<p>Nem o melhor streaming teria salvado essa carga: sem sinal, nenhuma leitura chega a tempo. O alarme precisava tocar dentro da cabine. O pipeline serve para descobrir, depois, quais entregas passaram do limite e por quanto tempo.</p>
 <p>Para agregar um fluxo infinito pelo tempo do evento, precisamos fatiá-lo em <strong>janelas</strong> (<em>windows</em>), pois nunca dá para esperar "o fim dos dados". Os três tipos principais são:</p>
 <ul>
 <li><strong>Janelas fixas (<em>tumbling windows</em>):</strong> blocos consecutivos sem sobreposição, como contar pedidos de 5 em 5 minutos (14h00–14h05, 14h05–14h10).</li>
 <li><strong>Janelas deslizantes (<em>sliding windows</em>):</strong> intervalos sobrepostos, como calcular a média dos últimos 10 minutos atualizada a cada 1 minuto.</li>
 <li><strong>Janelas de sessão (<em>session windows</em>):</strong> agrupamentos guiados pela atividade. A janela permanece aberta enquanto o usuário interage e fecha após, digamos, 15 minutos de inatividade.</li>
 </ul>
-<p>Daqui nasce o dilema dos <strong>eventos atrasados e fora de ordem</strong> (<em>late data</em>). Fechar uma janela cedo entrega o painel rápido, mas descarta eventos que ainda estavam no túnel. Esperar tempo demais melhora a completude, mas destrói a baixa latência. Motores de streaming oferecem mecanismos para avançar o relógio lógico e corrigir resultados tardios, mas o preço conceitual é fixo: você troca a tranquilidade do lote por uma negociação constante entre <strong>latência</strong>, <strong>completude</strong> e <strong>custo</strong>.</p>
+<p>Daqui nasce o dilema dos <strong>eventos atrasados e fora de ordem</strong> (<em>late data</em>). Fechar uma janela cedo entrega o painel rápido, mas descarta eventos que ainda estavam sem sinal. Esperar tempo demais melhora a completude, mas destrói a baixa latência. Motores de streaming oferecem mecanismos para avançar o relógio lógico e corrigir resultados tardios, mas o preço conceitual é fixo: você troca a tranquilidade do lote por uma negociação constante entre <strong>latência</strong>, <strong>completude</strong> e <strong>custo</strong>.</p>
 
 <h2 id="espectro">Do lote ao contínuo: micro-batch e a unificação</h2>
 <p>Muita gente trata batch e streaming como duas caixas binárias, mas na prática existe um espectro entre eles. No meio do caminho fica o <strong>micro-batch</strong> (processamento em microlotes): em vez de acumular dados por horas ou reagir individualmente a cada evento em milissegundos, o motor coleta eventos em janelas bem curtas — por exemplo, a cada 10 segundos ou 1 minuto — e executa pequenos lotes em sequência rápida.</p>
@@ -188,7 +189,7 @@
 </ul></div>
 <div><b>Quando o streaming se paga</b><ul>
 <li><strong>Antifraude em pagamentos:</strong> quando um cartão é passado, a aprovação ou o bloqueio precisa sair em milissegundos, antes de a transação concluir.</li>
-<li><strong>Monitoramento operacional e alertas:</strong> detectar queda brusca de pedidos no checkout ou falha em sensor industrial para acionar resposta imediata.</li>
+<li><strong>Monitoramento operacional e alertas:</strong> detectar uma queda brusca de pedidos ou um baú que começa a esquentar, enquanto ainda dá tempo de agir.</li>
 <li><strong>Precificação e estoque dinâmico:</strong> evitar vender o último ingresso disponível ou ajustar tarifa por demanda durante a sessão do usuário.</li>
 </ul></div>
 </div>

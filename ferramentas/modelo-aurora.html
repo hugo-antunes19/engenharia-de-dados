@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Distribuidora Aurora, a empresa dos exemplos</title>
+<meta name="description" content="A empresa fictícia que aparece nos exemplos do site: quem trabalha lá, de onde vêm os dados, o que dá errado e um banco de dados para baixar.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/pagina.css">
+<script src="../assets/fundo.js"></script>
+<style>
+.areas > div { scroll-margin-top: 24px; }
+.areas > div:target { border-color: var(--verde); background: var(--realce); }
+.rec h3 { margin: 0 0 4px; font-size: 18px; }
+.valores td + td, summary .dados { white-space: nowrap; }
+details { border-top: 1px solid var(--linha); scroll-margin-top: 24px; }
+details:last-of-type { border-bottom: 1px solid var(--linha); }
+summary { padding: 12px 4px; cursor: pointer; }
+summary:hover { background: var(--realce); }
+summary .dados { color: var(--suave); }
+details > :last-child { margin: 4px 0 20px; }
+@media (max-width: 760px) { .fig svg { min-width: 720px; } }
+</style>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#negocio">O negócio</a></li>
+    <li><a href="#gente">Quem trabalha lá</a></li>
+    <li><a href="#origens">De onde vêm os dados</a></li>
+    <li><a href="#problemas">O que dá errado</a></li>
+    <li><a href="#conta">Um pedido, dois faturamentos</a></li>
+    <li><a href="#banco">O banco para baixar</a></li>
+    <li><a href="#tabelas">As tabelas</a></li>
+  </ol>
+</aside>
+<article>
+<h1>Distribuidora Aurora</h1>
+<p class="lead">Muitos exemplos deste site acontecem na mesma empresa, uma distribuidora de alimentos que vende bem e não confia nos próprios números. A empresa é inventada. Os problemas são comuns.</p>
+<p>Você não precisa ler esta página antes das aulas. Cada uma apresenta a parte da Aurora que usa. Volte aqui quando quiser saber quem é quem, ver o problema inteiro ou baixar os dados.</p>
+
+<h2 id="negocio">O negócio</h2>
+<p>A Aurora compra alimentos e bebidas dos fabricantes e entrega em mercados e restaurantes. São 300 funcionários, 5 mil clientes e 40 mil notas fiscais por mês, perto de R$&nbsp;400 milhões por ano. As vendas chegam por dois caminhos: 110 representantes, que visitam os clientes, e a loja online, onde o cliente compra sozinho.</p>
+<p>No começo de 2026, Otávio, o diretor financeiro, abriu um projeto de dados com esta frase: "o faturamento do mês nunca bate entre o financeiro e o comercial, e o fechamento leva cinco dias". A pessoa contratada para resolver isso é você.</p>
+
+<h2 id="gente">Quem trabalha lá</h2>
+<div class="areas">
+{{gente}}
+</div>
+
+<h2 id="origens">De onde vêm os dados</h2>
+<p>Os dados nascem em seis lugares, e só o ERP (o sistema de gestão, onde ficam pedidos, notas e estoque) chega aos relatórios sem ninguém copiar nada à mão.</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>O que guarda</th><th>Quem cuida</th><th>Como os dados saem</th></tr>
+{{origens}}
+</table></div>
+<p>Toda madrugada, às 2h, uma carga lê as notas do ERP e a planilha de devoluções e grava o resultado numa tabela do SQL Server. É dela que sai o painel de faturamento. O comercial não usa o painel: exporta os pedidos do ERP e faz a própria planilha. Os sensores não alimentam nenhum relatório.</p>
+
+<h2 id="problemas">O que dá errado</h2>
+<p>Cada aula resolve um pedaço desta lista. As que estão em breve ainda vão ser escritas.</p>
+<ul class="rec glossario">
+{{problemas}}
+</ul>
+<p>Um problema a Aurora não tem: big data. Quarenta mil notas por mês cabem num banco comum. As aulas de processamento distribuído vão usar exemplos maiores.</p>
+
+<h2 id="conta">Um pedido, dois faturamentos</h2>
+<p>Março de 2025, região Serra. O relatório do comercial diz R$&nbsp;187.946,16. O do financeiro diz R$&nbsp;173.247,44. A diferença é de R$&nbsp;14.698,72, e ninguém errou a conta. Um pedido só já mostra o motivo:</p>
+<div class="tw"><table>
+<tr><th>Dia</th><th>O que aconteceu</th><th>Nos relatórios</th></tr>
+<tr><td>31/03</td><td>Cícero, um dos representantes, fecha o pedido 10623 com a Pizzaria Rancho Alegre</td><td>O comercial soma R$&nbsp;603,18 em março</td></tr>
+<tr><td>01/04</td><td>O ERP emite a nota 50649</td><td>O financeiro soma R$&nbsp;603,18 em abril</td></tr>
+<tr><td>03/04</td><td>A muçarela chega avariada e volta</td><td>Nada muda, porque ninguém digitou ainda</td></tr>
+<tr><td>07/04</td><td>É segunda-feira, e Sônia digita a devolução na planilha</td><td>O financeiro desconta R$&nbsp;144,54 em abril</td></tr>
+</table></div>
+<p>Para o comercial, o pedido vale R$&nbsp;603,18 em março. Para o financeiro, vale R$&nbsp;458,64 em abril. Some todos os pedidos que atravessaram a virada do mês e todas as devoluções, e a diferença inteira aparece:</p>
+<div class="tw"><table class="valores">
+<tr><th>Do comercial ao financeiro, em março</th><th>Valor</th></tr>
+<tr><td><b>Comercial:</b> pedidos de março já faturados</td><td>R$&nbsp;187.946,16</td></tr>
+<tr><td>Saem os pedidos de março com nota em abril</td><td>− R$&nbsp;15.784,30</td></tr>
+<tr><td>Entram os pedidos de fevereiro com nota em março</td><td>+ R$&nbsp;7.155,38</td></tr>
+<tr><td>Saem as devoluções de março</td><td>− R$&nbsp;6.069,80</td></tr>
+<tr><td><b>Financeiro:</b> notas de março menos o que voltou</td><td>R$&nbsp;173.247,44</td></tr>
+</table></div>
+<p>As duas contas respondem a perguntas boas. Quem cobra meta quer saber quanto foi vendido em março. Quem fecha o mês quer saber quanto foi faturado e não voltou. O erro é usar a palavra "faturamento" para as duas.</p>
+<p>Estas são as consultas dos dois relatórios. Elas rodam no banco que está logo abaixo:</p>
+<pre class="trace"><span class="c">-- Comercial: pedidos feitos em março e já faturados</span>
+<span class="k">SELECT</span> round(sum(valor), 2)
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> situacao = 'faturado'
+  <span class="k">AND</span> feito_em <span class="k">BETWEEN</span> '2025-03-01' <span class="k">AND</span> '2025-03-31';
+
+<span class="c">-- Financeiro: notas emitidas em março menos as devoluções de março</span>
+<span class="k">SELECT</span> round(
+  (<span class="k">SELECT</span> sum(valor) <span class="k">FROM</span> erp_notas_fiscais
+   <span class="k">WHERE</span> situacao = 'emitida'
+     <span class="k">AND</span> emitida_em <span class="k">BETWEEN</span> '2025-03-01' <span class="k">AND</span> '2025-03-31')
+  - (<span class="k">SELECT</span> sum(valor) <span class="k">FROM</span> devolucoes
+     <span class="k">WHERE</span> devolvida_em <span class="k">BETWEEN</span> '2025-03-01' <span class="k">AND</span> '2025-03-31'), 2);</pre>
+
+<h2 id="banco">O banco para baixar</h2>
+<p>O banco guarda o ano de 2025 da região Serra, a menor das regiões de venda. São 2.822 pedidos, 120 cadastros de cliente e quatro representantes: pequeno o bastante para conferir um resultado no olho. Os números da empresa inteira são bem maiores, e as aulas avisam quando falam deles.</p>
+<ul>
+  <li><a href="aurora.db" download>aurora.db</a> ({{tamanho_do_banco}}): um banco SQLite, com todas as tabelas em um arquivo só.</li>
+  <li><a href="aurora-csv.zip" download>aurora-csv.zip</a> ({{tamanho_do_zip}}): as mesmas tabelas em CSV, mais os arquivos semanais da transportadora, do jeito que ela mandou.</li>
+</ul>
+<h3>Como abrir</h3>
+<p>O <a href="https://sqlitebrowser.org/">DB Browser for SQLite</a> é grátis e tem versão em português. Abra o <code>aurora.db</code>, vá até a aba "Executar SQL" e cole uma consulta. Se preferir Python, ele já vem com o SQLite:</p>
+<pre class="trace python"><span class="k">import</span> sqlite3
+
+banco = sqlite3.connect(<span class="c">"aurora.db"</span>)
+<span class="k">for</span> linha <span class="k">in</span> banco.execute(<span class="c">"SELECT * FROM erp_pedidos LIMIT 5"</span>):
+    print(linha)</pre>
+<p>O SQLite não tem um tipo só para datas. Por isso elas são textos no formato <code>2025-03-31</code>, em que a ordem do texto é igual à ordem do calendário.</p>
+<h3>Quatro perguntas para começar</h3>
+<ol>
+  <li>Em que mês de 2025 a diferença entre os dois faturamentos foi a maior?</li>
+  <li>Quantos clientes têm dois cadastros no ERP? Procure pelo CNPJ.</li>
+  <li>Quantos pedidos da loja online nunca foram digitados no ERP?</li>
+  <li>Quanto o representante Jonas vendeu antes de sair da empresa? Some pelo representante do pedido e depois pelo representante que está no cadastro do cliente.</li>
+</ol>
+<details>
+<summary>Conferir as respostas</summary>
+<ol>
+  <li>Junho, com R$&nbsp;20.762,76 a mais no comercial.</li>
+  <li>São 6 clientes. O segundo cadastro tem o mesmo nome, com LTDA no fim.</li>
+  <li>São 14 pedidos. Um segundo problema está do outro lado: alguns foram digitados duas vezes.</li>
+  <li>Pelo pedido, R$&nbsp;316.718,35. Pelo cadastro, nada: os clientes de Jonas passaram para Ivone e Lúcia, e o ERP não guarda quem atendia antes.</li>
+</ol>
+</details>
+
+<h2 id="tabelas">As tabelas</h2>
+<figure class="fig">
+<svg viewBox="0 0 760 474" role="img" aria-label="As tabelas do ERP se ligam por códigos: representantes, clientes, pedidos, notas fiscais, itens e produtos. O CRM, a loja online e a planilha de devoluções só se ligam a elas por trabalho manual.">
+  <rect x="1" y="184" width="758" height="224" rx="10" fill="none" stroke="var(--linha)"/>
+  <text x="16" y="208" font-family="var(--mono)" font-size="15" fill="var(--suave)">ERP</text>
+  <g fill="none" stroke="var(--verde)" stroke-width="2">
+    <path d="M118 344V272M220 242H278M220 360H249V258H278M482 249H540M360 272V344M600 272V308H410V344M540 367H482M642 152V226"/>
+  </g>
+  <g fill="none" stroke="var(--vermelho)" stroke-width="2" stroke-dasharray="7 5">
+    <path d="M118 48V226M380 48V226M642 48V106"/>
+  </g>
+  <g fill="var(--painel)" stroke="var(--texto)" stroke-width="1.2">
+    <rect x="16" y="2" width="204" height="46" rx="7"/><rect x="278" y="2" width="204" height="46" rx="7"/><rect x="540" y="2" width="204" height="46" rx="7"/>
+    <rect x="540" y="106" width="204" height="46" rx="7"/>
+    <rect x="16" y="226" width="204" height="46" rx="7"/><rect x="278" y="226" width="204" height="46" rx="7"/><rect x="540" y="226" width="204" height="46" rx="7"/>
+    <rect x="16" y="344" width="204" height="46" rx="7"/><rect x="278" y="344" width="204" height="46" rx="7"/><rect x="540" y="344" width="204" height="46" rx="7"/>
+    <rect x="16" y="426" width="204" height="46" rx="7"/><rect x="278" y="426" width="204" height="46" rx="7"/>
+  </g>
+  <g font-family="var(--mono)" font-size="15" fill="var(--texto)" text-anchor="middle">
+    <text x="118" y="30">crm_clientes</text><text x="380" y="30">loja_pedidos</text><text x="642" y="30">planilha_devolucoes</text>
+    <text x="642" y="134">devolucoes</text>
+    <text x="118" y="254">erp_clientes</text><text x="380" y="254">erp_pedidos</text><text x="642" y="254">erp_notas_fiscais</text>
+    <text x="118" y="372">erp_representantes</text><text x="380" y="372">erp_itens_pedido</text><text x="642" y="372">erp_produtos</text>
+    <text x="118" y="454">cargas</text><text x="380" y="454">caminhao_leituras</text>
+  </g>
+  <g font-size="16" fill="var(--texto)">
+    <text x="130" y="120">só o CNPJ liga</text>
+    <text x="392" y="120">digitado de novo</text>
+    <text x="630" y="82" text-anchor="end">conferida à mão</text>
+  </g>
+</svg>
+<figcaption>Linha verde cheia: as duas tabelas têm uma coluna de mesmo nome, como <code>pedido_id</code>. Linha vermelha tracejada: a ligação depende de alguém. As duas tabelas de baixo não se ligam a nenhuma outra.</figcaption>
+</figure>
+<p>Abra uma tabela para ver o que cada coluna guarda. As mesmas explicações estão dentro do <code>aurora.db</code>, no comando que cria cada tabela.</p>
+{{tabelas}}
+
+<div class="nota"><b>Nada aqui aponta para alguém.</b> A empresa, as pessoas e as cidades são inventadas, sem relação com empresas reais de nome parecido. Os CNPJs têm um dígito errado de propósito, os e-mails terminam em <code>.example</code> e os telefones usam um DDD que não existe.</div>
+</article>
+</div>
+</body>
+</html>

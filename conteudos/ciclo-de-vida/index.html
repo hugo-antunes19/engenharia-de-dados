@@ -80,11 +80,13 @@
 </figure>
 
 <h2 id="etapas">As cinco etapas</h2>
+<p>Em cada etapa há um exemplo da <a href="../../aurora/">Distribuidora Aurora</a>, a empresa fictícia que aparece nas aulas deste site. Ela entrega alimentos em mercados e restaurantes.</p>
 
 <div class="etapa" id="geracao">
 <h3>1. Geração</h3>
 <p>Todo dado nasce em algum lugar: o banco transacional de um e-commerce, uma API de um parceiro, logs de servidor, sensores, um sistema SaaS como CRM ou ERP, uma planilha. Esses são os <strong>sistemas de origem</strong>.</p>
 <p>A característica mais importante da geração é que o engenheiro de dados <em>quase nunca controla a origem</em>. Quem mantém o banco do e-commerce é o time de produto, e ele pode renomear uma coluna amanhã sem avisar ninguém. Por isso, conhecer a origem (como ela grava, com que frequência, como ela muda) é metade do trabalho.</p>
+<p><b>Na Aurora:</b> os pedidos nascem no ERP e na loja online, que é mantida por uma agência externa. Como os dois não conversam, <a href="../../aurora/#loja">alguém digita cada pedido da loja de novo</a>. As devoluções nascem numa planilha.</p>
 <div class="q"><b>Perguntas típicas:</b> qual o volume e a frequência? O esquema muda, e alguém avisa quando muda? Dá para ler sem atrapalhar o sistema em produção? Existe registro de alterações (CDC) ou só o estado atual?</div>
 <div class="mais">Página própria: geração e sistemas de origem <span class="soon">em breve</span></div>
 </div>
@@ -93,6 +95,7 @@
 <h3>2. Armazenamento</h3>
 <p>Onde e como o dado fica guardado: bancos relacionais, data warehouses, armazenamento de objetos (S3, GCS, ADLS), formatos de arquivo (CSV, Parquet, Avro), formatos de tabela (Delta, Iceberg). A escolha define custo, velocidade de leitura e o que dá para fazer depois.</p>
 <p>Uma ideia útil é a <strong>temperatura do dado</strong>. Dado <em>quente</em> é acessado o tempo todo e precisa de leitura rápida. Dado <em>frio</em> quase nunca é lido e pode ir para um armazenamento barato e lento. Muito do custo de uma plataforma vem de guardar dado frio como se fosse quente.</p>
+<p><b>Na Aurora:</b> a tabela dos relatórios é apagada e refeita toda noite. É simples, mas <a href="../../aurora/#sem-historico">o passado some</a>: ninguém consegue mostrar o faturamento de março como ele foi apresentado em abril.</p>
 <div class="q"><b>Perguntas típicas:</b> quem vai ler isso, com que frequência e com que latência? Por quanto tempo precisa ser guardado? O formato aguenta o volume dos próximos anos? Quanto custa guardar e quanto custa ler?</div>
 <div class="mais">Página própria: armazenamento <span class="soon">em breve</span> · ligado a <a href="../internos-de-bancos/indexacao-e-consultas/">internos de bancos</a></div>
 </div>
@@ -101,6 +104,7 @@
 <h3>3. Ingestão</h3>
 <p>Trazer o dado da origem para a plataforma de dados. Parece a etapa mais simples, mas costuma ser a que mais quebra: a origem cai, a rede falha, o esquema muda, chega dado duplicado ou fora de ordem.</p>
 <p>As decisões centrais são duas. <strong>Lote ou fluxo contínuo</strong> (<em>batch</em> ou <em>streaming</em>): ler tudo de hora em hora ou receber cada evento assim que acontece. E <strong>empurrar ou puxar</strong> (<em>push</em> ou <em>pull</em>): a origem manda o dado ou a plataforma vai buscar.</p>
+<p><b>Na Aurora:</b> uma carga copia as notas do ERP toda madrugada, às 2h. Ela <a href="../../aurora/#madrugada">falha cerca de uma vez por semana</a>, e quem percebe costuma ser alguém que abre o painel de manhã.</p>
 <div class="q"><b>Perguntas típicas:</b> quem consome precisa do dado em segundos ou serve no dia seguinte? O que acontece se a mesma carga rodar duas vezes (idempotência)? Como recuperar um dia que falhou?</div>
 <div class="mais">Página própria: ingestão <span class="soon">em breve</span> · ligado a orquestração</div>
 </div>
@@ -109,6 +113,7 @@
 <h3>4. Transformação</h3>
 <p>É onde o dado bruto vira algo útil. Começa por limpeza básica (tipos corretos, datas num formato só, duplicatas removidas), passa por combinar fontes (juntar pedidos com clientes) e chega às regras de negócio (o que conta como "cliente ativo"?).</p>
 <p>É também onde a <strong>modelagem</strong> se materializa: é na transformação que o dado ganha a forma de um modelo estrela, de tabelas largas ou de outro desenho. O "como estruturar" é tema da área de modelagem. A transformação é quem executa.</p>
+<p><b>Na Aurora:</b> para o painel, <a href="../../aurora/#cliente-ativo">cliente ativo</a> é quem comprou nos últimos 90 dias. Para o CRM, é quem está com esse status, preenchido à mão. A regra existe em dois lugares, e os totais não batem.</p>
 <div class="q"><b>Perguntas típicas:</b> a regra de negócio está escrita em um só lugar, ou cada relatório calcula de um jeito? A transformação é testada? Dá para reprocessar o histórico se a regra mudar?</div>
 <div class="mais">Página própria: transformação <span class="soon">em breve</span> · ligado a modelagem</div>
 </div>
@@ -121,6 +126,7 @@
 <li><strong>Machine learning:</strong> conjuntos de treino e <em>features</em> para modelos.</li>
 <li><strong>Reverse ETL:</strong> devolver o dado tratado para sistemas operacionais. Por exemplo, mandar um score de churn calculado no warehouse de volta para o CRM, onde o time de vendas trabalha.</li>
 </ul>
+<p><b>Na Aurora:</b> o financeiro abre um painel de faturamento, e o comercial monta a própria planilha. <a href="../../aurora/#faturamento">Os dois números nunca são iguais</a>, porque cada um usa uma definição.</p>
 <div class="q"><b>Perguntas típicas:</b> quem usa confia no número? Dois dashboards mostram o mesmo valor para a mesma métrica? O consumidor sabe de onde o dado veio e quando foi atualizado?</div>
 <div class="mais">Página própria: disponibilização <span class="soon">em breve</span></div>
 </div>

@@ -1,4 +1,4 @@
-"""Abre cada página do site no Chrome, em tamanho de computador e de celular, e confere o que só se vê com ela desenhada.
+"""Abre cada página do site no Chrome, em tamanho de computador, de tablet e de celular, e confere o que só se vê com ela desenhada.
 
     python -m unittest discover ferramentas
 
@@ -21,7 +21,7 @@ import construir as c
 
 CHROME = next(filter(None, map(shutil.which, ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"))), None)
 
-# No celular, esta página abre pela lista de seções, antes do título. Tire daqui quando ela for dividida em aulas.
+# No celular e no tablet, esta página abre pela lista de seções, antes do título. Tire daqui quando ela for dividida em aulas.
 LISTA_ANTES_DO_TITULO = "conteudos/internos-de-bancos/indexacao-e-consultas/"
 
 # Entra no começo de cada página, para guardar os erros desde a primeira linha de JavaScript.
@@ -33,7 +33,7 @@ addEventListener('unhandledrejection', e => erros.push(String(e.reason)));
 
 # Abre as páginas em quadros do tamanho de cada tela, seis de cada vez, e devolve as medidas ao teste.
 MEDIDOR = """<!DOCTYPE html><meta charset="utf-8"><body><script>
-const TELAS = { computador: [1440, 900], celular: [390, 844] };
+const TELAS = { computador: [1440, 900], tablet: [800, 1100], celular: [390, 844] };
 async function mede(pagina, tela) {
   const [largura, altura] = TELAS[tela], quadro = document.createElement('iframe');
   quadro.style.cssText = `width: ${largura}px; height: ${altura}px; border: 0`;
@@ -41,8 +41,9 @@ async function mede(pagina, tela) {
   await new Promise(pronto => { quadro.onload = pronto; document.body.append(quadro); });
   const { document: doc, erros } = quadro.contentWindow;
   await doc.fonts.ready;
-  const medida = { pagina, tela, erros, largura, altura,
-    fimDoTitulo: doc.querySelector('h1')?.getBoundingClientRect().bottom ?? null, larguraDoConteudo: doc.documentElement.scrollWidth };
+  const titulo = doc.querySelector('h1')?.getBoundingClientRect(), atalhos = doc.querySelector('#atalhos')?.getBoundingClientRect();
+  const medida = { pagina, tela, erros, largura, altura, fimDoTitulo: titulo?.bottom ?? null, larguraDoConteudo: doc.documentElement.scrollWidth,
+    atalhosRuins: !!atalhos && (atalhos.left < 0 || (atalhos.left < titulo.right && atalhos.top < titulo.bottom && atalhos.bottom > titulo.top)) };
   quadro.remove();
   return medida;
 }
@@ -116,13 +117,13 @@ class PaginasDesenhadas(unittest.TestCase):
         if achados:
             self.fail("\n" + "\n".join(sorted(achados)))
 
-    def test_todas_as_paginas_foram_medidas_nas_duas_telas(self):
+    def test_todas_as_paginas_foram_medidas_nas_tres_telas(self):
         self.assertEqual(sorted((m["pagina"], m["tela"]) for m in self.medidas),
-                         sorted((p, t) for p in self.paginas for t in ("computador", "celular")))
+                         sorted((p, t) for p in self.paginas for t in ("computador", "tablet", "celular")))
 
     def test_titulo_aparece_na_primeira_tela(self):
         def problema(m):
-            if m["pagina"] == LISTA_ANTES_DO_TITULO and m["tela"] == "celular":
+            if m["pagina"] == LISTA_ANTES_DO_TITULO and m["tela"] != "computador":
                 return None
             if m["fimDoTitulo"] is None:
                 return "não tem título"
@@ -132,6 +133,9 @@ class PaginasDesenhadas(unittest.TestCase):
 
     def test_conteudo_cabe_na_largura_da_tela(self):
         self.confere(lambda m: m["larguraDoConteudo"] > m["largura"] and f"o conteúdo tem {m['larguraDoConteudo']} px, e a tela tem {m['largura']} px de largura")
+
+    def test_atalhos_do_mapa_cabem_ao_lado_do_titulo(self):
+        self.confere(lambda m: m["atalhosRuins"] and "os botões do alto cobrem o título ou passam da borda")
 
     def test_nenhum_erro_de_javascript(self):
         self.confere(lambda m: "; ".join(m["erros"]))
