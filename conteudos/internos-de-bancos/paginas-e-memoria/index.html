@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Páginas e memória: por que o banco lê blocos, e não linhas</title>
+<meta name="description" content="Blocos, páginas e frames, o que há dentro de uma página, quantos blocos uma tabela ocupa, como funciona o buffer pool e por que LRU e MRU dão resultados tão diferentes.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#blocos">O disco lê blocos</a></li>
+    <li><a href="#pagina">Dentro de uma página</a></li>
+    <li><a href="#tamanho">Quantos blocos tem uma tabela</a></li>
+    <li><a href="#buffer">Buffer pool</a></li>
+    <li><a href="#politica">Quem sai quando enche</a></li>
+    <li><a href="#casos">Quando a LRU acerta e erra</a></li>
+    <li><a href="#reais">O que os bancos fazem</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · Páginas e memória</div>
+<h1>Páginas e memória: por que o banco lê blocos, e não linhas</h1>
+<p class="lead">Você pede uma linha, e o banco traz do disco um bloco inteiro. Depois faz de tudo para não ler aquele bloco de novo. Boa parte do desempenho de um banco sai de duas contas: quantos blocos a consulta toca e quantos deles já estavam na memória.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="blocos">O disco não lê linhas, lê blocos</h2>
+<p>Imagine o banco de uma universidade, com 20.000 alunos. Alguém roda esta consulta:</p>
+<pre class="trace"><span class="k">SELECT</span> nome <span class="k">FROM</span> aluno <span class="k">WHERE</span> matricula = 125395560;</pre>
+<p>A resposta tem uns 20 bytes, e a linha inteira do aluno, uns 180. Mesmo assim, o banco lê 4.096 bytes. O disco é dividido em <strong>blocos</strong> (<em>blocks</em>) de tamanho fixo, e o bloco é a menor quantidade que o banco lê ou grava. Não existe "ler só esta linha".</p>
+<p>Três palavras aparecem o tempo todo daqui para a frente:</p>
+<ul>
+<li><strong>Bloco</strong> é o pedaço de tamanho fixo no disco. Nesta página, 4 KB. No PostgreSQL, o padrão é 8 KB; no InnoDB, usado pelo MySQL e pelo MariaDB, 16 KB.</li>
+<li><strong>Página</strong> (<em>page</em>) é o conteúdo de um bloco quando está na memória. Na prática, muita gente usa as duas palavras para a mesma coisa, inclusive a documentação dos bancos.</li>
+<li><strong>Frame</strong> (moldura) é a vaga da memória onde cabe uma página.</li>
+</ul>
+<p>Por que ler tanto para usar tão pouco? Porque <strong>chegar até o dado custa mais do que trazê-lo</strong>. Um HD precisa mover o braço e esperar o disco girar. Um SSD não tem peça móvel, mas ainda gasta um tempo fixo para atender cada pedido. O livro de Silberschatz usa estes valores típicos, para blocos de 4 KB:</p>
+<div class="tw"><table>
+<tr><th>Leitura</th><th>HD (4 ms para chegar, 0,1 ms por bloco)</th><th>SSD SATA (0,09 ms para chegar, 0,01 ms por bloco)</th></tr>
+<tr><td>1 bloco</td><td>4,1 ms</td><td>0,1 ms</td></tr>
+<tr><td>1.000 blocos seguidos</td><td>104 ms</td><td>10 ms</td></tr>
+<tr><td>1.000 blocos espalhados</td><td>4.100 ms</td><td>100 ms</td></tr>
+</table></div>
+<p>Ler mil blocos espalhados custa 40 vezes mais que ler mil blocos seguidos no HD, e 10 vezes mais no SSD. Guarde os dois números que saem daí, porque eles explicam quase todas as decisões do banco: <strong>quantos blocos são lidos</strong> e <strong>quantos saltos são dados</strong> entre eles.</p>
+
+<h2 id="pagina">Dentro de uma página</h2>
+<p>Cabem uns 22 alunos em cada bloco. Só que as linhas têm tamanhos diferentes: um nome comprido, um endereço vazio, uma observação que cresceu depois de um <code>UPDATE</code>. Se cada linha tivesse posição fixa, qualquer mudança bagunçaria o bloco.</p>
+<p>A solução mais comum se chama <strong>página com slots</strong> (<em>slotted page</em>). No começo da página fica um pequeno índice, e cada entrada dele, o <strong>slot</strong>, diz onde uma linha começa e quanto ela mede. As linhas entram pelo fim da página, e o espaço livre fica no meio.</p>
+
+<figure class="fig larga">
+<svg viewBox="0 0 720 262" role="img" aria-labelledby="slots-t">
+<title id="slots-t">Página com slots: cabeçalho, três slots, espaço livre e três linhas; cada slot aponta para a sua linha</title>
+<defs><marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--suave)"/></marker>
+<marker id="ponta-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z" fill="var(--verde)"/></marker></defs>
+<text x="20" y="26" font-size="15" font-weight="600" fill="var(--texto)">Bloco 512</text>
+<text x="700" y="26" font-size="14" text-anchor="end" fill="var(--suave)">4 KB</text>
+<g stroke="var(--linha)" stroke-width="1.5">
+<rect x="20" y="40" width="110" height="70" fill="var(--realce)"/>
+<rect x="130" y="40" width="56" height="70" fill="var(--fundo)"/>
+<rect x="186" y="40" width="56" height="70" fill="var(--fundo)" stroke="var(--verde)" stroke-width="2.5"/>
+<rect x="242" y="40" width="56" height="70" fill="var(--fundo)"/>
+<rect x="298" y="40" width="122" height="70" fill="none" stroke-dasharray="5 4"/>
+<rect x="420" y="40" width="82" height="70" fill="var(--fundo)"/>
+<rect x="502" y="40" width="112" height="70" fill="var(--realce)" stroke="var(--verde)" stroke-width="2.5"/>
+<rect x="614" y="40" width="86" height="70" fill="var(--fundo)"/>
+</g>
+<g font-size="14" text-anchor="middle" fill="var(--texto)">
+<text x="75" y="80">cabeçalho</text>
+<text x="158" y="80">slot 1</text><text x="214" y="80" font-weight="700" fill="var(--verde)">slot 2</text><text x="270" y="80">slot 3</text>
+<text x="359" y="80" fill="var(--suave)">espaço livre</text>
+<text x="461" y="80">linha 3</text><text x="558" y="80" font-weight="700" fill="var(--verde)">linha 2</text><text x="657" y="80">linha 1</text>
+</g>
+<g fill="none" stroke="var(--suave)" stroke-width="1.6">
+<path d="M158 112C158 226 657 226 657 114" marker-end="url(#ponta)"/>
+<path d="M214 112C214 196 558 196 558 114" stroke="var(--verde)" stroke-width="2.4" marker-end="url(#ponta-v)"/>
+<path d="M270 112C270 164 461 164 461 114" marker-end="url(#ponta)"/>
+</g>
+<text x="360" y="246" font-size="14.5" text-anchor="middle" fill="var(--texto)">Endereço da linha 2: <tspan font-weight="700" fill="var(--verde)">(bloco 512, slot 2)</tspan></text>
+</svg>
+<figcaption>Os slots crescem para a direita e as linhas, para a esquerda. Se a linha 2 mudar de lugar dentro da página, só o slot 2 é corrigido. O endereço que o resto do banco conhece continua o mesmo.</figcaption>
+</figure>
+
+<p>O endereço de uma linha é o par <strong>(bloco, slot)</strong>, e não a posição em bytes. Quem guarda esse endereço, como um <a href="../indexacao/">índice</a>, não precisa saber quando a página é reorganizada por dentro. No PostgreSQL dá para ver o par na coluna escondida <code>ctid</code>:</p>
+<pre class="trace"><span class="k">SELECT</span> ctid, matricula <span class="k">FROM</span> aluno <span class="k">LIMIT</span> 2;   <span class="c">-- (0,1) e (0,2): bloco 0, slots 1 e 2</span></pre>
+<p>Não use o <code>ctid</code> como identificador. No PostgreSQL, um <code>UPDATE</code> grava uma versão nova da linha em outro slot, por causa do <a href="../concorrencia/">controle de concorrência</a>, e o endereço muda.</p>
+
+<h2 id="tamanho">Quantos blocos tem uma tabela</h2>
+<p>Ler a tabela inteira custa o número de blocos dela. A conta tem dois passos:</p>
+<ol>
+<li><strong>Quantas linhas cabem num bloco.</strong> É o fator de blocagem (<em>blocking factor</em>): o espaço útil dividido pelo tamanho da linha, arredondado para baixo, porque uma linha comum não é cortada entre dois blocos.</li>
+<li><strong>Quantos blocos são precisos.</strong> O total de linhas dividido pelo resultado anterior, arredondado para cima.</li>
+</ol>
+<div class="simulador">
+<b>Calculadora de blocos</b>
+<div class="campos">
+<label>bytes por linha <input type="number" id="t_linha" value="181" min="8" max="4000" required></label>
+<label>linhas <input type="number" id="t_n" value="20000" min="1" max="1000000000" required></label>
+<label>bloco <select id="t_bloco"><option value="4">4 KB</option><option value="8">8 KB</option><option value="16">16 KB</option></select></label>
+</div>
+<div class="campos">
+<button type="button" onclick="tamanho(181, 20000, 4)">Aluno</button>
+<button type="button" onclick="tamanho(29, 199440, 4)">Inscrição</button>
+<button type="button" onclick="tamanho(1500, 20000, 4)">Aluno com linha larga</button>
+</div>
+<div class="resultado" id="t_saida" role="status"></div>
+<p>O tamanho da linha já inclui os 4 bytes do slot. Os outros 4 bytes descontados são o cabeçalho do bloco neste exemplo; no PostgreSQL, ele tem 24.</p>
+</div>
+<p>A tabela <code>aluno</code> tem linhas de 181 bytes em média. A conta dá 910 blocos. Ao carregar a tabela de verdade, o resultado foi <strong>907</strong>, porque as linhas variam e em alguns blocos couberam 23. Esse 907 volta nas próximas páginas: é o custo de ler todos os alunos.</p>
+<div class="nota"><b>De onde vêm os números medidos:</b> de uma bancada feita pelo autor deste site, que guarda as tabelas em blocos de 4 KB e conta cada bloco lido e gravado. O banco de exemplo é uma universidade fictícia com 10 cursos, 20.000 alunos e 199.440 inscrições em disciplinas.</div>
+<p>Repare no terceiro botão. Com linhas de 1.500 bytes, os mesmos 20.000 alunos ocupam 10.000 blocos, mesmo que a consulta só queira o nome. É por isso que bancos analíticos preferem guardar os dados <a href="../../ciclo-de-vida/oltp-e-olap/">por coluna</a>.</p>
+
+<h2 id="buffer">Buffer pool: a memória do banco</h2>
+<p>O banco reserva uma parte da memória para guardar as páginas usadas há pouco. É o <strong>buffer pool</strong> (reservatório de páginas), dividido em frames. Todo pedido de bloco passa por ele:</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 226" role="img" aria-labelledby="pool-t">
+<title id="pool-t">A consulta pede blocos ao buffer pool: se a página está lá, é acerto; se não está, é falta e o bloco vem do disco</title>
+<g stroke="var(--linha)" stroke-width="1.5" fill="var(--fundo)">
+<rect x="16" y="66" width="130" height="86" rx="8"/>
+<rect x="262" y="30" width="196" height="160" rx="8" fill="var(--realce)"/>
+<rect x="574" y="30" width="130" height="160" rx="8"/>
+</g>
+<g font-size="15" text-anchor="middle" fill="var(--texto)">
+<text x="81" y="104" font-weight="600">Consulta</text><text x="81" y="126" font-size="14" fill="var(--suave)">pede 512 e 77</text>
+<text x="360" y="54" font-weight="600">Buffer pool</text>
+<text x="639" y="54" font-weight="600">Disco</text>
+</g>
+<g stroke="var(--linha)" stroke-width="1.5" fill="var(--painel)">
+<rect x="278" y="68" width="50" height="44" rx="5" stroke="var(--verde)" stroke-width="2.5"/><rect x="335" y="68" width="50" height="44" rx="5"/><rect x="392" y="68" width="50" height="44" rx="5"/>
+<rect x="278" y="122" width="50" height="44" rx="5"/><rect x="335" y="122" width="50" height="44" rx="5"/><rect x="392" y="122" width="50" height="44" rx="5" stroke="var(--ambar)" stroke-width="2.5" stroke-dasharray="5 4"/>
+</g>
+<g font-size="14.5" text-anchor="middle" fill="var(--texto)" font-family="var(--mono)">
+<text x="303" y="95" font-weight="600" fill="var(--verde)">512</text><text x="360" y="95">31</text><text x="417" y="95">8</text>
+<text x="303" y="149">640</text><text x="360" y="149">19</text><text x="417" y="149" font-weight="600" fill="var(--ambar)">77</text>
+<text x="639" y="88">75</text><text x="639" y="114">76</text><text x="639" y="140" font-weight="600" fill="var(--ambar)">77</text><text x="639" y="166">78</text>
+</g>
+<g fill="none" stroke-width="2.2">
+<path d="M146 90H270" stroke="var(--verde)"/><path d="M572 135C540 135 500 144 446 144" stroke="var(--ambar)" stroke-dasharray="6 4"/>
+<path d="M146 130C190 130 220 206 360 206S540 170 572 146" stroke="var(--ambar)" stroke-dasharray="6 4"/>
+</g>
+<path d="M275 90l-9-5v10z" fill="var(--verde)"/><path d="M446 144l9-5v10z" fill="var(--ambar)"/><path d="M572 146l-11 1 6 8z" fill="var(--ambar)"/>
+<text x="204" y="82" font-size="14" text-anchor="middle" font-weight="600" fill="var(--verde)">acerto</text>
+<text x="204" y="190" font-size="14" text-anchor="middle" font-weight="600" fill="var(--ambar)">falta</text>
+</svg>
+<figcaption>O bloco 512 já está num frame: é um acerto, sem disco. O 77 não está: é uma falta, e o banco lê o bloco e o guarda num frame antes de responder.</figcaption>
+</figure>
+<ul>
+<li><strong>Acerto</strong> (<em>hit</em>): a página já está na memória. Custo de disco zero.</li>
+<li><strong>Falta</strong> (<em>miss</em>): o bloco vem do disco e ocupa um frame.</li>
+<li><strong>Página presa</strong> (<em>pinned</em>): alguém está usando a página agora, e ela não pode sair.</li>
+<li><strong>Página suja</strong> (<em>dirty</em>): foi alterada na memória e ainda não foi gravada. Precisa ir para o disco antes de dar lugar a outra, e com cuidados para sobreviver a uma queda, que são assunto de <a href="../recuperacao/">Recuperação e WAL</a>.</li>
+</ul>
+<p>No PostgreSQL, a consulta mostra essa contagem se você pedir (os números abaixo são só ilustração):</p>
+<pre class="trace"><span class="k">EXPLAIN (ANALYZE, BUFFERS)</span> SELECT * FROM aluno;
+...
+Buffers: shared <span class="k">hit=120</span> <span class="c">read=334</span></pre>
+<p>Aqui, 120 páginas já estavam no pool e 334 tiveram de ser pedidas. Rode a mesma consulta duas vezes e compare. A segunda costuma ser mais rápida sem que nada tenha mudado nos dados nem no SQL. Por isso, ao medir desempenho, anote se o cache estava frio ou quente.</p>
+
+<h2 id="politica">Quem sai quando a memória enche</h2>
+<p>O pool é menor que o banco. Quando falta uma página e não há frame livre, alguma tem de sair. A regra que escolhe é a <strong>política de substituição</strong>:</p>
+<div class="duo">
+<div><b>LRU</b><em>Least Recently Used</em>: sai a página usada <strong>há mais tempo</strong>. Aposta que o que foi usado há pouco será usado de novo.</div>
+<div><b>MRU</b><em>Most Recently Used</em>: sai a página usada <strong>por último</strong>. Aposta que o que acabou de ser usado vai demorar a voltar.</div>
+</div>
+<p>A LRU parece sempre melhor. Compare as duas antes de decidir:</p>
+<div class="simulador">
+<b>Simulador de buffer pool</b>
+<div class="campos">
+<label>frames <input type="number" id="b_k" value="3" min="1" max="8" required></label>
+<label for="b_seq">páginas pedidas, na ordem</label>
+<input type="text" id="b_seq" value="B1 B2 B3 B4 B1 B2 B3 B4 B1 B2 B3 B4" maxlength="200" autocomplete="off" spellcheck="false">
+</div>
+<div class="campos">
+<button type="button" onclick="pool(3, 'B1 B2 B3 B4 B1 B2 B3 B4 B1 B2 B3 B4')">Tabela relida em ciclo</button>
+<button type="button" onclick="pool(3, 'R N1 F1 R N1 F2 R N2 F3 R N2 F4 R N1 F5 R N2 F6')">Buscas numa árvore</button>
+</div>
+<div class="duo">
+<div><b>LRU</b><pre class="trace" id="b_lru" tabindex="0"></pre></div>
+<div><b>MRU</b><pre class="trace" id="b_mru" tabindex="0"></pre></div>
+</div>
+<div class="resultado" id="b_saida" role="status"></div>
+<p>Na árvore, R é a raiz, N1 e N2 são nós do meio e F1 a F6 são folhas. Cada busca passa pela raiz, por um nó e por uma folha.</p>
+</div>
+<p>Cada política vence num dos exemplos. Não existe regra melhor para tudo: depende do <strong>padrão de acesso</strong>.</p>
+
+<h2 id="casos">Quando a LRU acerta e quando erra</h2>
+<p>Os mesmos dois padrões, agora com as tabelas inteiras e 16 frames para os dados:</p>
+<div class="tw"><table>
+<tr><th>Caso medido</th><th>LRU</th><th>MRU</th></tr>
+<tr><td>Reler <code>inscricao</code> (1.415 blocos) 65 vezes, numa junção</td><td>92.882 leituras, nenhum acerto</td><td>91.907 leituras, 975 acertos</td></tr>
+<tr><td>Buscar 10.059 alunos, um a um, por uma árvore de 3 níveis</td><td>12.896 leituras, 58% de acertos</td><td>30.283 leituras, 1% de acertos</td></tr>
+</table></div>
+<p><strong>No primeiro caso, a LRU erra sempre.</strong> A tabela não cabe nos 16 frames. Quando a leitura chega ao fim e recomeça, o bloco 1 já foi expulso para dar lugar ao 17. O bloco que a LRU joga fora é justamente o próximo que será pedido. Esse efeito se chama <strong>inundação sequencial</strong> (<em>sequential flooding</em>). A MRU preserva uns 15 blocos de uma volta para a outra e gira o resto por um frame só. São uns 15 acertos por volta, mas 15 em 1.415 é 1%: ela ganha, e quase não faz diferença. (Os totais incluem os 907 blocos da outra tabela da junção.)</p>
+<p><strong>No segundo, a LRU acerta porque a raiz nunca envelhece.</strong> Toda busca começa nela. Os nós do meio também voltam bastante: cerca de 7 em cada 10 pedidos a eles acertam. Já a MRU expulsa logo quem acabou de ser usado, que é quem vai voltar:</p>
+<pre class="trace">busca 1   raiz <span class="k">acerto</span>   nó A <span class="k">acerto</span>   folha X <span class="c">falta, sai o nó A</span>
+busca 2   raiz <span class="k">acerto</span>   nó A <span class="c">falta, sai a raiz</span>   folha Y <span class="c">falta, sai o nó A</span>
+busca 3   raiz <span class="c">falta, sai a folha Y</span>   ...</pre>
+<p>Resumo da comparação: onde a MRU ganhou, ganhou 1%; onde perdeu, leu 2,3 vezes mais. Por isso a LRU, ou algo parecido com ela, é o ponto de partida em quase todo banco.</p>
+
+<h2 id="reais">O que os bancos fazem na prática</h2>
+<p>O livro usa LRU e MRU para explicar a ideia, e mostra que a MRU é a melhor escolha quando uma tabela é relida em ciclo. Os bancos de verdade resolvem o mesmo problema de outro jeito: <strong>não deixam uma leitura grande tomar conta do pool</strong>.</p>
+<ul>
+<li><strong>PostgreSQL:</strong> não mantém a fila exata da LRU, que sairia cara com muita gente usando o pool ao mesmo tempo. Usa um ponteiro que gira pelos frames e poupa os mais usados (<em>clock sweep</em>). E uma leitura completa de tabela grande recebe um anel de cerca de 256 KB, que ela reutiliza em vez de expulsar as páginas dos outros.</li>
+<li><strong>InnoDB (MySQL e MariaDB):</strong> a lista é dividida em duas. A página nova entra na parte velha, que ocupa 37% da lista por padrão, e só sobe para a parte nova se for usada de novo.</li>
+</ul>
+<p>Mais dois detalhes mudam a leitura dos números:</p>
+<ul>
+<li><strong>O sistema operacional também tem cache.</strong> O PostgreSQL conta com ele. Um <code>read</code> no <code>EXPLAIN</code> quer dizer "não estava no pool", e não "veio do disco".</li>
+<li><strong>O tamanho do pool é uma escolha sua.</strong> No PostgreSQL, <code>shared_buffers</code> começa em 128 MB, um valor tímido. A documentação sugere partir de 25% da memória num servidor dedicado.</li>
+</ul>
+<div class="nota"><b>Para quem faz pipeline:</b> um <code>SELECT *</code> de uma tabela grande no banco de produção disputa o disco com a aplicação, mesmo quando o anel protege o cache. É parte do motivo de <a href="../../../aurora/#erp-travado">um relatório travar o ERP</a> (o sistema de gestão) da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site. Por isso vale extrair só o que mudou, ou ler de uma réplica. O resumo é deste site; a discussão completa está em <a href="../../ciclo-de-vida/oltp-e-olap/">OLTP e OLAP</a>.</div>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li>O banco lê e grava <strong>blocos</strong> inteiros. Uma linha custa pelo menos um bloco.</li>
+<li>O tempo depende de <strong>quantos blocos</strong> são lidos e de <strong>quantos saltos</strong> há entre eles. Blocos seguidos saem muito mais baratos que espalhados, também no SSD.</li>
+<li>Dentro da página, os slots dizem onde está cada linha. O endereço <strong>(bloco, slot)</strong> sobrevive a reorganizações internas.</li>
+<li>O tamanho da linha define quantas cabem por bloco e, com isso, quanto custa ler a tabela.</li>
+<li>O <strong>buffer pool</strong> guarda páginas na memória. Só a falta custa disco.</li>
+<li>A LRU vai bem quando poucas páginas são muito usadas e vai mal com leituras em ciclo maiores que a memória. Os bancos usam aproximações dela e isolam as leituras grandes.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<p>Primeiro, quatro perguntas rápidas, com a explicação logo depois da resposta:</p>
+<div class="quiz" id="quiz"></div>
+<p>Agora, para pensar com calma:</p>
+<ol>
+<li>Uma tabela tem linhas de 2 KB em blocos de 8 KB. A consulta usa só uma coluna de 4 bytes. Que parte do que foi lido serviu para alguma coisa?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Quase nada. Com o cabeçalho e os slots, cabem 3 linhas por bloco. São 12 bytes úteis em 8.192, perto de 0,15%.</p><p>A tabela inteira passa pela memória para entregar uma coluna. É esse desperdício que o armazenamento por coluna evita. Num banco por linha, um índice que contenha a coluna também ajuda.</p></details></li>
+<li>Por que o endereço de uma linha é (bloco, slot), e não (bloco, posição em bytes)? O que quebraria no segundo caso?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Porque a linha pode mudar de posição dentro do bloco. Quando uma vizinha cresce ou é apagada, o banco reorganiza a página, e só o slot é corrigido.</p><p>Com a posição em bytes, toda reorganização deixaria errado cada endereço guardado fora dali. O banco teria de atualizar todos os índices da tabela só porque arrumou um bloco.</p></details></li>
+<li>Dobrar a memória do banco costuma ajudar. Descreva um caso em que quase não faz diferença e outro em que muda tudo.
+<details class="resposta"><summary>Ver uma resposta</summary><p><b>Quase não faz diferença:</b> as páginas mais usadas já cabiam no pool, e a memória nova guarda o que ninguém pede. Outro caso é reler em ciclo, com LRU, uma tabela que continua maior que o pool.</p><p><b>Muda tudo:</b> a tabela relida em ciclo passa a caber. A <code>inscricao</code> tem 1.415 blocos. Com 1.000 frames e LRU, cada volta lê todos do disco. Com 2.000, só a primeira lê.</p></details></li>
+<li>Você precisa copiar uma tabela de 500 GB do banco de produção, no meio da tarde. O que acontece com o disco e com o buffer pool? Que alternativas você proporia?
+<details class="resposta"><summary>Ver uma resposta</summary><p>O disco passa a dividir o tempo entre a cópia e os pedidos da aplicação, que ficam mais lentos. O buffer pool sofre menos: no PostgreSQL, a leitura grande usa um anel pequeno. Já o cache do sistema operacional não tem essa proteção e pode perder as páginas quentes.</p><p>Eu proporia, nesta ordem: ler de uma réplica, restaurar um backup em outro servidor ou copiar em fatias, fora do horário de pico. Depois da primeira cópia, extrair só o que mudou.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, Silberschatz, Korth e Sudarshan (McGraw-Hill, 7ª edição, 2019). Capítulos 12 (discos e SSDs), 13 (seções 13.2, sobre páginas com slots, e 13.5, sobre o buffer) e 15 (seção 15.2, com os tempos de leitura usados aqui).</li>
+<li><span class="tp">Docs</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/storage-page-layout.html">formato da página</a>, <a href="https://www.postgresql.org/docs/current/runtime-config-resource.html">parâmetros de memória</a>, <a href="https://www.postgresql.org/docs/current/sql-explain.html"><code>EXPLAIN</code></a> e <a href="https://www.postgresql.org/docs/current/ddl-system-columns.html">a coluna <code>ctid</code></a>.</li>
+<li><span class="tp">Código</span><a href="https://github.com/postgres/postgres/blob/master/src/backend/storage/buffer/README">README do buffer manager do PostgreSQL</a>: o <em>clock sweep</em> e o anel das leituras grandes, explicados por quem escreveu.</li>
+<li><span class="tp">Docs</span><a href="https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-buffer-pool">Buffer pool do InnoDB</a>, na documentação do MariaDB.</li>
+<li><span class="tp">Curso</span><a href="https://www.youtube.com/playlist?list=PLSE8ODhjZXjYMAgsGH-GtY5rJYZ6zjsd5">CMU 15-445, Intro to Database Systems</a>, turma de 2025. As aulas sobre armazenamento e buffer pool vão além do que está aqui.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições de LRU e MRU, os simuladores, as recomendações para pipelines e o caso da Aurora, que é fictício, são deste site. As medições contam blocos, não tempo. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Internos de bancos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+
+<script src="../../../assets/simulador.js"></script>
+<script>
+const tamanho = calculadora('#t_saida', ['#t_linha', '#t_n', '#t_bloco'], (linha, n, kb) => {
+  const util = kb * 1024 - 4, porBloco = Math.floor(util / linha), blocos = Math.ceil(n / porBloco);
+  return `linhas por bloco = ⌊${fmt(util)} / ${fmt(linha)}⌋ = ${fmt(porBloco)}
+blocos = ⌈${fmt(n)} / ${fmt(porBloco)}⌉ = ${fmt(blocos)}
+ler tudo = ${fmt(blocos)} blocos de ${kb} KB = ${fmt(blocos * kb / 1024, 1)} MB`;
+});
+
+// Devolve uma linha por pedido: a página, se acertou, quem saiu e o que ficou nos frames.
+function simula(pedidos, frames, politica) {
+  const uso = new Map();
+  return pedidos.map((pagina, vez) => {
+    const acerto = uso.has(pagina);
+    let saiu = null;
+    if (!acerto && uso.size >= frames) {
+      const porIdade = [...uso.keys()].sort((a, b) => uso.get(a) - uso.get(b));
+      saiu = politica === 'LRU' ? porIdade[0] : porIdade.at(-1);
+      uso.delete(saiu);
+    }
+    uso.set(pagina, vez);
+    return { pagina, acerto, saiu };
+  });
+}
+
+function mostraPool() {
+  const campo = $('#b_k'), pedidos = ($('#b_seq').value.match(/[\p{L}\d]{1,4}/gu) || []).slice(0, 40);
+  if (!campo.checkValidity() || !pedidos.length) {
+    $('#b_saida').textContent = 'Use de 1 a 8 frames e pelo menos uma página, como: A B C A.';
+    return;
+  }
+  const placar = ['LRU', 'MRU'].map(politica => {
+    const passos = simula(pedidos, +campo.value, politica);
+    $(`#b_${politica.toLowerCase()}`).innerHTML = passos.map(p =>
+      `${p.pagina.padEnd(5)}${p.acerto ? '<span class="k">acerto</span>' : `<span class="c">falta</span>${p.saiu ? `, sai ${p.saiu}` : ''}`}`).join('\n');
+    const faltas = passos.filter(p => !p.acerto).length;
+    return `${politica}: ${faltas} leituras de disco e ${passos.length - faltas} acertos em ${passos.length} pedidos`;
+  });
+  $('#b_saida').textContent = placar.join('\n');
+}
+function pool(frames, sequencia) { $('#b_k').value = frames; $('#b_seq').value = sequencia; mostraPool(); }
+['#b_k', '#b_seq'].forEach(c => $(c).addEventListener('input', mostraPool));
+mostraPool();
+
+quiz('#quiz', [
+  ['A consulta pede uma linha de 180 bytes que não está na memória. Quanto o banco lê do disco, no mínimo?',
+    ['180 bytes', 'Um bloco inteiro', 'A tabela inteira'], 1, 'O bloco é a menor quantidade que o banco lê ou grava. As outras linhas do bloco vêm junto.'],
+  ['Uma tabela tem 1.000 linhas, e cabem 30 por bloco. Quantos blocos ela ocupa?',
+    ['30', '33', '34'], 2, '1.000 / 30 = 33,3. O último bloco fica incompleto, mas é um bloco: arredonda para cima.'],
+  ['Uma tabela de 100 blocos é lida do começo ao fim, dez vezes seguidas, com 16 frames e LRU. Quantos acertos?',
+    ['Nenhum', '16 por volta', 'Metade dos pedidos'], 0, 'Quando a leitura recomeça, o bloco 1 já saiu. A LRU expulsa sempre o próximo que será pedido.'],
+  ['No <code>EXPLAIN</code> do PostgreSQL, o que quer dizer <code>read=334</code>?',
+    ['334 linhas lidas', '334 páginas que já estavam no buffer pool', '334 páginas que não estavam no buffer pool'], 2, 'Elas foram pedidas ao sistema operacional, que pode ter lido do disco ou do cache dele.'],
+]);
+</script>
+</body>
+</html>

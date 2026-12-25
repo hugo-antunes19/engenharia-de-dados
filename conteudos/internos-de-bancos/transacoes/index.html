@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transações e ACID: a operação acontece inteira ou não acontece</title>
+<meta name="description" content="O que é uma transação, quem cuida de cada letra do ACID, o que dá errado quando duas transações rodam juntas, o que é uma execução serializável e o que os níveis de isolamento fazem nos bancos reais.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#transacao">Um pedido, quatro comandos</a></li>
+    <li><a href="#acid">ACID e quem cuida de cada letra</a></li>
+    <li><a href="#estados">Os estados de uma transação</a></li>
+    <li><a href="#anomalias">Quando duas rodam juntas</a></li>
+    <li><a href="#correto">O que significa "correto"</a></li>
+    <li><a href="#niveis">Níveis de isolamento</a></li>
+    <li><a href="#pipeline">O que muda num pipeline</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · Transações e ACID</div>
+<h1>Transações e ACID: a operação acontece inteira ou não acontece</h1>
+<p class="lead">Fechar uma venda altera três tabelas do banco. Se o servidor cair no meio, não pode sobrar metade das mudanças. Se duas pessoas venderem a última caixa ao mesmo tempo, só uma das vendas pode valer. A transação é o recurso que cuida disso, e ACID é o nome das quatro garantias que ela oferece.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="transacao">Um pedido, quatro comandos</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. Os representantes fecham os pedidos no ERP, o sistema de gestão. Aqui ele aparece simplificado, com três tabelas: <code>estoque</code>, com a quantidade de cada produto; <code>pedidos</code>, com as vendas; e <code>contas</code>, com o saldo de cada cliente e o da própria Aurora.</p>
+<p>Ivone, que atende a região Serra, vende a um mercado uma caixa de batata congelada de R$&nbsp;120. Para fechar o pedido, o ERP executa quatro comandos:</p>
+<pre class="trace"><span class="k">BEGIN;</span>
+UPDATE estoque SET quantidade = quantidade - 1 WHERE produto = 'batata';
+INSERT INTO pedidos (cliente, produto, valor) VALUES ('mercado', 'batata', 120);
+UPDATE contas SET saldo = saldo - 120 WHERE dono = 'mercado';
+UPDATE contas SET saldo = saldo + 120 WHERE dono = 'aurora';
+<span class="k">COMMIT;</span></pre>
+<p>Suponha que a energia acabe depois do terceiro comando. O estoque baixou, o pedido existe, o mercado pagou, e a Aurora não recebeu. Nenhum dos três comandos está errado. O erro é parar entre um e outro.</p>
+<div class="def"><p>Uma <strong>transação</strong> (<em>transaction</em>) é um grupo de leituras e gravações que o banco trata como uma unidade: ou todas as mudanças valem, ou nenhuma vale.</p></div>
+<p><code>BEGIN</code> abre a transação. <code>COMMIT</code> (efetivar) confirma todas as mudanças de uma vez. <code>ROLLBACK</code> (desfazer) desiste de tudo o que ela já tinha mudado.</p>
+<p>Sem o <code>BEGIN</code>, a maioria dos bancos trata cada comando como uma transação separada, no modo <em>autocommit</em> (efetivação automática). Os quatro comandos voltam a ser quatro operações soltas, e a queda no meio deixa o pedido pela metade.</p>
+
+<h2 id="acid">ACID: quatro garantias e quem cuida de cada uma</h2>
+<p>As garantias de uma transação são conhecidas pela sigla ACID. Junto com o significado de cada letra, vale saber quem é responsável por ela, porque uma das quatro não depende só do banco.</p>
+<div class="tw"><table>
+<tr><th>Garantia</th><th>O que promete</th><th>No pedido de Ivone</th><th>Quem cuida</th></tr>
+<tr><td><strong>Atomicidade</strong> (<em>atomicity</em>)</td><td>Tudo ou nada</td><td>A queda no meio desfaz os comandos que já tinham rodado</td><td>O banco, no sistema de recuperação</td></tr>
+<tr><td><strong>Consistência</strong> (<em>consistency</em>)</td><td>Rodando sozinha, a transação leva o banco de um estado válido a outro estado válido</td><td>O que sai da conta do mercado entra na da Aurora</td><td>Quem escreve a transação, com ajuda das restrições declaradas</td></tr>
+<tr><td><strong>Isolamento</strong> (<em>isolation</em>)</td><td>Transações simultâneas não interferem umas nas outras, até o grau escolhido</td><td>Outro representante vende ao mesmo tempo, e um pedido não estraga o outro</td><td>O banco, no controle de concorrência</td></tr>
+<tr><td><strong>Durabilidade</strong> (<em>durability</em>)</td><td>Depois do commit, a mudança sobrevive a uma queda</td><td>Se o ERP mostrou "pedido confirmado", o pedido não some</td><td>O banco, no sistema de recuperação</td></tr>
+</table></div>
+<p>A consistência é a letra que depende de você. O banco confere as regras que alguém declarou, como <code>CHECK (quantidade &gt;= 0)</code> ou uma chave estrangeira. Se a transação esquecer de creditar a Aurora, nenhuma dessas regras reclama, e o erro é efetivado como qualquer outra mudança.</p>
+<div class="nota"><b>Duas consistências:</b> em sistemas distribuídos, a mesma palavra costuma significar que toda leitura devolve o último valor gravado. <em>Fundamentals of Data Engineering</em> usa essa definição para o C de ACID. Aqui seguimos Silberschatz: o C trata das regras do negócio.</div>
+<p>As outras três letras são trabalho do banco. Como ele desfaz e refaz mudanças está em <a href="../recuperacao/">Recuperação e WAL</a>. Como separa transações simultâneas está em <a href="../concorrencia/">Concorrência e MVCC</a>. O papel dessas garantias em um banco de aplicação está em <a href="../../ciclo-de-vida/oltp-e-olap/">OLTP e OLAP</a>.</p>
+
+<h2 id="estados">Os estados de uma transação</h2>
+<p>Do <code>BEGIN</code> até o fim, a transação segue um de dois caminhos: o da efetivação ou o da falha.</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 230" role="img" aria-labelledby="est-t">
+<title id="est-t">Estados de uma transação: ativa, parcialmente efetivada e efetivada no caminho de cima; falha e abortada no caminho de baixo</title>
+<defs>
+  <marker id="est-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
+  <marker id="est-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--vermelho)"/></marker>
+</defs>
+<g font-family="var(--letra)" text-anchor="middle">
+  <g fill="var(--fundo)" stroke="var(--linha)" stroke-width="1.5">
+    <rect x="10" y="16" width="140" height="66" rx="8"/>
+    <rect x="268" y="16" width="206" height="66" rx="8"/>
+    <rect x="268" y="148" width="206" height="66" rx="8"/>
+  </g>
+  <rect x="554" y="16" width="156" height="66" rx="8" fill="var(--fundo)" stroke="var(--verde)" stroke-width="2.5"/>
+  <rect x="554" y="148" width="156" height="66" rx="8" fill="var(--fundo)" stroke="var(--vermelho)" stroke-width="2.5" stroke-dasharray="6 4"/>
+
+  <g font-size="16" font-weight="700" fill="var(--texto)">
+    <text x="80" y="44">ativa</text>
+    <text x="371" y="44">parcialmente efetivada</text>
+    <text x="632" y="44">efetivada</text>
+    <text x="371" y="176">falha</text>
+    <text x="632" y="176">abortada</text>
+  </g>
+  <g font-size="14" fill="var(--suave)">
+    <text x="80" y="66">roda os comandos</text>
+    <text x="371" y="66">falta gravar o commit</text>
+    <text x="632" y="66">sobrevive à queda</text>
+    <text x="371" y="198">não dá para continuar</text>
+    <text x="632" y="198">mudanças desfeitas</text>
+  </g>
+
+  <g fill="none" stroke="var(--verde)" stroke-width="2">
+    <path d="M152 49 L264 49" marker-end="url(#est-v)"/>
+    <path d="M476 49 L550 49" marker-end="url(#est-v)"/>
+  </g>
+  <g fill="none" stroke="var(--vermelho)" stroke-width="2" stroke-dasharray="6 4">
+    <path d="M371 84 L371 144" marker-end="url(#est-r)"/>
+    <path d="M80 84 L80 181 L264 181" marker-end="url(#est-r)"/>
+    <path d="M476 181 L550 181" marker-end="url(#est-r)"/>
+  </g>
+  <g font-size="14" fill="var(--texto)">
+    <text x="207" y="38">último comando</text>
+    <text x="511" y="38">gravado</text>
+    <text x="172" y="171">erro ou queda</text>
+    <text x="511" y="171">rollback</text>
+    <text x="381" y="120" text-anchor="start">queda antes do disco</text>
+  </g>
+</g>
+</svg>
+<figcaption>Linha cheia: o caminho em que tudo dá certo. Linha tracejada: o caminho da falha. A transação só termina em "efetivada" ou "abortada".</figcaption>
+</figure>
+<p>O desenho tem três consequências práticas:</p>
+<ul>
+<li><strong>O último comando não é o fim.</strong> A transação só está efetivada quando o registro do commit chega ao disco. Uma queda antes disso desfaz tudo.</li>
+<li><strong>Abortada nem sempre quer dizer perdida.</strong> Se o motivo veio de fora, como uma queda, vale executar de novo, como uma transação nova. Se a causa está na lógica ou nos dados, como saldo insuficiente, repetir não adianta.</li>
+<li><strong>Efetivada não tem volta.</strong> Para reverter o pedido é preciso outra transação, que faça o contrário, como um estorno. Quem escreve essa transação de compensação é a aplicação, não o banco.</li>
+</ul>
+<p>Pelo mesmo motivo, o que sai do banco precisa esperar. <code>ROLLBACK</code> não recolhe um e-mail já enviado. A mensagem de confirmação para o mercado só pode sair depois do commit.</p>
+
+<h2 id="anomalias">O que dá errado quando duas rodam juntas</h2>
+<p>O jeito mais simples de evitar interferência seria executar uma transação por vez. Os bancos não fazem isso por dois motivos. Enquanto uma transação espera o disco, outra pode usar o processador. E um pedido de milissegundos não deveria esperar um relatório de dez minutos. Por isso eles intercalam as operações, e é aí que surgem resultados que nenhuma das duas produziria sozinha.</p>
+<p>Suponha agora que só reste uma caixa de batata e que o ERP leia a quantidade com um <code>SELECT</code>, faça a conta no código e grave o resultado. No mesmo segundo em que Ivone vende ao mercado, Cícero, outro representante, vende a uma pizzaria:</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 330" role="img" aria-labelledby="perd-t">
+<title id="perd-t">Linha do tempo da atualização perdida: Ivone e Cícero leem quantidade igual a 1, Ivone grava 0 e efetiva, e depois Cícero também grava 0 e efetiva</title>
+<defs>
+  <marker id="perd-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
+  <marker id="perd-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--vermelho)"/></marker>
+  <marker id="perd-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--suave)"/></marker>
+</defs>
+<g font-family="var(--letra)">
+  <g font-size="16" font-weight="700" fill="var(--texto)">
+    <text x="10" y="55">Ivone</text>
+    <text x="10" y="162">estoque</text>
+    <text x="10" y="269">Cícero</text>
+  </g>
+
+  <!-- valor gravado ao longo do tempo -->
+  <g stroke="var(--linha)" stroke-width="1.5">
+    <rect x="96" y="136" width="256" height="42" fill="var(--realce)"/>
+    <rect x="352" y="136" width="200" height="42" fill="var(--fundo)"/>
+    <rect x="552" y="136" width="158" height="42" fill="var(--fundo)"/>
+  </g>
+  <g font-size="14" fill="var(--texto)" text-anchor="middle">
+    <text x="224" y="162">quantidade = 1</text>
+    <text x="452" y="162">0, gravado por Ivone</text>
+    <text x="631" y="162">0, gravado por Cícero</text>
+  </g>
+
+  <!-- ligações dentro de cada transação -->
+  <g stroke="var(--suave)" stroke-width="1.5" stroke-dasharray="4 4">
+    <path d="M190 50 L306 50"/>
+    <path d="M396 50 L410 50"/>
+    <path d="M294 264 L506 264"/>
+    <path d="M596 264 L612 264"/>
+  </g>
+
+  <!-- passos -->
+  <g fill="var(--fundo)" stroke="var(--verde)" stroke-width="2">
+    <rect x="100" y="30" width="90" height="40" rx="8"/>
+    <rect x="306" y="30" width="90" height="40" rx="8"/>
+    <rect x="410" y="30" width="90" height="40" rx="8"/>
+    <rect x="204" y="244" width="90" height="40" rx="8"/>
+    <rect x="612" y="244" width="90" height="40" rx="8"/>
+  </g>
+  <rect x="506" y="244" width="90" height="40" rx="8" fill="var(--fundo)" stroke="var(--vermelho)" stroke-width="2.5"/>
+  <g font-size="15" font-weight="600" fill="var(--texto)" text-anchor="middle">
+    <text x="145" y="55">lê 1</text>
+    <text x="351" y="55">grava 0</text>
+    <text x="455" y="55">commit</text>
+    <text x="249" y="269">lê 1</text>
+    <text x="551" y="269">grava 0</text>
+    <text x="657" y="269">commit</text>
+  </g>
+
+  <!-- leituras e gravações -->
+  <g fill="none" stroke="var(--verde)" stroke-width="2">
+    <path d="M145 134 L145 74" marker-end="url(#perd-v)"/>
+    <path d="M249 180 L249 240" marker-end="url(#perd-v)"/>
+    <path d="M351 72 L351 132" marker-end="url(#perd-v)"/>
+  </g>
+  <path d="M551 242 L551 182" fill="none" stroke="var(--vermelho)" stroke-width="2.5" marker-end="url(#perd-r)"/>
+
+  <g font-size="14" fill="var(--suave)">
+    <text x="400" y="254" text-anchor="middle">ainda calcula com 1</text>
+    <text x="560" y="216" fill="var(--vermelho)" font-weight="600">apaga a de Ivone</text>
+    <text x="10" y="317">tempo</text>
+  </g>
+  <path d="M60 312 L706 312" fill="none" stroke="var(--suave)" stroke-width="1.5" marker-end="url(#perd-s)"/>
+</g>
+</svg>
+<figcaption>Cícero grava uma conta feita com um valor que já não vale. O ERP confirma dois pedidos para uma caixa só, e o estoque marca 0 como se nada tivesse acontecido.</figcaption>
+</figure>
+<p>Esse caso se chama <strong>atualização perdida</strong>. Ele e os outros problemas do tipo são as <strong>anomalias</strong> de concorrência:</p>
+<div class="tw"><table>
+<tr><th>Anomalia</th><th>O que acontece</th><th>Na Aurora</th></tr>
+<tr><td>Atualização perdida (<em>lost update</em>)</td><td>Duas transações leem o mesmo valor, e a segunda gravação apaga a primeira</td><td>Ivone e Cícero vendem a mesma caixa</td></tr>
+<tr><td>Leitura suja (<em>dirty read</em>)</td><td>Uma transação lê o que outra gravou e ainda não efetivou</td><td>O relatório conta o pedido de Ivone, e em seguida ele é desfeito</td></tr>
+<tr><td>Leitura não repetível (<em>non-repeatable read</em>)</td><td>A mesma linha, lida duas vezes na mesma transação, volta diferente</td><td>O saldo do mercado aparece como 500 e, logo depois, como 380</td></tr>
+<tr><td>Fantasma (<em>phantom</em>)</td><td>A mesma busca, repetida, traz linhas que não estavam lá</td><td>O relatório conta 10 pedidos do dia e, na segunda vez, 11</td></tr>
+<tr><td>Resumo incorreto (<em>incorrect summary</em>)</td><td>Uma soma lê parte das linhas antes de uma mudança e parte depois</td><td>A soma de <code>contas</code> lê o saldo da Aurora antes do pagamento e o do mercado depois: faltam R$&nbsp;120</td></tr>
+</table></div>
+<p>No caso do estoque, a correção mais simples é deixar a conta com o banco:</p>
+<pre class="trace">UPDATE estoque SET quantidade = quantidade - 1
+WHERE produto = 'batata' <span class="k">AND quantidade &gt; 0</span>;</pre>
+<p>No PostgreSQL, com a configuração de fábrica, o segundo comando espera o primeiro terminar, confere o <code>WHERE</code> de novo com o valor atual e não altera nenhuma linha. O ERP precisa olhar quantas linhas mudaram antes de criar o pedido.</p>
+
+<h2 id="correto">O que significa "correto"</h2>
+<p>Para chamar uma intercalação de errada, é preciso uma referência do que é certo. Ela é a execução <strong>serial</strong>: uma transação inteira e só depois a outra. Com Ivone na frente, Cícero encontra o estoque zerado. Com Cícero na frente, quem fica sem é Ivone. A Aurora aceita os dois resultados. Vender a mesma caixa duas vezes não acontece em nenhuma das ordens, e por isso é erro.</p>
+<div class="def"><p>Uma execução intercalada é <strong>serializável</strong> (<em>serializable</em>) quando tem o mesmo efeito de alguma execução serial das mesmas transações.</p></div>
+<p>A palavra "alguma" importa. A definição não pede a ordem de chegada, ao contrário do que <em>Fundamentals of Data Engineering</em> sugere ao explicar o isolamento.</p>
+<p>Para testar isso, usa-se uma versão mais exigente e fácil de conferir, a <strong>serializabilidade por conflito</strong>. Duas operações estão em conflito quando são de transações diferentes, tocam o mesmo item e pelo menos uma delas grava. Nesses pares, trocar a ordem pode mudar o resultado. Para cada par, desenhe uma seta de quem agiu primeiro para quem agiu depois. Esse é o <strong>grafo de precedência</strong>. Se as setas formam um ciclo, nenhuma ordem serial respeita todas elas.</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 226" role="img" aria-labelledby="graf-t">
+<title id="graf-t">Dois grafos de precedência: no primeiro, setas de Ivone para Cícero e de Cícero para Ivone formam um ciclo; no segundo, há só a seta de Ivone para Cícero</title>
+<defs>
+  <marker id="graf-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
+  <marker id="graf-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--vermelho)"/></marker>
+</defs>
+<g font-family="var(--letra)" text-anchor="middle">
+  <g fill="var(--fundo)" stroke="var(--linha)" stroke-width="1.5">
+    <rect x="10" y="10" width="342" height="206" rx="10"/>
+    <rect x="368" y="10" width="342" height="206" rx="10"/>
+  </g>
+  <g font-size="15" font-weight="700" fill="var(--texto)">
+    <text x="181" y="36">Os dois pedidos da figura anterior</text>
+    <text x="539" y="36">Cícero lê só depois do commit de Ivone</text>
+  </g>
+
+  <g fill="none" stroke="var(--vermelho)" stroke-width="2">
+    <path d="M98 100 Q181 64 262 98" marker-end="url(#graf-r)"/>
+    <path d="M264 136 Q181 172 100 138" marker-end="url(#graf-r)"/>
+  </g>
+  <path d="M470 118 L604 118" fill="none" stroke="var(--verde)" stroke-width="2" marker-end="url(#graf-v)"/>
+
+  <g fill="var(--realce)" stroke="var(--suave)" stroke-width="1.5">
+    <circle cx="72" cy="118" r="30"/><circle cx="290" cy="118" r="30"/>
+    <circle cx="438" cy="118" r="30"/><circle cx="638" cy="118" r="30"/>
+  </g>
+  <g font-size="15" font-weight="600" fill="var(--texto)">
+    <text x="72" y="123">Ivone</text><text x="290" y="123">Cícero</text>
+    <text x="438" y="123">Ivone</text><text x="638" y="123">Cícero</text>
+  </g>
+  <g font-size="14" fill="var(--suave)">
+    <text x="181" y="68">Ivone leu antes de Cícero gravar</text>
+    <text x="181" y="176">Cícero leu antes de Ivone gravar</text>
+    <text x="537" y="92">Ivone gravou antes</text>
+    <text x="537" y="108">de Cícero ler</text>
+  </g>
+  <g font-size="14" font-weight="700">
+    <text x="181" y="202" fill="var(--vermelho)">há ciclo: não é serializável</text>
+    <text x="539" y="202" fill="var(--verde)">sem ciclo: equivale a Ivone, depois Cícero</text>
+  </g>
+</g>
+</svg>
+<figcaption>À esquerda, Ivone teria de vir antes de Cícero e Cícero antes de Ivone, o que é impossível. À direita, basta seguir a seta para achar a ordem serial.</figcaption>
+</figure>
+<p>Há uma definição mais ampla, a serializabilidade por visão, que aceita alguns casos a mais. Testá-la é um problema NP-completo, sem solução rápida conhecida, e por isso ela não é usada na prática.</p>
+<p>Falta o caso em que uma transação aborta. Se Cícero lê um valor gravado pela transação de Ivone e ela é desfeita, vendeu com base em algo que nunca valeu. Três exigências, cada uma mais forte que a anterior, evitam esse problema:</p>
+<ul>
+<li><strong>Recuperável</strong> (<em>recoverable</em>): quem leu um dado de outra transação só efetiva depois dela.</li>
+<li><strong>Sem cascata</strong> (<em>cascadeless</em>): só se lê dado já efetivado. Assim, um aborto não derruba outras transações em sequência.</li>
+<li><strong>Estrita</strong> (<em>strict</em>): também não se regrava um item antes de terminar a transação que o alterou. Desfazer passa a ser só devolver o valor antigo.</li>
+</ul>
+
+<h2 id="niveis">Níveis de isolamento nos bancos reais</h2>
+<p>Garantir que toda execução seja serializável custa espera ou transações refeitas. Por isso o padrão SQL oferece quatro níveis. Os três primeiros são definidos pelas anomalias que proíbem. O último exige o mesmo efeito de alguma ordem serial.</p>
+<div class="tw"><table>
+<tr><th>Nível no padrão SQL</th><th>Leitura suja</th><th>Leitura não repetível</th><th>Fantasma</th></tr>
+<tr><td><code>READ UNCOMMITTED</code></td><td>pode</td><td>pode</td><td>pode</td></tr>
+<tr><td><code>READ COMMITTED</code></td><td>não</td><td>pode</td><td>pode</td></tr>
+<tr><td><code>REPEATABLE READ</code></td><td>não</td><td>não</td><td>pode</td></tr>
+<tr><td><code>SERIALIZABLE</code></td><td>não</td><td>não</td><td>não</td></tr>
+</table></div>
+<p>A tabela diz o mínimo que cada nível precisa proteger. O banco pode proteger mais, e o mesmo nome muda de sentido de um para outro:</p>
+<div class="tw"><table>
+<tr><th>Banco</th><th>Nível de fábrica</th><th>O que vale saber</th></tr>
+<tr><td>PostgreSQL</td><td><code>READ COMMITTED</code></td><td>Cada comando vê o que estava efetivado quando ele começou. Em <code>REPEATABLE READ</code>, a transação inteira vê um só momento, o que já impede o fantasma</td></tr>
+<tr><td>SQL Server</td><td><code>READ COMMITTED</code></td><td>Bloqueia a linha para ler e a libera logo em seguida. Uma soma longa pode misturar momentos diferentes</td></tr>
+<tr><td>MySQL e MariaDB (InnoDB)</td><td><code>REPEATABLE READ</code></td><td>As leituras comuns repetem o momento da primeira, mas o <code>UPDATE</code> do MySQL parte do valor mais recente. No MariaDB, desde a versão 11.6.2, alterar uma linha que mudou depois disso dá erro</td></tr>
+<tr><td>Oracle</td><td><code>READ COMMITTED</code></td><td>O nível chamado <code>SERIALIZABLE</code> ainda deixa passar uma anomalia, o <em>write skew</em>, explicado em <a href="../concorrencia/">Concorrência e MVCC</a></td></tr>
+</table></div>
+<p>Portanto, "isolada" não quer dizer, na prática, "como se rodasse sozinha". Só o nível <code>SERIALIZABLE</code> promete isso. No padrão SQL ele é o nível inicial, mas nos bancos raramente vem ligado. Um levantamento de 2014, citado no <em>Red Book</em>, olhou 18 bancos: três eram serializáveis de fábrica, e oito nem ofereciam a opção. A atualização perdida, aliás, não aparece na tabela do padrão. Em <code>READ COMMITTED</code> ela pode acontecer sempre que o programa lê, calcula e grava em comandos separados, sem outra proteção.</p>
+
+<h2 id="pipeline">O que isso muda num pipeline</h2>
+<p>Esta parte vai além do livro: junta prática de mercado e os manuais citados no fim. Um pipeline (fluxo de dados) encontra transações nas duas pontas, ao ler da origem e ao gravar no destino.</p>
+<h3>Na carga, apagar e gravar juntos</h3>
+<p>Recarregar um dia costuma ser apagar as linhas dele e gravar de novo. Na Aurora, <a href="../../../aurora/#madrugada">a carga das 2h falha cerca de uma vez por semana</a>. Se ela apagar o dia e cair antes de gravar as linhas novas, o painel amanhece sem essas vendas. Faça as duas coisas na mesma transação:</p>
+<pre class="trace"><span class="k">BEGIN;</span>
+DELETE FROM vendas_dia WHERE dia = '2026-12-23';
+INSERT INTO vendas_dia SELECT * FROM vendas_novas;
+<span class="k">COMMIT;</span></pre>
+<p>Se a carga falhar no meio, a tabela continua como estava, e a tarefa pode ser repetida. No PostgreSQL, quem consulta durante a carga continua vendo o dia antigo. No SQL Server, com a configuração de fábrica, a consulta a essas linhas espera a carga terminar. A carga também fica mais rápida, porque um commit por linha faz o banco esperar o disco a cada linha.</p>
+<p>Confira antes o que o banco aceita dentro da transação. No MySQL e no MariaDB, <code>TRUNCATE TABLE</code> efetiva na hora o que estava aberto, e no Oracle ele não pode ser desfeito. Nesses três, usá-lo no lugar do <code>DELETE</code> tira a proteção. No PostgreSQL e no SQL Server, ele volta atrás com o resto da transação.</p>
+<h3>Na extração, um só momento</h3>
+<p>Comece por descobrir o nível em uso no banco de origem. Se o pipeline lê <code>pedidos</code> e depois <code>contas</code> em <code>READ COMMITTED</code>, cada <code>SELECT</code> vê um momento. Um pedido fechado entre os dois aparece só na segunda tabela: o pagamento chega sem o pedido. No PostgreSQL, abrir com <code>BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY</code> faz todas as leituras enxergarem o mesmo momento. O custo disso em extrações longas está em <a href="../concorrencia/">Concorrência e MVCC</a>.</p>
+<h3>Fora do banco, outra proteção</h3>
+<p>A transação não alcança um arquivo no data lake, uma mensagem numa fila nem a chamada a uma API. Nesses trechos, o que protege é a idempotência: executar a tarefa duas vezes deixa o mesmo resultado de executar uma.</p>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li><strong>Transação</strong> é um grupo de comandos que vale inteiro ou não vale. Sem <code>BEGIN</code>, cada comando costuma ser uma transação sozinha.</li>
+<li>Em <strong>ACID</strong>, atomicidade e durabilidade são do sistema de recuperação, isolamento é do controle de concorrência, e consistência é de quem escreve a transação.</li>
+<li>A transação está efetivada quando o registro do commit chega ao disco. Depois disso, só outra transação reverte o que ela fez.</li>
+<li>Intercalar transações dá desempenho e abre espaço para <strong>anomalias</strong>, como a atualização perdida e o fantasma.</li>
+<li>Correto é o que tem o efeito de <strong>alguma ordem serial</strong>. Um ciclo no grafo de precedência mostra que a execução não é serializável por conflito.</li>
+<li>O nível de fábrica da maioria dos bancos é mais fraco que <code>SERIALIZABLE</code>, e o mesmo nome protege coisas diferentes em cada um.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Uma transação debita o mercado, esquece de creditar a Aurora e é efetivada sem erro. Qual letra do ACID falhou, e quem poderia ter evitado?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Falhou a consistência: o banco saiu de um estado válido para outro em que R$ 120 sumiram. A atomicidade funcionou, porque tudo o que a transação mandou fazer foi feito.</p><p>Quem podia evitar era quem escreveu a transação, com um teste que conferisse a soma antes e depois. O banco ajuda só com regras declaradas, e "o que sai de uma conta entra em outra" não cabe num <code>CHECK</code> comum. Sistemas contábeis registram cada movimento com débito e crédito, para que a falta apareça.</p></details></li>
+<li>O ERP envia o e-mail de confirmação antes do <code>COMMIT</code>. Descreva uma sequência em que o mercado recebe a mensagem e o pedido não existe.
+<details class="resposta"><summary>Ver uma resposta</summary><p>O ERP executa os quatro comandos e envia o e-mail. Antes do <code>COMMIT</code>, a energia acaba, ou o banco escolhe a transação como vítima de um deadlock. Tudo é desfeito, menos o e-mail.</p><p>Enviar depois do commit resolve isso, mas abre o caso contrário: o pedido vale, e a queda vem antes do envio. Uma solução comum, além do livro, é gravar "enviar e-mail" numa tabela, na mesma transação do pedido (<em>outbox</em>). Outro processo lê a tabela e envia. O e-mail pode sair duas vezes, mas não some nem mente.</p></details></li>
+<li>A transação de Cícero só lê o estoque depois que a de Ivone grava, mas é efetivada primeiro. A execução é serializável por conflito? É recuperável?
+<details class="resposta"><summary>Ver uma resposta</summary><p>É serializável por conflito, se Ivone não voltar a mexer no estoque depois disso. Todas as setas vão de Ivone para Cícero, sem ciclo.</p><p>Não é recuperável. Cícero leu um valor que ainda não estava efetivado e efetivou antes dela. Se a transação de Ivone for desfeita, a dele terá usado um valor que nunca existiu, e já não pode ser desfeita. São duas propriedades diferentes: uma não garante a outra.</p></details></li>
+<li>Um relatório soma <code>contas</code> com um único <code>SELECT</code>, no PostgreSQL em <code>READ COMMITTED</code>. O resumo incorreto pode acontecer? E se ele fizer um <code>SELECT</code> por conta?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Com um único <code>SELECT</code>, não. Em <code>READ COMMITTED</code>, cada comando do PostgreSQL vê um só momento, e a soma sai coerente.</p><p>Com um <code>SELECT</code> por conta, sim. Um pagamento efetivado entre dois deles entra em uma leitura e falta na outra. Para ler em vários comandos sem esse risco, use <code>REPEATABLE READ</code>.</p></details></li>
+<li>A carga das 2h apaga o dia em uma transação e grava as linhas novas em outra. O que aparece no painel entre as duas, e o que acontece se a segunda falhar?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Entre as duas, o dia aparece vazio, porque a exclusão já foi efetivada. Se a segunda falhar, ele continua vazio até alguém perceber e repetir a carga. Quem abrir o painel de manhã pode entender que não houve vendas.</p><p>Com uma transação só, a falha deixa o dia antigo no lugar. O número pode estar atrasado, mas não some.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, Silberschatz, Korth e Sudarshan (McGraw-Hill, 7ª edição, 2019). Capítulo 17 (transações, estados, serializabilidade, recuperabilidade e níveis de isolamento) e seções 19.3.3 e 19.4.3 (por que não regravar item de transação aberta, carga em uma transação só).</li>
+<li><span class="tp">Livro</span><em>Fundamentals of Data Engineering</em>, Joe Reis e Matt Housley (O'Reilly, 2022). Capítulo 5, com a definição de ACID comentada aqui.</li>
+<li><span class="tp">Livro</span><a href="http://www.redbook.io/ch6-isolation.html"><em>Readings in Database Systems</em></a>, o <em>Red Book</em>, Bailis, Hellerstein e Stonebraker (5ª edição, 2015). Capítulo 6, sobre isolamento fraco, com o levantamento dos 18 bancos.</li>
+<li><span class="tp">Docs</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/transaction-iso.html">níveis de isolamento</a>, <a href="https://www.postgresql.org/docs/current/sql-set-transaction.html"><code>SET TRANSACTION</code></a>, <a href="https://www.postgresql.org/docs/current/populate.html">carga inicial</a> e <a href="https://www.postgresql.org/docs/current/sql-truncate.html"><code>TRUNCATE</code></a>.</li>
+<li><span class="tp">Docs</span>SQL Server: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16">bloqueio e versões de linha</a> e <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/truncate-table-transact-sql?view=sql-server-ver16"><code>TRUNCATE TABLE</code></a>.</li>
+<li><span class="tp">Docs</span>MySQL 8.4: <a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-transaction-isolation-levels.html">níveis de isolamento</a>, <a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-consistent-read.html">leituras consistentes</a> e <a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/implicit-commit.html">comandos que efetivam sozinhos</a>.</li>
+<li><span class="tp">Docs</span>MariaDB: <a href="https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/set-commands/set-transaction">níveis de isolamento</a> e <a href="https://mariadb.com/docs/server/reference/sql-statements/transactions/sql-statements-that-cause-an-implicit-commit">comandos que efetivam sozinhos</a>.</li>
+<li><span class="tp">Docs</span>Oracle 19c: <a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/cncpt/data-concurrency-and-consistency.html">concorrência e consistência</a> e <a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/sqlrf/TRUNCATE-TABLE.html"><code>TRUNCATE TABLE</code></a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O caso da Aurora, que é fictício, a comparação entre bancos e a parte sobre pipelines são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Internos de bancos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

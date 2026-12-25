@@ -38,7 +38,7 @@
 <!-- prerequisitos -->
 
 <h2 id="lugar">O preço de guardar no lugar certo</h2>
-<p>Na <a href="../indexacao-e-consultas/">árvore B+</a>, a estrutura mais comum dos bancos, cada chave tem um lugar. Para gravar uma linha, o banco acha a página onde ela deve ficar, muda alguns bytes e regrava a página inteira. Uma página costuma ter 4 ou 8&nbsp;mil bytes, mesmo que a linha tenha cem.</p>
+<p>Na <a href="../indexacao/">árvore B+</a>, a estrutura mais comum dos bancos, cada chave tem um lugar. Para gravar uma linha, o banco acha a página onde ela deve ficar, muda alguns bytes e regrava a página inteira. Uma página costuma ter 4 ou 8&nbsp;mil bytes, mesmo que a linha tenha cem.</p>
 <p>Quando as chaves chegam em ordem crescente, isso sai barato: mil linhas seguidas caem nas mesmas poucas páginas. Quando chegam embaralhadas, cada linha cai numa página diferente. Medimos os dois casos no SQLite, em lotes de mil linhas:</p>
 <div class="tw"><table>
 <tr><th>Ordem das chaves</th><th>Tempo</th><th>Gravado no disco</th></tr>
@@ -48,7 +48,7 @@
 <p>Os dados úteis somam 206&nbsp;MB. A razão entre o que foi gravado e o que interessava tem nome:</p>
 <div class="def"><strong>Amplificação de escrita</strong> (<em>write amplification</em>): quantos bytes o disco grava para cada byte de dado. No primeiro caso foi 2,8. No segundo, 119.</div>
 
-<p>O 119 tem explicação. Cada linha obriga o banco a regravar pelo menos uma página de 4&nbsp;mil bytes, e ele faz isso duas vezes: uma no registro de mudanças, o <a href="../transacoes-concorrencia-recuperacao/#recuperacao">WAL</a>, para sobreviver a uma queda, e outra no arquivo da tabela. O resto vem das páginas que enchem e se dividem.</p>
+<p>O 119 tem explicação. Cada linha obriga o banco a regravar pelo menos uma página de 4&nbsp;mil bytes, e ele faz isso duas vezes: uma no registro de mudanças, o <a href="../recuperacao/">WAL</a>, para sobreviver a uma queda, e outra no arquivo da tabela. O resto vem das páginas que enchem e se dividem.</p>
 <p>Chave embaralhada é comum. Um identificador UUID versão 4 é sorteado, então cada linha nova cai num ponto qualquer. A versão 7 começa pelo horário, e o PostgreSQL passou a gerá-la na versão 18 por causa disso. Trocar o identificador resolve muitos casos sem trocar de banco. Quando a ordem não depende de você, existe outro desenho.</p>
 <h2 id="gravar">Primeiro na memória, depois em ordem</h2>
 <p>A <strong>árvore LSM</strong> (<em>log-structured merge-tree</em>) foi descrita em 1996 por Patrick O'Neil e outros três autores. O exemplo deles era uma tabela de histórico, que recebe muito mais gravações do que consultas. A ideia é nunca procurar o lugar da linha no disco na hora de gravar:</p>

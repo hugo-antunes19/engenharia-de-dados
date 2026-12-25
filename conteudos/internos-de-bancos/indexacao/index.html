@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Indexação: como o banco acha uma linha sem ler a tabela inteira</title>
+<meta name="description" content="Árvore B+, hash e índices secundários, por que um índice às vezes atrapalha, quanto ele custa nas gravações e como decidir se vale criar um.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#sem-indice">Sem índice, lê tudo</a></li>
+    <li><a href="#arvore">Árvore B+</a></li>
+    <li><a href="#hash">Hash</a></li>
+    <li><a href="#secundario">Índice secundário</a></li>
+    <li><a href="#seletividade">Quando o índice atrapalha</a></li>
+    <li><a href="#manutencao">O preço na gravação</a></li>
+    <li><a href="#escolher">Que índice criar</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · Indexação</div>
+<h1>Indexação: como o banco acha uma linha sem ler a tabela inteira</h1>
+<p class="lead">Um índice gasta espaço em disco e deixa as gravações mais lentas para que as buscas leiam pouca coisa. Esta página mostra como a árvore B+ e o hash acham uma linha, por que um índice às vezes atrapalha e como decidir se vale criar um.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="sem-indice">Sem índice, o banco lê tudo</h2>
+<p>A tabela <code>aluno</code>, da página sobre <a href="../paginas-e-memoria/">páginas e memória</a>, tem 20.000 linhas em 907 blocos, sem ordem nenhuma. Uma tabela assim se chama <strong>heap</strong> (monte). Para achar uma matrícula nela, só resta ler bloco por bloco até o aluno aparecer. Percorrer a tabela do começo ao fim é a <strong>leitura completa</strong> (<em>full scan</em> ou <em>sequential scan</em>).</p>
+<p>Um índice encurta o caminho. Estes são os números medidos para achar um aluno pela matrícula:</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>Blocos lidos, em média</th></tr>
+<tr><td>Heap, sem índice</td><td>453</td></tr>
+<tr><td>Heap com um índice hash na matrícula</td><td>2</td></tr>
+<tr><td>Tabela guardada numa árvore B+ por matrícula</td><td>3</td></tr>
+<tr><td>Tabela guardada em hash por matrícula</td><td>1,3</td></tr>
+</table></div>
+<p>De 453 para 3 ou menos. Repare que a lista mistura duas coisas diferentes:</p>
+<div class="duo">
+<div><b>Organização da tabela</b>Decide onde cada linha mora: num heap, numa árvore ou num hash. Cada tabela tem uma só, porque a linha mora num lugar só. A versão em árvore costuma ser chamada de índice clusterizado (<em>clustered index</em>).</div>
+<div><b>Índice secundário</b>Uma estrutura à parte, menor, que guarda a chave e diz onde está a linha. A tabela pode ter vários.</div>
+</div>
+<p>É a diferença entre um dicionário, que já está em ordem alfabética, e um livro com índice remissivo no fim. Cada banco faz a sua escolha. No PostgreSQL, a tabela é sempre um heap, e todo índice fica à parte. No InnoDB (MySQL e MariaDB), a tabela é uma árvore pela chave primária. No SQL Server, você decide.</p>
+
+<h2 id="arvore">Árvore B+: poucos níveis, tudo em ordem</h2>
+<p>A <strong>árvore B+</strong> (<em>B+ tree</em>) é o índice mais usado nos bancos relacionais. Cada nó é um bloco. Os nós de cima funcionam como placas: "menor que 40, à esquerda; de 40 a 69, em frente; daí para cima, à direita". As linhas, ou os ponteiros para elas, ficam só no último nível, nas <strong>folhas</strong>. Elas estão em ordem, e cada uma sabe qual é a próxima.</p>
+<p>Para buscar <strong>uma chave</strong>, o banco desce da raiz até a folha. Para buscar <strong>uma faixa</strong>, desce até a folha do começo e segue pelas vizinhas até passar do fim. Teste os dois:</p>
+<div class="simulador">
+<b>Simulador de árvore B+</b>
+<div class="campos">
+<label>chaves de <input type="number" id="a_de" value="40" min="0" max="99" required></label>
+<label>até <input type="number" id="a_ate" value="75" min="0" max="99" required></label>
+</div>
+<div class="campos">
+<button type="button" onclick="arvore(57, 57)">Só a chave 57</button>
+<button type="button" onclick="arvore(40, 75)">De 40 a 75</button>
+<button type="button" onclick="arvore(0, 99)">Tudo</button>
+</div>
+<div class="tw"><svg viewBox="0 0 720 226" role="img" aria-label="Árvore B+ de três níveis, com uma raiz, três nós do meio e nove folhas. Os blocos lidos ficam destacados.">
+<defs><marker id="ponta" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--suave)"/></marker></defs>
+<g id="a_desenho"></g></svg></div>
+<div class="resultado" id="a_saida" role="status"></div>
+<p>Em verde, a descida até a primeira folha. Em âmbar, as folhas vizinhas lidas em seguida.</p>
+</div>
+<p>A árvore de verdade da tabela <code>aluno</code> tem 1 raiz, 8 nós no meio e 1.311 folhas. São 3 níveis para 20.000 alunos, e o segredo está na largura: cada nó do meio aponta para uns 164 filhos. Com essa largura, três níveis dariam conta de uns 400 mil alunos, e quatro, de mais de 60 milhões. A tabela fica milhares de vezes maior, e a busca ganha uma leitura.</p>
+<p>A ordem tem preço. Quando uma folha enche, ela se divide em duas, e sobra espaço vazio nas metades. Com os alunos entrando em ordem aleatória, as folhas ficaram 69% cheias e ocuparam 45% mais blocos que o heap. Quem precisa ler a tabela inteira paga essa diferença.</p>
+<div class="nota"><b>B-tree ou B+?</b> Na B-tree original, os nós de cima também guardam dados. Na B+, só as folhas guardam. Quase todo banco usa a segunda e chama de <em>B-tree</em>, inclusive a documentação do PostgreSQL.</div>
+
+<h2 id="hash">Hash: direto na gaveta</h2>
+<p>O <strong>hash</strong> abre mão da ordem. Uma função transforma a chave no número de uma gaveta, o <strong>bucket</strong>, e o banco abre só aquela. No melhor caso, é uma leitura e pronto.</p>
+<p>E quando a gaveta enche? O banco pendura nela mais um bloco, o bloco de <strong>overflow</strong> (transbordo), e quem procurar ali vai ler os dois. No simulador, cabem 3 alunos por bloco, e a função é o resto da divisão da chave pelo número de buckets:</p>
+<div class="simulador">
+<b>Simulador de hash</b>
+<div class="campos">
+<label>chave <select id="h_chave"><option value="0">matrícula (não repete)</option><option value="1">média (repete muito)</option></select></label>
+<label>buckets <input type="number" id="h_n" value="6" min="3" max="16" required></label>
+</div>
+<pre class="trace" id="h_baldes" tabindex="0"></pre>
+<div class="resultado" id="h_saida" role="status"></div>
+<p>O número no começo da linha é o bucket. Cada par de colchetes é um bloco, e os de overflow estão em âmbar.</p>
+</div>
+<p>Suba de 6 para 16 buckets. Com a matrícula, o overflow cai de 7 blocos para 2. Com a média, continua em 7: alunos com a mesma média caem sempre na mesma gaveta, e nenhuma função separa valores iguais. Na bancada foi assim também. A tabela em hash ocupou 1.277 blocos pela matrícula e 1.701 pela média.</p>
+<p>O outro limite do hash é a faixa. Para <code>media &gt; 9</code>, ele não ajuda: 9,1 e 9,2 caem em gavetas sem relação, e o jeito é abrir todas. No PostgreSQL, o índice hash só atende comparações de igualdade. Se você não escolher o tipo, <code>CREATE INDEX</code> cria uma árvore.</p>
+<p>O simulador mostra o hash <em>estático</em>, com o número de buckets fixo. O índice hash do PostgreSQL cresce aos poucos, dividindo um bucket por vez, mas também pendura blocos de overflow quando os valores se repetem.</p>
+
+<h2 id="secundario">Índice secundário: achar por outra coluna</h2>
+<p>Agora a busca é outra: quem tem média acima de 9? A tabela não está em ordem de média, e não dá para deixá-la em ordem por todas as colunas ao mesmo tempo. A saída é um índice à parte:</p>
+<pre class="trace"><span class="k">CREATE INDEX</span> aluno_media <span class="k">ON</span> aluno (media);
+<span class="k">SELECT</span> * <span class="k">FROM</span> aluno <span class="k">WHERE</span> media &gt; 9;</pre>
+<p>Esse índice é uma árvore B+ pequena. No lugar da linha inteira, a folha guarda a média e um ponteiro para o aluno:</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 252" role="img" aria-labelledby="sec-t">
+<title id="sec-t">Quatro entradas vizinhas no índice, em ordem de média, apontam para quatro blocos diferentes da tabela</title>
+<defs><marker id="ponta-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--verde)"/></marker></defs>
+<g font-size="15" font-weight="600" fill="var(--texto)"><text x="20" y="26">Índice na média, em ordem</text><text x="452" y="26">Tabela, sem ordem</text></g>
+<g fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5">
+<rect x="20" y="42" width="216" height="44"/><rect x="20" y="92" width="216" height="44"/><rect x="20" y="142" width="216" height="44"/><rect x="20" y="192" width="216" height="44"/>
+</g>
+<g font-size="15" font-family="var(--mono)" fill="var(--texto)">
+<text x="36" y="70" font-weight="600">9,01</text><text x="36" y="120" font-weight="600">9,03</text><text x="36" y="170" font-weight="600">9,03</text><text x="36" y="220" font-weight="600">9,07</text>
+<g text-anchor="end" fill="var(--suave)"><text x="222" y="70">(512, 4)</text><text x="222" y="120">(77, 19)</text><text x="222" y="170">(803, 2)</text><text x="222" y="220">(290, 7)</text></g>
+</g>
+<g fill="var(--fundo)" stroke="var(--linha)" stroke-width="1.5">
+<rect x="452" y="42" width="248" height="44" rx="6"/><rect x="452" y="92" width="248" height="44" rx="6"/><rect x="452" y="142" width="248" height="44" rx="6"/><rect x="452" y="192" width="248" height="44" rx="6"/>
+</g>
+<g font-size="14.5" fill="var(--texto)"><text x="466" y="69">bloco 77</text><text x="466" y="119">bloco 290</text><text x="466" y="169">bloco 512</text><text x="466" y="219">bloco 803</text></g>
+<g fill="var(--linha)">
+<path d="M546 55h14v18h-14zM564 55h14v18h-14zM582 55h14v18h-14zM600 55h14v18h-14zM618 55h14v18h-14zM636 55h14v18h-14zM672 55h14v18h-14z"/>
+<path d="M546 105h14v18h-14zM564 105h14v18h-14zM600 105h14v18h-14zM618 105h14v18h-14zM636 105h14v18h-14zM654 105h14v18h-14zM672 105h14v18h-14z"/>
+<path d="M546 155h14v18h-14zM582 155h14v18h-14zM600 155h14v18h-14zM618 155h14v18h-14zM636 155h14v18h-14zM654 155h14v18h-14zM672 155h14v18h-14z"/>
+<path d="M564 205h14v18h-14zM582 205h14v18h-14zM600 205h14v18h-14zM618 205h14v18h-14zM636 205h14v18h-14zM654 205h14v18h-14zM672 205h14v18h-14z"/>
+</g>
+<path d="M654 55h14v18h-14zM582 105h14v18h-14zM564 155h14v18h-14zM546 205h14v18h-14z" fill="var(--verde)"/>
+<g fill="none" stroke="var(--verde)" stroke-width="2.2">
+<path d="M238 64C345 64 345 164 446 164" marker-end="url(#ponta-v)"/><path d="M238 114C345 114 345 64 446 64" marker-end="url(#ponta-v)"/>
+<path d="M238 164C345 164 345 214 446 214" marker-end="url(#ponta-v)"/><path d="M238 214C345 214 345 114 446 114" marker-end="url(#ponta-v)"/>
+</g>
+</svg>
+<figcaption>No índice, as médias altas são vizinhas. Na tabela, esses alunos estão longe uns dos outros, e cada ponteiro pode custar a leitura de mais um bloco.</figcaption>
+</figure>
+<p>O ponteiro pode ser de dois tipos:</p>
+<div class="tw"><table>
+<tr><th>O índice guarda</th><th>Como chega à linha</th><th>Leituras por linha</th><th>Quem usa</th></tr>
+<tr><td>O endereço (bloco 512, slot 4)</td><td>vai direto ao bloco</td><td>1</td><td>PostgreSQL; SQL Server, se a tabela é um heap</td></tr>
+<tr><td>A chave da tabela, em geral a primária (125395560)</td><td>desce a árvore da tabela</td><td>3, numa árvore de 3 níveis</td><td>InnoDB; SQL Server, se a tabela é uma árvore</td></tr>
+</table></div>
+<p>O endereço chega mais rápido, mas fica errado se a linha mudar de bloco, e numa tabela em árvore isso acontece a cada divisão de folha. A chave continua valendo. O preço é uma descida a mais por linha encontrada.</p>
+<p>Também dá para evitar a ida à tabela. Se o índice já tem todas as colunas que a consulta pede, ele responde sozinho. É o <strong>índice de cobertura</strong> (<em>covering index</em>):</p>
+<pre class="trace"><span class="k">CREATE INDEX</span> aluno_media_mat <span class="k">ON</span> aluno (media) <span class="k">INCLUDE</span> (matricula);
+<span class="k">SELECT</span> matricula <span class="k">FROM</span> aluno <span class="k">WHERE</span> media &gt; 9;</pre>
+<p>No <code>EXPLAIN</code> do PostgreSQL, ele aparece como <code>Index Only Scan</code>. Às vezes o banco ainda passa na tabela, para conferir se aquela versão da linha está valendo, por causa do <a href="../concorrencia/">MVCC</a>.</p>
+
+<h2 id="seletividade">Quando o índice atrapalha</h2>
+<p>A fração de linhas que o filtro deixa passar se chama <strong>seletividade</strong>. É ela que decide se o índice compensa. Veja duas consultas medidas, uma que devolve 1% dos alunos e outra que devolve metade:</p>
+<div class="tw"><table>
+<tr><th>Blocos lidos</th><th>média &gt; 9 (192 alunos)</th><th>média &lt; 5 (10.059 alunos)</th></tr>
+<tr><td>Leitura completa do heap</td><td>907</td><td>907</td></tr>
+<tr><td>Heap com índice na média</td><td>272</td><td>10.348</td></tr>
+<tr><td>Árvore por matrícula com índice na média, que guarda a chave</td><td>343</td><td>12.896</td></tr>
+<tr><td>Tabela guardada numa árvore pela média</td><td>15</td><td>664</td></tr>
+</table></div>
+<p><strong>Na faixa larga, o índice sai caríssimo.</strong> São 10.059 alunos, com um salto para cada um, e os mesmos blocos acabam lidos várias vezes. A leitura completa custa 11 vezes menos.</p>
+<p><strong>Na faixa estreita, ele parece ganhar: 272 contra 907.</strong> Só que os 272 blocos estão espalhados, e os 907, em sequência. Com os tempos de disco da <a href="../paginas-e-memoria/#blocos">página anterior</a>, o resultado vira:</p>
+<div class="tw"><table>
+<tr><th>Disco</th><th>Índice: 272 saltos</th><th>Leitura completa: 1 salto</th></tr>
+<tr><td>HD</td><td>1.115 ms</td><td>95 ms</td></tr>
+<tr><td>SSD SATA</td><td>27 ms</td><td>9 ms</td></tr>
+</table></div>
+<p>O índice continua ótimo para o que ele faz bem, que é buscar <strong>pouca coisa</strong>. A questão é quanto é pouco. Mexa na fração e no disco e veja onde a vantagem muda de lado:</p>
+<div class="simulador">
+<b>Índice ou leitura completa?</b>
+<div class="campos">
+<label>alunos no filtro <input type="range" id="s_fracao" min="0" max="100" value="43"></label>
+<label>custo <select id="s_disco"><option value="0">só contar blocos</option><option value="1">HD</option><option value="2" selected>SSD SATA</option><option value="3">padrão do PostgreSQL</option></select></label>
+</div>
+<div class="tw"><svg viewBox="0 0 720 285" style="min-width:0" role="img" aria-label="Os 907 blocos da tabela. Os que têm algum aluno do filtro ficam destacados."><path id="s_fora" fill="var(--linha)"/><path id="s_dentro" fill="var(--verde)"/></svg></div>
+<div class="resultado" id="s_saida" role="status"></div>
+<p>Cada quadrado é um bloco da tabela, e os verdes têm pelo menos um aluno do filtro. A conta deixa de fora os blocos do próprio índice e supõe que nada está na memória.</p>
+</div>
+<p>Dois detalhes chamam a atenção. Com 10% dos alunos, 9 em cada 10 blocos já têm pelo menos um deles. E o ponto de empate, que fica em 4,5% quando só se contam blocos, cai para menos de 1% com os tempos de um disco. Desconfie de qualquer percentual que prometa servir para todo banco.</p>
+<p>Na prática, duas coisas aliviam essa conta:</p>
+<ul>
+<li><strong>Memória.</strong> Se o bloco já está no <a href="../paginas-e-memoria/#buffer">buffer pool</a>, o salto sai quase de graça. Por padrão, o PostgreSQL considera uma leitura espalhada só 4 vezes mais cara que uma em sequência, porque supõe que a maioria delas já está na memória.</li>
+<li><strong>Bitmap index scan.</strong> O banco junta primeiro todos os endereços, marca os blocos num mapa e depois lê cada bloco uma vez só, na ordem em que estão no disco. No pior caso, custa pouco mais que ler a tabela inteira.</li>
+</ul>
+<p>Quem faz a escolha é o otimizador, com base em estatísticas da tabela. Se ele ignorar o seu índice, veja primeiro quantas linhas o filtro devolve. Depois, confira se as estatísticas estão em dia (<code>ANALYZE</code>, no PostgreSQL).</p>
+
+<h2 id="manutencao">O preço aparece na gravação</h2>
+<p>Cada <code>INSERT</code> precisa entrar na tabela e em todos os índices dela. Além disso, as estruturas incham com o uso. Nesta medição, 4.000 dos 20.000 alunos saíram e outros 4.000 entraram, com matrículas novas, sempre maiores que as antigas:</p>
+<div class="tw"><table>
+<tr><th>Blocos</th><th>Antes</th><th>Depois</th><th>Por quê</th></tr>
+<tr><td>Heap</td><td>907</td><td>907</td><td>a linha nova entra em qualquer buraco</td></tr>
+<tr><td>Árvore pela média</td><td>1.308</td><td>1.339 (+2%)</td><td>as médias novas caem espalhadas e ocupam os buracos</td></tr>
+<tr><td>Hash por matrícula</td><td>1.277</td><td>1.327 (+4%)</td><td>um bloco de overflow só some quando fica vazio</td></tr>
+<tr><td>Árvore por matrícula</td><td>1.320</td><td>1.458 (+10%)</td><td>as matrículas novas caem todas no fim</td></tr>
+</table></div>
+<p>O último caso é comum na vida real: uma chave que só cresce, como um id sequencial ou uma data. A última folha enche e se divide ao meio. Como as próximas chaves são sempre maiores, a metade da esquerda nunca mais recebe ninguém e fica meio vazia.</p>
+<p>Os bancos já contam com isso. Quando a árvore cresce pela ponta direita, o PostgreSQL deixa a folha da esquerda 90% cheia, em vez de 50%. Esse número é o <code>fillfactor</code> do índice, e dá para mudá-lo.</p>
+<p>Quando um índice incha demais, a saída é refazê-lo. Em produção, prefira <code>REINDEX INDEX CONCURRENTLY</code>, que demora mais e deixa a tabela funcionando. O <code>REINDEX</code> comum segura as gravações e, segundo a documentação, quase toda consulta à tabela.</p>
+<div class="nota"><b>Para quem faz carga em lote:</b> numa tabela nova, carregue os dados primeiro e crie os índices depois. Criar o índice de uma vez sai mais barato que atualizá-lo a cada linha. É o que a documentação do PostgreSQL recomenda.</div>
+
+<h2 id="escolher">Que índice criar</h2>
+<div class="tw"><table>
+<tr><th>Situação</th><th>O que costuma funcionar</th></tr>
+<tr><td>Buscar poucas linhas pela chave</td><td>Árvore B+. A chave primária já cria uma.</td></tr>
+<tr><td>Uma faixa de datas ou de valores que devolve pouco</td><td>Árvore B+ nessa coluna.</td></tr>
+<tr><td>Um filtro que devolve boa parte da tabela</td><td>Nenhum índice. A leitura completa sai mais barata.</td></tr>
+<tr><td>A mesma consulta o tempo todo, com poucas colunas</td><td>Índice de cobertura.</td></tr>
+<tr><td>Só igualdade, em valores que quase não se repetem</td><td>Árvore B+ ou hash.</td></tr>
+<tr><td>Tabela que recebe muita gravação</td><td>Só os índices que alguma consulta usa.</td></tr>
+</table></div>
+<p>Antes de criar, olhe o plano da consulta com <code>EXPLAIN</code>. Depois de criar, olhe de novo, para saber se o banco usou o índice. A página sobre <a href="../consultas/">processamento de consultas</a> mostra como ler um plano.</p>
+<p>Num banco que grava o dia todo, nem todo índice que ajudaria um relatório deve existir. Na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, <a href="../../../aurora/#erp-travado">os relatórios consultam o mesmo banco que grava os pedidos</a>. Um índice para cada relatório deixaria mais lento cada pedido novo. Ali, vale mais <a href="../../ciclo-de-vida/oltp-e-olap/">levar os relatórios para outro banco</a>.</p>
+<div class="nota"><b>E nos bancos analíticos?</b> Snowflake e Redshift não dependem de árvores como estas. Eles guardam o menor e o maior valor de cada pedaço da tabela e pulam os pedaços que não interessam ao filtro. O objetivo é o mesmo, ler menos blocos, mas a sua decisão passa a ser em que ordem gravar os dados. Este trecho vai além do livro.</div>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li>Sem índice, achar uma linha custa ler boa parte da tabela. Com índice, custa uns poucos blocos.</li>
+<li>A <strong>árvore B+</strong> guarda tudo em ordem e atende igualdade e faixa. Poucos níveis bastam, porque cada nó aponta para mais de cem filhos.</li>
+<li>O <strong>hash</strong> atende só igualdade e sofre com valores repetidos.</li>
+<li>A tabela tem uma organização só e pode ter vários <strong>índices secundários</strong>, que apontam para linhas espalhadas.</li>
+<li>O índice compensa quando o filtro devolve <strong>pouca coisa</strong>. Nesta tabela, o empate vai de 0,1% a 4,5%, conforme o disco. Blocos já na memória jogam a favor do índice.</li>
+<li>Todo índice encarece as gravações e incha com o uso. Crie os que alguma consulta usa.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<p>Primeiro, quatro perguntas rápidas, com a explicação logo depois da resposta:</p>
+<div class="quiz" id="quiz"></div>
+<p>Agora, para pensar com calma:</p>
+<ol>
+<li>Na tabela de pedidos da Aurora, quase todas as linhas têm a situação "faturado". Um índice em <code>situacao</code> ajuda em quais buscas? E se ele guardasse só as linhas em outra situação?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Ajuda a achar as situações raras, "aberto" e "cancelado". Para "faturado", a leitura completa sai mais barata, porque o filtro devolve quase a tabela toda.</p><p>O índice só com as outras linhas existe e se chama índice parcial. No PostgreSQL, basta pôr um <code>WHERE situacao &lt;&gt; 'faturado'</code> no fim do <code>CREATE INDEX</code>. Ele atende as mesmas buscas úteis, ocupa uma fração do espaço e não guarda os pedidos já faturados.</p></details></li>
+<li>No InnoDB, o que acontece com o tamanho dos índices secundários se a chave primária for um texto de 200 bytes?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Todos incham, porque cada entrada de cada índice secundário carrega uma cópia da chave primária. Com 1 milhão de linhas, são uns 200 MB a mais por índice, só de chave repetida. Cabem menos entradas por folha, e a árvore pode ganhar um nível.</p><p>A saída comum é usar um número curto como chave primária e deixar o texto num índice único à parte.</p></details></li>
+<li>Compare um id sequencial e um UUID aleatório como chave de uma tabela em árvore. Onde caem as linhas novas em cada caso? Quantos blocos precisam ficar na memória para gravar rápido?
+<details class="resposta"><summary>Ver uma resposta</summary><p>O id sequencial cai sempre na última folha. Bastam ela e o caminho até ela na memória, e as folhas ficam cheias. O UUID aleatório cai em qualquer folha. Para gravar rápido, quase todas precisariam estar na memória. Quando a árvore não cabe, cada linha nova pode custar uma leitura e uma gravação espalhadas, e as folhas ficam perto de 69% cheias.</p><p>Existe um meio-termo, que vai além do livro: o UUID versão 7 começa pela hora, então os novos caem perto uns dos outros. O id sequencial também tem um custo: com muitas gravações ao mesmo tempo, todas disputam a mesma folha.</p></details></li>
+<li>Uma consulta por data está lenta, e alguém propõe criar um índice. O que você perguntaria antes de aceitar?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Eu começaria por estas:</p><ul><li>O que diz o <code>EXPLAIN</code>? O tempo está mesmo na leitura dessa tabela?</li><li>Quantas linhas o filtro devolve? Um mês de dez anos é pouco. Cinco anos de dez, não.</li><li>Já existe um índice que serviria? Uma função em volta da coluna, como <code>date(criado_em) = ...</code>, impede o uso do índice comum.</li><li>As estatísticas estão em dia?</li><li>Com que frequência a consulta roda, e quanta gravação a tabela recebe? O índice encarece cada <code>INSERT</code> para sempre.</li></ul></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, Silberschatz, Korth e Sudarshan (McGraw-Hill, 7ª edição, 2019). Capítulos 14 (seções 14.2 a 14.5, sobre árvores B+, índices secundários e hash) e 15 (seção 15.3, com o custo de cada caminho e o <em>bitmap index scan</em>).</li>
+<li><span class="tp">Livro</span><a href="https://use-the-index-luke.com/sql/clustering/index-organized-clustered-index"><em>Use The Index, Luke!</em></a>, de Markus Winand. Aberto na web, explica índices para quem escreve SQL. O link leva à parte sobre tabelas guardadas em árvore.</li>
+<li><span class="tp">Docs</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/indexes-types.html">tipos de índice</a>, <a href="https://www.postgresql.org/docs/current/hash-index.html">índice hash por dentro</a>, <a href="https://www.postgresql.org/docs/current/indexes-index-only-scans.html">índices de cobertura</a>, <a href="https://www.postgresql.org/docs/current/indexes-bitmap-scans.html">bitmap</a>, <a href="https://www.postgresql.org/docs/current/runtime-config-query.html">custos do otimizador</a>, <a href="https://www.postgresql.org/docs/current/sql-createindex.html"><code>CREATE INDEX</code> e <code>fillfactor</code></a>, <a href="https://www.postgresql.org/docs/current/sql-reindex.html"><code>REINDEX</code></a> e <a href="https://www.postgresql.org/docs/current/populate.html">carga em lote</a>.</li>
+<li><span class="tp">Docs</span>SQL Server: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/clustered-and-nonclustered-indexes-described?view=sql-server-ver16">índices clusterizados e não clusterizados</a>.</li>
+<li><span class="tp">Docs</span>Bancos analíticos: <a href="https://docs.snowflake.com/en/user-guide/tables-clustering-micropartitions">micropartições do Snowflake</a> e <a href="https://docs.aws.amazon.com/redshift/latest/dg/t_Sorting_data.html">chaves de ordenação do Redshift</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições vêm da mesma bancada da <a href="../paginas-e-memoria/#tamanho">página anterior</a>. Os simuladores, a tabela "Que índice criar" e o caso da Aurora, que é fictício, são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Internos de bancos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+
+<script src="../../../assets/simulador.js"></script>
+<script>
+/* ---------- árvore B+ ---------- */
+// Menor chave que cabe em cada folha, e as chaves guardadas nela. As placas dos nós de cima saem daqui.
+const COMECOS = [0, 15, 28, 40, 50, 60, 70, 80, 90];
+const FOLHAS = [[3, 9], [15, 21], [28, 33], [40, 45], [50, 57], [60, 66], [70, 75], [80, 86], [90, 97]];
+const folhaDe = chave => COMECOS.findLastIndex(c => c <= chave);
+const meio = folha => 36 + folha * 81;
+
+function no(x, y, largura, texto, cor) {
+  return `<rect x="${x - largura / 2}" y="${y}" width="${largura}" height="40" rx="6" fill="${cor ? 'var(--realce)' : 'var(--fundo)'}" stroke="${cor || 'var(--linha)'}" stroke-width="${cor ? 2.5 : 1.5}"/>
+<text x="${x}" y="${y + 26}" font-size="15" text-anchor="middle" font-family="var(--mono)" fill="${cor ? 'var(--texto)' : 'var(--suave)'}">${texto}</text>`;
+}
+function linha(x1, y1, x2, y2, cor, extra = '') {
+  return `<path d="M${x1} ${y1}L${x2} ${y2}" fill="none" stroke="${cor || 'var(--linha)'}" stroke-width="${cor ? 2.5 : 1.5}" ${extra}/>`;
+}
+
+const arvore = calculadora('#a_saida', ['#a_de', '#a_ate'], (de, ate) => {
+  if (de > ate) return 'O começo da faixa não pode ser maior que o fim.';
+  const primeira = folhaDe(de), ultima = folhaDe(ate), galho = Math.floor(primeira / 3), verde = 'var(--verde)';
+  const cor = folha => folha === primeira ? verde : folha > primeira && folha <= ultima ? 'var(--ambar)' : '';
+  const naFaixa = chave => chave >= de && chave <= ate;
+  $('#a_desenho').innerHTML =
+    [0, 1, 2].map(n => linha(360, 48, meio(n * 3 + 1), 92, n === galho && verde)).join('') +
+    FOLHAS.map((_, f) => linha(meio(Math.floor(f / 3) * 3 + 1), 132, meio(f), 178, f === primeira && verde)
+      + (f < 8 ? linha(meio(f) + 34, 198, meio(f) + 47, 198, 'var(--suave)', 'style="stroke-width:1.5" marker-end="url(#ponta)"') : '')).join('') +
+    no(360, 8, 104, `${COMECOS[3]} | ${COMECOS[6]}`, verde) +
+    [0, 1, 2].map(n => no(meio(n * 3 + 1), 92, 104, `${COMECOS[n * 3 + 1]} | ${COMECOS[n * 3 + 2]}`, n === galho && verde)).join('') +
+    FOLHAS.map((chaves, f) => no(meio(f), 178, 66, chaves.map(k =>
+      cor(f) && naFaixa(k) ? `<tspan font-weight="700" fill="${cor(f)}">${k}</tspan>` : k).join(' '), cor(f))).join('');
+  const vizinhas = ultima - primeira, achou = FOLHAS.flat().filter(naFaixa);
+  return `descida: raiz, nó do meio e folha = 3 leituras
+folhas vizinhas = ${vizinhas}
+total = ${3 + vizinhas} de 13 blocos
+${achou.length ? `chaves na faixa: ${achou.join(', ')}` : 'nenhuma chave na faixa, mas só lendo a folha para saber'}`;
+});
+
+/* ---------- hash: 30 alunos, 3 por bloco ---------- */
+const MATRICULAS = [8411, 8629, 8402, 9320, 4111, 4025, 9387, 8794, 4050, 2542, 8316, 5970, 3323, 2485, 9825, 1686, 7490, 8421, 3580, 1245, 9656, 2034, 1975, 1584, 4116, 4963, 1492, 8601, 6345, 8217];
+const MEDIAS = [3, 4, 6, 7, 7, 6, 6, 4, 5, 6, 5, 6, 5, 4, 5, 7, 3, 4, 5, 4, 5, 5, 4, 5, 6, 5, 4, 5, 3, 6];
+calculadora('#h_saida', ['#h_chave', '#h_n'], (repete, n) => {
+  const buckets = Array.from({ length: n }, () => []);
+  (repete ? MEDIAS : MATRICULAS).forEach(chave => buckets[chave % n].push(chave));
+  let extras = 0;
+  $('#h_baldes').innerHTML = buckets.map((chaves, i) => {
+    const blocos = [];
+    for (let j = 0; j < Math.max(1, chaves.length); j += 3) blocos.push(`[${chaves.slice(j, j + 3).join(' ')}]`);
+    extras += blocos.length - 1;
+    return `${String(i).padStart(2)}  ${blocos[0]}<span class="c">${blocos.slice(1).map(b => ` → ${b}`).join('')}</span>`;
+  }).join('\n');
+  return `30 alunos em ${n} buckets = ${n + extras} blocos, ${extras} de overflow`;
+});
+
+/* ---------- seletividade ---------- */
+const BLOCOS = 907, ALUNOS = 20000;
+// Em que bloco está cada aluno: embaralhado sempre do mesmo jeito, para a conta se repetir.
+const blocoDe = Array.from({ length: ALUNOS }, (_, i) => i % BLOCOS);
+for (let i = ALUNOS - 1, sorteio = 7; i > 0; i--) {
+  sorteio = sorteio * 48271 % 2147483647;
+  const j = sorteio % (i + 1);
+  [blocoDe[i], blocoDe[j]] = [blocoDe[j], blocoDe[i]];
+}
+const CUSTOS = [{ salto: 0, leitura: 1, unidade: 'blocos' }, { salto: 4, leitura: 0.1, unidade: 'ms' },
+  { salto: 0.09, leitura: 0.01, unidade: 'ms' }, { salto: 3, leitura: 1, unidade: 'unidades de custo' }];
+calculadora('#s_saida', ['#s_fracao', '#s_disco'], (posicao, disco) => {
+  const alunos = Math.round(ALUNOS * 0.0005 * 1000 ** (posicao / 100)), tocados = new Set(blocoDe.slice(0, alunos));
+  let dentro = '', fora = '';
+  for (let b = 0; b < BLOCOS; b++) {
+    const quadrado = `M${b % 48 * 15 + 1} ${Math.floor(b / 48) * 15 + 1}h12v12h-12z`;
+    if (tocados.has(b)) dentro += quadrado; else fora += quadrado;
+  }
+  $('#s_dentro').setAttribute('d', dentro);
+  $('#s_fora').setAttribute('d', fora);
+  const { salto, leitura, unidade } = CUSTOS[disco], indice = alunos * (salto + leitura), completa = salto + BLOCOS * leitura;
+  const empate = Math.ceil(completa / (salto + leitura)) - 1;
+  return `${fmt(alunos)} alunos (${fmt(alunos / ALUNOS * 100, 2)}%), espalhados por ${fmt(tocados.size)} dos ${BLOCOS} blocos
+índice: ${fmt(indice, 1)} ${unidade}
+leitura completa: ${fmt(completa, 1)} ${unidade}
+${indice < completa ? 'o índice sai mais barato' : 'ler tudo sai mais barato'}
+o índice ganha até ${fmt(empate)} alunos (${fmt(empate / ALUNOS * 100, 2)}%)`;
+});
+
+quiz('#quiz', [
+  ['Qual destas estruturas não ajuda a achar <code>media &gt; 9</code>?',
+    ['Árvore B+ pela média', 'Índice secundário em árvore, na média', 'Hash pela média'], 2, 'O hash não guarda ordem. Médias vizinhas caem em buckets sem relação, e só resta ler todos.'],
+  ['Por que a árvore B+ ocupou 45% mais blocos que o heap, com os mesmos alunos?',
+    ['As linhas ficam maiores na árvore', 'As folhas se dividem e sobra espaço vazio', 'Cada linha é guardada duas vezes'], 1, 'Cada divisão deixa duas folhas pela metade. Com inserções aleatórias, elas ficaram 69% cheias, em média.'],
+  ['O filtro devolve metade da tabela, e existe um índice nessa coluna. O que o banco deve fazer?',
+    ['Usar o índice', 'Ler a tabela inteira', 'Criar outro índice'], 1, 'São saltos demais. Um bom otimizador ignora o índice, e está certo.'],
+  ['Saíram 20% dos alunos e entraram outros tantos. Qual estrutura não cresceu?',
+    ['Heap', 'Hash por matrícula', 'Árvore B+ por matrícula'], 0, 'No heap, a linha nova entra em qualquer buraco. Nas outras, ela tem lugar certo.'],
+]);
+</script>
+</body>
+</html>

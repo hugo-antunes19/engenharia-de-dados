@@ -70,6 +70,8 @@ Peças prontas em `assets/pagina.css`:
 | `.quadros` | passo a passo tocado com botões: `<figure class="fig quadros">` com um `<div class="palco">` e um `<div>` por quadro. Precisa de `assets/quadros.js`; sem ele, os quadros aparecem empilhados |
 | `.questao` | pergunta de múltipla escolha, com `.certa` na alternativa correta e a explicação de cada uma em `<small>` |
 | `.desafio` | exercício aberto, com a resolução em `<details class="resposta">` |
+| `.simulador` com `.campos` e `.resultado` | simulador ou calculadora; os limites dos campos vão no HTML (`required`, `min`, `max`) e `assets/simulador.js` confere antes de calcular |
+| `.quiz` | formato antigo de múltipla escolha, ainda em três aulas de Internos de bancos (nas novas, use `.questao`), montado por `quiz()` em `assets/simulador.js` |
 | `.soon` | "em breve" |
 
 Em SVG, use as variáveis nos atributos (`fill="var(--texto)"`) para o desenho acompanhar o fundo claro e o escuro.

@@ -41,9 +41,9 @@
 <div class="tw"><table>
 <tr><th>O que se ouve</th><th>O que está por trás</th></tr>
 <tr><td><strong>"A consulta era rápida e ficou lenta de ontem para hoje"</strong></td><td>O banco trocou de plano: <a href="otimizador/">Otimizador</a></td></tr>
-<tr><td><strong>"Criei o índice, e ele não usa"</strong></td><td>A conta diz que ler tudo é mais barato: <a href="indexacao-e-consultas/">Indexação</a></td></tr>
-<tr><td><strong>"A carga trava quem está vendendo"</strong></td><td>Leitura e gravação disputando as mesmas linhas: <a href="transacoes-concorrencia-recuperacao/#concorrencia">Concorrência</a></td></tr>
-<tr><td><strong>"O servidor caiu. Perdemos alguma coisa?"</strong></td><td>O registro de mudanças responde: <a href="transacoes-concorrencia-recuperacao/#recuperacao">Recuperação</a></td></tr>
+<tr><td><strong>"Criei o índice, e ele não usa"</strong></td><td>A conta diz que ler tudo é mais barato: <a href="indexacao/">Indexação</a></td></tr>
+<tr><td><strong>"A carga trava quem está vendendo"</strong></td><td>Leitura e gravação disputando as mesmas linhas: <a href="concorrencia/">Concorrência</a></td></tr>
+<tr><td><strong>"O servidor caiu. Perdemos alguma coisa?"</strong></td><td>O registro de mudanças responde: <a href="recuperacao/">Recuperação</a></td></tr>
 <tr><td><strong>"Gravar está cada vez mais devagar"</strong></td><td>Chaves fora de ordem espalhadas pelo disco: <a href="lsm/">Árvores LSM</a></td></tr>
 </table></div>
 <p>Conhecer o mecanismo encurta a procura. Quem sabe que o banco lê páginas, e não linhas, entende por que buscar uma coluna de uma tabela larga custa tanto quanto buscar todas. Quem sabe que ele estima antes de executar desconfia da estimativa antes de pedir um servidor novo.</p>
@@ -77,11 +77,11 @@
 <p>Uma página que já está na memória custa cerca de 0,1 microssegundo. Num SSD, custa perto de 100 microssegundos, mil vezes mais, como mostra a aula de <a href="../armazenamento/disco-e-memoria/">disco e memória</a>. Com isso dá para prever a ordem de grandeza de uma consulta antes de rodá-la.</p>
 <p>Uma tabela de 40&nbsp;mil páginas, lida inteira num SSD que atende uma página por vez, levaria 4&nbsp;segundos. Se tudo estiver na memória, 4 milésimos. Se um índice reduzir as leituras a 50 páginas, são 5 milésimos mesmo com o disco. As contas reais ficam melhores que essas, porque o disco atende vários pedidos juntos e adianta as páginas seguintes. A proporção entre os três casos se mantém, e é ela que orienta a decisão.</p>
 <p>Isso também explica um engano comum em testes. A segunda execução de uma consulta costuma ser mais rápida, porque as páginas já estão na memória. Quem cria um índice entre a primeira e a segunda e compara os tempos atribui ao índice o que foi obra da memória. Rode três vezes de cada jeito e compare as últimas.</p>
-<p>Quatro aulas cobrem esse caminho. <a href="indexacao-e-consultas/#buffer">Páginas e memória</a> mostra como o banco decide o que manter na memória e o que expulsar. <a href="indexacao-e-consultas/">Indexação</a> explica a árvore B+ e o hash, as estruturas que levam direto à página certa. <a href="indexacao-e-consultas/#sel">Processamento de consultas</a> trata de ordenar e juntar tabelas que não cabem na memória. <a href="otimizador/">Otimizador</a> mostra como o banco escolhe entre tudo isso, e quando escolhe mal.</p>
+<p>Quatro aulas cobrem esse caminho. <a href="paginas-e-memoria/">Páginas e memória</a> mostra como o banco decide o que manter na memória e o que expulsar. <a href="indexacao/">Indexação</a> explica a árvore B+ e o hash, as estruturas que levam direto à página certa. <a href="consultas/">Processamento de consultas</a> trata de ordenar e juntar tabelas que não cabem na memória. <a href="otimizador/">Otimizador</a> mostra como o banco escolhe entre tudo isso, e quando escolhe mal.</p>
 <h2 id="gravacao">O caminho de uma gravação</h2>
 <p>Gravar tem um problema que ler não tem: a energia pode acabar no meio. O banco promete duas coisas que parecem se contradizer: responder rápido, sem esperar o disco arrumar tudo, e não perder nada depois do "confirmado".</p>
-<p>A solução está em separar duas gravações. A primeira é uma anotação no <strong>registro de mudanças</strong> (WAL), um arquivo que só cresce e por isso é rápido de escrever. O banco espera essa anotação chegar ao disco e responde "confirmado". A segunda, na página da tabela, acontece mais tarde, em lote. Se a máquina cair entre as duas, o banco relê o registro ao voltar e refaz o que faltava. É o assunto de <a href="transacoes-concorrencia-recuperacao/#recuperacao">Recuperação e WAL</a>.</p>
-<p>O outro cuidado é com várias mudanças que precisam valer juntas, como baixar o estoque e criar o pedido. Agrupá-las é o papel da <strong>transação</strong>, e as garantias que ela dá estão em <a href="transacoes-concorrencia-recuperacao/">Transações e ACID</a>. Quando duas transações mexem nas mesmas linhas, entra <a href="transacoes-concorrencia-recuperacao/#concorrencia">Concorrência e MVCC</a>: bancos atuais guardam mais de uma versão de cada linha, para que quem lê não precise esperar quem grava.</p>
+<p>A solução está em separar duas gravações. A primeira é uma anotação no <strong>registro de mudanças</strong> (WAL), um arquivo que só cresce e por isso é rápido de escrever. O banco espera essa anotação chegar ao disco e responde "confirmado". A segunda, na página da tabela, acontece mais tarde, em lote. Se a máquina cair entre as duas, o banco relê o registro ao voltar e refaz o que faltava. É o assunto de <a href="recuperacao/">Recuperação e WAL</a>.</p>
+<p>O outro cuidado é com várias mudanças que precisam valer juntas, como baixar o estoque e criar o pedido. Agrupá-las é o papel da <strong>transação</strong>, e as garantias que ela dá estão em <a href="transacoes/">Transações e ACID</a>. Quando duas transações mexem nas mesmas linhas, entra <a href="concorrencia/">Concorrência e MVCC</a>: bancos atuais guardam mais de uma versão de cada linha, para que quem lê não precise esperar quem grava.</p>
 <p>O último passo é onde a linha fica. A árvore B+ a coloca no lugar definitivo, regravando uma página. A <a href="lsm/">árvore LSM</a> a põe na memória e despeja arquivos ordenados depois. Com chaves fora de ordem, medimos uma diferença de 27 vezes no volume gravado.</p>
 <h2 id="precos">O preço de cada peça</h2>
 <p>Nenhuma dessas ideias é de graça, e a maioria das discussões sobre desempenho é sobre qual preço pagar:</p>
@@ -101,17 +101,17 @@
 <h2 id="ordem">Por onde começar</h2>
 <div class="tw"><table>
 <tr><th>Assunto</th><th>A pergunta que ele responde</th></tr>
-<tr><td><strong><a href="indexacao-e-consultas/#buffer">Páginas e memória</a></strong></td><td>O que o banco lê de cada vez, e o que ele guarda?</td></tr>
-<tr><td><strong><a href="indexacao-e-consultas/">Indexação</a></strong></td><td>Como achar uma linha sem ler todas?</td></tr>
-<tr><td><strong><a href="indexacao-e-consultas/#sel">Processamento de consultas</a></strong></td><td>Como juntar tabelas maiores que a memória?</td></tr>
+<tr><td><strong><a href="paginas-e-memoria/">Páginas e memória</a></strong></td><td>O que o banco lê de cada vez, e o que ele guarda?</td></tr>
+<tr><td><strong><a href="indexacao/">Indexação</a></strong></td><td>Como achar uma linha sem ler todas?</td></tr>
+<tr><td><strong><a href="consultas/">Processamento de consultas</a></strong></td><td>Como juntar tabelas maiores que a memória?</td></tr>
 <tr><td><strong><a href="otimizador/">Otimizador</a></strong></td><td>Quem escolhe o caminho, e por que erra?</td></tr>
-<tr><td><strong><a href="transacoes-concorrencia-recuperacao/">Transações e ACID</a></strong></td><td>O que "tudo ou nada" garante?</td></tr>
-<tr><td><strong><a href="transacoes-concorrencia-recuperacao/#concorrencia">Concorrência e MVCC</a></strong></td><td>Como mil pessoas usam a mesma tabela?</td></tr>
-<tr><td><strong><a href="transacoes-concorrencia-recuperacao/#recuperacao">Recuperação e WAL</a></strong></td><td>O que sobra depois de uma queda?</td></tr>
+<tr><td><strong><a href="transacoes/">Transações e ACID</a></strong></td><td>O que "tudo ou nada" garante?</td></tr>
+<tr><td><strong><a href="concorrencia/">Concorrência e MVCC</a></strong></td><td>Como mil pessoas usam a mesma tabela?</td></tr>
+<tr><td><strong><a href="recuperacao/">Recuperação e WAL</a></strong></td><td>O que sobra depois de uma queda?</td></tr>
 <tr><td><strong><a href="lsm/">Árvores LSM</a></strong></td><td>Como aguentar muito mais gravação?</td></tr>
 </table></div>
 <p>Quem escreve consultas ganha mais com Indexação e Otimizador, nessa ordem. Quem escreve cargas deve incluir Transações e Concorrência, porque uma carga é uma gravação grande no meio do trabalho dos outros. Páginas e memória ajuda em todas, e LSM pode ficar para quando um banco desses aparecer.</p>
-<p>As aulas de páginas, indexação e consultas estão numa página só, longa, com simuladores e um experimento completo que compara oito formas de organizar as mesmas tabelas. As de transações, concorrência e recuperação estão em outra, em perguntas e respostas curtas. As duas nasceram de trabalhos de faculdade e vão mais fundo do que o resto do site. Dá para ir direto ao trecho de cada assunto pelos links acima.</p>
+<p>As aulas de páginas, indexação e consultas têm simuladores e usam os números de um experimento feito com o banco de uma universidade. As de transações, concorrência e recuperação voltam à Aurora.</p>
 <div class="nota"><b>Aprenda a ler um plano antes de aprender o décimo tipo de índice.</b> <code>EXPLAIN</code> mostra, no seu banco e com os seus dados, qual das ideias deste tema está em jogo. <em>(opinião deste site)</em></div>
 
 <h2 id="aurora">Na Aurora: por que o ERP travou</h2>
@@ -163,8 +163,8 @@
 <p><strong>4. Diagnóstico em cinco frases.</strong> Um colega escreve: "o painel das 8h demora 9&nbsp;minutos às segundas e 20&nbsp;segundos nos outros dias. No domingo à noite roda uma carga que troca metade da tabela." Liste três explicações possíveis, dizendo em que aula deste tema cada uma está e como confirmar.</p>
 <details class="resposta"><summary>Ver a resolução</summary>
 <p><strong>Estatística velha</strong> (<a href="otimizador/">Otimizador</a>). Metade da tabela mudou, e o resumo ainda descreve a versão anterior. Para confirmar, compare o estimado e o real com <code>EXPLAIN ANALYZE</code> numa segunda. Se for isso, um <code>ANALYZE</code> no fim da carga resolve.</p>
-<p><strong>Memória fria</strong> (<a href="indexacao-e-consultas/#buffer">Páginas e memória</a>). A carga trouxe páginas novas e expulsou as que o painel usa. Para confirmar, rode o painel duas vezes seguidas na segunda: se a segunda vez levar 20&nbsp;segundos, faltavam páginas na memória. Uma consulta de aquecimento depois da carga esconde o problema.</p>
-<p><strong>Versões mortas</strong> (<a href="transacoes-concorrencia-recuperacao/#concorrencia">Concorrência e MVCC</a>). Trocar metade das linhas deixou as antigas ocupando espaço, e o painel passa por elas. Para confirmar, compare o tamanho da tabela antes e depois da carga. A faxina, chamada <code>VACUUM</code> no PostgreSQL, libera o espaço.</p>
+<p><strong>Memória fria</strong> (<a href="paginas-e-memoria/">Páginas e memória</a>). A carga trouxe páginas novas e expulsou as que o painel usa. Para confirmar, rode o painel duas vezes seguidas na segunda: se a segunda vez levar 20&nbsp;segundos, faltavam páginas na memória. Uma consulta de aquecimento depois da carga esconde o problema.</p>
+<p><strong>Versões mortas</strong> (<a href="concorrencia/">Concorrência e MVCC</a>). Trocar metade das linhas deixou as antigas ocupando espaço, e o painel passa por elas. Para confirmar, compare o tamanho da tabela antes e depois da carga. A faxina, chamada <code>VACUUM</code> no PostgreSQL, libera o espaço.</p>
 <p>As três podem acontecer juntas. A primeira é a mais barata de testar, e o salto de 27 vezes combina com troca de plano.</p>
 </details>
 </div>

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Concorrência e MVCC: como muita gente lê e grava ao mesmo tempo</title>
+<meta name="description" content="Locks, bloqueio em duas fases, deadlock, fantasma, MVCC, snapshot isolation e write skew com o exemplo de uma distribuidora, e o que consultas longas de um pipeline custam ao banco de origem.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#locks">Locks: pedir antes de usar</a></li>
+    <li><a href="#duas-fases">A hora certa de soltar</a></li>
+    <li><a href="#granularidade">O que travar</a></li>
+    <li><a href="#mvcc">MVCC: guardar versões</a></li>
+    <li><a href="#snapshot">Snapshot isolation e write skew</a></li>
+    <li><a href="#familias">Quatro famílias, lado a lado</a></li>
+    <li><a href="#pipeline">O custo para um pipeline</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · Concorrência e MVCC</div>
+<h1>Concorrência e MVCC: como muita gente lê e grava ao mesmo tempo</h1>
+<p class="lead">Duas pessoas fecham vendas enquanto um relatório soma o total do dia, tudo no mesmo segundo. O banco precisa impedir que uma operação estrague a outra sem pôr todas em fila. Há dois caminhos principais: fazer esperar quem pode causar conflito, com locks, ou guardar versões antigas das linhas para quem ainda está lendo, com MVCC.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="locks">Locks: pedir antes de usar</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. Os representantes fecham os pedidos no ERP, o sistema de gestão. Aqui ele aparece simplificado, com três tabelas: <code>estoque</code>, <code>pedidos</code> e <code>contas</code>, que guarda o saldo de cada cliente e o da própria Aurora.</p>
+<p>Em <a href="../transacoes/">Transações e ACID</a>, os representantes Ivone e Cícero leram <code>quantidade = 1</code> ao mesmo tempo e venderam a mesma caixa de batata congelada. A defesa mais direta é fazer Cícero esperar Ivone terminar. Para isso existe o <strong>lock</strong> (bloqueio): antes de usar um item, a transação pede ao banco um lock sobre ele. Se outra transação já tem um lock incompatível, ela espera.</p>
+<p>São dois tipos básicos:</p>
+<ul>
+<li><strong>Compartilhado</strong> (<em>shared</em>, S), para ler. Várias transações podem ter o S do mesmo item.</li>
+<li><strong>Exclusivo</strong> (<em>exclusive</em>, X), para gravar. Só uma transação o tem, e enquanto isso ninguém mais consegue S nem X sobre o item.</li>
+</ul>
+<p>Pedir o lock não basta. Se ele for solto cedo demais, o erro volta. Suponha que o mercado que comprou de Ivone tenha R$&nbsp;500 de saldo e a Aurora, R$&nbsp;3.000. Durante o pagamento de R$&nbsp;120, um relatório soma as duas contas. A cada passo, a transação pega o lock, usa o saldo e solta:</p>
+<pre class="trace">pagamento  X mercado  500 → 380
+relatório  S mercado  lê 380
+relatório  S Aurora   lê 3.000
+<span class="c">relatório  soma 3.380, não 3.500</span>
+pagamento  X Aurora   3.000 → 3.120</pre>
+<p>Cada conta estava protegida enquanto era usada, e mesmo assim sumiram R$&nbsp;120 da soma. Faltou uma regra sobre a hora de soltar.</p>
+
+<h2 id="duas-fases">2PL: a hora certa de soltar</h2>
+<p>A regra se chama <strong>bloqueio em duas fases</strong> (<em>two-phase locking</em>, 2PL): depois de soltar o primeiro lock, a transação não pode pedir mais nenhum. Na primeira fase ela só acumula; na segunda, só libera. O pagamento teria de pegar o lock da conta da Aurora antes de soltar o da conta do mercado. Com isso, o relatório só leria o saldo da Aurora já com os R$&nbsp;120. Quando todas as transações seguem essa regra, a execução é sempre serializável por conflito.</p>
+<p>Duas variantes tornam a regra mais segura quando alguém aborta. O 2PL <strong>estrito</strong> (<em>strict</em>) segura os locks exclusivos até o fim da transação, para ninguém ler dado ainda não efetivado. O <strong>rigoroso</strong> (<em>rigorous</em>) segura todos. Segundo Silberschatz, as duas são muito usadas em bancos comerciais.</p>
+<div class="nota"><b>De fábrica, a regra pode ser mais frouxa:</b> no SQL Server, o nível padrão é <code>READ COMMITTED</code>. Ele segura até o fim o lock de gravação, mas solta o de leitura logo depois de ler. Uma soma longa ainda pode misturar valores de antes e de depois de um pagamento. Para manter também o de leitura, é preciso subir para <code>REPEATABLE READ</code>. Silberschatz descreve a mesma ideia com o nome de <em>cursor stability</em> e diz que ela é muito usada.</div>
+
+<h3>Quando um espera o outro</h3>
+<p>O 2PL não evita o <strong>deadlock</strong> (impasse). O pagamento trava a conta do mercado e pede a da Aurora. No mesmo instante, um estorno trava a conta da Aurora e pede a do mercado. Nenhum dos dois anda.</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 206" role="img" aria-labelledby="dead-t">
+<title id="dead-t">Deadlock: o pagamento segura a conta do mercado e espera a da Aurora, enquanto o estorno segura a conta da Aurora e espera a do mercado</title>
+<defs>
+  <marker id="dead-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
+  <marker id="dead-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--vermelho)"/></marker>
+</defs>
+<g font-family="var(--letra)" text-anchor="middle">
+  <g fill="var(--fundo)" stroke="var(--linha)" stroke-width="1.5">
+    <rect x="10" y="73" width="160" height="60" rx="8"/>
+    <rect x="550" y="73" width="160" height="60" rx="8"/>
+  </g>
+  <g fill="var(--realce)" stroke="var(--suave)" stroke-width="1.5">
+    <rect x="285" y="10" width="150" height="50" rx="8"/>
+    <rect x="285" y="146" width="150" height="50" rx="8"/>
+  </g>
+  <g font-size="15" font-weight="700" fill="var(--texto)">
+    <text x="90" y="99">pagamento</text>
+    <text x="630" y="99">estorno</text>
+    <text x="360" y="40">conta do mercado</text>
+    <text x="360" y="176">conta da Aurora</text>
+  </g>
+  <g font-size="14" fill="var(--suave)">
+    <text x="90" y="119">mercado → Aurora</text>
+    <text x="630" y="119">Aurora → mercado</text>
+  </g>
+  <g fill="none" stroke="var(--verde)" stroke-width="2">
+    <path d="M172 86 L281 42" marker-end="url(#dead-v)"/>
+    <path d="M548 120 L439 164" marker-end="url(#dead-v)"/>
+  </g>
+  <g fill="none" stroke="var(--vermelho)" stroke-width="2" stroke-dasharray="6 4">
+    <path d="M172 120 L281 164" marker-end="url(#dead-r)"/>
+    <path d="M548 86 L439 42" marker-end="url(#dead-r)"/>
+  </g>
+  <g font-size="14" font-weight="600">
+    <text x="212" y="52" fill="var(--verde)">segura</text>
+    <text x="508" y="164" fill="var(--verde)">segura</text>
+    <text x="212" y="164" fill="var(--vermelho)">espera</text>
+    <text x="508" y="52" fill="var(--vermelho)">espera</text>
+  </g>
+</g>
+</svg>
+<figcaption>Linha cheia: lock que a transação já tem. Tracejada: lock que ela espera. Seguindo as esperas, volta-se ao ponto de partida.</figcaption>
+</figure>
+<p>Em geral, o banco detecta e resolve. Ele monta um grafo de quem espera quem, procura um ciclo, escolhe uma transação como vítima e a desfaz. A aplicação recebe um erro e precisa executar aquela transação de novo. Também dá para prevenir, pedindo os locks sempre na mesma ordem, por exemplo pelo número da conta. É a defesa que o manual do PostgreSQL recomenda.</p>
+
+<h2 id="granularidade">O que travar: linha, tabela e a linha que ainda não existe</h2>
+<p>O item travado pode ser uma linha, uma página ou a tabela inteira. Esse tamanho se chama <strong>granularidade</strong>. Travar linhas deixa mais gente trabalhar ao mesmo tempo, mas uma carga que altera um milhão de linhas pode precisar de um milhão de locks. Travar a tabela custa um lock só, e todos os outros esperam.</p>
+<p>Para misturar os dois tamanhos, quem trava uma linha antes deixa um aviso na tabela, o <strong>lock de intenção</strong> (<em>intention lock</em>), que diz "há linhas travadas aqui dentro". Quem quer a tabela inteira olha só o aviso, sem procurar linha por linha. Alguns bancos ainda trocam muitos locks pequenos por um grande, o que se chama <em>lock escalation</em>. No SQL Server, isso pode ocorrer quando um comando chega a 5.000 locks na mesma tabela. É assim que uma carga grande pode parar o sistema que usa a tabela.</p>
+<p>Travar linhas tem um ponto cego: a linha que ainda não existe. O relatório conta os pedidos de hoje e trava cada um deles. Ivone fecha um pedido novo, que ninguém tinha travado, e a segunda contagem dá outro número. É o <strong>fantasma</strong> (<em>phantom</em>).</p>
+<p>A saída é travar também o lugar onde a linha nova entraria. Se há um índice pelo dia do pedido, quem busca trava aquele trecho do índice, e quem insere precisa passar por ele. Uma forma de fazer isso é travar as chaves encontradas e também a seguinte (<em>next-key locking</em>). O SQL Server trava trechos do índice no nível <code>SERIALIZABLE</code>. O InnoDB, do MySQL e do MariaDB, já faz isso em <code>REPEATABLE READ</code>, nos comandos que alteram ou travam linhas.</p>
+<div class="nota"><b>E o próprio índice?</b> Toda busca passa pela raiz da <a href="../indexacao/#arvore">árvore B+</a>. Se os locks dos nós durassem até o commit, o índice viraria um gargalo. Por isso eles não seguem o 2PL e duram só instantes. No <em>crabbing</em> (andar de caranguejo), a busca trava o nó filho e solta o pai em seguida. Se uma inserção divide a folha, é preciso travar de novo para cima. Outra variante conhecida só solta o pai quando o filho está seguro, isto é, sem risco de se dividir.</div>
+
+<h2 id="mvcc">MVCC: guardar versões em vez de esperar</h2>
+<p>Com locks, quem lê e quem grava esperam um pelo outro. Um relatório que lê todos os pedidos e segura os locks até o fim atrasa quem está vendendo. O <strong>controle de concorrência multiversão</strong> (<em>multiversion concurrency control</em>, MVCC) evita essa espera com uma mudança: gravar não apaga o valor antigo, cria uma versão nova da linha. Quem já estava lendo continua na versão anterior.</p>
+<p>Cada leitura usa um <strong>snapshot</strong> (fotografia), o conjunto do que estava efetivado em certo instante. Suponha que havia duas caixas de batata, que Lúcia, também representante, vendeu uma às 10:02 e que Ivone vendeu a última às 10:07. No desenho, siga a linha tracejada de cada leitor até a faixa de cima: a versão que ela toca é a que ele vê.</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 320" role="img" aria-labelledby="mv-t">
+<title id="mv-t">Versões da linha da batata ao longo do tempo e o que três leitores enxergam: o relatório aberto às 10:00 vê 2, Cícero às 10:04 vê 1 e uma consulta das 10:09 vê 0</title>
+<defs>
+  <marker id="mv-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--suave)"/></marker>
+</defs>
+<g font-family="var(--letra)">
+  <!-- instantes das vendas -->
+  <g font-size="14" fill="var(--suave)" text-anchor="middle">
+    <text x="240" y="22">10:02, venda de Lúcia</text>
+    <text x="465" y="22">10:07, venda de Ivone</text>
+  </g>
+  <g stroke="var(--suave)" stroke-width="1.5">
+    <path d="M240 30 L240 46"/><path d="M465 30 L465 46"/>
+  </g>
+
+  <!-- versões da linha -->
+  <g stroke="var(--verde)" stroke-width="2">
+    <rect x="124" y="46" width="116" height="50" fill="var(--fundo)"/>
+    <rect x="240" y="46" width="225" height="50" fill="var(--fundo)"/>
+    <rect x="465" y="46" width="241" height="50" fill="var(--realce)"/>
+  </g>
+  <g font-size="14" font-weight="700" fill="var(--texto)" text-anchor="middle">
+    <text x="182" y="64">versão 1</text>
+    <text x="352" y="64">versão 2</text>
+    <text x="585" y="64">versão 3, a atual</text>
+  </g>
+  <g font-size="14" fill="var(--texto)" text-anchor="middle">
+    <text x="182" y="82">quantidade 2</text>
+    <text x="352" y="82">quantidade 1</text>
+    <text x="585" y="82">quantidade 0</text>
+  </g>
+
+  <!-- instante da foto de cada leitor -->
+  <g stroke="var(--ambar)" stroke-width="1.8" stroke-dasharray="5 4">
+    <path d="M555 98 L555 124"/>
+    <path d="M330 98 L330 178"/>
+    <path d="M150 98 L150 232"/>
+  </g>
+  <g fill="var(--ambar)">
+    <circle cx="555" cy="96" r="5"/><circle cx="330" cy="96" r="5"/><circle cx="150" cy="96" r="5"/>
+  </g>
+
+  <!-- leitores -->
+  <g fill="var(--fundo)" stroke="var(--ambar)" stroke-width="1.8">
+    <rect x="555" y="124" width="151" height="38" rx="6"/>
+    <rect x="330" y="178" width="180" height="38" rx="6"/>
+    <rect x="150" y="232" width="556" height="38" rx="6"/>
+  </g>
+  <g font-size="14" fill="var(--texto)">
+    <text x="566" y="148">vê 0, foto das 10:09</text>
+    <text x="342" y="202">vê 1, foto das 10:04</text>
+    <text x="162" y="256">vê 2 do começo ao fim, com a foto das 10:00</text>
+  </g>
+  <g font-size="14.5" font-weight="700" fill="var(--texto)">
+    <text x="10" y="64">linha da</text><text x="10" y="82">batata</text>
+    <text x="10" y="148">consulta nova</text>
+    <text x="10" y="202">Cícero</text>
+    <text x="10" y="256">relatório</text>
+  </g>
+
+  <text x="10" y="306" font-size="14" fill="var(--suave)">tempo</text>
+  <path d="M60 301 L704 301" fill="none" stroke="var(--suave)" stroke-width="1.5" marker-end="url(#mv-s)"/>
+</g>
+</svg>
+<figcaption>Três leitores, três respostas, todas coerentes com o momento da foto. A versão 1 não pode ser apagada enquanto o relatório não terminar.</figcaption>
+</figure>
+<p>Com isso, leitura não bloqueia gravação, e gravação não bloqueia leitura. Duas gravações na mesma linha continuam em conflito, e a segunda espera. Por isso os bancos com MVCC também usam locks.</p>
+<p>No PostgreSQL, a diferença entre dois níveis de isolamento é a hora da foto. Em <code>READ COMMITTED</code>, cada comando tira a sua. Em <code>REPEATABLE READ</code>, a transação inteira usa uma só, tirada no primeiro comando.</p>
+<p>O lugar das versões antigas também varia. O PostgreSQL as deixa na própria tabela. MySQL, MariaDB e Oracle as remontam a partir de um registro de valores antigos, o <em>undo</em>. No SQL Server, o uso de versões é opcional, e elas ficam numa área separada.</p>
+
+<h2 id="snapshot">Snapshot isolation e o que ela deixa passar</h2>
+<p>Com versões, dá para oferecer um nível forte sem travar leituras. Na <strong>snapshot isolation</strong> (isolamento por fotografia), a transação lê sempre do mesmo snapshot. Quando ela grava, o banco confere se alguém alterou a mesma linha depois da foto. Se alterou, a transação é abortada. A atualização perdida desaparece: Ivone vende a última caixa, e Cícero recebe um erro.</p>
+<p>É assim que funciona o <code>REPEATABLE READ</code> do PostgreSQL. Ele também não mostra fantasmas, embora o padrão SQL os permita nesse nível.</p>
+<p>Ainda assim, não é serializável. A falha conhecida se chama <strong>write skew</strong> (distorção de escrita). Suponha que a Aurora guarde a batata em dois depósitos, A e B, com uma caixa em cada, e siga uma regra: somando os dois, sempre sobra pelo menos uma, para trocar mercadoria avariada.</p>
+<pre class="trace">           Ivone        Cícero
+lê A e B   1 + 1 = 2    1 + 1 = 2
+confere    sobra 1, ok  sobra 1, ok
+grava      A = 0        B = 0
+commit     ok           ok
+<span class="c">resultado  A + B = 0, regra violada</span></pre>
+<p>Cada transação gravou numa linha diferente, então o banco não viu conflito. Em qualquer ordem serial, o segundo pedido encontraria uma caixa só e seria recusado. Há dois remédios usuais:</p>
+<ul>
+<li><strong>SSI</strong> (<em>serializable snapshot isolation</em>), o nível <code>SERIALIZABLE</code> do PostgreSQL. As leituras continuam sem bloquear ninguém, mas o banco observa quem leu o que outro alterou e aborta uma transação quando a combinação pode formar um ciclo. Às vezes aborta sem necessidade. Quem usa precisa repetir a transação inteira ao receber o erro <code>40001</code>.</li>
+<li><strong>Travar o que foi lido</strong>, com <code>SELECT ... FOR UPDATE</code>. Os dois pedidos passam a disputar as mesmas linhas, e o segundo espera o primeiro.</li>
+</ul>
+<div class="nota"><b>O nome engana:</b> no Oracle, o nível <code>SERIALIZABLE</code> é snapshot isolation, e o write skew passa. No PostgreSQL também era assim antes da versão 9.1.</div>
+
+<h2 id="familias">Quatro famílias, lado a lado</h2>
+<p>Bloqueio e versões são duas das quatro famílias que o livro de Silberschatz descreve. As outras duas evitam a espera: deixam a transação seguir e abortam quem entrou em conflito.</p>
+<div class="tw"><table>
+<tr><th>Família</th><th>Ideia</th><th>No conflito</th><th>Vai bem com</th><th>Cuidado</th></tr>
+<tr><td><strong>Bloqueio</strong> (2PL)</td><td>Pedir o lock antes de usar</td><td>Espera</td><td>Muita disputa pelas mesmas linhas</td><td>Deadlock; leitura e gravação se atrasam</td></tr>
+<tr><td><strong>Timestamp</strong> (marca de tempo)</td><td>Cada transação recebe um número ao começar, e as operações seguem essa ordem</td><td>Aborta quem chegou tarde e recomeça</td><td>Transações curtas</td><td>Não há deadlock, mas uma transação longa pode recomeçar muitas vezes</td></tr>
+<tr><td><strong>Validação</strong>, ou otimista</td><td>Trabalhar numa cópia e conferir no fim</td><td>Aborta no fim</td><td>Muita leitura e pouco conflito</td><td>Trabalho perdido quando o conflito é comum</td></tr>
+<tr><td><strong>MVCC</strong></td><td>Guardar versões da linha</td><td>Quem lê usa a versão antiga; quem grava espera ou aborta</td><td>Leitura longa ao lado de gravação curta</td><td>Versões ocupam espaço, e snapshot isolation não é serializável</td></tr>
+</table></div>
+<p>A divisão ajuda a estudar, mas os bancos combinam as famílias. PostgreSQL, Oracle, MySQL e MariaDB leem por versões e gravam com locks. O SQL Server faz o mesmo com a opção <code>READ_COMMITTED_SNAPSHOT</code>, que vem desligada no servidor instalado e ligada no Azure SQL Database. A validação também aparece fora do banco: muitas aplicações guardam um número de versão na linha e só gravam se ele não mudou.</p>
+
+<h2 id="pipeline">O custo das versões para um pipeline</h2>
+<p>Na Aurora, <a href="../../../aurora/#erp-travado">a carga das 2h e os relatórios pesados leem o mesmo banco que grava os pedidos</a>, e o ERP já travou num fechamento de mês. Com versões, a leitura longa não bloqueia as vendas. Mas ainda disputa disco e memória com elas, como mostra <a href="../../ciclo-de-vida/oltp-e-olap/">OLTP e OLAP</a>, e tem um custo próprio.</p>
+<p>Uma versão antiga só pode ser apagada quando nenhuma transação aberta ainda precisa dela. Troque o relatório do desenho por uma extração de três horas em <code>REPEATABLE READ</code>. Ela segura todas as versões substituídas nesse tempo, inclusive em tabelas que não está lendo.</p>
+<p>No PostgreSQL, quem limpa é o <code>VACUUM</code> (aspirar), em geral disparado pelo próprio banco. Ele marca o espaço para a tabela usar de novo e quase nunca o devolve ao sistema operacional. Com a limpeza parada, tabelas e índices incham (<em>bloat</em>), e as consultas do ERP leem mais páginas para achar a mesma linha. No MySQL e no MariaDB, o que cresce é o undo, e mesmo uma transação que só lê atrasa a limpeza dele.</p>
+<p>O que costuma ajudar, segundo a prática de mercado e a opinião deste site:</p>
+<ul>
+<li><strong>Dividir a extração</strong> em fatias, por dia ou por faixa de <code>id</code>, com um commit em cada uma. Só não serve quando todas as linhas precisam ser do mesmo instante.</li>
+<li><strong>Não esquecer transação aberta.</strong> Uma sessão que leu e não deu commit também pode segurar a limpeza. O parâmetro <code>idle_in_<wbr>transaction_<wbr>session_<wbr>timeout</code> encerra essas sessões, mas vem desligado.</li>
+<li><strong>Ler de uma réplica sabendo o que ela faz.</strong> Com <code>hot_standby_feedback</code> desligado, o padrão, a réplica pode cancelar a consulta longa. Com ele ligado, a consulta termina, e o inchaço vai para o banco principal.</li>
+<li><strong>Ler o log de mudanças</strong> em vez das tabelas, quando a extração é contínua. É assunto de <a href="../recuperacao/">Recuperação e WAL</a>.</li>
+</ul>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li>Lock <strong>compartilhado</strong> é para ler, <strong>exclusivo</strong> é para gravar. O que garante o resultado é a hora de soltar, e essa é a regra do <strong>2PL</strong>.</li>
+<li>De fábrica, o SQL Server solta o lock de leitura logo depois de ler. Isso é mais fraco que 2PL.</li>
+<li><strong>Deadlock</strong> é espera em ciclo. O banco aborta uma das transações, e a aplicação precisa repeti-la.</li>
+<li>Travar linhas não impede o <strong>fantasma</strong>. Para isso se trava o trecho do índice onde a linha nova entraria.</li>
+<li>No <strong>MVCC</strong>, gravar cria uma versão, e cada leitura vê um snapshot. Leitura e gravação não se bloqueiam.</li>
+<li><strong>Snapshot isolation</strong> evita a atualização perdida, mas deixa passar o <strong>write skew</strong>. O SSI resolve, ao custo de repetir transações.</li>
+<li>Consulta longa segura versões antigas e pode inchar o banco de origem.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No primeiro exemplo, o pagamento solta o lock da conta do mercado antes de pedir o da Aurora. Reescreva a sequência seguindo o 2PL. Em que ponto o relatório passa a esperar?
+<details class="resposta"><summary>Ver uma resposta</summary><pre class="trace">pagamento  X mercado  500 → 380
+pagamento  X Aurora   3.000 → 3.120
+pagamento  solta os dois
+relatório  S mercado  lê 380
+relatório  S Aurora   lê 3.120
+relatório  soma 3.500</pre><p>Se o relatório chegar no meio do pagamento, ele espera já no primeiro lock, o da conta do mercado. O 2PL básico deixaria soltar essa conta assim que a da Aurora estivesse travada. Aí o relatório leria 380 e esperaria na segunda. Nos dois casos, a soma dá 3.500.</p></details></li>
+<li>Duas cargas atualizam as mesmas mil contas, uma do menor <code>id</code> para o maior e a outra do maior para o menor. O que pode acontecer, e qual é a correção mais barata?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Deadlock. Uma trava as contas de baixo, a outra trava as de cima, e no meio cada uma espera a outra. O banco aborta uma delas.</p><p>A correção mais barata é fazer as duas seguirem a mesma ordem de <code>id</code>. A segunda passa a esperar a primeira, sem ciclo. Mesmo assim, mantenha a repetição automática: outra transação pode entrar na disputa.</p></details></li>
+<li>No caso dos dois depósitos, o write skew aconteceria se a quantidade total ficasse em uma única linha? Por quê?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Não. Os dois pedidos gravariam a mesma linha. Na snapshot isolation, o banco vê esse conflito e aborta o segundo. O write skew precisa de duas transações que leem o mesmo conjunto e gravam em linhas <em>diferentes</em>.</p><p>Concentrar a regra numa linha só é um remédio usado de propósito. O preço é que todos os pedidos daquele produto passam a disputar essa linha.</p></details></li>
+<li>Um relatório e um pedido novo usam a mesma tabela. Compare o que cada um espera num banco só com locks e num banco com MVCC.
+<details class="resposta"><summary>Ver uma resposta</summary><p><b>Só com locks:</b> o relatório espera os pedidos que ainda não foram efetivados. O pedido novo espera se o relatório travou a tabela, ou o trecho do índice em que a linha entraria.</p><p><b>Com MVCC:</b> nenhum espera o outro. O relatório lê o seu snapshot e não vê o pedido novo. Os dois ainda disputam disco e memória, e o banco guarda versões antigas enquanto o relatório durar.</p></details></li>
+<li>Sua extração de três horas precisa que <code>pedidos</code> e <code>contas</code> sejam do mesmo instante. O que você ganha com uma transação única, o que o banco de origem paga por ela e que alternativa você testaria?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Você ganha um retrato coerente: nenhum pagamento sem pedido. O banco de origem paga com três horas de versões antigas que não podem ser limpas, em todas as tabelas, e com a disputa pelo disco.</p><p>Eu testaria primeiro encurtar a leitura. No PostgreSQL, várias conexões podem usar o mesmo snapshot (<code>pg_export_snapshot</code>) e ler partes em paralelo. Outra opção é ler de uma cópia restaurada do backup, que não pesa na origem. Se a extração se repete todo dia, vale mais fazer uma cópia inicial e seguir pelo log de mudanças.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, Silberschatz, Korth e Sudarshan (McGraw-Hill, 7ª edição, 2019). Capítulo 18: bloqueio e 2PL (18.1), deadlock (18.2), granularidade (18.3), fantasma (18.4), timestamp e validação (18.5 e 18.6), versões e snapshot isolation (18.7 e 18.8), <em>cursor stability</em> e número de versão na linha (18.9) e índices (18.10.2).</li>
+<li><span class="tp">Docs</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/mvcc-intro.html">MVCC</a>, <a href="https://www.postgresql.org/docs/current/transaction-iso.html">níveis de isolamento</a>, <a href="https://www.postgresql.org/docs/current/explicit-locking.html">locks e deadlock</a>, <a href="https://www.postgresql.org/docs/current/routine-vacuuming.html"><code>VACUUM</code></a>, <a href="https://www.postgresql.org/docs/current/hot-standby.html">consultas na réplica</a> e <a href="https://www.postgresql.org/docs/current/runtime-config-client.html">tempos limite de sessão</a>.</li>
+<li><span class="tp">Docs</span>SQL Server: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide?view=sql-server-ver16">bloqueio e versões de linha</a>.</li>
+<li><span class="tp">Docs</span>MySQL 8.4: <a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-locking.html">locks no InnoDB</a> e <a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/innodb-multi-versioning.html">versões e undo</a>.</li>
+<li><span class="tp">Docs</span>MariaDB: <a href="https://mariadb.com/docs/server/reference/sql-statements/administrative-sql-statements/set-commands/set-transaction">níveis de isolamento</a>, <a href="https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-lock-modes">locks no InnoDB</a> e <a href="https://mariadb.com/docs/server/server-usage/storage-engines/innodb/innodb-undo-log">undo</a>.</li>
+<li><span class="tp">Docs</span>Oracle 19c: <a href="https://docs.oracle.com/en/database/oracle/oracle-database/19/cncpt/data-concurrency-and-consistency.html">concorrência e consistência</a>.</li>
+<li><span class="tp">Livro</span><a href="http://www.redbook.io/ch6-isolation.html"><em>Readings in Database Systems</em></a>, o <em>Red Book</em>, Bailis, Hellerstein e Stonebraker (5ª edição, 2015). Capítulo 6, sobre o <code>SERIALIZABLE</code> do Oracle e o isolamento fraco.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O caso da Aurora, que é fictício, a tabela comparativa, a variante do crabbing com nó "seguro" e as recomendações para pipelines são deste site ou vão além do livro. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Internos de bancos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

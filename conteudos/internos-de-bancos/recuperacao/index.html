@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Recuperação e WAL: como o banco volta depois de uma queda</title>
+<meta name="description" content="O que se perde em cada tipo de falha, por que a memória complica a volta, a regra do WAL, undo e redo passo a passo, checkpoint, ARIES, réplicas e como o mesmo log alimenta a captura de mudanças (CDC).">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#falhas">O que falha e o que sobrevive</a></li>
+    <li><a href="#memoria">Por que a memória complica</a></li>
+    <li><a href="#wal">O log e a regra do WAL</a></li>
+    <li><a href="#passo-a-passo">Refazer e desfazer, passo a passo</a></li>
+    <li><a href="#checkpoint">Checkpoint e ARIES</a></li>
+    <li><a href="#replica">Backup e réplica</a></li>
+    <li><a href="#cdc">O mesmo log alimenta o pipeline</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · Recuperação e WAL</div>
+<h1>Recuperação e WAL: como o banco volta depois de uma queda</h1>
+<p class="lead">O sistema mostrou "pedido confirmado" e, um segundo depois, acabou a energia do servidor. Parte das mudanças desse pedido só existia na memória. Já o disco podia ter mudanças de outro pedido, que ninguém confirmou. Ao religar, o banco precisa refazer o primeiro e desfazer o segundo. Ele consegue porque anotou tudo antes, em um log.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="falhas">O que falha e o que sobrevive</h2>
+<p>Esse servidor é o da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes. Nele roda o ERP, o sistema de gestão em que os representantes fecham os pedidos. O trabalho de recuperação depende do que se perdeu. São três casos:</p>
+<div class="tw"><table>
+<tr><th>Falha</th><th>Exemplo</th><th>O que se perde</th><th>Como voltar</th></tr>
+<tr><td><strong>De transação</strong></td><td>Saldo insuficiente, deadlock</td><td>Só o trabalho daquela transação</td><td>Desfazer as mudanças dela, com o banco no ar</td></tr>
+<tr><td><strong>Do sistema</strong></td><td>Falta de energia, erro que derruba o banco</td><td>O que estava na memória</td><td>Refazer e desfazer pelo log, ao religar</td></tr>
+<tr><td><strong>De disco</strong></td><td>Disco queimado</td><td>Os dados gravados nele</td><td>Outra cópia: backup mais log, ou réplica</td></tr>
+</table></div>
+<p>A memória é armazenamento <strong>volátil</strong>: some com a energia. Disco e SSD são <strong>não voláteis</strong>: resistem à queda, mas podem quebrar. O livro de Silberschatz trabalha ainda com um terceiro tipo, o <strong>armazenamento estável</strong> (<em>stable storage</em>), que nunca perde nada. Ele é um ideal. Na prática, chega-se perto com cópias em equipamentos independentes.</p>
+<div class="nota"><b>Onde o modelo simplifica:</b> o livro supõe que a queda não estraga o que já está no disco. Na vida real, a energia pode acabar no meio da gravação de uma página. Para se proteger, o PostgreSQL guarda no log, de tempos em tempos, a página inteira, e não só a mudança (<code>full_page_writes</code>, ligado de fábrica).</div>
+
+<h2 id="memoria">Por que a memória complica</h2>
+<p>O banco não altera o disco a cada comando. Ele traz a página para o <a href="../paginas-e-memoria/#buffer">buffer pool</a>, muda a cópia que está na memória e grava depois. Até lá, a página fica "suja". Daí surgem duas perguntas, e cada resposta tem um nome:</p>
+<ul>
+<li><strong>Uma página com mudança ainda não efetivada pode ir para o disco?</strong> Se pode, a política é <em>steal</em> (roubar). Depois da queda, talvez haja no disco mudanças a <strong>desfazer</strong> (<em>undo</em>).</li>
+<li><strong>O commit espera todas as páginas alteradas irem para o disco?</strong> Se espera, a política é <em>force</em> (forçar). Se não espera, é <em>no-force</em>. Depois da queda, talvez faltem no disco mudanças a <strong>refazer</strong> (<em>redo</em>).</li>
+</ul>
+<div class="tw"><table>
+<tr><th>O que a volta precisa fazer</th><th><em>Force</em>: grava tudo no commit</th><th><em>No-force</em>: grava depois</th></tr>
+<tr><td><strong><em>No-steal</em></strong>: só vai para o disco o que foi efetivado</td><td>Nada, em teoria</td><td>Só redo</td></tr>
+<tr><td><strong><em>Steal</em></strong>: pode ir antes do commit</td><td>Só undo</td><td>Undo e redo</td></tr>
+</table></div>
+<p>O "em teoria" existe porque a queda também pode acontecer no meio da gravação das páginas do commit.</p>
+<p>A maioria dos bancos escolhe <em>steal</em> com <em>no-force</em>, a combinação que dá mais trabalho na volta. Ela é a mais rápida no dia a dia: a memória pode liberar qualquer página quando falta espaço, e o commit não espera gravações espalhadas pelo disco. Sem <em>steal</em>, uma carga maior que a memória nem conseguiria terminar.</p>
+
+<h2 id="wal">O log e a regra do WAL</h2>
+<p>O <strong>log</strong> (diário de mudanças) é um arquivo em que o banco só escreve no fim. Cada registro diz a transação, o item, o valor antigo e o valor novo.</p>
+<p>Aqui o ERP aparece simplificado, com três tabelas: <code>estoque</code>, <code>pedidos</code> e <code>contas</code>, que guarda o saldo de cada cliente e o da própria Aurora. Ivone, que atende a região Serra, vende a um mercado uma caixa de batata congelada de R$&nbsp;120. O pagamento deixa este rastro:</p>
+<pre class="trace">&lt;T1, contas.mercado, 500, 380&gt;
+&lt;T1, contas.aurora, 3000, 3120&gt;
+&lt;T1 commit&gt;</pre>
+<p>O valor novo serve para refazer, e o antigo, para desfazer. Só que o registro precisa chegar ao disco na hora certa. É o que diz a regra do <strong>WAL</strong> (<em>write-ahead logging</em>, gravar o log antes):</p>
+<div class="def"><ol>
+<li>O registro da mudança vai para o disco antes da página que ela alterou.</li>
+<li>A transação só está efetivada quando o registro de commit está no disco, com todos os anteriores dela.</li>
+</ol></div>
+<p>A primeira parte garante que sempre dê para desfazer: se a página nova chegou ao disco, o valor antigo também chegou. A segunda garante que dê para refazer todo pedido que o ERP confirmou.</p>
+<p>Esse commit sai barato porque grava em sequência, no fim de um arquivo, e não em páginas espalhadas. Mesmo assim, ele espera o disco. Para dividir a espera, o banco pode juntar commits vizinhos numa gravação só (<em>group commit</em>). Numa carga, a ideia é a mesma: mil linhas em uma transação esperam uma vez, e mil linhas com um commit cada esperam mil.</p>
+<p>Alguns bancos permitem afrouxar a segunda parte. Com <code>synchronous_commit = off</code>, o PostgreSQL responde antes de o log chegar ao disco. Uma queda pode levar embora os últimos commits, sem corromper o banco. É aceitável para uma carga que dá para repetir, mas não para um pagamento.</p>
+
+<h2 id="passo-a-passo">Refazer e desfazer, passo a passo</h2>
+<p>Siga três pedidos, de três representantes. O de Lúcia (T0) já tinha terminado. O de Ivone (T1) levou a última caixa de batata. O de Cícero (T2) veio depois, com uma caixa de café de R$&nbsp;250 para uma pizzaria, e a energia acabou antes do commit. Os registros da tabela <code>pedidos</code> ficaram de fora para encurtar.</p>
+<pre class="trace"> 1  &lt;T0 commit&gt;                       Lúcia, confirmado
+ 2  &lt;T1 start&gt;                        Ivone
+ 3  &lt;T1, estoque.batata, 1, 0&gt;
+ 4  &lt;T1, contas.mercado, 500, 380&gt;
+ 5  <span class="k">&lt;checkpoint {T1}&gt;</span>                 T1 ainda aberta
+ 6  &lt;T1, contas.aurora, 3000, 3120&gt;
+ 7  &lt;T1 commit&gt;                       Ivone, confirmado
+ 8  &lt;T2 start&gt;                        Cícero
+ 9  &lt;T2, estoque.cafe, 8, 7&gt;
+10  &lt;T2, contas.pizzaria, 900, 650&gt;
+    <span class="c">queda de energia</span></pre>
+<p>A linha 5 é um <strong>checkpoint</strong> (ponto de verificação). Nele, o banco gravou no disco as páginas sujas e anotou quais transações seguiam abertas. O que vem antes já está no disco e não precisa ser refeito. A volta tem duas passadas.</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 304" role="img" aria-labelledby="log-t">
+<title id="log-t">Linha do tempo do log: o pedido de Lúcia termina antes do checkpoint, o de Ivone atravessa o checkpoint e é efetivado, e o de Cícero é interrompido pela queda. O redo vai do checkpoint até a queda e o undo volta da queda até o começo do pedido de Cícero</title>
+<defs>
+  <marker id="log-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
+  <marker id="log-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ambar)"/></marker>
+</defs>
+<g font-family="var(--letra)">
+  <!-- checkpoint e queda -->
+  <path d="M300 30 L300 290" stroke="var(--suave)" stroke-width="2"/>
+  <path d="M660 30 L660 290" stroke="var(--vermelho)" stroke-width="2" stroke-dasharray="6 4"/>
+  <g font-size="14.5" font-weight="700" text-anchor="middle">
+    <text x="300" y="20" fill="var(--texto)">checkpoint</text>
+    <text x="660" y="20" fill="var(--vermelho)">queda</text>
+  </g>
+
+  <g font-size="15" font-weight="700" fill="var(--texto)">
+    <text x="10" y="64">Lúcia (T0)</text>
+    <text x="10" y="122">Ivone (T1)</text>
+    <text x="10" y="180">Cícero (T2)</text>
+  </g>
+
+  <!-- transações -->
+  <g stroke-width="2">
+    <rect x="104" y="46" width="120" height="26" rx="5" fill="var(--realce)" stroke="var(--suave)"/>
+    <rect x="180" y="104" width="120" height="26" fill="var(--realce)" stroke="var(--suave)"/>
+    <rect x="300" y="104" width="150" height="26" fill="var(--fundo)" stroke="var(--verde)"/>
+    <rect x="500" y="162" width="160" height="26" fill="var(--fundo)" stroke="var(--ambar)"/>
+  </g>
+  <g font-size="14" text-anchor="middle" fill="var(--texto)">
+    <text x="164" y="64">commit</text>
+    <text x="240" y="122">já no disco</text>
+    <text x="375" y="122">refazer · commit</text>
+    <text x="580" y="180">sem commit</text>
+  </g>
+  <g font-size="14" fill="var(--suave)">
+    <text x="314" y="64">terminou antes: nada a fazer</text>
+    <text x="462" y="122">volta inteira</text>
+    <text x="488" y="180" text-anchor="end">refaz e depois desfaz</text>
+  </g>
+
+  <!-- passadas -->
+  <path d="M302 226 L654 226" fill="none" stroke="var(--verde)" stroke-width="2.5" marker-end="url(#log-v)"/>
+  <path d="M658 268 L504 268" fill="none" stroke="var(--ambar)" stroke-width="2.5" marker-end="url(#log-a)"/>
+  <g font-size="14.5" font-weight="700">
+    <text x="288" y="231" text-anchor="end" fill="var(--verde)">1. refazer</text>
+    <text x="488" y="273" text-anchor="end" fill="var(--ambar)">2. desfazer</text>
+  </g>
+</g>
+</svg>
+<figcaption>Refazer vai do checkpoint até a queda. Desfazer volta da queda até o começo da transação mais antiga sem commit, que pode estar antes do checkpoint.</figcaption>
+</figure>
+<div class="passo"><h3>1. Refazer, do checkpoint para o fim</h3><p>O banco aplica de novo as linhas 6, 9 e 10. A conta da Aurora fica com 3.120, o café com 7 caixas e a pizzaria com 650. No caminho, ele anota quem começou e quem terminou: T1 sai da lista na linha 7, e T2 entra na linha 8. No fim, só T2 está sem commit.</p></div>
+<div class="passo"><h3>2. Desfazer, do fim para trás</h3><p>Para cada mudança de T2, o banco devolve o valor antigo: a pizzaria volta a 900 e o café, a 8. Cada devolução também é anotada no log. Ao chegar à linha 8, ele grava <code>&lt;T2 abort&gt;</code>.</p></div>
+<p>No resultado, o pedido de Ivone está inteiro e o de Cícero não aconteceu.</p>
+<p>Refazer as mudanças do pedido de Cícero só para desfazê-las parece desperdício. A vantagem é a simplicidade: o banco volta ao estado exato da hora da queda e, dali, faz um rollback comum. Se a energia cair de novo durante a volta, basta recomeçar, porque gravar <code>saldo = 3120</code> duas vezes dá no mesmo que gravar uma. É a mesma idempotência que se busca ao reexecutar uma tarefa de pipeline (fluxo de dados).</p>
+
+<h2 id="checkpoint">Checkpoint e ARIES: a volta nos bancos reais</h2>
+<p>Sem checkpoint, a volta teria de ler o log desde o primeiro dia. Com checkpoints demais, o banco passa o tempo gravando páginas. De fábrica, o PostgreSQL faz um a cada cinco minutos, ou antes, se o log estiver para passar de 1&nbsp;GB. Espaçar mais alivia o disco e alonga a volta.</p>
+<p>No checkpoint simples do exemplo, o banco para de aceitar mudanças enquanto grava. Os bancos reais evitam essa parada com o <em>fuzzy checkpoint</em> (checkpoint difuso): anotam quais páginas estavam pendentes e as gravam aos poucos, com o sistema no ar.</p>
+<p>A referência dos livros é o <strong>ARIES</strong>, algoritmo publicado por pesquisadores da IBM em 1992. Ele põe uma passada antes das duas que você viu:</p>
+<ol>
+<li><strong>Análise:</strong> lê o log a partir do último checkpoint e descobre quais transações ficaram abertas e quais páginas podem estar atrasadas no disco.</li>
+<li><strong>Redo:</strong> repete as mudanças desde a mais antiga que pode faltar. Cada página guarda o número do último registro aplicado a ela, o LSN (<em>log sequence number</em>), e assim o banco pula o que já está lá.</li>
+<li><strong>Undo:</strong> desfaz as transações abertas, de trás para a frente.</li>
+</ol>
+<p>Cada banco adapta a receita. O SQL Server segue as três passadas e tem uma opção que encurta a última, guardando versões das linhas. O PostgreSQL só refaz. Como a versão antiga de cada linha continua na tabela (veja <a href="../concorrencia/">Concorrência e MVCC</a>), basta tratar como abortada toda transação sem commit no log. O <code>VACUUM</code> limpa os restos depois.</p>
+<div class="nota"><b>Metade da história:</b> <em>Fundamentals of Data Engineering</em> resume a volta como completar, pelo log, o trabalho que faltava. Isso descreve o redo. Falta a outra parte: o que não teve commit precisa ser desfeito ou ignorado.</div>
+
+<h2 id="replica">Quando o disco se perde: backup e réplica</h2>
+<p>O log resolve a queda, mas costuma ficar no mesmo servidor que os dados. Se o disco queimar, vão os dois. Duas defesas levam o log para outro lugar:</p>
+<ul>
+<li><strong>Backup mais log arquivado.</strong> Restaura-se a última cópia e aplica-se o log guardado desde então. Dá até para parar um minuto antes de um <code>DELETE</code> errado, a recuperação até um instante (<em>point-in-time recovery</em>).</li>
+<li><strong>Réplica.</strong> Outro servidor recebe o log e o aplica sem parar. Se o principal cair, ela assume. Mas ela não substitui o backup, porque o <code>DELETE</code> errado também chega lá.</li>
+</ul>
+<p>Com uma réplica, a dúvida é em que momento o ERP pode mostrar "pedido confirmado". O livro separa três graus:</p>
+<div class="tw"><table>
+<tr><th>Grau</th><th>O commit responde quando o log está</th><th>Se um lado cair</th></tr>
+<tr><td><strong>One-safe</strong></td><td>No disco do principal</td><td>Se for o principal, os últimos commits podem se perder</td></tr>
+<tr><td><strong>Two-very-safe</strong></td><td>No disco dos dois</td><td>Nada é efetivado até ele voltar</td></tr>
+<tr><td><strong>Two-safe</strong></td><td>No disco dos dois, enquanto ambos estão no ar</td><td>Se for a réplica, o principal segue sozinho</td></tr>
+</table></div>
+<p>O livro considera que o <em>two-safe</em> compensa a espera maior. As configurações de fábrica vão para o outro lado: a replicação do PostgreSQL, a do MySQL e a do MariaDB são assíncronas, ou seja, <em>one-safe</em>. O modo síncrono do SQL Server e o semissíncrono do MySQL e do MariaDB ficam perto do <em>two-safe</em>, pois desistem de esperar depois de um tempo limite. No PostgreSQL com uma só réplica síncrona, se ela cair, o commit fica esperando. É o comportamento do <em>two-very-safe</em>, embora o manual fale em "2-safe".</p>
+<p><em>Fundamentals of Data Engineering</em> apresenta a replicação nativa dos bancos como síncrona, sem perda quando a réplica assume. Nesses três bancos, PostgreSQL, MySQL e MariaDB, isso só vale para quem configura assim.</p>
+
+<h2 id="cdc">O mesmo log alimenta o pipeline</h2>
+<p>O log tem todas as mudanças, em ordem. A réplica já aproveita isso, e um pipeline também pode aproveitar. É a <strong>captura de mudanças</strong> (<em>change data capture</em>, CDC) baseada em log. Uma ferramenta como o Debezium lê o WAL do PostgreSQL e entrega cada inserção, alteração e remoção efetivada como um evento.</p>
+<p>Na Aurora, <a href="../../../aurora/#erp-travado">a carga das 2h consulta direto o banco em uso</a>, o mesmo que grava os pedidos. Ler o log tira essa consulta do ERP.</p>
+<figure class="fig larga">
+<svg viewBox="0 0 720 236" role="img" aria-labelledby="cdc-t">
+<title id="cdc-t">O log do banco do ERP tem três leitores: o próprio banco ao religar, a réplica e o conector de CDC que alimenta o pipeline</title>
+<defs>
+  <marker id="cdc-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
+</defs>
+<g font-family="var(--letra)" text-anchor="middle">
+  <rect x="10" y="84" width="150" height="66" rx="8" fill="var(--fundo)" stroke="var(--linha)" stroke-width="1.5"/>
+  <rect x="236" y="84" width="150" height="66" rx="8" fill="var(--realce)" stroke="var(--verde)" stroke-width="2.5"/>
+  <g fill="var(--fundo)" stroke="var(--linha)" stroke-width="1.5">
+    <rect x="470" y="10" width="240" height="62" rx="8"/>
+    <rect x="470" y="86" width="240" height="62" rx="8"/>
+    <rect x="470" y="162" width="240" height="62" rx="8"/>
+  </g>
+  <g font-size="15.5" font-weight="700" fill="var(--texto)">
+    <text x="85" y="112">banco do ERP</text>
+    <text x="311" y="112">log (WAL)</text>
+    <text x="590" y="37">o próprio banco</text>
+    <text x="590" y="113">réplica</text>
+    <text x="590" y="189">conector de CDC</text>
+  </g>
+  <g font-size="14" fill="var(--suave)">
+    <text x="85" y="133">recebe os pedidos</text>
+    <text x="311" y="133">mudanças em ordem</text>
+    <text x="590" y="58">ao religar, refaz e desfaz</text>
+    <text x="590" y="134">aplica tudo em outro servidor</text>
+    <text x="590" y="210">entrega eventos ao pipeline</text>
+  </g>
+  <g fill="none" stroke="var(--verde)" stroke-width="2">
+    <path d="M162 117 L232 117" marker-end="url(#cdc-v)"/>
+    <path d="M388 106 L466 44" marker-end="url(#cdc-v)"/>
+    <path d="M388 117 L466 117" marker-end="url(#cdc-v)"/>
+    <path d="M388 128 L466 190" marker-end="url(#cdc-v)"/>
+  </g>
+</g>
+</svg>
+<figcaption>Um arquivo criado para sobreviver a quedas serve também a quem precisa saber o que mudou.</figcaption>
+</figure>
+<p>A alternativa comum é buscar, de tempos em tempos, as linhas com <code>updated_at</code> recente. Essa consulta só mostra o último estado. Se o estoque de café foi de 8 para 7 e para 6 entre duas buscas, o 7 não aparece. Uma linha apagada também não. No log, tudo isso está registrado.</p>
+<p>O log não guarda o passado inteiro, porque o banco reaproveita os trechos antigos. Por isso o conector começa com uma cópia completa das tabelas e segue com as mudanças a partir dali. É a receita do backup: uma cópia mais o log.</p>
+<p>Dois cuidados vêm dos manuais e da prática de mercado:</p>
+<ul>
+<li><strong>Quem lê o log também o segura.</strong> No PostgreSQL, o leitor tem um marcador de posição, o <em>replication slot</em>. O banco guarda todo o log dali em diante, mesmo com o conector parado, e de fábrica não há limite. Um conector esquecido no fim de semana pode encher o disco do ERP. Defina <code>max_slot_wal_keep_size</code> e acompanhe o atraso.</li>
+<li><strong>Um evento pode chegar duas vezes.</strong> Depois de uma queda, o slot pode recuar e reenviar mudanças. O destino precisa aceitar repetição sem duplicar dados.</li>
+</ul>
+<div class="nota"><b>Uma visão mais antiga:</b> Kimball e Ross, em 2013, tratam a leitura do log como último recurso. O log enche, trava o banco, e quem o esvazia às pressas apaga mudanças que ninguém leu. Hoje ela é uma das formas mais comuns de CDC, mas o risco continua, agora na forma do slot esquecido.</div>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li>Uma queda do sistema apaga a memória e deixa o disco. Perder o disco exige outra cópia.</li>
+<li>Com <strong>steal</strong>, o disco pode ter mudança não efetivada, e é preciso <strong>undo</strong>. Com <strong>no-force</strong>, pode faltar mudança efetivada, e é preciso <strong>redo</strong>. A maioria dos bancos usa os dois.</li>
+<li>A regra do <strong>WAL</strong>: o registro da mudança vai para o disco antes da página, e o commit só vale com o log no disco.</li>
+<li>A volta refaz tudo desde o <strong>checkpoint</strong> e depois desfaz o que ficou sem commit. O PostgreSQL dispensa a segunda parte, graças às versões antigas.</li>
+<li>Réplica assíncrona, o padrão no PostgreSQL, no MySQL e no MariaDB, pode perder os últimos commits quando o principal cai.</li>
+<li>O mesmo log alimenta a réplica e a <strong>CDC</strong>. Um leitor parado pode encher o disco da origem.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>A página do estoque foi para o disco com o café em 7, e a queda veio antes do commit do pedido de Cícero. De qual valor do registro o banco precisa? O que aconteceria se esse registro ainda não estivesse no disco?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Do valor antigo, 8, para desfazer a mudança. O pedido não teve commit, e o disco não pode ficar com 7.</p><p>Sem o registro, o banco encontraria 7 e não teria como saber que o certo era 8. A primeira parte da regra do WAL existe para impedir isso: a página só vai para o disco depois do registro.</p></details></li>
+<li>Se o banco gravasse todas as páginas alteradas a cada commit, que passada da volta deixaria de ser necessária? O que ficaria pior no dia a dia?
+<details class="resposta"><summary>Ver uma resposta</summary><p>A de refazer. Tudo o que foi efetivado já estaria no disco. É a política <em>force</em>.</p><p>No dia a dia, cada commit esperaria gravações espalhadas pelo disco, em vez de uma só no fim do log. Uma página muito alterada, como a do produto mais vendido, seria gravada a cada pedido. E desfazer continuaria necessário, porque a queda pode vir no meio dessas gravações.</p></details></li>
+<li>Você dobra o intervalo entre os checkpoints. O que melhora e o que piora?
+<details class="resposta"><summary>Ver uma resposta</summary><p><b>Melhora:</b> o banco grava menos. Uma página alterada cem vezes no intervalo vai para o disco uma vez só.</p><p><b>Piora:</b> a volta depois de uma queda demora mais, porque há mais log para refazer, e esse log ocupa mais disco. No PostgreSQL, aumentar só o tempo pode não mudar nada: se o log chegar perto do limite de tamanho antes, o checkpoint acontece do mesmo jeito.</p></details></li>
+<li>O servidor principal queima e uma réplica assíncrona assume. O que Ivone pode encontrar ao abrir a própria lista de pedidos?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Podem faltar os últimos pedidos, mesmo os que apareceram como confirmados. O principal respondeu antes de o log chegar à réplica. O e-mail de confirmação foi enviado, mas o pedido não existe mais no banco.</p><p>Evitar isso custa esperar a réplica em cada commit. Quem aceita o risco precisa de um jeito de achar o que se perdeu, como comparar os e-mails enviados com os pedidos que sobraram.</p></details></li>
+<li>O conector de CDC ficou dois dias parado. O que pode ter acontecido com o banco de origem, e o que você conferiria nos dados quando ele voltasse?
+<details class="resposta"><summary>Ver uma resposta</summary><p>No PostgreSQL, a origem guardou dois dias de log por causa do slot, e o disco pode ter enchido. Se <code>max_slot_wal_keep_size</code> estava definido e foi ultrapassado, aconteceu o contrário: o banco descartou o log, e o slot não serve mais. Nesse caso, é preciso uma cópia completa nova.</p><p>Nos dados, eu conferiria a contagem por dia contra a origem, chaves repetidas (eventos podem chegar duas vezes) e linhas apagadas na origem que continuam no destino.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, Silberschatz, Korth e Sudarshan (McGraw-Hill, 7ª edição, 2019). Capítulo 19: falhas e armazenamento (19.1 e 19.2), log e checkpoint (19.3), algoritmo de volta e <em>group commit</em> (19.4), steal, force e fuzzy checkpoint (19.5), perda de disco (19.6), backup remoto (19.7) e ARIES (19.9).</li>
+<li><span class="tp">Livro</span><em>Fundamentals of Data Engineering</em>, Joe Reis e Matt Housley (O'Reilly, 2022). Capítulos 5 (log do banco) e 7 (CDC por <code>updated_at</code> e por log).</li>
+<li><span class="tp">Livro</span><a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a>, Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013). Capítulo 19, subsistema 2, sobre as formas de capturar mudanças.</li>
+<li><span class="tp">Livro</span><a href="http://www.redbook.io/ch3-techniques.html"><em>Readings in Database Systems</em></a>, o <em>Red Book</em>, Bailis, Hellerstein e Stonebraker (5ª edição, 2015). Capítulo 3, com o contexto do ARIES.</li>
+<li><span class="tp">Docs</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/wal-intro.html">WAL</a>, <a href="https://www.postgresql.org/docs/current/wal-configuration.html">checkpoints</a>, <a href="https://www.postgresql.org/docs/current/wal-async-commit.html">commit assíncrono</a>, <a href="https://www.postgresql.org/docs/current/runtime-config-wal.html">parâmetros do WAL</a>, <a href="https://www.postgresql.org/docs/current/continuous-archiving.html">recuperação até um instante</a>, <a href="https://www.postgresql.org/docs/current/warm-standby.html">réplicas</a>, <a href="https://www.postgresql.org/docs/current/logicaldecoding-explanation.html">slots</a> e <a href="https://www.postgresql.org/docs/current/runtime-config-replication.html">limite do slot</a>.</li>
+<li><span class="tp">Código</span><a href="https://github.com/postgres/postgres/blob/master/src/backend/access/transam/README">README de transações do PostgreSQL</a>: por que uma transação sem commit no log conta como abortada.</li>
+<li><span class="tp">Docs</span>SQL Server: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/accelerated-database-recovery-concepts?view=sql-server-ver16">as três fases da volta e a opção acelerada</a> e <a href="https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/availability-modes-always-on-availability-groups?view=sql-server-ver16">modos de disponibilidade das réplicas</a>.</li>
+<li><span class="tp">Docs</span>MySQL 8.4: <a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/replication.html">replicação</a> e <a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/replication-semisync.html">modo semissíncrono</a>.</li>
+<li><span class="tp">Docs</span>MariaDB: <a href="https://mariadb.com/docs/server/ha-and-performance/standard-replication/semisynchronous-replication">replicação assíncrona e semissíncrona</a>.</li>
+<li><span class="tp">Docs</span>Debezium: <a href="https://debezium.io/documentation/reference/stable/connectors/postgresql.html">conector do PostgreSQL</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O caso da Aurora, que é fictício, a classificação das réplicas de cada banco nos três graus do livro e os cuidados com CDC são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Internos de bancos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
