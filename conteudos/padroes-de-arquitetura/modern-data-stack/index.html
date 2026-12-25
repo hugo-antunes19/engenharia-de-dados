@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modern data stack</title>
+<meta name="description" content="Montar a plataforma com serviços prontos, um para cada etapa. O que o desenho mudou no trabalho de dados, como a conta cresce sem ninguém decidir, por que o nome saiu de moda e quantas peças você precisa.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ideia">Uma peça por etapa</a></li>
+    <li><a href="#mudou">O que mudou no trabalho</a></li>
+    <li><a href="#conta">A conta que chega depois</a></li>
+    <li><a href="#nome">Por que o nome cansou</a></li>
+    <li><a href="#quantas">Quantas peças</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Padrões de arquitetura · uma peça para cada etapa</div>
+<h1>Modern data stack</h1>
+<p class="lead">Assine um conector para trazer os dados, um banco analítico para guardá-los, uma ferramenta para transformá-los em SQL e outra para desenhar os painéis. Em uma semana, uma pessoa monta o que exigia uma equipe e seis meses. Isso é o modern data stack, e a promessa se cumpre. O que vem depois também: cada peça tem um contrato, um preço que varia e uma tela própria. O desafio passa a ser saber quando parar de acrescentar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ideia">Uma peça para cada etapa</h2>
+<p>Até o começo dos anos 2010, montar uma plataforma de dados era obra. Comprava-se um equipamento, contratavam-se especialistas em cada ferramenta, e a primeira tabela saía meses depois. As ferramentas vinham em pacotes grandes, de um fornecedor só.</p>
+<div class="def"><strong>Modern data stack</strong> (pilha moderna de dados) é o desenho que monta a plataforma com serviços de nuvem prontos e separados, um para cada etapa, ligados em torno de um <a href="../data-warehouse/">data warehouse</a> na nuvem.</div>
+
+<figure class="fig" aria-label="O conector traz os dados, o warehouse guarda, o SQL transforma dentro dele e o painel mostra">
+<div class="fluxo"><div class="caixa"><b>Conector</b>traz as origens</div><div class="caixa verde" data-passo="carrega"><b>Warehouse</b>guarda e calcula</div><div class="caixa" data-passo="transforma"><b>Transformação</b>SQL versionado</div><div class="caixa" data-passo="consulta"><b>Painel</b>mostra e filtra</div></div>
+<figcaption>O warehouse é o centro. As outras peças entram e saem em volta dele, e a transformação roda dentro dele.</figcaption>
+</figure>
+
+<p>Exemplos de cada lugar: Fivetran e Airbyte nos conectores; Snowflake, BigQuery e Redshift no centro; dbt na transformação; Looker, Metabase e Power BI nos painéis. Os nomes trocam com os anos. O lugar de cada um muda menos.</p>
+<p>O gatilho foi o centro. O Amazon Redshift ficou disponível para todos em fevereiro de 2013 e mostrou que se podia alugar um banco analítico por hora. Com capacidade sobrando dentro do warehouse, deixou de fazer sentido limpar tudo antes de carregar. O caminho virou o <a href="../../ciclo-de-vida/etl-e-elt/">ELT</a>: carrega-se o dado bruto, e o SQL faz o resto.</p>
+<h2 id="mudou">O que mudou no trabalho</h2>
+<p>A parte mais duradoura do desenho não é nenhum produto. São três hábitos.</p>
+<p><strong>SQL no lugar de ferramenta visual.</strong> A transformação antes vivia em telas de arrastar caixas, uma por fornecedor. Passou a ser texto, em uma linguagem que muita gente de análise já sabia. Texto pode ser comparado, revisado e desfeito, com as práticas de <a href="../../engenharia-de-software/versionamento/">versionamento</a>.</p>
+<p><strong>Teste e documentação ao lado da tabela.</strong> A ferramenta que cria a tabela também confere se a chave é única e publica a descrição das colunas. O assunto continua em <a href="../../transformacao/#transformacao-como-codigo">Transformação como código</a>.</p>
+<p><strong>Um papel novo.</strong> Surgiu o nome <em>analytics engineer</em>, a pessoa que conhece o negócio e escreve as tabelas com cuidado de software. Em equipes pequenas, ela dispensa a espera entre "o analista pediu" e "o engenheiro fez".</p>
+<p>O tempo até o primeiro resultado também caiu. Uma empresa de cinquenta pessoas, com vendas em um sistema conhecido e anúncios em outro, tem painel em dias. Escrever o equivalente em Python levaria semanas, e a manutenção ficaria com quem escreveu. É a conta de <a href="../../ingestao/conectores/">Conectores</a>.</p>
+<h3>Um exemplo de ponta a ponta</h3>
+<p>Uma escola de idiomas com cinquenta funcionários vende cursos por um site e cuida dos alunos num sistema alugado. A pergunta da diretoria é quantos alunos vindos de anúncio continuam depois de três meses.</p>
+<p>Na segunda-feira, a analista assina um conector, autoriza o acesso às duas origens e aponta para um warehouse recém-criado. Na terça, as tabelas estão lá, brutas. Ela escreve duas consultas: uma junta aluno e anúncio, outra marca quem ainda tem matrícula ativa. As duas vão para um repositório, com um teste que impede aluno repetido. Na quinta, há um painel. Ninguém comprou servidor nem escreveu código de extração.</p>
+<p>O exemplo também mostra o que não foi feito. Ninguém definiu o que é "continuar": trancar a matrícula conta? A ferramenta não pergunta. A resposta rápida costuma esconder essa parte, e ela volta na primeira reunião em que dois números discordam.</p>
+<h3>Por que o warehouse fica no meio</h3>
+<p>Cada ferramenta só precisa saber conversar com ele. Um conector novo não precisa conhecer o painel. É uma forma de <a href="../../arquitetura/acoplamento/">acoplamento frouxo</a>, com uma consequência: a peça mais difícil de trocar é a do centro. Trocar o conector leva semanas. Trocar o warehouse mexe em todo o SQL.</p>
+<h2 id="conta">A conta que chega depois</h2>
+<p>No começo, os valores são pequenos, e a cobrança acompanha o uso. O problema vem do que se cobra em cada peça:</p>
+<div class="tw"><table>
+<tr><th>Peça</th><th>Cobra por</th><th>Cresce quando</th></tr>
+<tr><td><strong>Conector</strong></td><td>Linhas alteradas no mês</td><td>Uma tabela inteira é reescrita na origem</td></tr>
+<tr><td><strong>Warehouse</strong></td><td>Tempo de máquina ou dados lidos</td><td>Alguém agenda uma consulta a cada 5 min</td></tr>
+<tr><td><strong>Transformação</strong></td><td>Pessoas ou execuções</td><td>Entram analistas ou modelos</td></tr>
+<tr><td><strong>Painel</strong></td><td>Pessoas que abrem</td><td>O painel faz sucesso</td></tr>
+</table></div>
+<p>A Fivetran, por exemplo, conta as chaves distintas que mudaram no mês. Uma linha alterada trinta vezes conta uma. Parece ameno, até alguém rodar uma correção que toca cinco milhões de linhas na origem. A regra é pública e razoável. O susto vem de ninguém ter ligado o time do sistema ao preço do conector.</p>
+<p>Repare na última linha da tabela. O sucesso custa caro em todas elas, e nenhuma cobra pelo que a empresa realmente quer, que é decidir melhor.</p>
+<p>Há uma segunda conta, sem boleto. Cinco ferramentas são cinco lugares para dar permissão, cinco agendas e cinco registros de erro. Quando o painel amanhece vazio, a investigação começa por descobrir qual das cinco falhou. Faça a estimativa em horas por mês:</p>
+<pre class="trace">por ferramenta, todo mês
+  acessos e senhas        1,0 h
+  atualizações e avisos   1,0 h
+  falha entre duas peças  1,5 h
+  fatura e contrato       0,5 h
+                          -----
+                          4,0 h
+5 ferramentas            20,0 h
+9 ferramentas            36,0 h</pre>
+
+<p>Os valores são um chute declarado, e você deve trocar pelos seus. A forma da conta é o que interessa. Com nove ferramentas, quase uma semana de trabalho por mês vai embora só para mantê-las juntas. <em>(estimativa deste site)</em></p>
+<h3>Três limites que cabem em uma tarde</h3>
+<p>Dá para segurar as duas contas antes que elas cresçam, com medidas pequenas:</p>
+<ul>
+<li><strong>Um teto com aviso.</strong> Quase todo serviço permite definir um gasto diário ou mensal e avisar ao chegar em 80%. Ligue no primeiro dia, com um valor baixo.</li>
+<li><strong>Uma etiqueta por uso.</strong> Separe a máquina da carga da máquina dos painéis. Quando a fatura subir, você saberá de quem é a pergunta.</li>
+<li><strong>Um dono por contrato.</strong> O nome de uma pessoa ao lado de cada assinatura, com a data da renovação. Contrato sem dono renova sozinho.</li>
+</ul>
+<p>Nenhuma delas reduz o gasto por si. Elas encurtam o tempo entre o susto e a explicação. As técnicas para gastar menos estão em <a href="../../desempenho-e-custo/#custo-na-nuvem">Custo na nuvem</a>.</p>
+<h2 id="nome">Por que o nome cansou</h2>
+<p>Entre 2020 e 2022, houve muito dinheiro para empresas de dados. Cada etapa se dividiu em outras: uma ferramenta para <a href="../../governanca/#catalogo">catálogo</a>, uma para <a href="../../qualidade/#qualidade-em-producao">vigiar qualidade</a>, uma para <a href="../../disponibilizacao/#camada-semantica">métricas</a>, uma para <a href="../../disponibilizacao/#reverse-etl">devolver dados</a> aos sistemas. Os mapas de fornecedores ficaram ilegíveis. "Moderno" virou adjetivo de folheto.</p>
+<p>Em 2024, Tristan Handy, fundador da empresa do dbt e um dos maiores divulgadores do termo, escreveu que ele tinha deixado de ser útil. O argumento é bom. Dizer "na nuvem" separava essas ferramentas das antigas em 2015. Dez anos depois, quase tudo é na nuvem, e o rótulo não separa nada. Joe Reis, comentando o texto, disse que o movimento acabou porque venceu: as ideias foram absorvidas.</p>
+<p>O dinheiro também mudou de lado, e os compradores passaram a preferir menos contratos. Em junho de 2026, a Fivetran e a dbt Labs concluíram uma fusão. O conector e a transformação, que eram o exemplo clássico de peças separadas, agora são da mesma empresa.</p>
+<div class="nota"><b>O ciclo é antigo.</b> Pacotes únicos ficam caros e lentos, surgem peças especializadas, as peças se multiplicam, e alguém volta a vender o pacote. Quem escolhe hoje deveria perguntar em que ponto do ciclo está. <em>(opinião deste site)</em></div>
+
+<p>O que sobra é um desenho útil com um nome gasto. Vale usar as ideias e deixar o rótulo.</p>
+<h2 id="quantas">Quantas peças você precisa</h2>
+<p>O livro de Reis e Housley descreve o modern data stack como um desenho de peças prontas, modulares e fáceis de trocar, e isso ajuda a decidir. Uma peça só se justifica se resolve um problema que já existe. Duas perguntas filtram quase tudo.</p>
+<p><strong>O que acontece hoje sem ela?</strong> Se a resposta for "alguém gasta seis horas por mês", há um número para comparar com o preço. Se for "nada, mas todo mundo usa", espere.</p>
+<p><strong>Uma peça que já tenho faz 80% disso?</strong> Muitos bancos agendam consultas. Muitos painéis guardam definições de métrica. O repositório de código documenta tabelas.</p>
+<p>Seguindo as perguntas, uma ordem comum de entrada é esta:</p>
+
+<div class="etapa"><h3><ol>
+<li>Um banco analítico e uma pasta de SQL versionado</li>
+</ol></h3>
+<p>Bastam para as primeiras tabelas confiáveis. O agendador pode ser o do próprio banco.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Um painel</li>
+</ol></h3>
+<p>Entra quando alguém fora do time precisa consultar sozinho.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>Um conector</li>
+</ol></h3>
+<p>Entra quando há origens comuns, e escrever a extração custa mais que assinar.</p></div>
+
+<div class="etapa"><h3><ol start="4">
+<li>Uma ferramenta de transformação e um orquestrador</li>
+</ol></h3>
+<p>Entram quando a ordem entre as consultas não cabe mais na cabeça, por volta de algumas dezenas de tabelas.</p></div>
+
+<div class="etapa"><h3><ol start="5">
+<li>O resto, por incidente</li>
+</ol></h3>
+<p>Catálogo quando ninguém acha as tabelas. Vigilância quando um erro passou uma semana escondido.</p></div>
+
+<p>A ordem é uma opinião deste site, e o ponto dela é a regra: uma peça nova por vez, cada uma com o problema que a trouxe escrito num <a href="../../arquitetura/registro-de-decisoes/">registro de decisão</a>. Assim, quando o problema acabar, dá para tirar a peça.</p>
+<h3>Pacote ou peças</h3>
+<p>Hoje existe também a escolha entre montar e comprar pronto. Plataformas únicas reúnem ingestão, banco, transformação e painel num contrato só.</p>
+
+<div class="duo">
+<div><b>Peças separadas</b>Escolhe-se a melhor em cada etapa e troca-se uma por vez. A cola entre elas é trabalho seu.</div>
+<div><b>Plataforma única</b>Um acesso, uma fatura, um suporte. Partes dela serão medianas, e sair custa a mudança inteira.</div>
+</div>
+
+<p>Para uma equipe de uma ou duas pessoas, o pacote costuma vencer, porque a cola consome quem deveria estar fazendo tabelas. Para uma equipe grande com necessidades especiais, as peças rendem. Os critérios completos estão em <a href="../../arquitetura/escolha-de-tecnologias/">Escolha de tecnologias</a>.</p>
+<h2 id="aurora">Na Aurora: três peças, com motivo</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, distribuidora de alimentos fictícia dos exemplos, tem uma pessoa de dados e seis origens. Suponha que uma consultoria apresente o desenho completo: conector, warehouse, transformação, orquestrador, painel, catálogo e vigilância. Sete contratos.</p>
+<p>Otávio, o diretor financeiro, já disse que <a href="../../../aurora/#custo">ninguém sabe quanto se gasta</a> hoje. Antes do preço, vale passar cada peça pela pergunta "o que acontece sem ela?":</p>
+<div class="tw"><table>
+<tr><th>Peça</th><th>Sem ela</th><th>Decisão</th></tr>
+<tr><td><strong>Warehouse</strong></td><td>O ERP trava com relatório</td><td>Entra</td></tr>
+<tr><td><strong>Painel</strong></td><td>Já existe e funciona</td><td>Fica o atual</td></tr>
+<tr><td><strong>Conector</strong></td><td>Seis origens, uma delas comum</td><td>Fica para depois</td></tr>
+<tr><td><strong>Transformação</strong></td><td>Umas dez tabelas em SQL</td><td>Pasta versionada</td></tr>
+<tr><td><strong>Orquestrador</strong></td><td>Uma sequência por noite</td><td>Agendador do servidor</td></tr>
+<tr><td><strong>Catálogo</strong></td><td>Dez tabelas, uma página</td><td>Texto no repositório</td></tr>
+<tr><td><strong>Vigilância</strong></td><td>Falhas vistas às 9h</td><td>Um aviso às 6h, na carga</td></tr>
+</table></div>
+<p>Ficam três peças: warehouse, painel e um repositório com scripts em SQL e Python. A comparação do conector já tinha sido feita em <a href="../../arquitetura/escolha-de-tecnologias/">Escolha de tecnologias</a>. Das seis origens, só o CRM é de um tipo que conectores prontos costumam cobrir bem.</p>
+<p>A economia, pela conta desta aula, é de quatro ferramentas, ou cerca de 16&nbsp;horas por mês. É o tempo em que uma pessoa escreve o que falta das cargas.</p>
+<p>O custo aparece em outro lugar. Os scripts precisam de testes e de um segundo leitor, e Nelson terá de aprender a reiniciá-los. Se "Você" sair da empresa, um conector assinado continuaria funcionando, e um script sem dono, não. Por isso, a decisão tem gatilhos: um conector entra quando houver três origens comuns, e uma ferramenta de transformação, quando as tabelas passarem de trinta ou quando uma segunda pessoa começar a escrevê-las.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O modern data stack monta a plataforma com serviços prontos, em volta de um warehouse na nuvem.</li>
+<li>A herança que fica é SQL versionado, testes ao lado da tabela e um caminho curto até o primeiro resultado.</li>
+<li>Cada peça cobra por uma medida diferente, e quase todas crescem com o sucesso. Há também as horas de cola.</li>
+<li>O nome perdeu a utilidade quando tudo passou a ser na nuvem. As peças começaram a se juntar de novo.</li>
+<li>Uma peça entra quando resolve um problema que já existe e que as outras não cobrem.</li>
+<li>Equipe pequena costuma ganhar com menos peças ou com um pacote.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas ideias do modern data stack continua útil mesmo se todas as ferramentas forem trocadas?</legend>
+<label><input type="radio" name="e1"><span>Usar sempre o conector mais popular</span><small>É uma escolha de produto, que envelhece com ele.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Escrever a transformação em SQL versionado, com testes</span><small>O hábito sobrevive à troca de ferramenta e de fornecedor.</small></label>
+<label><input type="radio" name="e1"><span>Ter uma ferramenta separada para cada etapa</span><small>Foi justamente a parte que o mercado começou a desfazer.</small></label>
+<label><input type="radio" name="e1"><span>Pagar por uso</span><small>É um modelo de cobrança. Pode ser bom ou ruim.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A fatura do conector triplicou em um mês em que as vendas foram iguais. A cobrança é por linhas alteradas. Qual é a primeira hipótese a conferir?</legend>
+<label><input type="radio" name="e2"><span>Mais pessoas abriram os painéis</span><small>Isso pesa no painel e no warehouse, e não no conector.</small></label>
+<label><input type="radio" name="e2"><span>O warehouse ficou mais lento</span><small>O conector não cobra pelo tempo do banco.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma rotina na origem reescreveu uma tabela inteira</span><small>Cada linha tocada conta como alterada, mesmo que o valor final seja igual.</small></label>
+<label><input type="radio" name="e2"><span>O SQL das transformações está mal escrito</span><small>Ele roda depois da carga e não altera a origem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma pessoa sozinha cuida dos dados de uma empresa com três origens e quinze tabelas. Que próximo passo faz mais sentido?</legend>
+<label><input type="radio" name="e3"><span>Contratar catálogo, vigilância e camada de métricas, para não acumular dívida</span><small>São três contratos para problemas que ela ainda não tem.</small></label>
+<label><input type="radio" name="e3"><span>Trocar o banco por um mais novo</span><small>Nada no caso indica que o banco seja o problema.</small></label>
+<label><input type="radio" name="e3"><span>Escrever um orquestrador próprio</span><small>Troca-se uma assinatura por um sistema para manter.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Pôr o SQL em um repositório, com um teste por tabela e um aviso de falha</span><small>Cobre o risco mais provável sem peça nova.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que trocar o warehouse costuma ser mais difícil que trocar o conector?</legend>
+<label><input type="radio" name="e4"><span>Porque o warehouse guarda mais dados que o conector</span><small>Mover dados é a parte simples, com exportação em Parquet.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque todas as outras peças e todo o SQL foram escritos para ele</span><small>A peça do centro acumula dependentes. Cada consulta com função própria precisa ser revista.</small></label>
+<label><input type="radio" name="e4"><span>Porque o conector não tem contrato</span><small>Ele tem, e isso não define a dificuldade técnica.</small></label>
+<label><input type="radio" name="e4"><span>Porque só existe um fornecedor de warehouse</span><small>Há vários. A concorrência ajuda no preço, e não na mudança.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Faça a conta da sua pilha.</strong> Liste as ferramentas de dados que você usa, ou imagine cinco. Para cada uma, escreva a medida de cobrança, as horas por mês de manutenção e o que aconteceria sem ela. Depois, escolha uma para tirar e justifique.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Um exemplo para uma empresa de 80 pessoas:</p>
+<div class="tw"><table>
+<tr><th>Ferramenta</th><th>Cobra por</th><th>Horas/mês</th><th>Sem ela</th></tr>
+<tr><td><strong>Conector</strong></td><td>Linhas alteradas</td><td>2</td><td>3 scripts novos</td></tr>
+<tr><td><strong>Warehouse</strong></td><td>Tempo de máquina</td><td>4</td><td>Tudo para</td></tr>
+<tr><td><strong>Transformação</strong></td><td>Pessoas</td><td>3</td><td>SQL no agendador</td></tr>
+<tr><td><strong>Painel</strong></td><td>Pessoas</td><td>5</td><td>Planilhas voltam</td></tr>
+<tr><td><strong>Catálogo</strong></td><td>Pessoas</td><td>4</td><td>Ninguém percebeu</td></tr>
+</table></div>
+<p><strong>Sai o catálogo.</strong> Ele consome quatro horas por mês, e a pergunta "o que acontece sem ela?" ficou sem resposta. Antes de cancelar, exporte as descrições para o repositório.</p>
+<p>Se a sua lista não tiver nenhuma candidata, confira a coluna de horas. É comum anotar o preço e esquecer o tempo, e a ferramenta de assinatura mais barata pode ser a mais cara.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Peças ou pacote?</strong> Duas empresas pedem conselho. A primeira tem 40 funcionários, uma analista e quatro sistemas conhecidos, todos na nuvem. A segunda tem 3&nbsp;mil funcionários, doze pessoas de dados, uma origem em equipamentos de fábrica e regras rígidas sobre onde o dado fica. O que você recomenda a cada uma, e o que faria você mudar de ideia?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>A primeira:</strong> uma plataforma única, ou um warehouse com conectores prontos. A analista não deveria gastar o mês ligando peças. Mudaria de ideia se o preço por linha do conector passasse do custo de um script simples, ou se um dos sistemas não fosse coberto.</p>
+<p><strong>A segunda:</strong> peças separadas, escolhidas com cuidado. A origem de fábrica dificilmente tem conector pronto, e a exigência sobre o local do dado elimina vários serviços. Doze pessoas conseguem manter a cola. Mudaria de ideia se metade delas estivesse cuidando de ferramentas, e não de dados.</p>
+<p>Nos dois casos, a saída deve ser combinada antes: dados exportáveis em formato aberto e regras em SQL no repositório da empresa.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que ferramenta entrou na sua pilha por um problema que já não existe?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma de migração entre bancos. A migração acabou há um ano, e a assinatura renova sozinha.</p></details></li>
+<li>Se o painel fizer muito sucesso, que linha da sua fatura cresce? Alguém acompanha?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A do warehouse, porque cada abertura consulta de novo. Ninguém acompanhava. Pusemos um limite diário com aviso.</p></details></li>
+<li>Quanto da sua semana vai para manter ferramentas conversando?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quase um dia. A maior parte são acessos: cada pessoa nova precisa de cinco convites.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 3, sobre o modern data stack, e capítulo 4, sobre peças contra pacotes.</li>
+<li><span class="tp">Artigo</span>Tristan Handy, <a href="https://roundup.getdbt.com/p/is-the-modern-data-stack-still-a"><em>Is the "Modern Data Stack" Still a Useful Idea?</em></a> (2024). O autor fundou a empresa do dbt.</li>
+<li><span class="tp">Artigo</span>Joe Reis, <a href="https://joereis.substack.com/p/everything-ends-my-journey-with-the"><em>Everything Ends: My Journey With the Modern Data Stack</em></a>, a resposta ao texto anterior.</li>
+<li><span class="tp">Documentação</span>Fivetran, <a href="https://fivetran.com/docs/usage-based-pricing">preço por uso</a>, com a definição de linha ativa no mês, e o <a href="https://www.fivetran.com/press/fivetran-dbt-labs-complete-merger-to-create-the-data-infrastructure-for-trusted-ai-agents">anúncio da fusão com a dbt Labs</a> (2026).</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://aws.amazon.com/about-aws/whats-new/2013/02/14/amazon-redshift-available-to-all-customers">Redshift disponível a todos os clientes</a> (2013).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A conta de peças e horas é uma estimativa deste site, com as premissas à vista. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Padrões de arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

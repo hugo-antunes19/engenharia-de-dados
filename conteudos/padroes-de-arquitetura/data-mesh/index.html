@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Mesh</title>
+<meta name="description" content="Quem produz o dado passa a cuidar dele. O gargalo que a proposta ataca, os quatro princípios e por que dependem uns dos outros, o que as empresas contam depois de tentar e que partes servem a quem é pequeno.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#gargalo">A fila no meio</a></li>
+    <li><a href="#principios">Os quatro princípios</a></li>
+    <li><a href="#produto">Um produto de dados</a></li>
+    <li><a href="#centro">O que fica no centro</a></li>
+    <li><a href="#pratica">O que se viu na prática</a></li>
+    <li><a href="#quando">Quando faz sentido</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Padrões de arquitetura · dono perto do dado</div>
+<h1>Data Mesh</h1>
+<p class="lead">Os outros desenhos deste tema respondem onde o dado mora e por onde ele passa. Este responde quem cuida. Numa empresa grande, a equipe central de dados recebe pedidos de vinte áreas, conhece mal o assunto de quase todas e vira fila. O Data Mesh propõe devolver o dado a quem entende dele. É uma mudança de organização com consequências na tecnologia, e por isso não vem numa caixa. Também é a mais citada por empresas que não têm o problema que ela resolve.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="gargalo">A fila no meio</h2>
+<p>O desenho central é bom por muito tempo. Uma equipe cuida do <a href="../data-warehouse/">warehouse</a> ou do <a href="../data-lake/">lago</a>, recebe dados de todos e entrega a todos. Com três áreas, ela conhece cada uma pelo nome.</p>
+<p>Imagine agora uma rede de varejo com vinte áreas e uma equipe central de oito pessoas. O sistema de logística muda um campo na terça. A carga quebra na quarta. Quem conserta é a equipe central, que não sabe o que o campo quer dizer. Ela pergunta à logística, que está ocupada. A área de compras, que usa o relatório, reclama com a equipe central.</p>
+<figure class="fig" aria-label="Vinte áreas mandam dados para a equipe central, que atende outras vinte. Todos os pedidos passam por ela">
+<div class="fluxo em-pe"><div class="caixa"><b>Quem produz</b>vendas, logística, loja e outras</div><div class="caixa ambar" data-passo="dados"><b>Equipe central</b>recebe, conserta, modela</div><div class="caixa" data-passo="tabelas"><b>Quem usa</b>compras, finanças, marketing</div></div>
+<figcaption>Quem está no meio responde pelo dado sem ter produzido nem usado. Os dois lados esperam.</figcaption>
+</figure>
+
+<p>A fila cresce mais rápido que a equipe. Se cada área pede duas mudanças por mês, são quarenta pedidos. Oito pessoas que resolvem quatro cada uma dão conta de trinta e dois. No fim do ano, sobram quase cem na espera, e as áreas já montaram planilhas por conta própria.</p>
+<p>Contratar mais gente alivia por um tempo. A causa continua: o conhecimento está em um lugar, e a responsabilidade, em outro.</p>
+<p>Zhamak Dehghani descreveu esse quadro em 2019, quando trabalhava na consultoria Thoughtworks. A observação dela é que as empresas já tinham dividido os sistemas por assunto, com equipes próprias, e continuavam tratando os dados como uma obra única. A proposta é aplicar aos dados a mesma divisão.</p>
+<h2 id="principios">Os quatro princípios</h2>
+<div class="def"><strong>Data Mesh</strong> (malha de dados) é uma forma de organizar dados analíticos em que cada área da empresa cuida dos seus, os oferece às outras como produto, usa uma plataforma comum e segue regras decididas em conjunto.</div>
+
+<div class="areas">
+<div><b>Dono na área</b>Quem vende cuida dos dados de vendas, do sistema até a tabela que os outros usam. Área, aqui, é um assunto de negócio (<em>domínio</em>), e não uma caixinha do organograma.</div>
+<div><b>Dado como produto</b>A tabela tem usuários, e alguém responde por ela: dá para achar, entender, confiar e pedir ajuda. O produto inclui o código, a descrição e o acesso.</div>
+<div><b>Plataforma de autosserviço</b>Uma equipe oferece armazenamento, agendamento, testes e permissões prontos. A área monta a tabela sem precisar de um especialista em infraestrutura.</div>
+<div><b>Governança federada</b>As regras que valem para todos são decididas por representantes das áreas e aplicadas por programa. Exemplo: como se escreve um CNPJ, o que é dado sensível.</div>
+</div>
+
+<h3>Por que os quatro andam juntos</h3>
+<p>Cada princípio cria um problema que outro resolve. Vale percorrer a corrente.</p>
+<p>Dar os dados às áreas, e nada mais, cria ilhas: vinte jeitos de escrever "cliente". O <strong>produto</strong> obriga cada área a pensar em quem está de fora. Fazer produto, porém, exige técnica, e vinte áreas não vão contratar vinte especialistas. A <strong>plataforma</strong> baixa essa exigência. E vinte produtos bem-feitos ainda podem não se encaixar. A <strong>governança</strong> cuida do encaixe.</p>
+<p>Quem adota só o primeiro princípio descentraliza o trabalho e fica com a bagunça. É o erro mais comum, porque o primeiro é o único que se faz com um e-mail da diretoria.</p>
+<h2 id="produto">Como é um produto de dados</h2>
+<p>O termo aparece em qualquer apresentação, e um exemplo ajuda a tirá-lo do ar. Suponha que a área de logística de uma rede de varejo ofereça "entregas concluídas":</p>
+<pre class="trace">produto: entregas_concluidas
+area: logistica
+responde: coordenacao-logistica
+pergunta: |
+  quando cada pedido chegou,
+  e com quantos dias de atraso
+uma_linha_e: uma entrega
+chave: codigo_entrega
+liga_com:
+  pedido: vendas.pedidos
+  cliente: cadastro.clientes
+atualiza: todo dia, ate 7h
+promessa: 98% dos dias uteis
+dado_pessoal: nao
+aviso_de_mudanca: 30 dias</pre>
+
+<p>Três detalhes separam isso de uma tabela comum. Existe uma <strong>promessa</strong> que pode ser medida. Existe uma <strong>pessoa ou grupo</strong> a quem reclamar, e ela pertence à logística. E o campo <code>liga_com</code> diz como a tabela conversa com as das outras áreas.</p>
+<p>O sistema de entregas por dentro tem 60 tabelas. Nenhuma delas é o produto. A área escolhe o que mostrar, como quem publica uma <a href="../../geracao/apis/">API</a>, e fica livre para mudar o resto.</p>
+<p>Repare no trabalho que isso dá. Alguém da logística responde perguntas, mede atrasos na atualização e avisa antes de mudar. Se ninguém tiver tempo reservado, o arquivo existe e o produto não. O tema continua em <a href="../../disponibilizacao/#produto-de-dados">Produto de dados</a> e em <a href="../../qualidade/#contratos-de-dados">Contratos de dados</a>.</p>
+<h3>Quem usa também tem deveres</h3>
+<p>Produto tem dois lados. A área de compras, que lê "entregas concluídas", precisa se cadastrar como usuária, para receber o aviso de mudança. Precisa também respeitar o combinado: se a promessa é 7h, um relatório agendado para as 6h30 está errado, e a culpa não é da logística.</p>
+<p>Outro dever é não refazer o produto escondido. Quando compras copia a tabela, corrige dois nomes de cidade e passa a usar a cópia, a correção não chega a mais ninguém. O caminho certo é pedir a mudança ao dono. Se ele demorar demais para atender, essa informação vale para a conversa entre as áreas, porque mostra que a responsabilidade foi dada sem o tempo.</p>
+<h2 id="centro">O que fica no centro</h2>
+<p>Descentralizar os dados não acaba com a equipe central. Muda o que ela faz:</p>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>Antes</th><th>Com a malha</th></tr>
+<tr><td><strong>Carga quebrada</strong></td><td>A equipe central conserta</td><td>A área conserta</td></tr>
+<tr><td><strong>Tabela nova</strong></td><td>Pedido na fila</td><td>A área cria</td></tr>
+<tr><td><strong>Servidor e permissões</strong></td><td>Equipe central</td><td>Equipe da plataforma</td></tr>
+<tr><td><strong>O que é um cliente</strong></td><td>Equipe central decide</td><td>As áreas decidem juntas</td></tr>
+<tr><td><strong>Conferência das regras</strong></td><td>Revisão manual</td><td>Programa que recusa</td></tr>
+</table></div>
+<p>A penúltima linha é a mais delicada. "Cliente" pertence a vendas, a cobrança ou ao atendimento? Alguém precisa ser a <a href="../../../glossario/#fonte-oficial">fonte oficial</a>, e os outros precisam aceitar. Sem um fórum que decida, cada área terá um produto chamado <code>clientes</code>. A discussão sobre quanto centralizar está em <a href="../../governanca/#central-ou-federada">Central ou federada</a>.</p>
+<p>A última linha explica a palavra <em>computational</em>, que a autora usa para a governança. Regra que depende de reunião não acompanha vinte equipes. A regra vira conferência automática: produto sem responsável não é publicado, coluna marcada como pessoal sai mascarada.</p>
+<h3>Autosserviço, na prática</h3>
+<p>A plataforma é a peça que mais se subestima. Para uma área publicar uma tabela sozinha, alguém precisa ter preparado, antes, um modelo de projeto com carga, teste e ficha; um lugar para guardar e um agendador; um pedido de acesso que não passe por e-mail; e um aviso quando algo falha. Se a área ainda precisa abrir um chamado para criar uma pasta, a fila antiga continua lá, só que agora na porta da plataforma.</p>
+<p>Um bom teste é cronometrar. Quanto tempo uma pessoa que nunca publicou nada leva para pôr no ar uma tabela com teste e descrição? Em dias, há plataforma. Em semanas, há um grupo de pessoas prestativas.</p>
+<p>Quanto à tecnologia, quase tudo serve. Dá para fazer a malha com um warehouse só, dividido em um espaço por área. Dá para fazer com um lago, com permissões por pasta. Quem compra uma ferramenta "de Data Mesh" compra, no melhor caso, a parte da plataforma.</p>
+<h2 id="pratica">O que se viu na prática</h2>
+<p>Faltam números sobre resultados. Há relatos, e um dos estudos mais cuidadosos entrevistou 15 profissionais de setores diferentes, entre o fim de 2022 e o começo de 2023. Todos tinham pelo menos um ano de experiência com o assunto.</p>
+<p>A maior dificuldade citada foi a passagem para a governança em conjunto. Combinar regras entre áreas com metas diferentes é mais lento do que publicar tabelas. Em seguida vem a responsabilidade nova: áreas de negócio passaram a responder por dados sem ter pedido isso. Os entrevistados contaram também de empresas que trocaram os nomes e mantiveram tudo como era.</p>
+<p>O mesmo estudo relata ganhos de velocidade e de qualidade, percebidos cedo por alguns. Os autores recomendam uma equipe que atravesse as áreas para conduzir a mudança. São opiniões de quem estava dentro do projeto, e não uma medição.</p>
+<p>James Serra dedica a esse desenho dois capítulos, e um deles discute se vale a pena. Ele avisa que o segundo é um dos mais longos do livro, porque há muitos mitos a desfazer: que a malha resolve qualquer problema, que ela aposenta o lago e o warehouse, que tudo precisa ser descentralizado. Lembra também que montar uma leva mais tempo que os outros desenhos. É uma leitura que equilibra o entusiasmo do livro da própria Dehghani. E ela mesma, no capítulo sobre estratégia, começa perguntando se a empresa deveria adotar a ideia agora.</p>
+<div class="nota"><b>Desconfie do prazo.</b> Mudar quem responde por alguma coisa leva mais tempo que mudar de banco. Um projeto de Data Mesh de seis meses costuma ser um projeto de catálogo com outro nome. <em>(opinião deste site)</em></div>
+
+<h2 id="quando">Quando faz sentido</h2>
+
+<div class="sinais">
+<div class="bom"><b>Sinais a favor</b><ul>
+<li>A equipe central é competente e, mesmo assim, a fila só cresce.</li>
+<li>As áreas já têm gente que escreve código e cuida dos próprios sistemas.</li>
+<li>Os assuntos são tantos que ninguém entende todos.</li>
+<li>A diretoria aceita dar tempo e responsabilidade às áreas.</li>
+</ul></div>
+<div class="ruim"><b>Sinais contra</b><ul>
+<li>Uma equipe de até dez pessoas ainda conversa com todos.</li>
+<li>As áreas não têm ninguém técnico, nem vão contratar.</li>
+<li>Ainda não existe nem a primeira tabela confiável.</li>
+<li>O motivo é a falta de verba para a equipe central.</li>
+</ul></div>
+</div>
+
+<p>O último sinal merece atenção. Entregar os dados às áreas sem gente nem plataforma é uma forma de cortar custo, e a conta volta na forma de números que não batem.</p>
+<p>Existe também um meio-termo, usado por muitas empresas com ou sem nome. A equipe central cuida da plataforma e dos dados que todos usam, como clientes e produtos. As duas ou três áreas mais maduras cuidam dos seus. As outras continuam sendo atendidas. É menos elegante e avança conforme as áreas ficam prontas.</p>
+<h2 id="aurora">Na Aurora: só a parte do dono</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, distribuidora de alimentos fictícia dos exemplos, tem 300 funcionários e duas pessoas que mexem com dados. Pela lista de sinais, a resposta é não. Ninguém no comercial ou na logística escreve SQL, e a primeira tabela confiável ainda está sendo feita.</p>
+<p>O problema que o Data Mesh ataca, porém, aparece em miniatura. O painel conta 96 clientes ativos na região Serra, e o CRM conta 104. A <a href="../../../aurora/#cliente-ativo">definição não tem dono</a>. A carga do frete quebra quando a transportadora muda o arquivo, e quem descobre é a pessoa de dados. Em todos os casos, o conhecimento está em uma pessoa, e a cobrança cai em outra.</p>
+<p>Dos quatro princípios, um serve já, uma parte de outro serve, e dois ficam de fora:</p>
+<div class="tw"><table>
+<tr><th>Princípio</th><th>Na Aurora</th></tr>
+<tr><td><strong>Dono na área</strong></td><td>Sim: um nome por assunto</td></tr>
+<tr><td><strong>Dado como produto</strong></td><td>Só a ficha e o aviso de mudança</td></tr>
+<tr><td><strong>Plataforma de autosserviço</strong></td><td>Não, não há quem use</td></tr>
+<tr><td><strong>Governança federada</strong></td><td>Uma conversa por mês, com quatro pessoas</td></tr>
+</table></div>
+<p>Os donos são quem já conhece o assunto. Sônia responde pelo que é devolução e faturamento. Renato, por cliente ativo e representante. Tânia, por frete e temperatura. Dalva, por produto e validade. Ser dono, aqui, quer dizer decidir a definição, responder a dúvidas e aprovar mudanças. Escrever o SQL e manter a carga continua com "Você".</p>
+<p>Cada tabela pronta ganha uma ficha de cinco linhas no repositório, com o nome do dono. A conversa mensal trata do que cruza assuntos, e a primeira pauta é a palavra "cliente".</p>
+<p>O custo é o tempo de quatro pessoas ocupadas, cerca de duas horas por mês cada uma. Se elas não tiverem esse tempo, a ficha mente. A decisão sobre os outros princípios se reabre se uma área contratar alguém que escreva as próprias consultas. Aí faz sentido entregar a ela a tabela, e não só a definição.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O Data Mesh ataca a fila da equipe central, que responde por dados que não produz nem usa.</li>
+<li>São quatro princípios: dono na área, dado como produto, plataforma de autosserviço e governança federada.</li>
+<li>Eles dependem uns dos outros. Só o primeiro gera ilhas.</li>
+<li>Um produto de dados tem dono, promessa, descrição e um jeito de se ligar aos demais.</li>
+<li>Nas entrevistas, o mais difícil foi combinar regras entre áreas e dar a elas a responsabilidade.</li>
+<li>Empresa pequena aproveita a parte do dono e da ficha, e deixa o resto.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma diretoria anuncia que cada área agora cuida dos próprios dados. Não há plataforma nem regras comuns. O que é mais provável em um ano?</legend>
+<label><input type="radio" name="e1"><span>Uma malha funcionando, porque o dono está perto do dado</span><small>Falta o que permite às áreas trabalhar e o que faz os dados se encaixarem.</small></label>
+<label><input type="radio" name="e1"><span>Nenhuma mudança</span><small>Algo muda: as áreas passam a produzir por conta própria.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Várias versões de cliente e de venda, cada uma com sua ferramenta</span><small>É o primeiro princípio sozinho. As ilhas aparecem depressa.</small></label>
+<label><input type="radio" name="e1"><span>Uma fila maior na equipe central</span><small>A fila diminui, porque as áreas desistem dela. O problema vai para o cruzamento.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas descrições corresponde a um produto de dados?</legend>
+<label><input type="radio" name="e2"><span>A cópia completa das 60 tabelas do sistema de entregas</span><small>Mostra tudo e não promete nada. Quem usa precisa entender o sistema por dentro.</small></label>
+<label><input type="radio" name="e2"><span>Um painel feito para uma reunião do ano passado</span><small>Ninguém responde por ele, e nada garante que atualize.</small></label>
+<label><input type="radio" name="e2"><span>Um arquivo que a pessoa certa manda quando alguém pede</span><small>Depende da memória de uma pessoa e não tem prazo.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma tabela com dono, descrição, horário prometido e aviso antes de mudar</span><small>Outra área pode depender dela sem conhecer o sistema de origem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma empresa de 60 pessoas tem dois engenheiros de dados e nenhum profissional técnico nas outras áreas. O diretor quer Data Mesh. Qual é a melhor resposta?</legend>
+<label><input type="radio" name="e3"><span>Começar pela compra de uma ferramenta de Data Mesh</span><small>A ferramenta não cria gente nas áreas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Pôr um dono de definição por assunto e manter o trabalho técnico com os dois</span><small>Aproveita a ideia central sem exigir o que a empresa não tem.</small></label>
+<label><input type="radio" name="e3"><span>Recusar qualquer parte da ideia</span><small>Joga fora a parte que mais ajudaria, que é dizer quem decide.</small></label>
+<label><input type="radio" name="e3"><span>Contratar um engenheiro por área</span><small>Muda o tamanho da empresa para caber no desenho.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A regra "todo produto precisa de um responsável" é aplicada numa reunião mensal. Com 80 produtos, ela falha. O que o princípio de governança sugere?</legend>
+<label><input type="radio" name="e4"><span>Fazer a reunião toda semana</span><small>Aumenta o custo e continua dependendo de alguém lembrar.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Fazer a publicação recusar produto sem responsável preenchido</span><small>A regra é decidida por pessoas e aplicada por programa, no momento certo.</small></label>
+<label><input type="radio" name="e4"><span>Abolir a regra</span><small>Produtos sem responsável voltam a ser tabelas soltas.</small></label>
+<label><input type="radio" name="e4"><span>Passar os 80 para a equipe central</span><small>Volta à fila do começo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escreva a ficha.</strong> Escolha a tabela <code>devolucoes</code> do <a href="../../../aurora/#banco">banco da Aurora</a>. Escreva a ficha dela como um produto, no formato da aula, com Sônia como dona. Use uma consulta para conferir o que é uma linha e se a chave não se repete.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> count(*) <span class="k">AS</span> linhas,
+  count(<span class="k">DISTINCT</span> devolucao_id) ids,
+  count(<span class="k">DISTINCT</span> nota_id) <span class="k">AS</span> notas,
+  min(devolvida_em), max(devolvida_em)
+<span class="k">FROM</span> devolucoes;</pre>
+
+<p>São 84&nbsp;linhas e 84 códigos diferentes, então <code>devolucao_id</code> identifica a linha.</p>
+<pre class="trace">produto: devolucoes
+area: financeiro
+responde: Sonia
+pergunta: |
+  o que voltou, quando,
+  por que motivo e quanto vale
+uma_linha_e: uma devolucao
+chave: devolucao_id
+liga_com:
+  nota: erp_notas_fiscais
+mes_que_conta: o da volta
+atualiza: toda segunda, ate 8h
+dado_pessoal: nao
+aviso_de_mudanca: 30 dias</pre>
+
+<p>O campo <code>mes_que_conta</code> não estava no exemplo da aula e é o mais importante aqui. Há devoluções que voltam em um mês diferente do da nota, e somar pelo mês errado muda o fechamento. Uma boa ficha registra a pergunta que as pessoas mais erram.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A conta da fila.</strong> Uma equipe central resolve 30 pedidos por mês e recebe 36. Quantos pedidos esperam no fim de um ano? Depois, suponha que três áreas, responsáveis por 40% dos pedidos, passem a cuidar dos seus, e que uma pessoa da equipe vá para a plataforma, o que reduz a capacidade para 25. O que acontece?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Hoje.</strong> Sobram 6 por mês. Em doze meses, são 72 na espera, mais de dois meses de trabalho atrasado.</p>
+<p><strong>Depois.</strong> A equipe deixa de receber 40% de 36, ou 14,4 pedidos. Ficam 21,6 por mês, para uma capacidade de 25. Sobra folga de 3,4 por mês, e a fila de 72 leva cerca de 21 meses para acabar.</p>
+<p>Os 14 pedidos não sumiram. As três áreas passaram a fazê-los. Se elas não tiverem gente, a fila mudou de lugar e ficou invisível, porque agora ninguém a mede. Por isso, o plano precisa trazer as horas de cada área, com nome.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quando uma carga quebra onde você trabalha, quem conserta entende o assunto do dado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quase nunca. A última quebra foi num código de contrato, e levamos dois dias para achar quem sabia o que ele significava.</p></details></li>
+<li>Que tabela sua tem usuários que você não conhece? O que aconteceria se ela mudasse amanhã?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A de preços. Descobrimos pelo registro de acesso que uma área de fora a lê toda manhã. Avisamos e ganhamos três pedidos de melhoria.</p></details></li>
+<li>Se cada área recebesse os próprios dados na segunda-feira, qual delas daria conta? O que falta às outras?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O marketing, que tem duas pessoas que escrevem SQL. Às outras falta tempo reservado, mais que conhecimento.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Zhamak Dehghani, <a href="https://www.oreilly.com/library/view/data-mesh/9781492092384/"><em>Data Mesh</em></a> (O'Reilly, 2022). A proposta completa. A parte V trata de quando e como começar.</li>
+<li><span class="tp">Artigo</span>Zhamak Dehghani, <a href="https://martinfowler.com/articles/data-monolith-to-mesh.html"><em>How to Move Beyond a Monolithic Data Lake to a Distributed Data Mesh</em></a> (2019) e <a href="https://martinfowler.com/articles/data-mesh-principles.html"><em>Data Mesh Principles and Logical Architecture</em></a> (2020).</li>
+<li><span class="tp">Livro</span>James Serra, <a href="https://www.oreilly.com/library/view/deciphering-data-architectures/9781098150754/ch13.html"><em>Deciphering Data Architectures</em></a> (O'Reilly, 2024). Capítulos 13 e 14, com as preocupações de quem avalia a adoção.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2302.01713"><em>Towards Avoiding the Data Mess: Industry Insights from Data Mesh Implementations</em></a> (IEEE Access, 2024). As 15 entrevistas citadas na aula.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 3, com uma visão curta e favorável.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os relatos de adoção vêm de um estudo acadêmico com entrevistas. As contas de fila são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Padrões de arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

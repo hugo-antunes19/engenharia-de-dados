@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Padrões de arquitetura</title>
+<meta name="description" content="Os desenhos de plataforma de dados que se repetem no mercado. O que cada um resolve, o que ele cobra, como comparar propostas e por que quase toda empresa mistura mais de um.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é um padrão</a></li>
+    <li><a href="#perguntas">Três perguntas</a></li>
+    <li><a href="#onde">Onde o dado fica</a></li>
+    <li><a href="#ritmo">Em que ritmo anda</a></li>
+    <li><a href="#quem">Quem monta e cuida</a></li>
+    <li><a href="#ler">Ler uma proposta</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#ordem">Por onde começar</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · desenhos que se repetem</div>
+<h1>Padrões de arquitetura</h1>
+<p class="lead">Data warehouse, data lake, lakehouse, Lambda, Data Mesh. Os nomes aparecem em vagas, propostas e apresentações, quase sempre como se um substituísse o outro. Eles não competem todos entre si. Uns dizem onde o dado mora, outros dizem em que ritmo ele anda, e um diz quem cuida dele. Esta página põe cada nome no lugar e mostra o problema que o fez nascer. As aulas do tema entram em cada um.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é um padrão</h2>
+<div class="def"><strong>Padrão de arquitetura</strong> é um desenho que apareceu em muitas empresas diferentes, resolvendo o mesmo problema de um jeito parecido, até ganhar nome.</div>
+
+<p>O nome economiza conversa. Quando alguém diz "vamos usar o lago como porta de entrada", a equipe entende em uma frase o que levaria uma página. É como a planta de uma casa geminada: ninguém constrói exatamente aquela, e todos sabem do que se fala.</p>
+<p>O nome também atrapalha, de duas formas. A primeira é virar objetivo. "Precisamos de um lakehouse" não descreve um problema, e sim uma compra. A segunda é esconder o preço, porque um padrão chega acompanhado das histórias de quem deu certo.</p>
+<p>A ordem que funciona é a da área <a href="../arquitetura/">Arquitetura</a>: primeiro o <a href="../arquitetura/diagnostico/">diagnóstico</a>, depois os <a href="../arquitetura/requisitos-nao-funcionais/">requisitos</a> e só então o desenho. Um padrão é um bom ponto de partida para o terceiro passo.</p>
+<h3>De onde vêm os nomes</h3>
+<p>Ajuda saber quem batizou cada desenho, porque o nome carrega o interesse de alguém:</p>
+<div class="tw"><table>
+<tr><th>Nome</th><th>Quem lançou</th><th>Quando</th></tr>
+<tr><td><strong>Data warehouse</strong></td><td>Pesquisadores da IBM e Bill Inmon</td><td>Fim dos anos 1980</td></tr>
+<tr><td><strong>Data lake</strong></td><td>James Dixon, da Pentaho</td><td>2010</td></tr>
+<tr><td><strong>Lambda</strong></td><td>Nathan Marz, engenheiro</td><td>2011</td></tr>
+<tr><td><strong>Kappa</strong></td><td>Jay Kreps, um dos criadores do Kafka</td><td>2014</td></tr>
+<tr><td><strong>Data Mesh</strong></td><td>Zhamak Dehghani, consultora</td><td>2019</td></tr>
+<tr><td><strong>Lakehouse</strong></td><td>Artigo de autores ligados à Databricks</td><td>2021</td></tr>
+</table></div>
+<p>Pentaho e Databricks vendiam produtos para o desenho que divulgaram. Kreps fundaria naquele mesmo ano uma empresa em torno do Kafka. Isso não torna as ideias erradas. Pede apenas que você procure também quem não ganha com elas, e cada aula deste tema traz ao menos uma fonte crítica.</p>
+<h2 id="perguntas">Três perguntas diferentes</h2>
+<p>Boa parte da confusão some quando se pergunta a que cada nome responde:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Nomes que respondem</th></tr>
+<tr><td><strong>Onde o dado fica, e em que forma?</strong></td><td>Data warehouse, data lake, lakehouse</td></tr>
+<tr><td><strong>Como ele se move e em que ritmo?</strong></td><td>Lambda, Kappa, orientada a eventos</td></tr>
+<tr><td><strong>Quem monta e quem cuida?</strong></td><td>Modern data stack, Data Mesh</td></tr>
+</table></div>
+<p>Nomes de linhas diferentes convivem. Uma empresa pode ter um warehouse, alimentado por eventos, com peças do modern data stack e com um dono por área. Isso usa quatro nomes e não tem contradição.</p>
+<p>A comparação faz sentido dentro da linha. Lakehouse contra warehouse é uma escolha. Lakehouse contra Data Mesh é como comparar o material da casa com quem lava a louça.</p>
+<h2 id="onde">Onde o dado fica</h2>
+<p>Os três desenhos desta linha formam uma história, em que cada um responde a uma queixa sobre o anterior.</p>
+<figure class="fig" aria-label="Do warehouse ao lago e do lago ao lakehouse, cada desenho nasce de uma queixa">
+<div class="fluxo em-pe"><div class="caixa"><b>Data warehouse</b>organizado, consultável em SQL</div><div class="caixa" data-passo="rigidez"><b>Data lake</b>aceita qualquer arquivo, custa pouco</div><div class="caixa verde" data-passo="bagunça"><b>Lakehouse</b>arquivos abertos com recursos de banco</div></div>
+<figcaption>O rótulo da seta é a queixa que levou ao desenho seguinte. Nenhum dos três desapareceu.</figcaption>
+</figure>
+
+<p>O <a href="data-warehouse/">data warehouse</a> junta os sistemas, combina as regras e guarda a história. É a melhor resposta para perguntas em SQL sobre dados em tabela. A queixa é que tudo precisa de forma antes de entrar.</p>
+<p>O <a href="data-lake/">data lake</a> inverte: guarda o arquivo como chegou e decide depois. Serve para o que não é tabela e para o que ainda não tem uso. Sem regras de nome, dono e prazo, vira um depósito em que ninguém acha nada.</p>
+<p>O <a href="lakehouse/">lakehouse</a> tenta ficar com os dois: arquivos abertos no armazenamento barato, com transações e controle por cima. Ele depende dos <a href="../formatos-de-tabela/">formatos de tabela</a> e de alguém para cuidar das peças.</p>
+<p>Na prática, a fronteira está borrada. Warehouses leem arquivos abertos, e plataformas de lakehouse respondem painéis. A pergunta que continua útil é quem guarda os dados e em que formato, porque ela define o custo de sair.</p>
+<h3>O mesmo pedido nos três</h3>
+<p>Para sentir a diferença, siga a foto de um canhoto de entrega assinado, que chega junto com o número da nota.</p>
+<p>No <strong>warehouse</strong>, a foto não entra. Guardam-se o número da nota, a data e o endereço do arquivo, que mora em outro lugar. A consulta "quantas entregas sem canhoto?" sai em SQL, na hora.</p>
+<p>No <strong>lago</strong>, a foto e um pequeno arquivo com os dados caem na mesma pasta, sem conferência. Guardar foi fácil. Para responder à mesma pergunta, alguém precisa escrever um programa ou montar uma tabela por cima.</p>
+<p>No <strong>lakehouse</strong>, as fotos ficam no armazenamento, e uma tabela aberta, com transações, lista as notas e aponta para elas. O SQL responde, e um programa em Python lê as fotos pelo mesmo endereço. Há mais uma camada para manter.</p>
+<p>Os três resolvem. A diferença está em quando você trabalha: antes de guardar, na hora de usar ou cuidando da camada do meio.</p>
+<h2 id="ritmo">Em que ritmo ele anda</h2>
+<p>Esta linha trata da tensão entre a resposta de agora e a resposta certa.</p>
+<p>A <a href="lambda-e-kappa/">Lambda</a> mantém duas contas, uma rápida e provisória, outra completa e atrasada. A Kappa fica com uma, em fluxo, e recalcula relendo o registro de eventos. As duas são de uma época em que as ferramentas de fluxo eram frágeis. Hoje são mais úteis como vocabulário do que como planta, e o problema das duas contas que divergem continua comum.</p>
+<p>A <a href="orientada-a-eventos/">arquitetura orientada a eventos</a> é mais ampla que dados. Os sistemas da empresa publicam fatos, como "pedido criado", e quem se interessa reage. Para a plataforma analítica, ela é uma origem muito boa: o histórico vem pronto, com nome de negócio.</p>
+<p>Antes de escolher aqui, confira se alguém precisa mesmo da pressa. A aula <a href="../ciclo-de-vida/batch-e-streaming/">Batch e streaming</a> tem as perguntas. Muitos pedidos de tempo real são pedidos de confiança: a pessoa quer que o número de ontem esteja lá pela manhã.</p>
+<p>Um exemplo do dia a dia: a diretora de uma rede de academias pede a ocupação "em tempo real". Conversando, aparecem duas perguntas. A recepção quer saber se a sala lota nos próximos dez minutos, e isso pede eventos da catraca. A diretoria quer decidir horários novos, e isso pede três meses de história, atualizada uma vez por dia. Uma mesma frase escondia dois ritmos, e só o primeiro justifica um fluxo.</p>
+<h2 id="quem">Quem monta e quem cuida</h2>
+<p>O <a href="modern-data-stack/">modern data stack</a> é um jeito de montar: um serviço pronto por etapa, em volta de um warehouse na nuvem. Encurtou o caminho até o primeiro painel e espalhou bons hábitos, como o SQL versionado. A conta vem em assinaturas e em horas para manter as peças juntas.</p>
+<p>O <a href="data-mesh/">Data Mesh</a> é um jeito de organizar pessoas. A área que produz o dado cuida dele e o oferece às outras. Resolve a fila da equipe central em empresas grandes. Em empresas pequenas, uma parte da ideia basta: dar a cada definição um dono com nome.</p>
+<p>Repare que esses dois podem ser adotados aos poucos, uma peça ou uma área por vez. Isso os torna mais seguros de experimentar que uma mudança de onde o dado mora.</p>
+<h3>E o data fabric?</h3>
+<p>Você vai encontrar também o termo <em>data fabric</em>. Ele descreve uma camada de metadados e automação que liga dados espalhados por vários lugares, sem juntá-los num só. As definições variam bastante conforme o fornecedor. James Serra dedica um capítulo a ele e o trata como uma evolução do warehouse moderno. Aqui, os pedaços aparecem separados, em <a href="../motores-analiticos/#consulta-federada">Consulta federada</a> e em <a href="../governanca/#metadados">Metadados</a>.</p>
+<h2 id="ler">Ler uma proposta</h2>
+<p>Quando chegar uma proposta com um destes nomes na capa, quatro perguntas tiram o essencial dela:</p>
+
+<div class="conf"><h3>Que problema meu isto resolve? × em uma frase</h3>
+<p>Se a resposta citar a tendência ou a concorrência, ainda não há resposta. "O relatório de sexta trava o sistema de pedidos" é uma resposta.</p></div>
+
+<div class="conf"><h3>O que eu passo a cuidar? × em peças</h3>
+<p>Conte servidores, serviços, contratos e agendas novas. Cada uma pede acesso, atualização e alguém para olhar quando falha.</p></div>
+
+<div class="conf"><h3>Que decisão fica difícil de desfazer? × em meses</h3>
+<p>Trocar o painel leva semanas. Trocar o formato e o lugar dos dados leva meses. Gaste o tempo de análise nessa segunda parte, como sugere <a href="../arquitetura/principios/">Princípios</a>.</p></div>
+
+<div class="conf"><h3>Qual é a versão menor disto? × em uma semana</h3>
+<p>Quase todo padrão tem uma. Do lago, a pasta de cópias brutas com data. Do warehouse, um processo só. Dos eventos, uma tabela no próprio banco. Do Data Mesh, um dono por definição.</p></div>
+
+<p>A quarta pergunta costuma render mais que as outras três juntas. A versão menor mostra em poucas semanas se o problema era aquele, e quase nunca precisa ser jogada fora. <em>(opinião deste site)</em></p>
+<h2 id="aurora">O desenho da Aurora</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos: 40&nbsp;mil notas por mês, seis origens e uma pessoa de dados. Cada aula deste tema termina com uma decisão sobre ela. Juntas, formam este desenho:</p>
+<div class="tw"><table>
+<tr><th>Padrão</th><th>O que fica</th></tr>
+<tr><td><strong>Data warehouse</strong></td><td>Sim, começando por vendas líquidas</td></tr>
+<tr><td><strong>Data lake</strong></td><td>Só a porta de entrada, com cópias datadas</td></tr>
+<tr><td><strong>Lakehouse</strong></td><td>Não. O histórico fica em Parquet</td></tr>
+<tr><td><strong>Lambda e Kappa</strong></td><td>Não. Um lote por noite, e microlote nos caminhões</td></tr>
+<tr><td><strong>Orientada a eventos</strong></td><td>Mais tarde, com uma tabela na loja</td></tr>
+<tr><td><strong>Modern data stack</strong></td><td>Três peças de sete</td></tr>
+<tr><td><strong>Data Mesh</strong></td><td>Só o dono de cada definição</td></tr>
+</table></div>
+<p>O resultado não tem nome de mercado, e isso é comum. Ele tem um motivo por linha. A <a href="../../aurora/#faturamento">disputa pelo faturamento</a> pediu o warehouse. O <a href="../../aurora/#sem-historico">passado que some</a> pediu as cópias. Os <a href="../../aurora/#loja">pedidos digitados de novo</a> pedem os eventos, e podem esperar.</p>
+<p>O preço também é visível. A Aurora terá respostas da véspera, vai escrever as próprias cargas e dependerá de poucas pessoas. Se uma dessas três coisas doer mais do que o previsto, o registro da decisão diz o que rever.</p>
+<h2 id="ordem">Por onde começar</h2>
+<p class="tambem"><strong>1.</strong> <a href="data-warehouse/">Data warehouse</a> · a referência com que os outros se comparam.</p>
+
+<p class="tambem"><strong>2.</strong> <a href="data-lake/">Data lake</a> · guardar antes de dar forma, sem virar pântano.</p>
+
+<p class="tambem"><strong>3.</strong> <a href="lakehouse/">Lakehouse</a> · uma cópia no lugar de duas.</p>
+
+<p class="tambem"><strong>4.</strong> <a href="lambda-e-kappa/">Lambda e Kappa</a> · rápido e certo ao mesmo tempo.</p>
+
+<p class="tambem"><strong>5.</strong> <a href="orientada-a-eventos/">Orientada a eventos</a> · avisar em vez de mandar.</p>
+
+<p class="tambem"><strong>6.</strong> <a href="modern-data-stack/">Modern data stack</a> · quantas peças, e a que preço.</p>
+
+<p class="tambem"><strong>7.</strong> <a href="data-mesh/">Data Mesh</a> · quem cuida do dado.</p>
+
+<p>Se você tem pouco tempo, leia a primeira e a segunda. Elas cobrem a maior parte das empresas pequenas e médias. Se está avaliando uma proposta, comece pela aula com o nome que está na capa e vá direto à seção sobre quando escolher.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um padrão é um desenho repetido que ganhou nome. Ajuda a conversar e atrapalha quando vira objetivo.</li>
+<li>Warehouse, lago e lakehouse dizem onde o dado fica. Lambda, Kappa e eventos dizem como ele anda. Modern data stack e Data Mesh dizem quem monta e cuida.</li>
+<li>Nomes de perguntas diferentes convivem. A escolha acontece dentro de cada pergunta.</li>
+<li>De uma proposta, tire o problema, as peças novas, o que é difícil de desfazer e a versão menor.</li>
+<li>O desenho final quase sempre mistura padrões e não tem nome.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um colega pergunta: "vamos de lakehouse ou de Data Mesh?". Qual é o problema da pergunta?</legend>
+<label><input type="radio" name="e1"><span>O lakehouse já substituiu o Data Mesh</span><small>Um não substitui o outro.</small></label>
+<label><input type="radio" name="e1"><span>Data Mesh só funciona com data lake</span><small>Funciona com um warehouse dividido por área.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os dois respondem a perguntas diferentes, e dá para ter ambos ou nenhum</span><small>Um diz em que forma o dado fica. O outro diz quem cuida dele.</small></label>
+<label><input type="radio" name="e1"><span>Falta incluir a Lambda na comparação</span><small>Ela responde a uma terceira pergunta, sobre ritmo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma empresa quer se proteger da perda de histórico gastando pouco, antes de decidir qualquer desenho. Qual versão menor atende?</legend>
+<label><input type="radio" name="e2"><span>Um cluster com três motores</span><small>Resolve um problema de escala que ninguém citou.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma pasta de cópias brutas, com a data de recebimento no nome</span><small>Guarda o passado e serve a qualquer desenho que venha depois.</small></label>
+<label><input type="radio" name="e2"><span>Um contrato de plataforma única por três anos</span><small>É a decisão mais difícil de desfazer da lista.</small></label>
+<label><input type="radio" name="e2"><span>Um catálogo de dados</span><small>Descreve o que existe e não guarda o que some.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma proposta diz: "com esta arquitetura, sua empresa se torna orientada a dados". O que pedir primeiro?</legend>
+<label><input type="radio" name="e3"><span>Uma lista de clientes famosos</span><small>Mostra que outros compraram, e não que o seu problema será resolvido.</small></label>
+<label><input type="radio" name="e3"><span>Um desconto</span><small>Vem depois de saber se há o que comprar.</small></label>
+<label><input type="radio" name="e3"><span>O desenho técnico completo</span><small>Será difícil avaliá-lo sem saber para que serve.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O problema da empresa que ela resolve, em uma frase, e como se saberá que resolveu</span><small>Sem isso, não há como comparar nem como medir.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Dê nome às partes.</strong> Uma rede de cinemas funciona assim: as bilheterias publicam cada venda num canal; um programa mostra a ocupação das salas em tempo real; à noite, tudo é guardado em arquivos Parquet; um banco analítico lê os arquivos e alimenta os painéis; e a equipe de programação de filmes cuida das próprias tabelas. Diga que padrões aparecem e que pergunta cada um responde.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ul>
+<li><strong>Orientada a eventos</strong>, na publicação das vendas. Responde como o dado anda entre sistemas.</li>
+<li><strong>Parente da Lambda</strong>, com uma conta rápida para a ocupação e outra completa à noite. Se as duas mostrarem o mesmo número, vão divergir. Se a primeira serve para vender e a segunda para fechar o mês, convivem bem.</li>
+<li><strong>Data lake</strong>, nos arquivos Parquet, e <strong>data warehouse</strong>, no banco que os lê. Se o banco gravasse nos mesmos arquivos por um formato de tabela, seria um lakehouse.</li>
+<li><strong>Um pedaço de Data Mesh</strong>, na equipe que cuida das próprias tabelas. Falta saber se ela as oferece às outras com descrição e promessa.</li>
+</ul>
+<p>A empresa provavelmente não diria nenhum desses nomes. Eles servem para encontrar, em cada parte, os defeitos já conhecidos.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Descreva a plataforma onde você trabalha sem usar nenhum nome desta página. Que problema cada parte resolve?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Copiamos quatro sistemas à noite para um banco, e as pessoas olham painéis." Uma das partes, um servidor de arquivos, ficou sem explicação.</p></details></li>
+<li>Que padrão foi adotado pela metade, e o que a outra metade faria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O lago. Temos a pasta com tudo, sem nomes combinados nem dono. É a metade barata.</p></details></li>
+<li>Que decisão da sua arquitetura seria mais difícil de desfazer hoje? Ela foi discutida como tal?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O banco analítico. Foi escolhido em uma semana, porque alguém já conhecia. A cor do painel levou três reuniões.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>James Serra, <a href="https://www.oreilly.com/library/view/deciphering-data-architectures/9781098150754/"><em>Deciphering Data Architectures</em></a> (O'Reilly, 2024). Compara os desenhos, um por capítulo. Há tradução pela Novatec.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 3, com exemplos e tipos de arquitetura.</li>
+<li><span class="tp">Livro</span>W. H. Inmon, <a href="https://www.oreilly.com/library/view/building-the-data/9780764599446/"><em>Building the Data Warehouse</em></a> (Wiley, 4ª edição, 2005). O desenho de referência.</li>
+<li><span class="tp">Livro</span>Zhamak Dehghani, <a href="https://www.oreilly.com/library/view/data-mesh/9781492092384/"><em>Data Mesh</em></a> (O'Reilly, 2022).</li>
+<li><span class="tp">Artigo</span>Michael Armbrust e outros, <a href="https://www.cidrdb.org/cidr2021/papers/cidr2021_paper17.pdf"><em>Lakehouse</em></a> (CIDR, 2021). Escrito por um fornecedor.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os nomes e as datas vêm das fontes listadas no fim. As comparações são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

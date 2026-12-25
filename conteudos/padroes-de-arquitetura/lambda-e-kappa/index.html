@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lambda e Kappa</title>
+<meta name="description" content="Como juntar a resposta de agora com a resposta certa. Os dois desenhos clássicos, por que manter duas contas dá errado, como reprocessar pelo fluxo e o que se usa hoje no lugar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#problema">Rápido ou completo</a></li>
+    <li><a href="#lambda">Lambda</a></li>
+    <li><a href="#preco">O preço</a></li>
+    <li><a href="#kappa">Kappa</a></li>
+    <li><a href="#limites">Os limites da Kappa</a></li>
+    <li><a href="#hoje">O que se faz hoje</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Padrões de arquitetura · rápido e certo ao mesmo tempo</div>
+<h1>Lambda e Kappa</h1>
+<p class="lead">O painel mostra um número agora, e amanhã de manhã ele aparece diferente. Quem trabalha com dados em fluxo conhece essa conversa. A conta rápida é feita com o que chegou, e a conta completa, com tudo. A arquitetura Lambda aceita as duas e as mantém lado a lado. A Kappa diz que uma basta, desde que se possa rodá-la de novo. Os nomes aparecem menos do que há dez anos. O problema que eles atacam aparece todo dia.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="problema">Rápido ou completo</h2>
+<p>Uma conta feita em <a href="../../ciclo-de-vida/batch-e-streaming/">batch</a> (lote) espera os dados chegarem, lê todos e responde. Se o resultado sair errado, corrige-se o código e roda-se de novo. Uma conta feita em streaming (fluxo) responde a cada evento. Ela é atual e carrega três incômodos:</p>
+<ul>
+<li><strong>Dado que falta.</strong> Um evento atrasado chega depois que o número já foi mostrado.</li>
+<li><strong>Dado que se repete.</strong> Uma reentrega conta duas vezes, se ninguém cuidar.</li>
+<li><strong>Erro que fica.</strong> O total de agora depende do total de antes. Um defeito de terça contamina quarta e quinta, mesmo depois do conserto.</li>
+</ul>
+<p>O terceiro é o mais sério. Num batch, o erro some quando a conta é refeita desde o começo. Num fluxo que só soma, não existe começo ao qual voltar, a menos que alguém tenha guardado os eventos.</p>
+<p>A pergunta dos dois desenhos é, portanto: como dar a resposta rápida sem perder a possibilidade de corrigir?</p>
+<h2 id="lambda">Lambda: duas contas e uma junção</h2>
+<p>Nathan Marz descreveu a ideia em 2011, num texto sobre os limites dos bancos distribuídos. O nome Lambda veio depois. O raciocínio parte de duas regras: guarde os fatos brutos e nunca os altere, e faça toda resposta poder ser recalculada a partir deles.</p>
+<div class="def"><strong>Arquitetura Lambda</strong> é o desenho em que os mesmos eventos seguem por dois caminhos. Um recalcula tudo em lote, devagar e completo. O outro cobre só o que o lote ainda não viu. A consulta junta os dois.</div>
+
+<figure class="fig" aria-label="Os eventos seguem para o lote, que recalcula tudo, e para a camada rápida, que cobre as últimas horas. A camada de serviço junta os dois resultados">
+<div class="leque junta" style="--n:2"><div class="caixa"><b>Lote</b>todos os eventos, até a última rodada</div><div class="caixa ambar"><b>Velocidade</b>só o que veio depois dela</div><div class="caixa verde"><b>Serviço</b>soma os dois e responde</div></div>
+<figcaption>As duas camadas recebem os mesmos eventos. O que está em amarelo é provisório e será substituído.</figcaption>
+</figure>
+
+<p>São três camadas. A <strong>camada de lote</strong> (<em>batch layer</em>) guarda todos os eventos e refaz o resultado de tempos em tempos. A <strong>camada de velocidade</strong> (<em>speed layer</em>) mantém um resultado parcial das últimas horas. A <strong>camada de serviço</strong> (<em>serving layer</em>) responde às consultas, somando um e outro.</p>
+<p>O lado elegante é o descarte. Quando o lote termina, o pedaço correspondente da camada rápida é jogado fora. Se ela errou, o erro dura no máximo até o próximo lote. Marz via nisso uma proteção contra falhas humanas: um código ruim publicado na sexta é corrigido, e a conta é refeita a partir dos fatos.</p>
+<p>A ideia fazia muito sentido em 2011. As ferramentas de fluxo da época perdiam ou repetiam eventos, e o Hadoop era o jeito disponível de recalcular tudo. A camada rápida podia ser aproximada, porque a verdade vinha depois.</p>
+<h2 id="preco">O preço das duas contas</h2>
+<p>A mesma regra é escrita duas vezes: em SQL ou Spark para o lote, e em outra ferramenta para o fluxo. As duas precisam concordar para sempre. Uma diferença pequena basta para o número pular quando a troca acontece.</p>
+<p>Fizemos o teste com os pedidos da loja online da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos. A loja grava o horário em UTC, a hora universal. Suponha que o lote converta para a hora de Brasília antes de separar os dias, e que a conta rápida, escrita por outra pessoa, use a data como veio:</p>
+<div class="tw"><table>
+<tr><th>Dia de 2025</th><th>Conta rápida (UTC)</th><th>Lote (hora local)</th></tr>
+<tr><td><strong>23/04</strong></td><td>1 pedido, R$&nbsp;684,00</td><td>3 pedidos, R$&nbsp;1.706,50</td></tr>
+<tr><td><strong>24/04</strong></td><td>3 pedidos, R$&nbsp;1.242,50</td><td>2 pedidos, R$&nbsp;1.142,00</td></tr>
+<tr><td><strong>25/04</strong></td><td>2 pedidos, R$&nbsp;2.292,50</td><td>2 pedidos, R$&nbsp;1.500,50</td></tr>
+</table></div>
+<p>As duas somam os mesmos pedidos e nenhuma tem erro de programação visível. No ano, 124 dos 686 pedidos caem em dias diferentes. Quem abrir o painel no dia 23 vê R$&nbsp;684, e no dia 24 vê R$&nbsp;1.706,50 para o mesmo dia. A explicação está em <a href="../../sql/datas-e-fusos/">Datas e fusos</a>, e ninguém vai procurá-la às 8h da manhã.</p>
+<p>O fuso é só um caso. O mesmo acontece com arredondamento, com pedido cancelado, com cliente duplicado. Cada mudança de regra precisa ser feita, testada e publicada nos dois lugares, no mesmo dia.</p>
+<div class="nota"><b>O número que muda sozinho custa confiança.</b> Se a conta rápida for mantida, ela precisa de um rótulo: "parcial, fecha às 6h". Sem isso, o painel parece quebrado todos os dias. <em>(opinião deste site)</em></div>
+
+<p>Houve tentativas de escrever a regra uma vez e gerar as duas versões. Funciona melhor quando o mesmo motor roda nos dois modos, assunto da quinta seção.</p>
+<h2 id="kappa">Kappa: uma conta, repetida quando preciso</h2>
+<p>Em 2014, Jay Kreps, um dos criadores do Kafka, publicou uma crítica à Lambda. Ele concordava com guardar os fatos e poder recalcular. Discordava de manter um segundo sistema para isso. Se a ferramenta de fluxo já sabe processar eventos, ela pode processar os antigos também.</p>
+<div class="def"><strong>Arquitetura Kappa</strong> é o desenho em que existe um caminho só, o do fluxo. Os eventos ficam guardados num registro, e recalcular é rodar o mesmo programa desde o começo desse registro.</div>
+
+<p>O reprocessamento segue sempre os mesmos passos:</p>
+<figure class="fig quadros" aria-label="Trocar a regra em uma arquitetura Kappa">
+<div class="palco">
+<div><p class="raia">1. Uma versão no ar</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Registro</b>todos os eventos, em ordem</div><div class="caixa verde" data-passo="lê"><b>Programa v1</b>lê o fim da fila</div><div class="caixa" data-passo="grava"><b>Tabela 1</b>usada pelo painel</div></div>
+
+<p>A regra antiga funciona e tem um defeito conhecido. O registro precisa guardar eventos suficientes para refazer a conta.</p></div>
+<div><p class="raia">2. As duas juntas</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Registro</b>todos os eventos</div><div class="caixa"><b>v1 na tabela 1</b>continua no ar</div><div class="caixa ambar"><b>v2 na tabela 2</b>relê desde o começo</div></div>
+
+<p>A versão nova começa do primeiro evento e corre para alcançar o presente. Durante esse tempo, há duas cargas e duas tabelas para pagar.</p></div>
+<div><p class="raia">3. A troca</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Registro</b>todos os eventos</div><div class="caixa verde" data-passo="lê"><b>Programa v2</b>já alcançou o fim</div><div class="caixa" data-passo="grava"><b>Tabela 2</b>o painel aponta para ela</div></div>
+
+<p>Conferidos os números, o painel muda de tabela. A tabela 1 fica por alguns dias, para voltar atrás se for preciso.</p></div>
+</div>
+<figcaption>O registro de eventos é o mesmo do começo ao fim. O que muda é o programa que o lê.</figcaption>
+</figure>
+
+<p>Testamos a ideia com as 611 leituras de temperatura dos dois caminhões da Aurora em 13 de novembro. A primeira versão do programa soma tudo o que chega. A segunda ignora a leitura repetida, reconhecida pelo caminhão e pela hora em que foi feita. As duas leem a mesma lista, do começo ao fim:</p>
+<pre class="trace">        leituras   média C1   média C2
+v1           611      -7,18       3,68
+v2           602      -7,28       3,67</pre>
+
+<p>Nove leituras tinham chegado duas vezes. Ninguém precisou "consertar" a média antiga. O programa novo leu os mesmos fatos e gravou outra tabela.</p>
+<p>O que deixa isso possível é o registro. No Kafka, ele tem prazo: por padrão, uma semana. Para refazer um ano, é preciso guardar um ano, no próprio Kafka ou em arquivos. A aula <a href="../../mensageria/#retencao-e-releitura">Retenção e releitura</a> trata do assunto.</p>
+<h2 id="limites">Os limites da Kappa</h2>
+<p>A proposta é mais simples no papel do que em produção, e a experiência da Uber, contada em 2020, mostra onde. A empresa precisava refazer cálculos em fluxo sobre dias de histórico. Repassar o histórico pelo Kafka ameaçava sobrecarregá-lo e bagunçava a ordem dos eventos. A saída foi ler o histórico direto de uma tabela, em arquivos, com o mesmo programa de fluxo.</p>
+<p>Os problemas se repetem em escala menor:</p>
+<ul>
+<li><strong>Velocidade diferente.</strong> Um dia de eventos chega em um dia. No reprocessamento, um ano chega em duas horas, e o que vem depois precisa aguentar.</li>
+<li><strong>Ordem.</strong> Ao vivo, os eventos chegam quase em ordem. Relidos de várias partições ao mesmo tempo, não. O cálculo precisa usar a hora do fato, tema de <a href="../../streaming/#tempo-do-evento">Tempo do evento</a>.</li>
+<li><strong>Perguntas de lote.</strong> Fechar um mês, cruzar cinco tabelas e recalcular o ano são tarefas em que o lote é mais barato e mais fácil de escrever.</li>
+<li><strong>Efeitos externos.</strong> Se o programa manda e-mail, reprocessar manda de novo. A parte que age no mundo precisa ficar separada da parte que calcula.</li>
+</ul>
+<p>A crítica de Kreps à Lambda sobreviveu melhor que a alternativa. Pouca gente defende hoje duas versões da mesma regra. Também pouca gente roda a empresa inteira sobre um registro de eventos.</p>
+<h2 id="hoje">O que se faz hoje</h2>
+<p>Três mudanças diminuíram a distância entre os dois lados.</p>
+<p><strong>Um motor para os dois modos.</strong> Spark, Flink e o modelo Beam, usado no Dataflow do Google, permitem escrever a transformação uma vez e aplicá-la a um arquivo ou a um fluxo. A regra fica num lugar só. O comportamento ainda muda em detalhes, como o tratamento de atrasos.</p>
+<p><strong>Fluxo mais confiável.</strong> As ferramentas passaram a guardar o próprio estado e a retomar sem perder nem repetir dentro delas, como explica <a href="../../streaming/#exatamente-uma-vez">Exatamente uma vez</a>. O motivo original para tratar a camada rápida como descartável enfraqueceu.</p>
+<p><strong>Microlotes sobre tabelas.</strong> Grava-se a cada poucos minutos na mesma tabela que o lote usa, e a transformação processa só o que é novo. À noite, a mesma consulta refaz os últimos dias. É o desenho mais comum entre equipes pequenas, e muitas o usam sem saber que ele tem parentesco com os outros dois.</p>
+<figure class="fig" aria-label="Os eventos entram numa tabela bruta a cada dez minutos, e uma regra só gera a tabela pronta">
+<div class="fluxo em-pe"><div class="caixa"><b>Eventos</b>chegam o dia todo</div><div class="caixa" data-passo="grava"><b>Tabela bruta</b>recebe a cada 10&nbsp;minutos</div><div class="caixa verde" data-passo="lê"><b>Uma regra em SQL</b>roda sobre os últimos dias</div><div class="caixa" data-passo="substitui"><b>Tabela pronta</b>parcial de dia, fechada à noite</div></div>
+<figcaption>A regra em verde é a mesma de dia e à noite. Só muda o tamanho do período que ela refaz.</figcaption>
+</figure>
+
+<p>Repare no que esse desenho herda. Da Lambda, a correção noturna sobre os fatos guardados. Da Kappa, a regra única. O que ele não dá é resposta em segundos. Se alguém precisa mesmo dela, o fluxo entra para aquela pergunta, e só para ela.</p>
+<h3>Como escolher</h3>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Desenho</th></tr>
+<tr><td><strong>Dez minutos de atraso servem</strong></td><td>Microlote, uma regra</td></tr>
+<tr><td><strong>Segundos, e a regra é simples</strong></td><td>Fluxo, com registro guardado</td></tr>
+<tr><td><strong>Segundos, e o fechamento é complexo</strong></td><td>Fluxo para o alarme, lote para o relatório</td></tr>
+<tr><td><strong>Já existem duas contas divergindo</strong></td><td>Escolher uma como oficial e rotular a outra</td></tr>
+</table></div>
+<p>A terceira linha lembra a Lambda e tem uma diferença: as duas contas respondem a perguntas <strong>diferentes</strong>. O alarme diz se algo está errado agora. O relatório diz quanto foi. Ninguém compara um com o outro.</p>
+<h2 id="aurora">Na Aurora: o caminhão e o painel</h2>
+<p>A Aurora tem dois pedidos de velocidade. Renato, gerente comercial, quer o <a href="../../../aurora/#tempo-real">painel de vendas em tempo real</a>. Tânia, da logística, quer saber quando <a href="../../../aurora/#caminhao">um caminhão esquenta</a>.</p>
+<p>Seguindo a tabela, vendas é um lote por noite. A decisão pronta às 8h atende à reunião das 9h. Não há camada rápida, então não há número que muda sozinho.</p>
+<p>A temperatura é o caso interessante. A primeira ideia seria uma Lambda pequena: um programa em fluxo para o alarme e outro em lote para o relatório do dia, os dois calculando a média por caminhão. As leituras repetidas mostram o risco. Se só um deles descartar as repetições, a média do C1 sai −7,18 num lugar e −7,28 no outro.</p>
+<p>A decisão tem três partes:</p>
+<ol>
+<li>A cada dez minutos, das 6h às 18h, uma carga busca as leituras novas e grava na tabela, sem repetir caminhão e hora.</li>
+<li>Uma consulta sobre essa tabela gera o aviso para Tânia. Outra, à noite, gera o relatório do dia. As duas leem a mesma tabela limpa.</li>
+<li>As leituras brutas ficam guardadas por data de recebimento. Se a regra mudar, o dia é refeito a partir delas.</li>
+</ol>
+<p>O custo é o atraso. Em 13 de novembro, as leituras do C2 das 13h56 às 14h38 chegaram juntas, às 14h38. Nenhum desenho teria recebido antes o que o caminhão não transmitiu. Por isso, o aviso mais útil é o do silêncio, e o alarme sonoro na cabine resolve o que nenhum servidor resolve. Os dez minutos da carga pesam pouco perto dos 42 sem sinal.</p>
+<p>Kafka e Flink ficam de fora. A decisão se reabre se os caminhões passarem a transmitir de segundo em segundo ou se um equipamento precisar reagir sozinho.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A conta em fluxo é atual e carrega atrasos, repetições e erros antigos. A conta em lote é completa e chega depois.</li>
+<li>A Lambda mantém as duas e troca o resultado parcial pelo completo. A regra é escrita duas vezes e acaba divergindo.</li>
+<li>A Kappa mantém uma e reprocessa desde o começo do registro, gravando em outra tabela antes da troca.</li>
+<li>Reprocessar pelo fluxo esbarra em volume, ordem, prazo do registro e efeitos externos.</li>
+<li>Hoje é comum gravar em microlotes e aplicar uma regra só, refeita à noite.</li>
+<li>Duas contas convivem bem quando respondem a perguntas diferentes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Na Lambda, o que acontece com o resultado da camada de velocidade quando o lote termina?</legend>
+<label><input type="radio" name="e1"><span>É somado ao do lote para sempre</span><small>O período coberto pelos dois seria contado duas vezes.</small></label>
+<label><input type="radio" name="e1"><span>Vira a versão oficial, por ser mais recente</span><small>A versão oficial é a do lote, que viu todos os eventos.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>É descartado para o período que o lote já cobriu</span><small>É o que limita a duração dos erros da conta rápida.</small></label>
+<label><input type="radio" name="e1"><span>É usado para corrigir o lote</span><small>O lote parte dos fatos brutos e não depende da conta rápida.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma equipe com arquitetura Kappa descobre um defeito que existe há três meses. O registro de eventos guarda sete dias. O que ela consegue fazer?</legend>
+<label><input type="radio" name="e2"><span>Reprocessar os três meses, porque Kappa guarda tudo</span><small>Guarda o que o prazo permitir. Aqui, sete dias.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Corrigir a última semana pelo registro e buscar o resto em outra cópia, se existir</span><small>O prazo do registro define até onde a Kappa volta. Por isso, muitas equipes guardam os eventos também em arquivos.</small></label>
+<label><input type="radio" name="e2"><span>Corrigir só daqui para a frente, sempre</span><small>Os sete dias ainda podem ser refeitos.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque fluxo não reprocessa</span><small>Reprocessar é justamente a proposta da Kappa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um programa em fluxo calcula o saldo de pontos e envia um e-mail a cada mil pontos. A equipe vai reprocessar um ano. Qual é o maior cuidado?</legend>
+<label><input type="radio" name="e3"><span>Trocar de linguagem</span><small>Não muda o risco.</small></label>
+<label><input type="radio" name="e3"><span>Rodar de madrugada</span><small>Os e-mails chegariam de madrugada.</small></label>
+<label><input type="radio" name="e3"><span>Aumentar o tamanho da tabela</span><small>É um cuidado menor perto do problema principal.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Desligar ou separar o envio, para não mandar de novo os e-mails do ano</span><small>O cálculo pode ser repetido à vontade. O e-mail age fora do sistema e não tem volta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O painel mostra uma conta parcial durante o dia e o número final na manhã seguinte. Os dois usam a mesma consulta, sobre a mesma tabela. Que diferença ainda é esperada?</legend>
+<label><input type="radio" name="e4"><span>Nenhuma, porque a regra é a mesma</span><small>A regra é a mesma, e os dados não são. Eventos atrasados chegam depois.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>A dos eventos que chegaram ou mudaram depois da consulta parcial</span><small>É uma diferença explicável e que pode ser rotulada.</small></label>
+<label><input type="radio" name="e4"><span>A de arredondamento entre dois motores</span><small>Há um motor só.</small></label>
+<label><input type="radio" name="e4"><span>A do fuso horário</span><small>Se a conversão está na consulta, é igual nas duas.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Conserte pelo registro.</strong> Com <code>caminhao_leituras.csv</code> do <a href="../../../aurora/#banco">banco da Aurora</a>, escreva um programa que leia as leituras em ordem de recebimento e calcule a média por caminhão. Faça a versão 1, que soma tudo, e a versão 2, que ignora repetições. Grave cada uma em uma tabela e confira com os números da aula.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import csv
+from collections import defaultdict
+
+with open("caminhao_leituras.csv",
+          encoding="utf-8") as f:
+    eventos = sorted(
+        csv.DictReader(f),
+        key=lambda e: e["recebida_em"])
+
+def roda(eventos, repete):
+    listas = defaultdict(list)
+    vistos = set()
+    for e in eventos:
+        cam = e["caminhao"]
+        hora = e["lida_em"]
+        ja_veio = (cam, hora) in vistos
+        if ja_veio and not repete:
+            continue
+        vistos.add((cam, hora))
+        listas[cam].append(
+            float(e["temperatura"]))
+    return {
+        cam: (len(t),
+              round(sum(t) / len(t), 2))
+        for cam, t in listas.items()}
+
+print("v1", roda(eventos, repete=True))
+print("v2", roda(eventos, repete=False))</pre>
+
+<p>A versão 1 dá 304 leituras e média −7,18 no C1, e 307 e 3,68 no C2. A versão 2 dá 301 em cada um, com −7,28 e 3,67.</p>
+<p>A média do C1 ainda está errada. O sensor grava −999 quando falha, e três dessas leituras puxam o resultado para baixo. Uma versão 3 descartaria esse valor. Repare que ela seria feita do mesmo jeito: programa novo, mesmo registro, outra tabela.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Qual desenho?</strong> Um site de ingressos quer duas coisas: bloquear a compra quando um cartão tenta mais de dez vezes em um minuto, e mostrar ao produtor as vendas do dia, com o valor já descontadas as taxas e os estornos. Escolha um desenho para cada uma e diga se elas devem compartilhar a regra.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Bloqueio.</strong> Precisa de segundos, e a regra é uma contagem. Um programa em fluxo, com uma janela de um minuto, atende. Se ele contar um evento a mais, o prejuízo é pequeno.</p>
+<p><strong>Vendas do dia.</strong> Taxas e estornos mudam por dias. Um microlote de quinze em quinze minutos, com a mesma consulta refeita à noite sobre os últimos trinta dias, atende melhor. O painel mostra "parcial" até o fechamento.</p>
+<p><strong>Compartilhar a regra?</strong> Não há regra em comum: uma conta tentativas, e a outra soma vendas. O que elas compartilham são os eventos guardados. Se o produtor pedisse o número de tentativas bloqueadas por dia, o relatório deveria ler o que o bloqueio gravou, sem contar de novo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Existe onde você trabalha um número que muda entre a tarde e a manhã seguinte? Quem usa sabe por quê?
+<details class="resposta"><summary>Uma resposta possível</summary><p>As visitas ao site. A ferramenta mostra um parcial e corrige de madrugada. Só o time de dados sabia, até colocarmos um aviso ao lado.</p></details></li>
+<li>Que regra de negócio está escrita em mais de um lugar? O que acontece quando ela muda?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O cálculo de frete grátis está no site e no relatório. Na última mudança, o relatório ficou duas semanas para trás.</p></details></li>
+<li>Se você descobrisse hoje um erro de seis meses atrás, os fatos brutos ainda existiriam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Os do banco, sim. Os eventos do site são apagados em 60&nbsp;dias, então metade do período estaria perdida.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Nathan Marz, <a href="https://nathanmarz.com/blog/how-to-beat-the-cap-theorem.html"><em>How to beat the CAP theorem</em></a> (2011). O desenho que depois ganhou o nome de Lambda. O título é uma provocação: o teorema continua valendo.</li>
+<li><span class="tp">Artigo</span>Jay Kreps, <a href="https://www.oreilly.com/radar/questioning-the-lambda-architecture/"><em>Questioning the Lambda Architecture</em></a> (O'Reilly Radar, 2014). A crítica e a proposta da Kappa.</li>
+<li><span class="tp">Artigo</span>Amey Chaugule, <a href="https://www.uber.com/en-US/blog/kappa-architecture-data-stream-processing/"><em>Designing a Production-Ready Kappa Architecture for Timely Data Stream Processing</em></a> (Uber, 2020). O reprocessamento em produção.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 3, sobre os dois desenhos e o modelo que une lote e fluxo.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas foram feitas por este site com os dados da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Padrões de arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

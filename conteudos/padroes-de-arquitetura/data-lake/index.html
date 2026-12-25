@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data lake</title>
+<meta name="description" content="Guardar primeiro e dar forma depois. O que é esquema na leitura, como um lago vira pântano, as regras de nomes, zonas e donos que evitam isso, e quando o desenho compensa.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ideia">A ideia</a></li>
+    <li><a href="#leitura">Esquema na leitura</a></li>
+    <li><a href="#pantano">Como vira pântano</a></li>
+    <li><a href="#organizar">Zonas, nomes e donos</a></li>
+    <li><a href="#historia">De onde veio</a></li>
+    <li><a href="#quando">Quando compensa</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Padrões de arquitetura · guardar antes de saber a pergunta</div>
+<h1>Data lake</h1>
+<p class="lead">Montar um data warehouse exige decidir a forma do dado antes de guardar. E se ninguém souber ainda para que ele serve? O data lake inverte a ordem: guarda o arquivo como chegou, num lugar barato, e deixa a forma para quem for usar. A ideia cabe numa frase e funciona. Também foi ela que encheu empresas de pastas que ninguém abre. A diferença entre os dois resultados está em regras simples, combinadas antes do primeiro arquivo.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ideia">Guardar antes de saber a pergunta</h2>
+<p>O nome apareceu em 2010, num texto de James Dixon, então diretor de tecnologia da Pentaho. Ele comparou um data mart com água engarrafada: tratada, embalada, pronta para beber. O lago seria a água no estado natural, de onde cada um tira amostras para o que precisa.</p>
+<div class="def"><strong>Data lake</strong> (lago de dados) é um lugar central que guarda dados brutos, de qualquer tipo, no formato em que chegaram, para usos que podem ainda não estar definidos.</div>
+
+<p>Hoje esse lugar é quase sempre um <a href="../../armazenamento/arquivo-bloco-e-objeto/">armazenamento de objetos</a>, como o S3. São arquivos em pastas, sem servidor de banco na frente. Isso dá três liberdades:</p>
+<ul>
+<li><strong>Qualquer tipo.</strong> Tabelas, JSON, fotos, PDFs e áudio moram juntos.</li>
+<li><strong>Qualquer programa.</strong> Se lê arquivo, serve: SQL, Python, uma ferramenta de imagens.</li>
+<li><strong>Decisão adiada.</strong> Guarda-se o evento inteiro, com os 80 campos, e daqui a seis meses alguém descobre que o campo 61 interessa.</li>
+</ul>
+<p>A terceira é a mais valiosa. O dado que não foi guardado não volta. Quem carregou só as cinco colunas do relatório de 2024 não responde à pergunta de 2026.</p>
+<p>Dixon pensava num lago por origem. O uso atual, observado por Martin Fowler, junta muitas origens no mesmo lugar. É nessa mistura que começam os problemas, e as soluções, das próximas seções.</p>
+<h2 id="leitura">Esquema na leitura e na gravação</h2>
+<p>A diferença técnica entre um banco e um lago está no momento em que alguém confere a forma do dado.</p>
+
+<div class="duo">
+<div><b>Esquema na gravação (<em>schema-on-write</em>)</b>A tabela existe antes, com colunas e tipos. A linha que não cabe é recusada na entrada. O erro aparece na carga, na mão de quem cuida dela.</div>
+<div><b>Esquema na leitura (<em>schema-on-read</em>)</b>O arquivo entra como está. As colunas e os tipos são aplicados na hora da consulta. O erro aparece no uso, na mão de quem precisava da resposta.</div>
+</div>
+
+<p>Nenhum dado fica sem esquema. O que muda é quem o escreve e quando ele falha. Vimos isso com os <a href="../../../aurora/#frete">arquivos de frete</a> da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos. São 52 arquivos CSV de 2025, um por semana. Guardar todos numa pasta levou um segundo, e nada reclamou. Depois pedimos ao DuckDB, um motor de consulta, para ler a pasta inteira:</p>
+<pre class="trace">Schema mismatch between globbed files.
+Main file:    2025-01-10.csv
+Current file: 2025-07-11.csv
+"valor_frete" is missing</pre>
+
+<p>Em julho a transportadora trocou o nome da coluna. A ferramenta sugere a saída no próprio aviso: juntar os arquivos pelo nome das colunas, com a opção <code>union_by_name</code>. A consulta passa, e devolve isto:</p>
+<pre class="trace">coluna        preenchida em
+nota          445 das 591 linhas
+nf            146
+valor_frete   277
+vl_frete      314
+peso_kg       146</pre>
+
+<p>A mesma informação está em duas colunas, com nomes diferentes. Quem somar <code>valor_frete</code> recebe o frete até o fim de junho, sem erro nenhum. E <code>vl_frete</code> veio como texto, porque usa vírgula.</p>
+<div class="nota"><b>Adiar o esquema não o elimina.</b> Se dez pessoas leem a pasta, dez pessoas vão descobrir a mudança de julho, e nem todas do mesmo jeito. O trabalho de dar forma deve ser feito uma vez, por alguém, logo depois da chegada. <em>(opinião deste site)</em></div>
+
+<h3>Os dois no mesmo lugar</h3>
+<p>Na prática, o lago usa os dois. A chegada é livre, para não perder nada. A camada seguinte tem esquema conferido, porque muita gente vai ler. O ponto de troca entre os dois modos é uma das decisões mais importantes do desenho.</p>
+<h2 id="pantano">Como um lago vira pântano</h2>
+<p>A piada com o nome é antiga: lago sem cuidado vira pântano (<em>data swamp</em>). Ninguém decide fazer um. Ele aparece em etapas, e cada uma parece razoável:</p>
+<figure class="fig quadros" aria-label="O caminho até o pântano">
+<div class="palco">
+<div><p class="raia">1. No começo</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>3 pastas</b>erp, loja, frete</div><div class="caixa"><b>Você</b>sabe o que há em cada uma</div></div>
+
+<p>Tudo cabe na cabeça de uma pessoa. O primeiro mês funciona sem regra nenhuma, e por isso ninguém escreve uma.</p></div>
+<div><p class="raia">2. Seis meses</p>
+<div class="fluxo em-pe"><div class="caixa"><b>40 pastas</b>teste2, novo, backup_ana</div><div class="caixa ambar"><b>Dúvida</b>qual é a certa?</div></div>
+
+<p>Cada projeto criou a sua pasta. Duas têm os mesmos clientes. Copiar é mais fácil que perguntar.</p></div>
+<div><p class="raia">3. Dois anos</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>900 pastas</b>sem dono, sem descrição</div><div class="caixa"><b>Quem precisa</b>pede o dado de novo à origem</div></div>
+
+<p>O lago existe, custa dinheiro, e os projetos o contornam. Apagar dá medo, porque ninguém sabe quem usa.</p></div>
+</div>
+<figcaption>Os números são ilustrativos. Em nenhum momento alguém decidiu fazer um pântano.</figcaption>
+</figure>
+
+<p>Os sintomas são fáceis de reconhecer:</p>
+<ul>
+<li>há mais de uma pasta para a mesma coisa, e a certa depende de quem você pergunta;</li>
+<li>ninguém sabe dizer se um arquivo está completo ou se a carga parou no meio;</li>
+<li>dados pessoais aparecem em lugares inesperados, como um CSV exportado para um teste;</li>
+<li>a conta cresce, e nenhuma pasta pode ser apagada com segurança.</li>
+</ul>
+<p>O terceiro merece destaque. A liberdade de guardar tudo esbarra na lei. A LGPD pede finalidade definida para tratar dado pessoal, e "pode ser útil um dia" não é uma. O que chega com nome, CPF ou telefone precisa de motivo, prazo e lugar próprio. O assunto continua em <a href="../../privacidade/#dados-pessoais">Dados pessoais</a> e em <a href="../../privacidade/#retencao-e-descarte">Retenção e descarte</a>.</p>
+<p>A causa comum é a falta de um custo visível na entrada. Num banco, criar uma tabela obriga a pensar um pouco. Num lago, a pasta nasce sozinha com o primeiro arquivo. As regras da próxima seção devolvem esse pequeno esforço.</p>
+<h2 id="organizar">Zonas, nomes e donos</h2>
+<p>Três combinados evitam quase tudo o que está na lista anterior.</p>
+<h3>Zonas</h3>
+<p>O lago é dividido pelo grau de confiança, e não pelo projeto:</p>
+<div class="tw"><table>
+<tr><th>Zona</th><th>O que tem</th><th>Quem lê</th></tr>
+<tr><td><strong>Bruta</strong></td><td>O arquivo original, nunca alterado</td><td>A carga</td></tr>
+<tr><td><strong>Limpa</strong></td><td>Parquet, com tipos e nomes conferidos</td><td>Analistas e programas</td></tr>
+<tr><td><strong>Pronta</strong></td><td>Tabelas para um uso definido</td><td>Todos com permissão</td></tr>
+<tr><td><strong>Rascunho</strong></td><td>Testes, com prazo para sumir</td><td>Quem criou</td></tr>
+</table></div>
+<p>Os nomes variam. O mais conhecido é <a href="../../../glossario/#arquitetura-medalhoes">bronze, prata e ouro</a>, detalhado em <a href="../../transformacao/#camadas">Camadas</a>. A zona de rascunho é a mais esquecida e a que mais ajuda. As pessoas vão testar de qualquer forma. Com um lugar próprio, que apaga sozinho depois de 30&nbsp;dias, o teste não se mistura com o resto.</p>
+<h3>O caminho conta a história</h3>
+<p>O endereço do arquivo é a primeira documentação que alguém encontra. Escolha uma ordem e use sempre a mesma:</p>
+<pre class="trace">bruta/frete/recebido=2025-07-11/
+    2025-07-11.csv
+limpa/frete/mes=2025-07/
+    parte-0.parquet
+rascunho/ana/2025-07-15/
+    teste.csv</pre>
+
+<p>A zona vem primeiro, porque a permissão é dada por ela. Depois vem o assunto e, por fim, a data. A data da zona bruta é a de <strong>recebimento</strong>, porque é a que nunca muda. Na limpa, usa-se a data do negócio, que é a dos filtros. Os motores usam esse trecho do caminho para pular arquivos, como mostra <a href="../../armazenamento/particoes-e-ordenacao/">Partições e ordenação</a>.</p>
+<h3>Uma ficha por pasta</h3>
+<p>Cada pasta da zona limpa em diante tem uma ficha curta: o que é uma linha, de onde veio, quem responde, de quanto em quanto tempo atualiza e se há dado pessoal. Pode ser um arquivo de texto ao lado dos dados. Com muitas pastas, um <a href="../../governanca/#catalogo">catálogo</a> faz a busca. Sem ficha, a pasta não sai do rascunho.</p>
+<p>As três regras têm algo em comum: precisam ser conferidas por um programa. A carga que recusa um caminho fora do padrão funciona melhor que um documento pedindo para seguir o padrão.</p>
+<h2 id="historia">Do Hadoop ao armazenamento de objetos</h2>
+<p>Entender a origem ajuda a ler textos antigos, porque muito do que se escreveu sobre data lake fala de outra tecnologia.</p>
+<p>O primeiro lago era um conjunto de servidores com Hadoop. Os arquivos ficavam espalhados pelos discos das próprias máquinas, e programas de MapReduce iam até eles. Custava menos que um warehouse da época. Mas alguém precisava cuidar das máquinas, e, no começo, a consulta exigia programar em Java. A história completa está em <a href="../../processamento-distribuido/#do-mapreduce-ao-spark">Do MapReduce ao Spark</a>.</p>
+<p>Duas coisas mudaram. O armazenamento de objetos tirou os discos da responsabilidade da empresa, e o motor passou a ser alugado por consulta. O Athena, da AWS, é um exemplo: a definição da tabela fica num catálogo, os arquivos ficam no S3, e o esquema é aplicado quando a consulta roda. Apagar a tabela não apaga os arquivos.</p>
+<figure class="fig" aria-label="Os arquivos ficam no armazenamento, o catálogo os descreve como tabela e o motor consulta">
+<div class="fluxo em-pe"><div class="caixa"><b>Arquivos</b>no armazenamento de objetos</div><div class="caixa verde" data-passo="descreve"><b>Catálogo</b>"esta pasta é a tabela frete"</div><div class="caixa" data-passo="consulta"><b>Motor</b>aplica o esquema e responde em SQL</div></div>
+<figcaption>As três peças são independentes. Trocar o motor não mexe nos arquivos.</figcaption>
+</figure>
+
+<p>Repare que o SQL voltou. O primeiro lago prometia dispensar o banco. O atual reconstrói pedaços dele por cima dos arquivos. Faltavam as transações, a correção de linhas e a troca segura de arquivos. São o assunto dos <a href="../../formatos-de-tabela/">formatos de tabela</a>, que levaram ao <a href="../lakehouse/">lakehouse</a>.</p>
+<p>O livro de Reis e Housley é duro com a primeira geração. Conta que muitas empresas gastaram fortunas e ficaram com um repositório que só se podia escrever. Apagar um registro, coisa simples em SQL, pedia reescrever arquivos à mão. A crítica é justa, e parte dela era da ferramenta da época. A parte da organização continua valendo.</p>
+<h2 id="quando">Quando o lago compensa</h2>
+
+<div class="sinais">
+<div class="bom"><b>Bons motivos</b><ul>
+<li>Há arquivos que não cabem em tabela: imagens, documentos, áudio.</li>
+<li>Mais de um tipo de programa lê os mesmos dados, como SQL e Python.</li>
+<li>A origem não guarda o passado, e o volume é grande para um banco.</li>
+<li>Eventos chegam com muitos campos, e só parte deles tem uso hoje.</li>
+</ul></div>
+<div class="ruim"><b>Motivos fracos</b><ul>
+<li>"O warehouse é caro", sem uma conta que mostre o quê.</li>
+<li>Todos os dados são tabelas pequenas, lidas só em SQL.</li>
+<li>"Depois a gente vê como organiza."</li>
+<li>Ninguém na equipe vai cuidar dos arquivos.</li>
+</ul></div>
+</div>
+
+<p>Existe uma versão modesta, que serve a muita empresa: o lago como <strong>porta de entrada</strong>. Toda origem deixa ali a cópia bruta, com data, e o warehouse carrega a partir dela. Ganha-se a história e a possibilidade de refazer. Ninguém consulta o lago no dia a dia, e por isso ele não precisa de catálogo sofisticado nem de permissões por coluna.</p>
+<p>Outra pergunta útil é quanto custa ficar sem. Guardar 1&nbsp;TB no S3 em São Paulo sai por cerca de US$ 41 por mês na classe comum, segundo a lista de preços de dezembro de 2026. Perder o arquivo de uma origem que só entrega uma vez não tem preço de tabela. Por isso, a cópia bruta costuma ser a primeira peça a construir, mesmo em plataformas que nunca chamarão aquilo de data lake.</p>
+<h2 id="aurora">Na Aurora: uma porta de entrada</h2>
+<p>A Aurora já tem um lago, e ninguém o chama assim. É a pasta da rede, com planilhas de devolução, arquivos de frete e <a href="../../../aurora/#documentos">PDFs de contratos e fichas de produto</a>. Ela tem os sintomas da terceira seção: versões repetidas da planilha, arquivos sem data e uma pessoa que sabe onde está cada coisa.</p>
+<p>A primeira ideia de quem chega é montar um data lake completo, com três zonas, catálogo e um motor de consulta. Passando pelos sinais:</p>
+<div class="tw"><table>
+<tr><th>Sinal</th><th>Na Aurora</th></tr>
+<tr><td><strong>Arquivos que não são tabela</strong></td><td>Sim, os PDFs</td></tr>
+<tr><td><strong>Vários programas lendo</strong></td><td>Não, só a carga e o painel</td></tr>
+<tr><td><strong>Origem que não guarda o passado</strong></td><td>Sim, <a href="../../../aurora/#sem-historico">quase todas</a></td></tr>
+<tr><td><strong>Volume grande</strong></td><td>Não, dezenas de megabytes por ano</td></tr>
+</table></div>
+<p>A decisão é a versão modesta. Um bucket com duas zonas, <code>bruta/</code> e <code>rascunho/</code>. Cada origem deixa a cópia da noite em <code>bruta/&lt;<wbr>origem&gt;/recebido=&lt;<wbr>data&gt;/</code>, e nada ali é alterado. As zonas limpa e pronta ficam dentro do warehouse, onde Você e Sônia já consultam em SQL.</p>
+<p>Três regras acompanham a pasta, e a carga confere as três:</p>
+<ol>
+<li>Caminho fora do padrão é recusado.</li>
+<li>O rascunho apaga sozinho depois de 30&nbsp;dias, com uma <a href="../../armazenamento/quente-e-frio/">regra de ciclo de vida</a>.</li>
+<li>O arquivo do CRM entra sem nome, e-mail e telefone, porque nenhum relatório precisa deles.</li>
+</ol>
+<p>O custo é não ter consulta direta sobre a zona bruta. Se alguém quiser procurar dentro dos PDFs, vai precisar de um programa. A decisão se reabre se surgir um segundo leitor, como um modelo de previsão que leia anos de vendas em Python. Os arquivos já estarão lá, com nome e data, e faltará só o catálogo.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O data lake guarda dados brutos de qualquer tipo, num lugar barato, antes de se definir o uso.</li>
+<li>Com esquema na gravação, o erro aparece na carga. Com esquema na leitura, aparece na consulta de alguém.</li>
+<li>O lago vira pântano aos poucos: pastas repetidas, sem dono, sem data e com dado pessoal solto.</li>
+<li>Zonas por confiança, caminhos padronizados e uma ficha por pasta evitam a maior parte. Um programa precisa conferir.</li>
+<li>O Hadoop deu lugar ao armazenamento de objetos com motores alugados, e o SQL voltou.</li>
+<li>Usar o lago só como porta de entrada, com a cópia bruta datada, já resolve muita coisa.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma pasta com um ano de CSVs é lida com a união por nome de coluna. Em julho, <code>valor</code> passou a se chamar <code>total</code>. Um analista soma <code>valor</code> do ano inteiro. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>A consulta falha com coluna inexistente</span><small>A coluna existe nos arquivos do primeiro semestre, então a ferramenta a aceita.</small></label>
+<label><input type="radio" name="e1"><span>A soma sai certa, porque a união junta as duas</span><small>Ela casa colunas de mesmo nome. Não sabe que <code>total</code> é o novo <code>valor</code>.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A soma sai menor, sem aviso</span><small>As linhas de julho em diante têm <code>valor</code> vazio, e a soma ignora vazios.</small></label>
+<label><input type="radio" name="e1"><span>O motor converte <code>total</code> em <code>valor</code> sozinho</span><small>Nenhum motor adivinha uma troca de nome.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Por que a zona bruta é organizada pela data de recebimento, e não pela data da venda?</legend>
+<label><input type="radio" name="e2"><span>Porque ocupa menos espaço</span><small>O espaço é o mesmo nos dois casos.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Porque o recebimento não muda, e um arquivo pode trazer vendas de vários dias</span><small>O arquivo de sexta traz a semana toda e às vezes uma correção de maio. A data em que chegou é única.</small></label>
+<label><input type="radio" name="e2"><span>Porque as consultas filtram por ela</span><small>As consultas filtram pela data do negócio, e por isso ela organiza a zona limpa.</small></label>
+<label><input type="radio" name="e2"><span>Porque a data da venda é dado pessoal</span><small>Uma data de venda, sozinha, não identifica ninguém.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual medida tem mais chance de impedir que um lago novo vire pântano?</legend>
+<label><input type="radio" name="e3"><span>Um manual de 40 páginas com boas práticas</span><small>Quem está com pressa não lê, e nada acontece se não seguir.</small></label>
+<label><input type="radio" name="e3"><span>Uma faxina anual</span><small>Em um ano, ninguém lembra de quem é cada pasta. A faxina para na primeira dúvida.</small></label>
+<label><input type="radio" name="e3"><span>Um motor de consulta mais rápido</span><small>Encontrar o dado certo é o problema, e não a velocidade de lê-lo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Uma carga que recusa caminho fora do padrão e pasta sem ficha</span><small>A regra é aplicada na entrada, quando o dono está presente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma empresa tem 12 tabelas, 3&nbsp;GB no total, todas lidas em SQL por quatro analistas. Um fornecedor sugere um data lake com três zonas e catálogo. Qual é a melhor resposta?</legend>
+<label><input type="radio" name="e4"><span>Aceitar, porque o volume vai crescer</span><small>Pode crescer muito antes de incomodar um banco.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Um banco ou warehouse atende. Guardar cópias brutas datadas em objetos já dá o ganho principal</span><small>A história fica protegida, sem o trabalho de manter um lago que ninguém pediu.</small></label>
+<label><input type="radio" name="e4"><span>Recusar e não guardar nada fora do banco</span><small>Perde-se a chance barata de refazer a conta e de recuperar o passado.</small></label>
+<label><input type="radio" name="e4"><span>Trocar o SQL por Python</span><small>Os quatro analistas trabalham em SQL. O problema apresentado não é a linguagem.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Leia os 52 arquivos de frete.</strong> Baixe os CSVs do <a href="../../../aurora/#banco">banco da Aurora</a>. Com o DuckDB (<code>pip install duckdb</code>), leia todos de uma vez e entregue uma tabela com quatro colunas: <code>nota</code>, <code>cidade</code>, <code>entregue_em</code> como data e <code>frete</code> como número. Confira o total: R$&nbsp;15.069,07.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import duckdb
+
+d = duckdb.connect()
+d.execute("""
+CREATE TABLE bruto AS
+SELECT * FROM read_csv(
+  'frete/*.csv',
+  union_by_name = true,
+  all_varchar = true)""")
+
+d.execute("""
+CREATE TABLE frete AS
+SELECT
+  coalesce(nota, nf)::INT AS nota,
+  cidade,
+  coalesce(
+    try_strptime(entregue_em,
+                 '%Y-%m-%d'),
+    strptime(entregue_em,
+             '%d/%m/%Y')
+  )::DATE AS entregue_em,
+  coalesce(
+    valor_frete::DECIMAL(9,2),
+    replace(vl_frete, ',', '.')
+      ::DECIMAL(9,2)) AS frete
+FROM bruto""")
+
+print(d.execute("""
+SELECT count(*), sum(frete),
+  min(entregue_em)
+FROM frete""").fetchone())</pre>
+
+<p>Saem 591&nbsp;linhas e 15.069,07. A opção <code>all_varchar</code> é a parte que mais ajuda: tudo entra como texto, e a conversão fica escrita, à vista. Sem ela, a ferramenta tenta adivinhar o tipo de cada coluna.</p>
+<p>As duas tabelas correspondem às zonas. <code>bruto</code> guarda o que chegou, e <code>frete</code> é a limpa. Quem consulta a segunda não precisa saber que houve três formatos.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva as regras do lago.</strong> Uma escola recebe três coisas: a lista de alunos do sistema, todo dia; fotos de provas digitalizadas; e respostas de uma pesquisa de satisfação, com nome e e-mail. Proponha os caminhos, quem lê cada zona e o que não deve entrar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">bruta/alunos/recebido=2026-03-02/
+bruta/provas/turma=8a/2026-03-02/
+bruta/pesquisa/recebido=2026-03-02/
+limpa/alunos/
+limpa/pesquisa/
+rascunho/&lt;pessoa&gt;/&lt;data&gt;/</pre>
+
+<p><strong>Quem lê.</strong> A bruta, só a carga e quem cuida dela. A limpa, a coordenação. As provas têm nome e desempenho de menores de idade, então ficam numa permissão separada, só para os professores da turma.</p>
+<p><strong>O que não entra.</strong> Se a pesquisa quer medir satisfação, nome e e-mail não são necessários. A melhor saída é tirá-los antes de gravar. Se alguém precisar responder ao aluno, o contato fica no sistema da pesquisa.</p>
+<p><strong>Prazos.</strong> Rascunho por 30&nbsp;dias. Provas pelo prazo que a escola já é obrigada a guardar em papel, e depois são apagadas.</p>
+<p>Repare que <code>turma</code> entrou no caminho das provas porque a permissão depende dela.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Existe um data lake acidental onde você trabalha? Quem saberia dizer o que há nele?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O drive compartilhado do time. Uma pessoa sabe, e ela tira férias em julho. Começamos por uma lista das dez pastas mais usadas.</p></details></li>
+<li>Que dado chega hoje e é jogado fora depois de resumido? Quanto custaria guardar o original?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Os eventos do aplicativo. Guardamos a contagem por dia. O original daria 2&nbsp;GB por mês, menos que um almoço.</p></details></li>
+<li>Se a lei pedisse hoje todos os lugares com o CPF de um cliente, quanto tempo levaria a busca?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Dias, e sem certeza no final. Há exportações em pastas pessoais. A zona de rascunho com prazo teria apagado a maioria.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Martin Fowler, <a href="https://martinfowler.com/bliki/DataLake.html">Data Lake</a> (2015). A diferença para o warehouse, a origem do nome no texto de James Dixon e o risco do pântano.</li>
+<li><span class="tp">Livro</span>James Serra, <a href="https://www.oreilly.com/library/view/deciphering-data-architectures/9781098150754/"><em>Deciphering Data Architectures</em></a> (O'Reilly, 2024). Capítulo 5, sobre o data lake.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 3, com a crítica à primeira geração.</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://docs.aws.amazon.com/athena/latest/ug/data-sources-glue.html">Use AWS Glue Data Catalog to connect to your data</a>, sobre o esquema aplicado na hora da consulta.</li>
+<li><span class="tp">Lei</span><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">Lei 13.709/2018 (LGPD)</a>, artigo 6º, sobre finalidade e necessidade.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A leitura dos arquivos de frete foi feita por este site com o DuckDB. As regras de organização reúnem prática de mercado e opinião deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Padrões de arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

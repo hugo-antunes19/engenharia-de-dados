@@ -250,6 +250,18 @@ NUMEROS_CITADOS = [
     (AULA("formatos-de-tabela/versoes-da-tabela"), 'com R$ {} em cancelamentos no meio', "SELECT sum(valor) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%' AND situacao = 'cancelada'"),
     (AULA("formatos-de-tabela/evolucao-da-tabela"), 'mas é o do semestre inteiro, com {} notas', "SELECT replace(printf('%,d', count(*)), ',', '.') FROM erp_notas_fiscais WHERE emitida_em < '2025-07'"),
     (AULA("formatos-de-tabela/evolucao-da-tabela"), 'notas para achar {}. A regra nova', "SELECT count(*) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%'"),
+    (AULA("padroes-de-arquitetura/data-warehouse"), 'Ivone R$ {} R$ 586.932,83', "SELECT sum(p.valor) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.canal = 'representante' AND p.situacao = 'faturado' AND c.representante_id = 21"),
+    (AULA("padroes-de-arquitetura/data-warehouse"), '807.474,37 R$ {} Cícero', "SELECT sum(p.valor) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.canal = 'representante' AND p.situacao = 'faturado' AND p.representante_id = 21"),
+    (AULA("padroes-de-arquitetura/data-warehouse"), 'São 245 pedidos e R$ {} com Ivone', "SELECT sum(p.valor) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.canal = 'representante' AND p.situacao = 'faturado' AND p.representante_id = 23 AND c.representante_id = 21"),
+    (AULA("padroes-de-arquitetura/data-warehouse"), '129 pedidos e R$ {} com Lúcia', "SELECT sum(p.valor) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.canal = 'representante' AND p.situacao = 'faturado' AND p.representante_id = 23 AND c.representante_id = 24"),
+    (AULA("padroes-de-arquitetura/lambda-e-kappa"), 'No ano, {} dos 686 pedidos caem em dias diferentes', "SELECT count(*) FROM loja_pedidos WHERE substr(criado_em, 1, 10) <> date(replace(criado_em, 'Z', ''), '-3 hours')"),
+    (AULA("padroes-de-arquitetura/lambda-e-kappa"), '3 pedidos, R$ {} 24/04', "SELECT sum(total) FROM loja_pedidos WHERE date(replace(criado_em, 'Z', ''), '-3 hours') = '2025-04-23'"),
+    (AULA("padroes-de-arquitetura/lambda-e-kappa"), 'v1 {} -7,18', 'SELECT count(*) FROM caminhao_leituras'),
+    (AULA("padroes-de-arquitetura/lambda-e-kappa"), 'v2 {} -7,28', 'SELECT count(*) FROM (SELECT DISTINCT caminhao, lida_em FROM caminhao_leituras)'),
+    (AULA("padroes-de-arquitetura/orientada-a-eventos"), 'foram {} pedidos na loja', 'SELECT count(*) FROM loja_pedidos'),
+    (AULA("padroes-de-arquitetura/orientada-a-eventos"), '{} pedidos, R$ 14.475,74', 'SELECT count(*) FROM loja_pedidos WHERE numero NOT IN (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL)'),
+    (AULA("padroes-de-arquitetura/orientada-a-eventos"), 'Digitados no mesmo dia {} lançamentos', "SELECT count(*) FROM erp_pedidos p JOIN loja_pedidos l ON l.numero = p.pedido_loja WHERE date(p.feito_em) = date(replace(l.criado_em, 'Z', ''), '-3 hours')"),
+    (AULA("padroes-de-arquitetura/data-mesh"), 'São {} linhas e 84 códigos', 'SELECT count(*) FROM devolucoes'),
 ]
 
 
