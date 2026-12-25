@@ -1,0 +1,347 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JSON e listas</title>
+<meta name="description" content="Como buscar um campo dentro de um documento JSON, transformar uma lista em linhas, voltar de linhas para lista e decidir o que vale abrir em colunas.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#documento">Um documento dentro da coluna</a></li>
+    <li><a href="#campo">Buscar um campo</a></li>
+    <li><a href="#lista">Transformar a lista em linhas</a></li>
+    <li><a href="#agrupar">De linhas para uma lista</a></li>
+    <li><a href="#guardar">JSON ou colunas</a></li>
+    <li><a href="#aurora">Na Aurora: achar o zero a mais</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL · JSON e listas</div>
+<h1>JSON e listas</h1>
+<p class="lead">O pedido W2038 da loja online ocupa uma linha de tabela, e dentro dela há uma lista com cinco produtos. Quantas caixas de manteiga a loja vendeu no ano? A resposta está ali, espalhada por 686 listas escritas em texto, e um <code>sum</code> comum não chega até ela. Esta aula mostra como abrir esses documentos com SQL, o que se perde no caminho sem aviso e quando vale transformar o conteúdo em colunas de verdade.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="documento">Um documento dentro da coluna</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, vende para mercados e restaurantes. A loja online guarda cada pedido numa linha, com duas colunas em JSON (<em>JavaScript Object Notation</em>, um formato de texto para dados aninhados). Este é um pedaço do W2038:</p>
+<pre class="trace">itens:
+[
+  {"produto_id": 113,
+   "quantidade": 3, "preco": 118.0},
+  {"produto_id": 110,
+   "quantidade": 3, "preco": 62.0},
+  ...
+]
+
+metadata:
+{"cupom": null,
+ "dispositivo": "celular"}</pre>
+
+<p>Chaves marcam um <strong>objeto</strong>, com pares de nome e valor. Colchetes marcam uma <strong>lista</strong>, com posição e sem nomes. Um pode conter o outro, em qualquer profundidade. Quem programa a loja gosta desse arranjo: o pedido inteiro é gravado de uma vez, e um campo novo não exige mudar a tabela.</p>
+<p>Cada banco guarda isso num tipo diferente:</p>
+<div class="tw"><table>
+<tr><th>Banco</th><th>Tipo</th><th>O que ele faz</th></tr>
+<tr><td><strong>PostgreSQL</strong></td><td><code>jsonb</code></td><td>Guarda já interpretado e aceita índice</td></tr>
+<tr><td><strong>BigQuery</strong></td><td><code>JSON</code></td><td>Guarda já interpretado</td></tr>
+<tr><td><strong>Snowflake e Databricks</strong></td><td><code>VARIANT</code></td><td>Separa por dentro os campos mais comuns</td></tr>
+<tr><td><strong>SQLite</strong></td><td>Texto</td><td>Interpreta a cada consulta</td></tr>
+</table></div>
+<p>O PostgreSQL também tem o tipo <code>json</code>, que guarda o texto como veio, com espaços e chaves repetidas. A documentação recomenda <code>jsonb</code> para a maioria dos casos.</p>
+<h2 id="campo">Buscar um campo</h2>
+<p>O operador <code>-&gt;&gt;</code> busca um valor pelo nome e o devolve pronto para uso. O <code>-&gt;</code> devolve um pedaço que continua sendo JSON, útil para descer mais um nível. Os dois funcionam no SQLite, no PostgreSQL e no DuckDB:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  metadata -&gt;&gt; 'dispositivo'
+    <span class="k">AS</span> aparelho,
+  count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> loja_pedidos
+<span class="k">GROUP</span> <span class="k">BY</span> aparelho;
+<span class="c">-- (nulo)      229</span>
+<span class="c">-- celular     320</span>
+<span class="c">-- computador  137</span></pre>
+
+<p>Um terço dos pedidos veio sem aparelho. A causa aparece quando se listam os campos que existem, com a primeira e a última data de cada um:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  c.key <span class="k">AS</span> campo,
+  count(*) <span class="k">AS</span> vezes,
+  min(l.criado_em) <span class="k">AS</span> primeira,
+  max(l.criado_em) <span class="k">AS</span> ultima
+<span class="k">FROM</span> loja_pedidos <span class="k">AS</span> l,
+  json_each(l.metadata) <span class="k">AS</span> c
+<span class="k">GROUP</span> <span class="k">BY</span> campo;</pre>
+
+<div class="tw"><table>
+<tr><th>Campo</th><th>Vezes</th><th>Primeira</th><th>Última</th></tr>
+<tr><td><strong>cupom</strong></td><td>686</td><td>01/01</td><td>31/12</td></tr>
+<tr><td><strong>dispositivo</strong></td><td>457</td><td>01/01</td><td>31/08</td></tr>
+<tr><td><strong>aparelho</strong></td><td>229</td><td>02/09</td><td>31/12</td></tr>
+</table></div>
+<p>No começo de setembro, a agência que cuida da loja trocou o nome do campo. A consulta antiga não deu erro. Ela passou a devolver nulo, e o relatório continuou saindo. Com <code>coalesce(metadata -&gt;&gt; 'dispositivo', metadata -&gt;&gt; 'aparelho')</code>, a conta fecha: 478 pedidos pelo celular e 208 pelo computador.</p>
+<p><strong>Pedir um campo que não existe devolve nulo, em silêncio.</strong> Um erro de digitação no nome faz o mesmo. A lista de campos acima é um bom teste para rodar depois de cada carga.</p>
+<p>Mais dois cuidados:</p>
+<ul>
+<li><strong>O tipo do que volta.</strong> No SQLite, <code>-&gt;&gt;</code> devolve número quando o JSON tem número. No PostgreSQL e no DuckDB, devolve sempre texto, e aí 10 fica "menor" que 9. Converta: <code>(item -&gt;&gt; 'quantidade')::INTEGER</code>.</li>
+<li><strong>O nulo do JSON.</strong> <code>{"cupom": null}</code> diz que o campo existe e está vazio. <code>-&gt;&gt;</code> devolve o <a href="../nulos-e-tipos/">nulo do SQL</a> nos dois casos, com o campo vazio ou ausente. Se a diferença importar, pergunte com <code>json_type</code>: no W2038, ele responde <code>null</code> para o cupom e nada para um campo que não existe.</li>
+</ul>
+<h3>Descer mais de um nível</h3>
+<p>Um caminho escrito com <code>$</code> chega a qualquer profundidade. O cifrão é o documento inteiro, o ponto entra num objeto, e os colchetes escolhem uma posição da lista, a partir do zero:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  itens -&gt;&gt; '$[0].produto_id'
+    <span class="k">AS</span> primeiro_produto
+<span class="k">FROM</span> loja_pedidos;</pre>
+
+<p>Essa consulta responde só pelo <strong>primeiro</strong> item. É tentador criar as colunas <code>produto_1</code>, <code>produto_2</code> e <code>produto_3</code> desse jeito, porque o resultado continua com uma linha por pedido. Na loja da Aurora, os três primeiros itens deixariam de fora 612 dos 2.553 itens vendidos, e ninguém seria avisado. Lista de tamanho variável pede uma linha por item.</p>
+<h2 id="lista">Transformar a lista em linhas</h2>
+<p>Para somar as caixas de manteiga, cada item precisa virar uma linha. O nome da função muda, e a ideia é a mesma:</p>
+<div class="tw"><table>
+<tr><th>Banco</th><th>Como abrir a lista</th></tr>
+<tr><td><strong>SQLite</strong></td><td><code>json_each</code></td></tr>
+<tr><td><strong>PostgreSQL</strong></td><td><code>jsonb_<wbr>array_<wbr>elements</code>, ou <code>JSON_TABLE</code> a partir da versão 17</td></tr>
+<tr><td><strong>DuckDB e BigQuery</strong></td><td><code>unnest</code></td></tr>
+<tr><td><strong>Snowflake</strong></td><td><code>LATERAL FLATTEN</code></td></tr>
+<tr><td><strong>Spark e Databricks</strong></td><td><code>explode</code></td></tr>
+</table></div>
+<pre class="trace"><span class="k">SELECT</span>
+  sum(e.value -&gt;&gt; 'quantidade')
+    <span class="k">AS</span> caixas
+<span class="k">FROM</span> loja_pedidos <span class="k">AS</span> l,
+  json_each(l.itens) <span class="k">AS</span> e
+<span class="k">WHERE</span> e.value -&gt;&gt; 'produto_id' = 113;
+<span class="c">-- 152</span></pre>
+
+<p>A vírgula no <code>FROM</code> junta cada pedido <strong>só com os itens da própria lista</strong>. É uma junção lateral, em que o lado direito depende da linha da esquerda.</p>
+<figure class="fig quadros" aria-label="O pedido W2038 vira cinco linhas, e um pedido sem itens desaparece">
+<div class="palco">
+<div><p class="raia">1. Antes: uma linha por pedido</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Total</th><th>Itens</th></tr>
+<tr><td><strong>W2038</strong></td><td>1.109</td><td>lista com 5</td></tr>
+</table></div>
+<p>O grão da tabela é o pedido.</p></div>
+<div><p class="raia">2. Depois: uma linha por item</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Total</th><th>Produto</th><th>Qtd.</th></tr>
+<tr><td><strong>W2038</strong></td><td>1.109</td><td>113</td><td>3</td></tr>
+<tr><td><strong>W2038</strong></td><td>1.109</td><td>110</td><td>3</td></tr>
+<tr><td><strong>W2038</strong></td><td>1.109</td><td>120</td><td>1</td></tr>
+<tr><td><strong>W2038</strong></td><td>1.109</td><td>104</td><td>2</td></tr>
+<tr><td><strong>W2038</strong></td><td>1.109</td><td>116</td><td>2</td></tr>
+</table></div>
+<p>O total do pedido foi copiado cinco vezes.</p></div>
+<div><p class="raia">3. Somar o total agora sai errado</p>
+<div class="tw"><table>
+<tr><th>Conta</th><th>Resultado</th></tr>
+<tr><td><strong>Soma do total, depois de abrir</strong></td><td>5.545</td></tr>
+<tr><td><strong>Total do pedido</strong></td><td>1.109</td></tr>
+</table></div>
+<p>É o mesmo efeito de uma junção que multiplica linhas.</p></div>
+<div><p class="raia">4. Um pedido sem itens</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Itens</th></tr>
+<tr><td><strong>W2038</strong></td><td>lista com 5</td></tr>
+<tr><td><strong>Outro</strong></td><td>lista vazia</td></tr>
+</table></div>
+<p>Uma lista vazia não gera linha. O pedido some do resultado, a não ser que a junção seja <code>LEFT JOIN</code>.</p></div>
+</div>
+<figcaption>Números do pedido W2038. O pedido sem itens é inventado: no banco da Aurora não há nenhum.</figcaption>
+</figure>
+
+<p>Abrir uma lista <strong>muda o grão</strong> da tabela, como explica a aula de <a href="../juncoes/#a-mais">Junções</a>. No ano inteiro, somar <code>total</code> depois de abrir os itens dá R$&nbsp;2.332.828,30, quatro vezes o valor certo, que é R$&nbsp;562.824,58. Depois de abrir, some o que está no item: <code>quantidade * preco</code>.</p>
+<p>A lista vazia merece um teste. No SQLite e no PostgreSQL, use <code>LEFT JOIN</code>. No Snowflake, <code>OUTER =&gt; TRUE</code>. No Spark, <code>explode_outer</code>. Sem isso, um pedido que perdeu os itens por erro no sistema some também do relatório que deveria mostrar o erro.</p>
+<p>Um texto que não é JSON válido derruba a consulta inteira, mesmo que seja um só em um milhão. Na carga, separe essas linhas antes de abrir: <code>json_valid</code> responde se o texto pode ser lido, e o Snowflake tem o <code>TRY_PARSE_JSON</code>, que devolve nulo no lugar do erro. As recusadas vão para a <a href="../../qualidade/#quarentena">quarentena</a>, com a contagem à vista.</p>
+<p>Se a posição na lista tem significado, como a ordem das paradas de um caminhão, guarde-a. No SQLite, a coluna <code>key</code> do <code>json_each</code> traz o número, a partir do zero. Em tabelas, linhas não têm ordem.</p>
+<p>Um documento também pode ter <strong>duas listas lado a lado</strong>, como itens e pagamentos. Abrir as duas na mesma consulta combina tudo com tudo: um pedido com 5 itens e 2 pagamentos vira 10&nbsp;linhas, e as duas somas saem erradas. Abra cada lista na sua própria consulta e gere duas tabelas, uma de itens e outra de pagamentos, ligadas pelo número do pedido.</p>
+<h2 id="agrupar">De linhas para uma lista</h2>
+<p>O caminho contrário também aparece, quase sempre na saída: um sistema pede um documento por pedido, com os itens dentro.</p>
+<pre class="trace"><span class="k">SELECT</span>
+  p.pedido_id,
+  json_group_array(
+    json_object(
+      'produto', i.produto_id,
+      'quantidade', i.quantidade
+    )
+  ) <span class="k">AS</span> itens
+<span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+<span class="k">JOIN</span> erp_itens_pedido <span class="k">AS</span> i
+  <span class="k">USING</span> (pedido_id)
+<span class="k">GROUP</span> <span class="k">BY</span> p.pedido_id;</pre>
+
+<p>É uma <a href="../agregacoes/">agregação</a> em que o resultado do grupo é uma lista. No PostgreSQL a função se chama <code>jsonb_agg</code>, e em vários outros, <code>array_agg</code>.</p>
+<p>Alguns warehouses vão além e recomendam guardar listas dentro da tabela de análise. No BigQuery, uma coluna pode ser uma lista de registros com tipos definidos, e a documentação sugere usá-la quando pai e filhos são lidos juntos, para evitar a junção. Isso é diferente de JSON: os campos têm nome e tipo fixos, e o banco os guarda em colunas separadas. O preço é que toda consulta aos filhos precisa de <code>unnest</code>, e muitas ferramentas de painel não sabem lidar com ele.</p>
+<h2 id="guardar">Guardar em JSON ou abrir em colunas</h2>
+<p>Repetimos os pedidos da loja mil vezes, até chegar a 2,5&nbsp;milhões de itens, e somamos as caixas de manteiga de duas formas no DuckDB:</p>
+<figure class="fig" aria-label="Tempo para somar as caixas de um produto: 150 milissegundos abrindo o JSON e 2,6 milissegundos com os itens em colunas">
+<dl class="barras"><dt>Abrindo o JSON</dt><dd style="--p:1.000">150&nbsp;ms</dd><dt>Itens em colunas</dt><dd style="--p:0.017">2,6&nbsp;ms</dd></dl>
+<figcaption>Mediana de repetições, com tudo na memória. A diferença está em interpretar 686&nbsp;mil textos a cada consulta.</figcaption>
+</figure>
+
+<p>Tipos como <code>VARIANT</code> reduzem essa distância, porque separam os campos frequentes por dentro. O Snowflake avisa que um campo com <code>null</code> do JSON em qualquer linha fica fora dessa separação, e que datas guardadas como texto também custam mais.</p>
+<div class="tw"><table>
+<tr><th>Fica em JSON</th><th>Vira coluna</th></tr>
+<tr><td><strong>A cópia bruta, como chegou</strong></td><td>O que aparece em filtro, junção ou soma</td></tr>
+<tr><td><strong>Campos que mudam muito e ninguém consulta ainda</strong></td><td>O que tem regra: valor, data, código</td></tr>
+<tr><td><strong>Respostas de API guardadas para conferência</strong></td><td>O que outra equipe vai usar</td></tr>
+</table></div>
+<p>A combinação mais comum usa os dois: a tabela bruta guarda o documento inteiro, e a seguinte tem os campos usados, já com nome e tipo. Se um campo novo interessar daqui a seis meses, o passado está guardado. A diferença entre dar forma ao gravar ou ao ler volta em <a href="../../padroes-de-arquitetura/">Padrões de arquitetura</a>.</p>
+<div class="nota"><b>"JSON dispensa modelagem"?</b> Só adia. O formato continua existindo, espalhado pelas consultas de quem lê, e cada uma adivinha os nomes por conta própria. No caso do <code>dispositivo</code>, a mudança de um campo quebrou todas ao mesmo tempo, sem avisar nenhuma. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: achar o zero a mais</h2>
+<p><a href="../../../aurora/#loja">A loja não conversa com o ERP</a>, e cada pedido é digitado outra vez. Às vezes entra um zero a mais, o caminhão leva dez vezes a quantidade, e a sobra volta como devolução. Com a lista aberta em linhas, dá para comparar os dois sistemas item por item:</p>
+<pre class="trace"><span class="k">WITH</span> loja <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    l.numero,
+    e.value -&gt;&gt; 'produto_id'
+      <span class="k">AS</span> produto_id,
+    e.value -&gt;&gt; 'quantidade' <span class="k">AS</span> pedida,
+    e.value -&gt;&gt; 'preco' <span class="k">AS</span> preco
+  <span class="k">FROM</span> loja_pedidos <span class="k">AS</span> l,
+    json_each(l.itens) <span class="k">AS</span> e
+), erp <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    p.pedido_loja <span class="k">AS</span> numero,
+    p.situacao,
+    i.produto_id,
+    i.nota_id,
+    i.quantidade <span class="k">AS</span> digitada
+  <span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+  <span class="k">JOIN</span> erp_itens_pedido <span class="k">AS</span> i
+    <span class="k">USING</span> (pedido_id)
+)
+<span class="k">SELECT</span>
+  numero,
+  produto_id,
+  pedida,
+  digitada,
+  (digitada - pedida) * preco <span class="k">AS</span> sobra
+<span class="k">FROM</span> loja
+<span class="k">JOIN</span> erp <span class="k">USING</span> (numero, produto_id)
+<span class="k">WHERE</span> digitada &lt;&gt; pedida;</pre>
+
+<p>Na região Serra, em 2025, a consulta devolve 24 itens de 23 pedidos. Em todos, a quantidade digitada é exatamente dez vezes a pedida. A sobra soma R$&nbsp;41.544,72, e 21 dos 24 itens já voltaram como devolução.</p>
+<p>O que muda com isso é o momento. Hoje o erro aparece quando a mercadoria volta. Nos 23 itens que já viraram nota, a nota saiu pelo menos um dia depois da digitação. Uma comparação rodada toda madrugada teria mostrado todos eles <strong>antes</strong> da emissão.</p>
+<p>A proposta para a Aurora é uma lista diária para a equipe de Renato, do comercial, com os itens em que a quantidade digitada difere da pedida. São cerca de dois casos por mês na Serra, então a lista fica vazia na maioria dos dias, e isso é bom: quando algo aparecer, alguém vai olhar.</p>
+<p>O custo está fora da consulta. Alguém precisa ser o responsável por abrir a lista antes de a nota ser emitida. A solução definitiva é ligar a loja ao ERP e acabar com a redigitação, mas ela depende da agência e do fornecedor do ERP e deve levar meses. A lista fica pronta em poucos dias e pode ser desligada quando a integração existir.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Objeto tem nomes, lista tem posições. Uma coluna JSON pode guardar os dois, um dentro do outro.</li>
+<li>Campo que não existe devolve nulo sem erro. Liste os campos e as datas de cada um depois da carga.</li>
+<li><code>-&gt;&gt;</code> devolve texto em vários bancos. Converta antes de comparar e somar.</li>
+<li>Abrir uma lista muda o grão: o total do pai se repete, e o pai com lista vazia some.</li>
+<li>Guarde o documento original e abra em colunas o que entra em filtro, junção ou soma.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Depois de abrir os itens com <code>json_each</code>, a soma de <code>total</code> ficou quatro vezes maior. O que corrigir?</legend>
+<label><input type="radio" name="e1"><span>Usar <code>sum(DISTINCT total)</code></span><small>Dois pedidos com o mesmo total viram um, e a conta erra para menos.</small></label>
+<label><input type="radio" name="e1"><span>Trocar <code>json_each</code> por <code>LEFT JOIN json_each</code></span><small>Isso só muda os pedidos com lista vazia. A repetição do total continua.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Somar <code>quantidade * preco</code> dos itens, ou somar <code>total</code> antes de abrir</span><small>Cada valor é somado no grão em que ele existe: o total no pedido, o preço no item.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um painel mostra a participação do celular nas vendas. Em setembro, ela caiu de 70% para zero. O que verificar primeiro?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Se o campo ainda existe com o mesmo nome no JSON</span><small>Queda para zero de um dia para o outro costuma ser mudança no dado, e não no cliente. Liste os campos por data.</small></label>
+<label><input type="radio" name="e2"><span>Se houve uma campanha para quem compra pelo computador</span><small>Uma campanha muda a proporção aos poucos. Ela não zera um canal.</small></label>
+<label><input type="radio" name="e2"><span>Se o servidor do painel ficou sem memória</span><small>O painel mostraria erro ou demoraria. Um zero redondo vem do dado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. No PostgreSQL, o filtro <code>item -&gt;&gt; 'quantidade' &gt; '9'</code> não traz os itens com 10 unidades. Por quê?</legend>
+<label><input type="radio" name="e3"><span><code>-&gt;&gt;</code> não funciona com números</span><small>Funciona. O problema é o tipo do que ele devolve.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A comparação é entre textos, e "10" vem antes de "9"</span><small>Converta para número: <code>(item -&gt;&gt; 'quantidade')::INTEGER &gt; 9</code>.</small></label>
+<label><input type="radio" name="e3"><span>O valor 10 foi gravado com um espaço</span><small>Não precisa de espaço para falhar. O texto "10" já perde para "9" na primeira letra.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual destes campos de uma resposta de API mais vale transformar em coluna com tipo?</legend>
+<label><input type="radio" name="e4"><span>O texto livre com observações do entregador</span><small>Ninguém filtra nem soma. Pode ficar no documento até surgir um uso.</small></label>
+<label><input type="radio" name="e4"><span>O identificador interno do servidor que respondeu</span><small>Só interessa a quem investiga uma falha. A cópia bruta basta.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O valor da entrega, usado no fechamento do mês</span><small>Entra em soma, tem regra e vai para o financeiro. Precisa de tipo decimal e de teste.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A mudança de nome.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte os pedidos da loja por mês e por aparelho, juntando os dois nomes do campo. Depois escreva um teste que avise quando surgir um terceiro nome.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  substr(criado_em, 1, 7) <span class="k">AS</span> mes,
+  coalesce(
+    metadata -&gt;&gt; 'dispositivo',
+    metadata -&gt;&gt; 'aparelho',
+    '(não informado)'
+  ) <span class="k">AS</span> aparelho,
+  count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> loja_pedidos
+<span class="k">GROUP</span> <span class="k">BY</span> mes, aparelho;</pre>
+
+<p>O teste lista os campos que você ainda não conhece. O resultado esperado é nenhuma linha:</p>
+<pre class="trace"><span class="k">SELECT</span> <span class="k">DISTINCT</span> c.key
+<span class="k">FROM</span> loja_pedidos <span class="k">AS</span> l,
+  json_each(l.metadata) <span class="k">AS</span> c
+<span class="k">WHERE</span> c.key <span class="k">NOT</span> <span class="k">IN</span> (
+  'cupom', 'dispositivo', 'aparelho'
+);</pre>
+
+<p>O <code>'(não informado)'</code> também ajuda: se a agência trocar o nome outra vez, os pedidos aparecem com esse rótulo no gráfico, em vez de sumir.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. As três sobras que não voltaram.</strong> Dos 24 itens com um zero a mais, três não aparecem em <code>devolucoes</code>. Quais são, e o que pode ter acontecido com cada um?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Troque o final da consulta da aula por este:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  numero,
+  situacao,
+  (digitada - pedida) * preco <span class="k">AS</span> sobra
+<span class="k">FROM</span> loja
+<span class="k">JOIN</span> erp <span class="k">USING</span> (numero, produto_id)
+<span class="k">LEFT</span> <span class="k">JOIN</span> devolucoes <span class="k">AS</span> d
+  <span class="k">USING</span> (nota_id)
+<span class="k">WHERE</span> digitada &lt;&gt; pedida
+  <span class="k">AND</span> d.nota_id <span class="k">IS</span> <span class="k">NULL</span>;</pre>
+
+<p>São o W2320 (R$&nbsp;2.232,00), o W2537 (R$&nbsp;711,00) e o W2686 (R$&nbsp;3.024,00).</p>
+<p>O W2686 ainda está aberto: a nota não saiu, e dá tempo de corrigir. Os outros dois foram faturados com a quantidade errada, e não há devolução. O cliente pode ter ficado com a mercadoria, pode não ter percebido, ou a devolução pode não ter sido lançada na planilha. O banco não diz qual. Isso se resolve com um telefonema, e a consulta serve para dizer a quem ligar.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que campo em JSON do seu sistema mudou de nome sem ninguém avisar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Liste os campos com a primeira e a última data em que cada um apareceu. Um que termina na mesma semana em que outro começa quase sempre é uma troca de nome.</p></details></li>
+<li>Quem deveria saber quando a origem muda o formato: quem lê ou quem grava?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quem grava sabe antes. Um acordo simples, como avisar uma semana antes de mudar um campo, evita a maior parte dos problemas. Até existir esse acordo, o teste do lado de quem lê é a única proteção.</p></details></li>
+<li>Alguma consulta sua abre o mesmo JSON todo dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se várias pessoas repetem a mesma extração, faça uma vez na carga e publique a tabela pronta. Além do tempo, você ganha um só lugar para corrigir quando o formato mudar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (2ª ed., O'Reilly, 2026). O capítulo sobre modelos de dados compara documentos e tabelas.</li>
+<li><span class="tp">Documentação</span>SQLite: <a href="https://www.sqlite.org/json1.html">funções de JSON</a>. PostgreSQL: <a href="https://www.postgresql.org/docs/current/datatype-json.html">tipos JSON</a> e <a href="https://www.postgresql.org/docs/release/17.0/"><code>JSON_TABLE</code>, na versão 17</a>.</li>
+<li><span class="tp">Documentação</span>Snowflake: <a href="https://docs.snowflake.com/en/user-guide/semistructured-considerations">cuidados com <code>VARIANT</code></a>, <a href="https://docs.snowflake.com/en/sql-reference/functions/flatten"><code>FLATTEN</code></a> e <a href="https://docs.snowflake.com/en/sql-reference/functions/try_parse_json"><code>TRY_PARSE_JSON</code></a>. Databricks: <a href="https://docs.databricks.com/aws/en/semi-structured/variant-json-diff"><code>VARIANT</code> e texto JSON</a>.</li>
+<li><span class="tp">Documentação</span>BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/arrays">trabalhar com listas</a> e <a href="https://docs.cloud.google.com/bigquery/docs/best-practices-performance-nested">campos aninhados e repetidos</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas e os tempos foram medidos por este site com os pedidos da loja do banco da Aurora, em SQLite 3.55 e DuckDB 2.0.1. Os exercícios e a proposta da última seção também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">SQL para análise</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

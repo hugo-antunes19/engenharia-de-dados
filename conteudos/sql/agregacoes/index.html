@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agregações</title>
+<meta name="description" content="O que cada função de agregação conta de verdade, onde filtrar, como tirar totais em vários níveis numa consulta só e quais números não podem ser somados de novo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#agrupar">O grão do grupo</a></li>
+    <li><a href="#funcoes">O que cada função conta</a></li>
+    <li><a href="#filtrar">WHERE, HAVING e FILTER</a></li>
+    <li><a href="#niveis">Vários níveis de uma vez</a></li>
+    <li><a href="#nao-somar">O que não se soma de novo</a></li>
+    <li><a href="#aurora">Na Aurora: a ponte entre dois faturamentos</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL · agregações</div>
+<h1>Agregações</h1>
+<p class="lead">Uma tabela mostra quantos clientes compraram em cada mês de 2025: 96 em janeiro, 98 em fevereiro, 100 em março. Alguém soma a coluna para chegar ao ano e obtém 1.189 clientes, numa região que tem 120 cadastros. Agregar é resumir muitas linhas em poucas, e cada resumo joga fora alguma informação. Esta aula mostra o que se perde em cada função e como chegar ao total certo.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="agrupar">Agrupar muda o grão</h2>
+<p><code>GROUP BY</code> junta as linhas que têm o mesmo valor nas colunas escolhidas e devolve <strong>uma linha por grupo</strong>. As colunas do <code>GROUP BY</code> passam a ser o <a href="../juncoes/#grao">grão</a> do resultado:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  canal,
+  count(*) <span class="k">AS</span> pedidos,
+  sum(valor) <span class="k">AS</span> total
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> situacao = 'faturado'
+<span class="k">GROUP</span> <span class="k">BY</span> canal;</pre>
+
+<div class="tw"><table>
+<tr><th>Canal</th><th>Pedidos</th><th>Total</th></tr>
+<tr><td><strong>Loja online</strong></td><td>667</td><td>R$&nbsp;584.564,84</td></tr>
+<tr><td><strong>Representante</strong></td><td>2.061</td><td>R$&nbsp;1.731.072,14</td></tr>
+</table></div>
+<p>Entraram 2.728&nbsp;linhas e saíram duas. São os pedidos da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes. Os números desta aula vêm do <a href="../../../aurora/#banco">banco para baixar</a>, só com a região Serra em 2025.</p>
+<p>Toda coluna do <code>SELECT</code> precisa estar no <code>GROUP BY</code> ou dentro de uma função. A razão é simples: um canal tem centenas de clientes, e não existe "o nome do cliente" do grupo. PostgreSQL e DuckDB recusam a consulta. O DuckDB, por exemplo, responde assim:</p>
+<pre class="trace">column "nome" must appear in the
+GROUP BY clause or must be part of
+an aggregate function</pre>
+
+<p>O SQLite aceita e escolhe o nome de uma linha qualquer. O MySQL fazia o mesmo nas versões antigas. Se o banco não reclama, a responsabilidade é sua: um nome tirado ao acaso parece tão certo quanto os outros.</p>
+<h2 id="funcoes">O que cada função conta</h2>
+<p>As três formas de contar respondem a perguntas diferentes. Na tabela de pedidos, a coluna <code>representante_id</code> fica vazia quando a venda veio da loja online:</p>
+<div class="tw"><table>
+<tr><th>Função</th><th>Conta</th><th>Resultado</th></tr>
+<tr><td><code>count(*)</code></td><td>Linhas</td><td>2.822</td></tr>
+<tr><td><code>count(representante_<wbr>id)</code></td><td>Linhas em que a coluna não é nula</td><td>2.134</td></tr>
+<tr><td><code>count(DISTINCT representante_<wbr>id)</code></td><td>Valores diferentes, sem contar o nulo</td><td>4</td></tr>
+</table></div>
+<p>As outras funções também pulam os nulos, e na média isso muda a pergunta. Quanto a Aurora perde com devolução, por nota? A tabela de devoluções tem 84&nbsp;linhas, e a região emitiu 2.862 notas que não foram canceladas:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  avg(d.valor) <span class="k">AS</span> das_devolvidas,
+  avg(coalesce(d.valor, 0)) <span class="k">AS</span> de_todas
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">LEFT</span> <span class="k">JOIN</span> devolucoes d
+  <span class="k">USING</span> (nota_id)
+<span class="k">WHERE</span> n.situacao = 'emitida';
+<span class="c">-- 571.77 e 16.78</span></pre>
+
+<p>A primeira média ignorou as notas sem devolução, porque nelas <code>d.valor</code> é nulo. A segunda trocou o nulo por zero e dividiu por todas. As duas contas estão certas. Uma diz quanto custa uma devolução quando acontece, e a outra, quanto a devolução pesa em cada nota emitida.</p>
+<p>Mais dois detalhes que causam surpresa:</p>
+<ul>
+<li><strong>A soma de nenhuma linha é <code>NULL</code>, e não zero.</strong> Um dia sem venda some do relatório ou aparece vazio. <code>coalesce(sum(valor), 0)</code> resolve quando zero é a resposta certa.</li>
+<li><strong>A média esconde a forma.</strong> O pedido médio da região é R$&nbsp;848,84, e metade dos pedidos fica abaixo de R$&nbsp;750,01. Poucos pedidos grandes puxam a média. Quando o assunto é preço, prazo ou tempo de resposta, mostre também a <strong>mediana</strong>, que é o valor do meio, e um <strong>percentil</strong> alto. Aqui, 95% dos pedidos custaram até R$&nbsp;1.754,37.</li>
+</ul>
+<h2 id="filtrar">Filtrar antes e filtrar depois</h2>
+<p>Há três lugares para pôr uma condição, e cada um age num momento:</p>
+<figure class="fig" aria-label="A consulta passa por quatro etapas: linhas, WHERE, GROUP BY e HAVING">
+<div class="fluxo"><div class="caixa"><b>Linhas</b>2.822 pedidos</div><div class="caixa verde"><b>WHERE</b>escolhe linhas</div><div class="caixa"><b>GROUP BY</b>forma os grupos</div><div class="caixa ambar"><b>HAVING</b>escolhe grupos</div></div>
+<figcaption>O <code>WHERE</code> ainda não conhece as somas, porque os grupos não existem quando ele roda.</figcaption>
+</figure>
+
+<p>"Clientes com 45 pedidos faturados ou mais" precisa dos dois. A situação é da linha, e a contagem é do grupo:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  cliente_id,
+  count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> situacao = 'faturado'
+<span class="k">GROUP</span> <span class="k">BY</span> cliente_id
+<span class="k">HAVING</span> count(*) &gt;= 45;
+<span class="c">-- 5 clientes</span></pre>
+
+<p>O terceiro lugar é dentro da própria função. Serve para calcular duas coisas sobre o mesmo grupo, como o total e uma parte dele:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  canal,
+  count(*) <span class="k">AS</span> pedidos,
+  count(*) <span class="k">FILTER</span> (
+    <span class="k">WHERE</span> situacao = 'cancelado'
+  ) <span class="k">AS</span> cancelados
+<span class="k">FROM</span> erp_pedidos
+<span class="k">GROUP</span> <span class="k">BY</span> canal;</pre>
+
+<div class="tw"><table>
+<tr><th>Canal</th><th>Pedidos</th><th>Cancelados</th><th>Taxa</th></tr>
+<tr><td><strong>Loja online</strong></td><td>688</td><td>19</td><td>2,8%</td></tr>
+<tr><td><strong>Representante</strong></td><td>2.134</td><td>56</td><td>2,6%</td></tr>
+</table></div>
+<p>Com <code>WHERE situacao = 'cancelado'</code>, o denominador sumiria junto, e a taxa seria sempre 100%. <code>FILTER</code> faz parte do padrão desde 2003, e vários bancos não o têm. Neles, use <code>sum(CASE WHEN situacao = 'cancelado' THEN 1 ELSE 0 END)</code>, que dá o mesmo resultado em qualquer lugar. O mesmo truque transforma valores em colunas, uma por mês ou por canal, o que as planilhas chamam de tabela dinâmica.</p>
+<h2 id="niveis">Vários níveis de uma vez</h2>
+<p>Um relatório de vendas quase sempre pede o detalhe, os subtotais e o total geral. Dá para fazer três consultas e colar os resultados, e cada uma lê a tabela de novo. O <code>ROLLUP</code> faz tudo numa passada:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  p.categoria,
+  o.canal,
+  sum(i.quantidade * i.preco_unitario)
+    <span class="k">AS</span> total
+<span class="k">FROM</span> itens i
+<span class="k">JOIN</span> produtos p <span class="k">USING</span> (produto_id)
+<span class="k">JOIN</span> pedidos o <span class="k">USING</span> (pedido_id)
+<span class="k">WHERE</span> o.situacao = 'faturado'
+<span class="k">GROUP</span> <span class="k">BY</span> <span class="k">ROLLUP</span> (p.categoria, o.canal);</pre>
+
+<p>O resultado tem 13&nbsp;linhas. Estas são as de uma categoria e a última:</p>
+<div class="tw"><table>
+<tr><th>Nível</th><th>Categoria</th><th>Canal</th><th>Total</th></tr>
+<tr><td><strong>Detalhe</strong></td><td>Congelados</td><td>Loja online</td><td>134.550,00</td></tr>
+<tr><td><strong>Detalhe</strong></td><td>Congelados</td><td>Representante</td><td>345.415,68</td></tr>
+<tr><td><strong>Subtotal</strong></td><td>Congelados</td><td><code>NULL</code></td><td>479.965,68</td></tr>
+<tr><td><strong>Total geral</strong></td><td><code>NULL</code></td><td><code>NULL</code></td><td>2.315.636,98</td></tr>
+</table></div>
+<p><code>ROLLUP</code> tira as colunas da direita para a esquerda, uma por vez. Por isso serve para hierarquias, como ano, mês e dia. Os outros dois recursos da família são:</p>
+<ul>
+<li><code>CUBE (categoria, canal)</code> calcula todas as combinações, inclusive o total por canal. São 15&nbsp;linhas neste caso. Com cinco colunas, seriam 32 níveis.</li>
+<li><code>GROUPING SETS ((categoria), (canal))</code> calcula só os níveis que você listar.</li>
+</ul>
+<p>PostgreSQL e DuckDB têm os três. O SQLite não tem nenhum, e lá o caminho é juntar consultas com <code>UNION ALL</code>.</p>
+<h3>O nulo que é total e o nulo que é nulo</h3>
+<p>Nas linhas de subtotal, a coluna que saiu do grupo aparece como <code>NULL</code>. E se a coluna já tinha nulos? Conte os pedidos por representante com <code>ROLLUP (r.nome)</code>:</p>
+<div class="tw"><table>
+<tr><th>Representante</th><th>Pedidos</th><th><code>grouping(r.<wbr>nome)</code></th></tr>
+<tr><td><strong>Cícero Lemos</strong></td><td>649</td><td>0</td></tr>
+<tr><td><strong>Ivone Prado</strong></td><td>742</td><td>0</td></tr>
+<tr><td><strong>Jonas Teles</strong></td><td>386</td><td>0</td></tr>
+<tr><td><strong>Lúcia Barreto</strong></td><td>357</td><td>0</td></tr>
+<tr><td><code>NULL</code></td><td>688</td><td>0</td></tr>
+<tr><td><code>NULL</code></td><td>2.822</td><td>1</td></tr>
+</table></div>
+<p>As duas últimas linhas parecem iguais. Uma é a loja online, que não tem representante, e a outra é o total. A função <code>grouping()</code> devolve 1 quando o nulo foi criado pelo agrupamento. Sem ela, um relatório pode mostrar 688 no lugar do total ou somar o total junto com o detalhe.</p>
+<h2 id="nao-somar">O que não se soma de novo</h2>
+<p>Volte aos 1.189 clientes do começo. Cada cliente que comprou em março e em abril foi contado nos dois meses:</p>
+<figure class="fig quadros" aria-label="Passo a passo da contagem de clientes em três meses, com cinco clientes de A a E">
+<div class="palco">
+<div><p class="raia">1. Janeiro: três clientes compraram</p>
+<div class="blocos" style="--n:5"><span class="lido">A</span><span class="lido">B</span><span class="lido">C</span><span>D</span><span>E</span></div>
+
+<p>A, B e C. A contagem do mês é 3.</p></div>
+<div><p class="raia">2. Fevereiro e março: mais três em cada</p>
+<div class="blocos" style="--n:5"><span class="lido">A</span><span class="lido">B</span><span class="lido">C</span><span>D</span><span>E</span><span>A</span><span class="lido">B</span><span class="lido">C</span><span class="lido">D</span><span>E</span><span class="lido">A</span><span>B</span><span class="lido">C</span><span>D</span><span class="lido">E</span></div>
+
+<p>Cada fila é um mês. As contagens são 3, 3 e 3.</p></div>
+<div><p class="raia">3. A soma dos meses</p>
+<div class="blocos" style="--n:5"><span class="lido">A</span><span class="lido">B</span><span class="lido">C</span><span>D</span><span>E</span><span>A</span><span class="lido">B</span><span class="lido">C</span><span class="lido">D</span><span>E</span><span class="lido">A</span><span>B</span><span class="lido">C</span><span>D</span><span class="lido">E</span></div>
+
+<p>3 + 3 + 3 = 9 clientes. A empresa só tem cinco.</p></div>
+<div><p class="raia">4. O trimestre, contado direto</p>
+<div class="blocos" style="--n:5"><span class="lido">A</span><span class="lido">B</span><span class="lido">C</span><span class="lido">D</span><span class="lido">E</span></div>
+
+<p>Os cinco compraram pelo menos uma vez. Quem conhece só os três números não consegue chegar ao 5.</p></div>
+</div>
+<figcaption>A contagem distinta esquece quem foi contado, e por isso não pode ser somada.</figcaption>
+</figure>
+
+<p>A pergunta certa para cada medida é: se eu tiver o número de cada mês, consigo o do ano?</p>
+<div class="tw"><table>
+<tr><th>Medida</th><th>Dá para juntar os meses?</th><th>O que guardar</th></tr>
+<tr><td><strong>Soma, contagem de linhas</strong></td><td>Sim, somando</td><td>O próprio número</td></tr>
+<tr><td><strong>Mínimo, máximo</strong></td><td>Sim, com o mínimo ou o máximo de novo</td><td>O próprio número</td></tr>
+<tr><td><strong>Média, taxa, percentual</strong></td><td>Não. Somar ou tirar a média das médias erra</td><td>A soma e a contagem, separadas</td></tr>
+<tr><td><strong>Contagem distinta</strong></td><td>Não</td><td>Os códigos, ou um esboço aproximado</td></tr>
+<tr><td><strong>Mediana, percentil</strong></td><td>Não</td><td>Os valores, ou um esboço aproximado</td></tr>
+<tr><td><strong>Saldo, estoque</strong></td><td>Entre lojas, sim. Entre meses, não</td><td>O saldo de cada data</td></tr>
+</table></div>
+<p>Ralph Kimball, autor do método de modelagem mais usado em relatórios, chama a soma e a contagem de linhas de medidas <strong>aditivas</strong>, o saldo de semiaditivo e a média e a taxa de não aditivas. O conselho dele para as últimas é o mesmo da tabela: guardar as partes. A aula <a href="../../modelagem-dimensional/#tipos-de-fato">Tipos de fato</a> usa essa divisão para desenhar tabelas.</p>
+<p><strong>A média das médias</strong> merece um exemplo, porque o erro é pequeno e passa. O pedido médio da loja é R$&nbsp;876,41, e o dos representantes é R$&nbsp;839,92. A média entre os dois dá R$&nbsp;858,16. O certo é R$&nbsp;848,84, porque os representantes fazem três vezes mais pedidos. Guarde soma e contagem, e divida só na hora de mostrar.</p>
+<p><strong>Contar distintos custa caro.</strong> O banco precisa lembrar todos os valores que já viu, e em bilhões de linhas isso ocupa muita memória. Por isso muitos bancos têm uma versão aproximada, baseada num resumo de poucos quilobytes chamado HyperLogLog. No DuckDB, <code>approx_count_distinct</code> achou 2.789 pedidos onde existem 2.822, um erro de 1,2%. O BigQuery tem <code>APPROX_COUNT_DISTINCT</code> e ainda deixa guardar o resumo de cada dia e juntar vários depois, o que resolve o problema da soma. Serve para audiência de site. Para nota fiscal, conte de verdade.</p>
+<h2 id="aurora">Na Aurora: a ponte entre dois faturamentos</h2>
+<p><a href="../../../aurora/#faturamento">O financeiro e o comercial nunca chegam ao mesmo número</a>. Renato, do comercial, soma os pedidos feitos no mês. Otávio, do financeiro, soma as notas emitidas no mês e desconta as devoluções. Em março, na região Serra, os totais são R$&nbsp;187.946,16 e R$&nbsp;173.247,44.</p>
+<p>Duas consultas separadas só mostram que há diferença. Uma agregação com <code>FILTER</code> mostra <strong>de onde ela vem</strong>. Cada nota tem duas datas, a do pedido e a da emissão, e cada combinação vira uma coluna:</p>
+<pre class="trace"><span class="k">WITH</span> notas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(p.feito_em, 1, 7) <span class="k">AS</span> pedido,
+    substr(n.emitida_em, 1, 7) <span class="k">AS</span> nota,
+    n.valor
+  <span class="k">FROM</span> erp_notas_fiscais n
+  <span class="k">JOIN</span> erp_pedidos p <span class="k">USING</span> (pedido_id)
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+)
+<span class="k">SELECT</span>
+  sum(valor) <span class="k">FILTER</span> (
+    <span class="k">WHERE</span> pedido = '2025-03'
+  ) <span class="k">AS</span> vendido,
+  sum(valor) <span class="k">FILTER</span> (
+    <span class="k">WHERE</span> pedido = '2025-03'
+      <span class="k">AND</span> nota &gt; '2025-03'
+  ) <span class="k">AS</span> nota_em_abril,
+  sum(valor) <span class="k">FILTER</span> (
+    <span class="k">WHERE</span> pedido &lt; '2025-03'
+      <span class="k">AND</span> nota = '2025-03'
+  ) <span class="k">AS</span> pedido_antigo
+<span class="k">FROM</span> notas;</pre>
+
+<p>Com as devoluções, que vêm de outra tabela e por isso são somadas à parte, a ponte fica assim:</p>
+<div class="tw"><table>
+<tr><th>Passo</th><th>Valor</th></tr>
+<tr><td><strong>Vendido em março, a conta de Renato</strong></td><td>187.946,16</td></tr>
+<tr><td><strong>Menos o que só teve nota em abril</strong></td><td>− 15.784,30</td></tr>
+<tr><td><strong>Mais o que foi pedido antes e teve nota em março</strong></td><td>+ 7.155,38</td></tr>
+<tr><td><strong>Menos as devoluções de março</strong></td><td>− 6.069,80</td></tr>
+<tr><td><strong>Faturado em março, a conta de Otávio</strong></td><td>173.247,44</td></tr>
+</table></div>
+<p>A proposta é publicar <strong>a ponte inteira</strong>, todo mês, em vez de escolher um número e esconder o outro. "Vendido" cobra a meta, "faturado" fecha o mês, e quem estranhar a diferença lê as três linhas do meio. O que essa escolha custa:</p>
+<ul>
+<li>São duas medidas com nomes parecidos, e alguém vai usar a errada numa apresentação. O nome no painel precisa dizer qual é.</li>
+<li>A ponte precisa das duas datas em cada nota. Uma tabela já resumida por mês perde essa informação e não consegue refazer a conta.</li>
+<li>A linha das devoluções ainda muda durante a semana, porque <a href="../../../aurora/#planilha">a planilha só é digitada na segunda-feira</a>.</li>
+</ul>
+<p>Quem define qual medida a empresa chama de faturamento não é a consulta. Esse acordo está em <a href="../../ciclo-de-vida/requisitos/">Entender requisitos</a>, e o lugar de escrever a regra uma vez só, em <a href="../../transformacao/#regras-de-negocio">Regras de negócio</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li><code>GROUP BY</code> define o grão do resultado. Coluna fora dele precisa de uma função, mesmo quando o banco não exige.</li>
+<li><code>count(*)</code> conta linhas, <code>count(coluna)</code> pula nulos e <code>count(DISTINCT coluna)</code> conta valores. A média também pula nulos, e isso muda o denominador.</li>
+<li><code>WHERE</code> escolhe linhas, <code>HAVING</code> escolhe grupos, e <code>FILTER</code> ou <code>CASE</code> escolhe o que entra em cada coluna.</li>
+<li><code>ROLLUP</code>, <code>CUBE</code> e <code>GROUPING SETS</code> calculam vários níveis numa passada. Use <code>grouping()</code> para distinguir o total de um nulo dos dados.</li>
+<li>Média, percentual, contagem distinta e mediana <strong>não podem ser somadas de novo</strong>. Guarde as partes e calcule no fim.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A consulta conta pedidos por cliente com <code>clientes c LEFT JOIN pedidos p</code> e <code>count(*)</code>. Clientes que nunca compraram aparecem com quantos pedidos?</legend>
+<label><input type="radio" name="e1"><span>Zero, porque não há pedido para contar</span><small>Seria o esperado, e só acontece com <code>count(p.pedido_id)</code>.</small></label>
+<label><input type="radio" name="e1"><span>Não aparecem na lista</span><small>Sumiriam com <code>INNER JOIN</code>. O <code>LEFT JOIN</code> mantém todos.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Um</span><small>O <code>LEFT JOIN</code> cria uma linha com os campos do pedido nulos, e <code>count(*)</code> conta linhas. Conte uma coluna do pedido que nunca seja nula.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Duas lojas medem a taxa de conversão. A do centro teve 10.000 visitas e converteu 2%. A do bairro teve 500 visitas e converteu 10%. Qual é a taxa da rede?</legend>
+<label><input type="radio" name="e2"><span>6%, a média das duas</span><small>A média simples dá o mesmo peso a uma loja vinte vezes menor.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Cerca de 2,4%</span><small>São 200 vendas mais 50, divididas por 10.500 visitas. Guarde vendas e visitas, e nunca só a taxa.</small></label>
+<label><input type="radio" name="e2"><span>12%, a soma das duas</span><small>Percentuais de bases diferentes não se somam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Para listar as cidades com mais de R$&nbsp;100&nbsp;mil em pedidos faturados, onde ficam as condições?</legend>
+<label class="certa"><input type="radio" name="e3"><span>A situação no <code>WHERE</code> e o total no <code>HAVING</code></span><small>A situação é da linha e pode ser descartada antes de agrupar. O total só existe depois.</small></label>
+<label><input type="radio" name="e3"><span>As duas no <code>HAVING</code></span><small><code>HAVING situacao = 'faturado'</code> falha, porque a situação não está no grupo. Se fosse incluída, separaria os grupos por situação.</small></label>
+<label><input type="radio" name="e3"><span>As duas no <code>WHERE</code></span><small><code>WHERE sum(valor) &gt; 100000</code> dá erro. Naquele momento não há soma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um painel guarda, por dia, o número de clientes distintos. O gerente quer ver o número da semana. O que fazer?</legend>
+<label><input type="radio" name="e4"><span>Somar os sete dias</span><small>Quem comprou na segunda e na quinta conta duas vezes.</small></label>
+<label><input type="radio" name="e4"><span>Usar o maior dos sete dias</span><small>Dá um piso, e só isso. Clientes diferentes compram em dias diferentes.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Contar de novo a partir das compras, ou guardar por dia um esboço que possa ser unido</span><small>A contagem distinta não se deduz dos totais diários. Ou o banco relê as linhas, ou guarda um resumo próprio para isso.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Subtotais sem ROLLUP.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, que é SQLite, monte a tabela de vendas faturadas por categoria e canal, com um subtotal por categoria e o total geral. Confira: a soma dos subtotais precisa dar o total.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> vendas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    p.categoria,
+    o.canal,
+    i.quantidade * i.preco_unitario
+      <span class="k">AS</span> valor
+  <span class="k">FROM</span> erp_itens_pedido i
+  <span class="k">JOIN</span> erp_produtos p <span class="k">USING</span> (produto_id)
+  <span class="k">JOIN</span> erp_pedidos o <span class="k">USING</span> (pedido_id)
+  <span class="k">WHERE</span> o.situacao = 'faturado'
+)
+<span class="k">SELECT</span> categoria, canal, sum(valor)
+<span class="k">FROM</span> vendas <span class="k">GROUP</span> <span class="k">BY</span> 1, 2
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> categoria, '(todos)', sum(valor)
+<span class="k">FROM</span> vendas <span class="k">GROUP</span> <span class="k">BY</span> 1
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> '(todas)', '(todos)', sum(valor)
+<span class="k">FROM</span> vendas;</pre>
+
+<p>São 13&nbsp;linhas. Os subtotais são 159.743,74 em bebidas, 479.965,68 em congelados, 469.270,06 em frios e laticínios e 1.206.657,50 em mercearia. Juntos, R$&nbsp;2.315.636,98.</p>
+<p>O texto <code>(todos)</code> no lugar de <code>NULL</code> evita a confusão entre total e nulo. Em compensação, alguém que some a coluna inteira contará tudo três vezes. Uma coluna com o nível de cada linha ajuda quem vai usar a tabela.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Duas respostas para a mesma pergunta.</strong> "Quanto perdemos com devolução?" No banco da Aurora, calcule para 2025 o total devolvido, o percentual do valor das notas e o percentual do número de notas. O que cada um esconde?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  sum(d.valor) <span class="k">AS</span> devolvido,
+  100 * sum(d.valor) / sum(n.valor)
+    <span class="k">AS</span> do_valor,
+  100.0 * count(d.nota_id) / count(*)
+    <span class="k">AS</span> das_notas
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">LEFT</span> <span class="k">JOIN</span> devolucoes d
+  <span class="k">USING</span> (nota_id)
+<span class="k">WHERE</span> n.situacao = 'emitida';
+<span class="c">-- 48028.42, 2.07 e 2.94</span></pre>
+
+<p>O total de R$&nbsp;48.028,42 não diz se é muito. Em valor, são 2,1% das vendas, e em número, 2,9% das notas. O segundo é maior porque a maioria das devoluções é pequena: 27 caixas avariadas somam R$&nbsp;3.674,61, enquanto 27 pedidos errados somam R$&nbsp;36.531,72.</p>
+<p>Nenhum dos três mostra isso. Para decidir o que atacar, agrupe por motivo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Pegue um painel que você usa. Quais números dele não poderiam ser somados entre linhas, e a ferramenta mostra um total mesmo assim?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Ferramentas de painel costumam ter uma linha de total que repete a operação da coluna. Em médias e contagens distintas, algumas recalculam do jeito certo, e outras somam. Confira com um caso pequeno, em que você sabe a resposta.</p></details></li>
+<li>Quando vale trocar a contagem exata pela aproximada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quando a decisão não muda com 1% ou 2% de erro, e o exato demora ou custa caro. Audiência, visitantes e aparelhos entram aqui. Dinheiro, imposto, comissão e qualquer número que outra pessoa vá conferir ficam no exato.</p></details></li>
+<li>Por que guardar uma tabela já resumida se dá para calcular na hora?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pela velocidade e pelo custo, quando muita gente faz a mesma pergunta. O preço é perder perguntas: um resumo por mês não responde por semana. Guarde o detalhe e trate o resumo como algo que pode ser refeito.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-sql-3rd/9781492057604/"><em>Learning SQL</em></a>, de Alan Beaulieu (3ª ed., O'Reilly, 2020). O capítulo 8 trata de grupos, contagem distinta, <code>ROLLUP</code> e condições sobre grupos.</li>
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, de Silberschatz, Korth e Sudarshan (7ª ed., 2019). O capítulo 3 apresenta as funções de agregação e os nulos, e o 5, as agregações avançadas. Os <a href="https://www.db-book.com/slides-dir/PDF-dir/ch5.pdf">slides</a> são abertos.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/queries-table-expressions.html"><code>GROUPING SETS</code>, <code>CUBE</code> e <code>ROLLUP</code></a>.</li>
+<li><span class="tp">Artigo</span>Markus Winand: <a href="https://modern-sql.com/feature/filter">a cláusula <code>FILTER</code></a> e a versão equivalente com <code>CASE</code>, para bancos que não a têm.</li>
+<li><span class="tp">Artigo</span>Kimball Group: <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/additive-semi-additive-non-additive-fact/">medidas aditivas, semiaditivas e não aditivas</a>.</li>
+<li><span class="tp">Documentação</span>BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/approximate_aggregate_functions">agregações aproximadas</a> e <a href="https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/hll_functions">esboços HLL++</a>.</li>
+<li><span class="tp">Prática</span><a href="https://pgexercises.com/">PostgreSQL Exercises</a>, com uma sequência inteira de exercícios de agregação.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas foram rodadas por este site no banco da Aurora, com SQLite 3.55 e DuckDB 2.0. A ponte entre os dois faturamentos e os exercícios também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">SQL para análise</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
