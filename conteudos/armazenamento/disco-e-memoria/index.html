@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Disco, SSD e memória</title>
+<meta name="description" content="Latência, vazão, leitura em ordem e aos saltos, páginas e cache: como estimar o tempo de uma consulta antes de rodá-la, com exemplos da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#latencia-e-vazao">Latência e vazão</a></li>
+    <li><a href="#camadas">As camadas do armazenamento</a></li>
+    <li><a href="#em-ordem-e-aos-saltos">Em ordem e aos saltos</a></li>
+    <li><a href="#pagina">Ninguém lê um byte só</a></li>
+    <li><a href="#cache">O que já está na memória</a></li>
+    <li><a href="#nuvem">Na nuvem, o disco fica do outro lado da rede</a></li>
+    <li><a href="#aurora">Na Aurora: o disco no dia do fechamento</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · disco, SSD e memória</div>
+<h1>Disco, SSD e memória</h1>
+<p class="lead">A mesma consulta responde em dois segundos à tarde e leva quarenta de manhã, com o mesmo SQL e os mesmos dados. A diferença está em <strong>de onde os bytes saem</strong> e <strong>em que ordem</strong> eles são buscados. Dois números explicam quase toda leitura lenta, e com eles dá para estimar o tempo de uma consulta antes de rodá-la.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="latencia-e-vazao">Latência e vazão</h2>
+<p>Toda leitura tem uma espera e um ritmo. A <strong>latência</strong> é o tempo até o primeiro byte chegar. A <strong>vazão</strong> (<em>throughput</em>) é quanto chega por segundo depois disso.</p>
+<p>Pense numa moto e num caminhão saindo do mesmo depósito. A moto chega antes com a primeira caixa. Para levar mil caixas, ela faz centenas de viagens, e o caminhão ganha com folga. A moto tem latência menor, e o caminhão tem vazão maior.</p>
+<p>O tempo de uma leitura soma as duas partes:</p>
+<pre class="trace">tempo = buscas × latência
+      + bytes ÷ vazão</pre>
+
+<p>Veja o mesmo 1&nbsp;GB lido de dois jeitos num disco rígido comum, que gasta perto de 8 milissegundos (ms) em cada busca e entrega uns 150&nbsp;MB por segundo:</p>
+<div class="tw"><table>
+<tr><th>Como lê</th><th>Buscas</th><th>Espera</th><th>Transferência</th><th>Total</th></tr>
+<tr><td><strong>Um arquivo, do começo ao fim</strong></td><td>1</td><td>0,008 s</td><td>7 s</td><td>7 s</td></tr>
+<tr><td><strong>Pedaços de 8&nbsp;KB espalhados pelo disco</strong></td><td>131&nbsp;mil</td><td>17,5 min</td><td>7 s</td><td>17,6 min</td></tr>
+</table></div>
+<p>O volume é igual, e a segunda leitura demora 150 vezes mais. Saber quantos gigabytes a tabela tem não basta para prever o tempo. Falta saber em quantas buscas ela vai ser lida.</p>
+<p>Fabricantes e nuvens vendem a mesma ideia em outra unidade: <strong>IOPS</strong>, as operações de leitura e gravação que o disco atende por segundo. Com 8&nbsp;ms por busca, um disco rígido atende perto de 125.</p>
+<h2 id="camadas">As camadas do armazenamento</h2>
+<p>Cada lugar onde o dado pode estar tem a sua latência. Os números são pequenos demais para a intuição, então a tabela estica todos na mesma proporção. E se ler da memória levasse um segundo?</p>
+<div class="tw"><table>
+<tr><th>Onde está o dado</th><th>Latência</th><th>Se a memória levasse 1&nbsp;segundo</th><th>Sem energia</th></tr>
+<tr><td><strong>Memória (RAM)</strong></td><td>0,1 µs</td><td>1&nbsp;segundo</td><td>Perde tudo</td></tr>
+<tr><td><strong>SSD</strong></td><td>0,1&nbsp;ms</td><td>17&nbsp;minutos</td><td>Guarda</td></tr>
+<tr><td><strong>Disco rígido (HDD)</strong></td><td>8&nbsp;ms</td><td>22&nbsp;horas</td><td>Guarda</td></tr>
+<tr><td><strong>Objeto na nuvem, como o S3</strong></td><td>100&nbsp;ms</td><td>12&nbsp;dias</td><td>Guarda</td></tr>
+<tr><td><strong>Arquivo morto na nuvem</strong></td><td>12&nbsp;horas</td><td>13.700&nbsp;anos</td><td>Guarda</td></tr>
+</table></div>
+<p>Um milissegundo tem mil microssegundos (µs). Os valores são ordens de grandeza, para comparar uma camada com a outra. Um SSD pode ser três vezes mais rápido que outro, e a ordem da lista continua a mesma.</p>
+<p>O preço anda no sentido contrário. Na tabela do livro <em>Fundamentals of Data Engineering</em>, um gigabyte de memória custa perto de 10 dólares, e um gigabyte em armazenamento de objetos sai por 2 centavos de dólar ao mês. Por isso os sistemas combinam camadas: o volume fica na barata, e o que está em uso fica na rápida.</p>
+<p>A última coluna explica outra escolha. A memória é <strong>volátil</strong>, ou seja, esquece tudo quando falta energia. Um banco de dados só confirma uma gravação depois de escrevê-la num lugar que sobrevive à queda, o log em disco. A aula de <a href="../../internos-de-bancos/transacoes-concorrencia-recuperacao/#recuperacao">recuperação</a> mostra como.</p>
+<h2 id="em-ordem-e-aos-saltos">Em ordem e aos saltos</h2>
+<p>O disco rígido é uma pilha de pratos magnéticos que giram, com um braço que leva a cabeça de leitura até a trilha certa. A 7.200 rotações por minuto, cada volta dura 8,3&nbsp;ms, e em média o dado procurado está a meia volta de distância, 4,2&nbsp;ms. O movimento do braço soma outros milissegundos, e o salto completo fica perto de 8. Quando o próximo pedaço está logo ao lado, não há salto, porque ele já vem passando por baixo da cabeça.</p>
+<p>Daí os dois jeitos de ler: <strong>sequencial</strong>, em ordem, e <strong>aleatório</strong>, aos saltos.</p>
+<figure class="fig quadros" aria-label="Passo a passo de oito páginas lidas em ordem e aos saltos num disco rígido, e depois num SSD">
+<div class="palco">
+<div><p class="raia">1. Em ordem: um salto até a primeira página</p>
+<div class="blocos" style="--n:8"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span class="lido">9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span></div>
+
+<p>O braço vai até a página 9. Passaram 8&nbsp;ms.</p></div>
+<div><p class="raia">2. Em ordem: as vizinhas chegam de carona</p>
+<div class="blocos" style="--n:8"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span class="lido">9</span><span class="lido">10</span><span class="lido">11</span><span class="lido">12</span><span class="lido">13</span><span class="lido">14</span><span class="lido">15</span><span class="lido">16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span></div>
+
+<p>As páginas de 10 a 16 passam por baixo da cabeça, sem outro salto. Total: 8,4&nbsp;ms.</p></div>
+<div><p class="raia">3. Aos saltos: a mesma quantidade, espalhada</p>
+<div class="blocos" style="--n:8"><span>1</span><span class="lido">2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span></div>
+
+<p>A consulta precisa de oito páginas de novo, só que longe umas das outras. A primeira custa 8&nbsp;ms.</p></div>
+<div><p class="raia">4. Aos saltos: cada página cobra a viagem</p>
+<div class="blocos" style="--n:8"><span>1</span><span class="lido">2</span><span>3</span><span>4</span><span class="lido">5</span><span>6</span><span class="lido">7</span><span>8</span><span>9</span><span>10</span><span class="lido">11</span><span>12</span><span>13</span><span class="lido">14</span><span>15</span><span>16</span><span>17</span><span class="lido">18</span><span>19</span><span>20</span><span class="lido">21</span><span>22</span><span>23</span><span class="lido">24</span></div>
+
+<p>Oito páginas, oito saltos: 64&nbsp;ms. É quase oito vezes mais tempo para ler a mesma quantidade.</p></div>
+<div><p class="raia">5. No SSD: não há braço para mover</p>
+<div class="blocos" style="--n:8"><span>1</span><span class="lido">2</span><span>3</span><span>4</span><span class="lido">5</span><span>6</span><span class="lido">7</span><span>8</span><span>9</span><span>10</span><span class="lido">11</span><span>12</span><span>13</span><span class="lido">14</span><span>15</span><span>16</span><span>17</span><span class="lido">18</span><span>19</span><span>20</span><span class="lido">21</span><span>22</span><span>23</span><span class="lido">24</span></div>
+
+<p>O SSD atende os oito pedidos ao mesmo tempo. Total: perto de 0,1&nbsp;ms, em qualquer ordem.</p></div>
+</div>
+<figcaption>Oito páginas de 8&nbsp;KB. O que muda de um quadro para outro é a posição delas e o aparelho, nunca a quantidade lida.</figcaption>
+</figure>
+
+<p>No SSD não há peça móvel. Todas as páginas ficam à mesma distância, e o aparelho atende muitos pedidos de uma vez. Ler em ordem continua um pouco melhor, porque cada pedido tem um custo fixo e o sistema consegue adiantar as páginas seguintes.</p>
+<p>O PostgreSQL põe essa diferença em números quando escolhe o plano de uma consulta. Por padrão, ele conta que uma página fora de ordem custa 4 vezes uma página em ordem (<code>random_page_cost</code>). Num disco rígido a diferença física é bem maior. A documentação explica o valor baixo: supõe-se que boa parte das leituras aos saltos já encontra a página na memória.</p>
+<h3>Quando o índice piora a consulta</h3>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes e emite 40&nbsp;mil notas por mês. No banco para baixar, a tabela de itens tem 3,63&nbsp;linhas para cada nota, o que daria 145&nbsp;mil itens por mês na empresa inteira. Suponha 500 bytes por item e cinco anos de histórico: são 8,7&nbsp;milhões de linhas, ou 4,4&nbsp;GB. O relatório precisa de um mês, que é 1,7% da tabela.</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>Conta</th><th>Tempo no disco rígido</th></tr>
+<tr><td><strong>Ler a tabela inteira, em ordem</strong></td><td>4.400&nbsp;MB ÷ 150&nbsp;MB/s</td><td>29 s</td></tr>
+<tr><td><strong>Usar o índice, com as linhas do mês espalhadas</strong></td><td>145&nbsp;mil buscas × 8&nbsp;ms</td><td>19 min</td></tr>
+<tr><td><strong>Ler só o mês, com as linhas dele juntas</strong></td><td>73&nbsp;MB ÷ 150&nbsp;MB/s</td><td>0,5 s</td></tr>
+</table></div>
+<p>O índice acha depressa o endereço de cada linha, e aí o disco paga um salto por linha. Por isso o otimizador do banco às vezes ignora um índice que existe e varre a tabela inteira. A última linha mostra o melhor caminho, que é guardar junto o que vai ser lido junto. Ele é o assunto de <a href="../particoes-e-ordenacao/">Partições e ordenação</a>.</p>
+<h2 id="pagina">Ninguém lê um byte só</h2>
+<p>O banco e o disco conversam em <strong>páginas</strong> (<em>pages</em>), blocos de tamanho fixo. No PostgreSQL elas costumam ter 8&nbsp;KB. No SQLite, 4&nbsp;KB. Pedir uma linha de 100 bytes traz a página inteira, com as linhas vizinhas.</p>
+<p>Isso pesa em duas decisões de quem desenha tabelas. Linhas usadas juntas deveriam morar na mesma página, porque aí vêm na mesma leitura. E linha larga sai cara: uma tabela de 80 colunas põe poucas linhas em cada página, e somar uma coluna obriga a ler as outras 79. A aula <a href="../linha-e-coluna/">Linha e coluna</a> parte desse problema.</p>
+<p>Dá para ver as páginas no banco da Aurora, que é um arquivo SQLite:</p>
+<pre class="trace">PRAGMA page_size;   <span class="c">-- 4096 bytes</span>
+PRAGMA page_count;  <span class="c">-- 268 páginas</span></pre>
+
+<p>Multiplique os dois números e o resultado é 1.097.728 bytes, o tamanho exato do arquivo <code>aurora.db</code>.</p>
+<h2 id="cache">O que já está na memória</h2>
+<p>A consulta do começo da aula, lenta de manhã e rápida à tarde, costuma ter esta explicação. O banco e o sistema operacional guardam na memória as páginas lidas há pouco, e essa cópia se chama <strong>cache</strong>. A primeira leitura paga o disco. A segunda encontra tudo na memória.</p>
+<p>O que decide a velocidade é a fração que <em>falta</em> no cache. Com o disco rígido de 8&nbsp;ms:</p>
+<div class="tw"><table>
+<tr><th>Páginas encontradas na memória</th><th>Tempo médio por página</th></tr>
+<tr><td><strong>90 de cada 100</strong></td><td>0,8&nbsp;ms</td></tr>
+<tr><td><strong>99 de cada 100</strong></td><td>0,08&nbsp;ms</td></tr>
+<tr><td><strong>Todas</strong></td><td>0,0001&nbsp;ms</td></tr>
+</table></div>
+<p>De 90% para 99% de acerto, a leitura fica dez vezes mais rápida. No sentido contrário, uma perda que parece pequena na taxa de acerto multiplica por dez o tempo de todo mundo.</p>
+<p>Duas situações em que isso engana:</p>
+<ul>
+<li><strong>Teste de desempenho.</strong> Anote se o cache estava frio ou quente. Comparar a primeira execução de uma consulta com a segunda execução de outra não mostra qual das duas é melhor.</li>
+<li><strong>Relatório grande em banco pequeno.</strong> Uma varredura traz milhares de páginas que ninguém vai pedir de novo, e elas podem expulsar as que estavam em uso. O PostgreSQL se defende reservando só um pedaço pequeno da memória para varreduras grandes. Nem todo banco faz isso.</li>
+</ul>
+<p>A aula de <a href="../../internos-de-bancos/indexacao-e-consultas/#buffer">páginas e memória</a> mostra como o banco decide o que sai.</p>
+<h2 id="nuvem">Na nuvem, o disco fica do outro lado da rede</h2>
+<p>Quem aluga um servidor na nuvem costuma receber um volume ligado pela rede, com capacidade, IOPS e vazão cobradas em separado. O gp3 da AWS inclui 3.000 IOPS e 125 MiB/s em qualquer tamanho e cobra pelo que passar disso. A tabela de 4,4&nbsp;GB da Aurora leva 33 s para ser lida nesse volume, mais que os 29 s do disco rígido do exemplo, embora o gp3 seja um SSD. Nesse caso, o limite contratado de vazão manda mais que o tipo do disco.</p>
+<p>O armazenamento de objetos, como o S3, vai ao outro extremo. A AWS fala em 100 a 200&nbsp;ms até o primeiro byte, e em compensação aceita milhares de pedidos ao mesmo tempo. Ele é ruim para buscar uma linha e bom para ler muita coisa em paralelo, desde que os arquivos não sejam pequenos. Um gigabyte dividido em 10&nbsp;mil arquivos de 100&nbsp;KB exige 10&nbsp;mil pedidos. Um depois do outro, com 100&nbsp;ms cada, são quase 17&nbsp;minutos só de espera. Cem de cada vez, 10&nbsp;segundos. A aula sobre <a href="../../desempenho-e-custo/#arquivos-pequenos">arquivos pequenos</a> trata dessa conta.</p>
+<h2 id="aurora">Na Aurora: o disco no dia do fechamento</h2>
+<p><a href="../../../aurora/#erp-travado">O ERP da Aurora já travou</a> num fechamento de mês, com todo mundo trabalhando nele. A carga, os relatórios e as telas de pedido usam o mesmo banco. Com os números desta aula, dá para montar uma hipótese do que aconteceu no disco:</p>
+<ol>
+<li>Os relatórios varrem anos de notas. Sozinha, cada varredura seria uma leitura em ordem.</li>
+<li>As telas de pedido buscam poucas linhas, espalhadas. No meio da varredura, cada busca dessas tira a cabeça do lugar, e os dois lados passam a ler aos saltos.</li>
+<li>As páginas da varredura tomam a memória. Se o acerto do cache cair de 99% para 90%, cada tela fica dez vezes mais lenta.</li>
+</ol>
+<p>Antes de propor uma compra, peça ao Nelson, que cuida do ERP, três medidas do horário do fechamento: a taxa de acerto do cache, as IOPS e a vazão do disco. Elas confirmam ou derrubam a hipótese. Se ela estiver certa, há saídas de preços bem diferentes:</p>
+<div class="tw"><table>
+<tr><th>Saída</th><th>O que melhora</th><th>O que continua igual</th></tr>
+<tr><td><strong>Tirar o relatório pesado do horário de pico</strong></td><td>A disputa some nas horas críticas</td><td>O relatório fica para a madrugada</td></tr>
+<tr><td><strong><a href="../../ingestao/completa-e-incremental/">Ler só o que mudou</a> desde a última carga</strong></td><td>A carga lê poucos MB no lugar de 4,4&nbsp;GB</td><td>Relatórios que somam anos inteiros</td></tr>
+<tr><td><strong>Consultar <a href="../../sistemas-distribuidos/replicacao/">uma cópia do banco</a></strong></td><td>O ERP fica livre</td><td>A cópia ainda lê a linha inteira</td></tr>
+<tr><td><strong>Levar os dados para um formato <a href="../linha-e-coluna/">por coluna</a></strong></td><td>O relatório lê só as colunas que usa</td><td>Alguém precisa manter a cópia em dia</td></tr>
+<tr><td><strong>Trocar o disco por SSD ou pôr memória</strong></td><td>As telas respondem muito mais rápido</td><td>Os dois usos ainda disputam a máquina</td></tr>
+</table></div>
+<div class="nota"><b>Isso ainda importa com SSD e memória baratos?</b> No dia a dia de quem usa um warehouse gerenciado, menos, porque ele esconde o disco. A conta reaparece na fatura, já que muitos deles cobram por byte lido, e na rede, onde cada pedido ao armazenamento de objetos espera seus 100&nbsp;ms. <em>(opinião deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li><strong>Latência</strong> é a espera até o primeiro byte. <strong>Vazão</strong> é quanto chega por segundo. O tempo de leitura soma as buscas e a transferência.</li>
+<li>Da memória ao objeto na nuvem, a latência cresce um milhão de vezes, e o preço cai.</li>
+<li>Ler em ordem evita saltos. No disco rígido, a diferença passa de cem vezes. No SSD, é bem menor.</li>
+<li>O banco lê <strong>páginas</strong> inteiras. O que é usado junto deveria estar guardado junto.</li>
+<li>O <strong>cache</strong> explica consultas que ficam rápidas sozinhas. Uma queda pequena na taxa de acerto pesa muito.</li>
+<li>Na nuvem, o limite contratado de vazão e de IOPS pode mandar mais que o tipo do disco.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um disco rígido gasta 8&nbsp;ms por busca e entrega 150&nbsp;MB por segundo. Qual leitura termina primeiro?</legend>
+<label><input type="radio" name="e1"><span>Dez mil linhas espalhadas, cada uma em uma página</span><small>São 10&nbsp;mil saltos de 8&nbsp;ms, ou 80&nbsp;segundos, mesmo lendo só 80&nbsp;MB.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Uma tabela de 3&nbsp;GB, do começo ao fim</span><small>São perto de 20&nbsp;segundos de transferência e um salto só. A leitura muito maior termina quatro vezes mais cedo.</small></label>
+<label><input type="radio" name="e1"><span>As duas empatam, porque o disco é o mesmo</span><small>O disco é o mesmo, mas uma paga 10&nbsp;mil esperas e a outra paga uma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma consulta levou 40&nbsp;segundos. Repetida logo depois, levou 2. Ninguém mudou os dados nem o SQL. Qual é a explicação mais provável?</legend>
+<label><input type="radio" name="e2"><span>O banco criou um índice depois da primeira execução</span><small>Bancos comuns não criam índice por conta própria no meio do caminho. Quem cria é uma pessoa ou uma ferramenta de administração.</small></label>
+<label><input type="radio" name="e2"><span>A rede estava lenta na primeira vez</span><small>É possível, mas a queda de 40 para 2&nbsp;segundos na segunda execução é a assinatura do cache.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>As páginas já estavam na memória</span><small>A primeira execução pagou o disco e encheu o cache. A segunda refez a conta lendo da memória.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um relatório precisa de 60% das linhas de uma tabela. Existe um índice na coluna do filtro, e o banco não o usou. O que aconteceu?</legend>
+<label><input type="radio" name="e3"><span>O índice está corrompido e precisa ser refeito</span><small>Um índice corrompido daria erro ou resultado errado. Aqui o banco só escolheu outro caminho.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Ler a tabela inteira em ordem sai mais barato que saltar linha por linha</span><small>Com tantas linhas, os saltos custam mais que a varredura. O índice compensa quando poucas linhas passam no filtro.</small></label>
+<label><input type="radio" name="e3"><span>O índice só funciona quando o filtro é por igualdade</span><small>Um índice comum também atende faixas, como um intervalo de datas. O problema é a quantidade de linhas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A mesma consulta no armazenamento de objetos é rápida sobre 1 arquivo de 1&nbsp;GB e lenta sobre 50&nbsp;mil arquivos de 20&nbsp;KB. Por quê?</legend>
+<label><input type="radio" name="e4"><span>Os 50&nbsp;mil arquivos somam muito mais bytes</span><small>Somam praticamente o mesmo: 50&nbsp;mil × 20&nbsp;KB dá perto de 1&nbsp;GB.</small></label>
+<label><input type="radio" name="e4"><span>O armazenamento de objetos não aceita leituras em paralelo</span><small>Aceita, e é justamente assim que os motores aliviam o problema.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Cada arquivo custa pelo menos um pedido, com perto de 100&nbsp;ms de espera</span><small>São 50&nbsp;mil esperas contra poucas. O paralelismo ajuda, mas o caminho certo é juntar os arquivos.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Veja as páginas e os planos.</strong> Baixe o <code>aurora.db</code> na <a href="../../../aurora/#banco">página da Aurora</a> e abra no DB Browser for SQLite. Rode <code>PRAGMA page_size</code> e <code>PRAGMA page_count</code> e confira se o produto bate com o tamanho do arquivo. Depois peça o plano das duas consultas abaixo. Qual delas lê a tabela inteira? O que muda se você criar um índice em <code>feito_em</code>?</p>
+<pre class="trace"><span class="k">EXPLAIN</span> QUERY PLAN
+<span class="k">SELECT</span> * <span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> pedido_id = 10623;
+
+<span class="k">EXPLAIN</span> QUERY PLAN
+<span class="k">SELECT</span> sum(valor) <span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> feito_em
+  <span class="k">BETWEEN</span> '2025-03-01' <span class="k">AND</span> '2025-03-31';</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São 268 páginas de 4.096 bytes, e 268 × 4.096 dá o tamanho do arquivo.</p>
+<p>A primeira consulta mostra <code>SEARCH erp_<wbr>pedidos USING INTEGER PRIMARY KEY</code>: o SQLite desce pela árvore e lê poucas páginas. A segunda mostra <code>SCAN erp_pedidos</code>: ele lê a tabela toda e descarta o que não é de março.</p>
+<p>Depois de <code>CREATE INDEX pedidos_<wbr>por_<wbr>data ON erp_<wbr>pedidos (feito_<wbr>em);</code>, o plano da segunda vira <code>SEARCH erp_<wbr>pedidos USING INDEX pedidos_<wbr>por_<wbr>data</code>. Numa tabela deste tamanho você não vai sentir diferença, porque ela inteira cabe na memória. Na de 4,4&nbsp;GB da aula, sentiria.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Estime antes de comprar.</strong> Nelson quer trocar o disco rígido do ERP por um SSD de 0,1&nbsp;ms por busca e 500&nbsp;MB por segundo. O relatório pesado varre 4,4&nbsp;GB em ordem. A tela de pedidos faz 2&nbsp;mil buscas espalhadas. Calcule os dois tempos antes e depois. A troca resolve o travamento do fechamento?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Uso</th><th>Disco rígido</th><th>SSD</th><th>Ganho</th></tr>
+<tr><td><strong>Relatório, 4,4&nbsp;GB em ordem</strong></td><td>29 s</td><td>9 s</td><td>3 vezes</td></tr>
+<tr><td><strong>Tela, 2&nbsp;mil buscas</strong></td><td>16 s</td><td>0,2 s</td><td>80 vezes</td></tr>
+</table></div>
+<p>A tela melhora muito, porque o tempo dela era quase todo de saltos. O relatório melhora pouco, porque depende da vazão. A troca alivia o fechamento e deixa os dois usos na mesma máquina: a varredura continua ocupando a memória e a vazão. Separar os relatórios do ERP resolve a causa, e o SSD compra tempo até lá.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O relatório que você mais usa lê em ordem ou aos saltos? Como você descobriria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte quantas linhas ele precisa em relação ao total. Somar meses inteiros pede uma varredura em ordem. Abrir a ficha de um cliente pede poucas buscas. O plano da consulta confirma: procure a palavra que o seu banco usa para varredura, como <code>SCAN</code> no SQLite ou <code>Seq Scan</code> no PostgreSQL.</p></details></li>
+<li>Se a memória ficou barata, por que não guardar o banco inteiro nela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Há bancos que fazem isso, e muitos bancos pequenos já cabem inteiros no cache. Três coisas seguram a ideia: o volume cresce mais rápido que o orçamento, a memória ainda custa centenas de vezes o preço do armazenamento de objetos, e ela esquece tudo sem energia, o que obriga a manter um log em disco de qualquer jeito.</p></details></li>
+<li>Um fornecedor promete consultas cem vezes mais rápidas. Que perguntas esta aula sugere?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O cache estava quente ou frio em cada teste? Quantos bytes cada lado leu? A consulta varre a tabela ou busca poucas linhas? A máquina e o disco eram iguais? Uma diferença de cem vezes pode vir do produto, e pode vir de comparar memória com disco.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch06.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O capítulo 6 começa pelos ingredientes do armazenamento (disco, SSD, memória) e traz a tabela de latências e preços usada nesta aula.</li>
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, de Silberschatz, Korth e Sudarshan (7ª edição, 2019). O capítulo 12 trata dos dispositivos e o 13, das páginas e do cache do banco.</li>
+<li><span class="tp">Curso</span><a href="https://15445.courses.cs.cmu.edu/fall2025/schedule.html">CMU 15-445</a>, Carnegie Mellon. As <a href="https://15445.courses.cs.cmu.edu/fall2025/notes/04-bufferpool.pdf">notas sobre memória e disco</a> explicam como o banco escolhe o que fica no cache.</li>
+<li><span class="tp">Aula</span><a href="https://cs.brown.edu/courses/csci0300/2024/notes/l13.html">Caching</a>, do curso CSCI 0300 da Universidade Brown. Latência e vazão de cada camada, com números medidos.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/runtime-config-query.html">custos do planejador</a> e <a href="https://www.postgresql.org/docs/current/storage-page-layout.html">formato da página</a>. SQLite: <a href="https://www.sqlite.org/pgszchng2016.html">tamanho padrão da página</a>.</li>
+<li><span class="tp">Documentação</span>AWS: <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html">desempenho do S3</a> e <a href="https://aws.amazon.com/ebs/general-purpose/">volumes gp3</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A comparação em escala humana, as contas da Aurora, a hipótese sobre o ERP e os exercícios são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Armazenamento</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linha e coluna</title>
+<meta name="description" content="Por que guardar uma coluna de cada vez acelera a análise, de onde vem o ganho, quanto ele custa na gravação e como decidir, com medidas no banco da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#duas-ordens">A mesma tabela em duas ordens</a></li>
+    <li><a href="#quanto-le">Quanto cada um lê</a></li>
+    <li><a href="#resto-do-ganho">De onde vem o resto do ganho</a></li>
+    <li><a href="#o-que-cobra">O que a coluna cobra</a></li>
+    <li><a href="#grupos">Os dois juntos: grupos de linhas</a></li>
+    <li><a href="#aurora">Na Aurora: uma cópia por coluna ao lado do ERP</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · linha e coluna</div>
+<h1>Linha e coluna</h1>
+<p class="lead">Um ERP guarda cada item de pedido inteiro: o pedido, o produto, a quantidade e o preço, lado a lado. Para somar só as quantidades, o banco lê tudo isso. Guardar <strong>uma coluna de cada vez</strong> faz a mesma soma ler uma fração do disco. Esta aula mede essa fração, mostra de onde vem o ganho e o que se paga por ele na hora de gravar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="duas-ordens">A mesma tabela em duas ordens</h2>
+<p>O disco é uma fila de bytes, e uma tabela tem linhas e colunas. Alguém precisa decidir em que ordem ela entra na fila.</p>
+<ul>
+<li><strong>Por linha</strong> (<em>row-oriented</em>): o primeiro registro inteiro, depois o segundo.</li>
+<li><strong>Por coluna</strong> (<em>column-oriented</em>): todos os valores da primeira coluna, depois todos os da segunda.</li>
+</ul>
+<p>Os quatro itens do pedido 10002, da <a href="../../../aurora/">Distribuidora Aurora</a>, cabem num desenho. A Aurora é a empresa fictícia dos exemplos deste site e entrega alimentos em mercados e restaurantes.</p>
+<figure class="fig quadros" aria-label="Passo a passo de quatro itens de pedido guardados por linha e por coluna, com o que cada consulta lê">
+<div class="palco">
+<div><p class="raia">1. Por linha: um registro depois do outro</p>
+<div class="blocos" style="--n:4"><span>10002</span><span>106</span><span>1</span><span>145,92</span><span>10002</span><span>122</span><span>1</span><span>97,02</span><span>10002</span><span>101</span><span>2</span><span>140,60</span><span>10002</span><span>108</span><span>1</span><span>216,81</span></div>
+
+<p>Pedido, produto, quantidade e preço do primeiro item, depois os do segundo. Leia da esquerda para a direita, de cima para baixo: essa é a ordem no disco.</p></div>
+<div><p class="raia">2. Por linha: somar as quantidades</p>
+<div class="blocos" style="--n:4"><span class="lido">10002</span><span class="lido">106</span><span class="lido">1</span><span class="lido">145,92</span><span class="lido">10002</span><span class="lido">122</span><span class="lido">1</span><span class="lido">97,02</span><span class="lido">10002</span><span class="lido">101</span><span class="lido">2</span><span class="lido">140,60</span><span class="lido">10002</span><span class="lido">108</span><span class="lido">1</span><span class="lido">216,81</span></div>
+
+<p>As quantidades estão espalhadas, e o disco entrega páginas inteiras. Para usar 4 números, o banco lê os 16.</p></div>
+<div><p class="raia">3. Por coluna: os mesmos 16 valores</p>
+<div class="blocos" style="--n:4"><span>10002</span><span>10002</span><span>10002</span><span>10002</span><span>106</span><span>122</span><span>101</span><span>108</span><span>1</span><span>1</span><span>2</span><span>1</span><span>145,92</span><span>97,02</span><span>140,60</span><span>216,81</span></div>
+
+<p>Primeiro os pedidos, depois os produtos, as quantidades e os preços. Nada mudou no conteúdo.</p></div>
+<div><p class="raia">4. Por coluna: somar as quantidades</p>
+<div class="blocos" style="--n:4"><span>10002</span><span>10002</span><span>10002</span><span>10002</span><span>106</span><span>122</span><span>101</span><span>108</span><span class="lido">1</span><span class="lido">1</span><span class="lido">2</span><span class="lido">1</span><span>145,92</span><span>97,02</span><span>140,60</span><span>216,81</span></div>
+
+<p>A consulta vai direto ao trecho das quantidades e lê 4 valores.</p></div>
+<div><p class="raia">5. Por coluna: abrir um item inteiro</p>
+<div class="blocos" style="--n:4"><span>10002</span><span class="lido">10002</span><span>10002</span><span>10002</span><span>106</span><span class="lido">122</span><span>101</span><span>108</span><span>1</span><span class="lido">1</span><span>2</span><span>1</span><span>145,92</span><span class="lido">97,02</span><span>140,60</span><span>216,81</span></div>
+
+<p>Para mostrar o segundo item na tela, é preciso ir a quatro trechos e remontar a linha. Por linha, seria um só.</p></div>
+<div><p class="raia">6. Por coluna: gravar um item novo</p>
+<div class="blocos" style="--n:5"><span>10002</span><span>10002</span><span>10002</span><span>10002</span><span class="lido">10003</span><span>106</span><span>122</span><span>101</span><span>108</span><span class="lido">102</span><span>1</span><span>1</span><span>2</span><span>1</span><span class="lido">3</span><span>145,92</span><span>97,02</span><span>140,60</span><span>216,81</span><span class="lido">88,00</span></div>
+
+<p>O item novo entra no fim de cada trecho: quatro lugares para gravar. Por linha, ele iria inteiro para o fim da fila.</p></div>
+</div>
+<figcaption>As duas ordens guardam a mesma tabela. O que muda é quais leituras ficam em sequência.</figcaption>
+</figure>
+
+<p>A aula <a href="../../ciclo-de-vida/oltp-e-olap/">OLTP e OLAP</a> mostra que o sistema da operação e o da análise pedem coisas opostas. A ordem no disco é onde essa diferença fica física. Quem registra pedidos trabalha com a linha inteira. Quem analisa usa poucas colunas de muitas linhas.</p>
+<h2 id="quanto-le">Quanto cada um lê</h2>
+<p>O banco da Aurora para baixar cobre a região Serra em 2025. A tabela de itens tem 10.530&nbsp;linhas e 6 colunas. A consulta é esta:</p>
+<pre class="trace"><span class="k">SELECT</span> sum(quantidade)
+<span class="k">FROM</span> erp_itens_pedido;  <span class="c">-- 23028</span></pre>
+
+<p>No SQLite, que guarda por linha, a tabela ocupa 67 páginas de 4&nbsp;KB, e a soma passa por todas. No Parquet, um <a href="../formatos-de-arquivo/">formato de arquivo</a> por coluna, a mesma tabela inteira ocupa 31&nbsp;KB, e o trecho da quantidade, 3,3&nbsp;KB:</p>
+<figure class="fig" aria-label="A soma lê 268 KB no SQLite. O arquivo Parquet inteiro tem 31 KB e a coluna da quantidade tem 3,3 KB">
+<dl class="barras"><dt>SQLite, por linha</dt><dd style="--p:1.000">268&nbsp;KB</dd><dt>Parquet, o arquivo todo</dt><dd style="--p:0.116">31&nbsp;KB</dd><dt>Parquet, só a quantidade</dt><dd style="--p:0.012">3,3&nbsp;KB</dd></dl>
+<figcaption>Parquet gravado pelo DuckDB com compressão Zstandard. O motor lê também o índice do arquivo, que é pequeno.</figcaption>
+</figure>
+
+<p>Dois efeitos se somam aí. Ler uma coluna de seis corta a leitura em cerca de seis vezes. O restante vem da compressão, assunto da próxima seção.</p>
+<p>O primeiro efeito dá para estimar em qualquer tabela:</p>
+<pre class="trace">fração lida = largura das colunas usadas
+            ÷ largura da linha</pre>
+
+<p>Uma tabela larga ganha mais. Quatro colunas de uma tabela com 80 dão perto de 5%. Uma tabela estreita, em que o relatório usa tudo, não ganha nada por esse caminho.</p>
+<p>Dá para ver o efeito no banco que você usa. O BigQuery mostra quantos bytes a consulta vai ler antes de rodá-la: tire uma coluna do <code>SELECT</code>, e o número cai. Faça o mesmo num PostgreSQL, e o plano continua lendo as mesmas páginas da tabela. Num banco por linha, pedir menos colunas economiza rede e memória, e o disco trabalha igual. Num banco por coluna, <code>SELECT *</code> por hábito é o jeito mais fácil de jogar fora o que ele tem de melhor.</p>
+<p>E o tempo? Repetimos a tabela mil vezes, até 10,5&nbsp;milhões de linhas, e rodamos na mesma máquina:</p>
+<div class="tw"><table>
+<tr><th>Consulta</th><th>SQLite, por linha</th><th>DuckDB, por coluna</th><th>Diferença</th></tr>
+<tr><td><strong>Somar uma coluna</strong></td><td>0,36 s</td><td>0,008 s</td><td>45 vezes</td></tr>
+<tr><td><strong>Somar as seis</strong></td><td>1,65 s</td><td>0,09 s</td><td>18 vezes</td></tr>
+</table></div>
+<p>A segunda linha é a mais curiosa. O DuckDB leu todas as colunas, como o SQLite, e ainda foi 18 vezes mais rápido. Ler menos disco não explica isso.</p>
+<h2 id="resto-do-ganho">De onde vem o resto do ganho</h2>
+<p><strong>Colunas comprimem melhor.</strong> Valores de uma coluna têm o mesmo tipo e se repetem. Na tabela de itens só existem 8 quantidades diferentes em 10.530&nbsp;linhas. Em vez de guardar cada número com 8 bytes, o formato guarda um código curto. A coluna vai de 82&nbsp;KB para 4&nbsp;KB só com isso, e a compressão geral leva a 3,3&nbsp;KB. Numa página por linha, a quantidade fica cercada de preço e código de produto, e a repetição some. A aula <a href="../compressao/">Compressão e codificação</a> abre essa caixa.</p>
+<p><strong>O processador trabalha em lotes.</strong> Um banco por linha costuma pegar um registro, achar a coluna, somar e passar ao próximo. Um motor colunar recebe um vetor com mil ou duas mil quantidades e soma todas num laço apertado. Isso se chama <a href="../../motores-analiticos/#execucao-vetorizada">execução vetorizada</a>.</p>
+<p><strong>A linha é montada por último.</strong> Um filtro sobre produto e uma soma sobre quantidade não precisam dos outros campos. O motor anota quais posições passaram no filtro e só busca as outras colunas para elas. O nome técnico é <em>late materialization</em> (materialização tardia).</p>
+<p>Um experimento de 2008 separou esses efeitos. Daniel Abadi e colegas tentaram fazer um banco por linha imitar um colunar, criando uma tabela para cada coluna, um índice para cada coluna e, por fim, cópias só com as colunas de cada consulta. Tempo médio no teste deles:</p>
+<figure class="fig" aria-label="Banco por linha comum, 25,7 segundos. Por linha com cópias só das colunas usadas, 11,7. Banco por coluna, 4,4">
+<dl class="barras"><dt>Por linha, comum</dt><dd style="--p:1.000">25,7 s</dd><dt>Por linha, só com as colunas usadas</dt><dd style="--p:0.455">11,7 s</dd><dt>Por coluna</dt><dd style="--p:0.171">4,4 s</dd></dl>
+<figcaption>Star Schema Benchmark. A primeira queda vem de ler menos colunas. A segunda vem da compressão e do jeito de processar.</figcaption>
+</figure>
+
+<p>A conclusão vale até hoje para quem avalia produtos: guardar por coluna e continuar processando linha por linha entrega só parte do ganho.</p>
+<h2 id="o-que-cobra">O que a coluna cobra</h2>
+<div class="tw"><table>
+<tr><th>Operação</th><th>Por linha</th><th>Por coluna</th></tr>
+<tr><td><strong>Gravar um registro</strong></td><td>Um lugar</td><td>Um lugar por coluna</td></tr>
+<tr><td><strong>Abrir um registro inteiro</strong></td><td>Uma página</td><td>Um trecho por coluna, e remontar</td></tr>
+<tr><td><strong>Mudar um valor</strong></td><td>Altera a página no lugar</td><td>Regrava um bloco comprimido</td></tr>
+<tr><td><strong>Somar uma coluna em anos de dados</strong></td><td>Lê a linha inteira</td><td>Lê só a coluna</td></tr>
+<tr><td><code>SELECT *</code> em muitas linhas</td><td>Lê tudo</td><td>Lê tudo e remonta</td></tr>
+</table></div>
+<p>Quem mais sente é a gravação miúda. Duzentos pedidos por minuto, um de cada vez, são um dia comum para o PostgreSQL. Num banco colunar puro, cada um mexeria em dezenas de trechos comprimidos.</p>
+<p>Os produtos contornam isso de dois jeitos. O primeiro é juntar antes de gravar. No SQL Server, linhas que chegam uma a uma num índice colunar esperam numa área comum, por linha, chamada <em>deltastore</em>. Quando ela chega a 1.048.576&nbsp;linhas, um processo em segundo plano comprime tudo. Cargas de 102.400&nbsp;linhas ou mais vão direto para o formato comprimido. O segundo é marcar o que foi apagado ou alterado e regravar os arquivos mais tarde, como fazem os <a href="../../formatos-de-tabela/#atualizar-e-apagar">formatos de tabela</a>.</p>
+<p>Daí a regra de quem carrega um warehouse: grave em lotes grandes. Inserir linha por linha funciona no teste com cem registros e fica caro em produção.</p>
+<h2 id="grupos">Os dois juntos: grupos de linhas</h2>
+<p>Guardar uma coluna de um bilhão de valores num trecho único criaria outro problema, porque remontar uma linha exigiria buscar pedaços muito distantes. A saída é cortar a tabela em <strong>grupos de linhas</strong> e guardar por coluna dentro de cada grupo:</p>
+<figure class="fig" aria-label="Dois grupos de linhas. Dentro de cada um, os valores ficam agrupados por coluna: pedido, produto, quantidade e preço">
+<div class="fluxo em-pe"><div class="caixa"><b>Grupo 1, linhas 1 a 122.880</b><div class="blocos" style="--n:4"><span>pedido</span><span>produto</span><span class="lido">qtd</span><span>preço</span></div></div></div>
+
+<p class="apoio">e depois, no mesmo arquivo</p>
+
+<div class="fluxo em-pe"><div class="caixa"><b>Grupo 2, linhas 122.881 a 245.760</b><div class="blocos" style="--n:4"><span>pedido</span><span>produto</span><span class="lido">qtd</span><span>preço</span></div></div></div>
+<figcaption>A soma das quantidades lê o trecho destacado de cada grupo. O tamanho do exemplo é o padrão do DuckDB.</figcaption>
+</figure>
+
+<p>A ideia foi publicada em 2001 com o nome PAX e está em quase tudo que se usa hoje. O Parquet chama o pedaço de <em>row group</em>, o ORC de <em>stripe</em>, e o Snowflake corta cada tabela em micropartições de 50 a 500&nbsp;MB antes da compressão. O corte traz duas vantagens: cada grupo pode ser processado por um núcleo diferente, e o menor e o maior valor de cada um permitem <a href="../particoes-e-ordenacao/">pular grupos inteiros</a>.</p>
+<p>O tamanho do grupo é um acordo. Grupo grande comprime melhor e evita saltos entre pedaços. Grupo pequeno gasta menos memória na gravação e deixa pular com mais precisão. Por isso os padrões variam tanto de um produto para outro, de cem mil a um milhão de linhas.</p>
+<p>Duas confusões comuns ficam mais fáceis de desfazer agora.</p>
+<p><strong>Banco de colunas largas não é banco colunar.</strong> Cassandra e HBase organizam dados em famílias de colunas, e dentro de cada família os valores de uma linha ficam juntos. São ótimos para buscar pela chave e ruins para somar uma coluna de um ano. O tema de <a href="../../bancos-nosql/#colunas-largas">colunas largas</a> trata deles.</p>
+<p><strong>Um índice pode fazer o papel de coluna.</strong> Se um índice contém todas as colunas da consulta, o banco por linha responde só com ele, sem abrir a tabela. Chama-se <strong>índice de cobertura</strong> (<em>covering index</em>). Serve a uma ou duas consultas importantes, e cada índice a mais encarece toda gravação.</p>
+<h2 id="aurora">Na Aurora: uma cópia por coluna ao lado do ERP</h2>
+<p><a href="../../../aurora/#erp-travado">O ERP da Aurora já travou</a> num fechamento, porque a carga e os relatórios varrem o mesmo banco que grava os pedidos. Na aula <a href="../disco-e-memoria/">Disco, SSD e memória</a>, cinco anos de itens deram 4,4&nbsp;GB, supondo 500 bytes por linha. O relatório de vendas usa quatro colunas, uns 32 bytes:</p>
+<div class="tw"><table>
+<tr><th>Ordem</th><th>Conta</th><th>Leitura</th></tr>
+<tr><td><strong>Por linha</strong></td><td>8,7&nbsp;milhões × 500 bytes = 4,4&nbsp;GB</td><td>29 s</td></tr>
+<tr><td><strong>Por coluna</strong></td><td>8,7&nbsp;milhões × 32 bytes = 280&nbsp;MB</td><td>Menos de 2 s</td></tr>
+</table></div>
+<p>A conta supõe um disco de 150&nbsp;MB por segundo e nenhuma compressão, que melhoraria ainda mais o segundo caso. Três caminhos aparecem na mesa:</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>O que resolve</th><th>O que custa</th></tr>
+<tr><td><strong>Índice de cobertura no próprio ERP</strong></td><td>Um relatório</td><td>Toda gravação mantém mais um índice, e o fornecedor do ERP precisa concordar</td></tr>
+<tr><td><strong>Cópia por coluna, atualizada à noite</strong></td><td>Todos os relatórios de histórico</td><td>Os números vão até ontem, e a carga vira mais um processo para vigiar</td></tr>
+<tr><td><strong>Trocar o banco do ERP por um colunar</strong></td><td>Nada do que dói</td><td>Cada pedido gravado fica mais lento</td></tr>
+</table></div>
+<p>O segundo caminho é o que cabe na Aurora. Os relatórios são de histórico, e ninguém pediu o número deste minuto. A cópia pode ser um conjunto de arquivos Parquet no armazenamento de objetos, e custa centavos por mês. O gasto de verdade está em alguém cuidar dela, já que <a href="../../../aurora/#madrugada">a carga atual falha de madrugada</a> e só Nelson sabe reiniciar.</p>
+<div class="nota"><b>Dá para ficar só na linha?</b> Muitas vezes, sim. Com alguns milhões de linhas e bons índices, um PostgreSQL separado do sistema da operação responde relatórios em segundos. A cópia por coluna se paga quando as varreduras ficam frequentes ou a tabela passa muito da memória. <em>(opinião deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li><strong>Por linha</strong>, um registro fica junto. É bom para gravar, abrir e corrigir registros.</li>
+<li><strong>Por coluna</strong>, os valores de cada campo ficam juntos. É bom para filtrar e somar poucas colunas de muitas linhas.</li>
+<li>O ganho tem três partes: ler menos colunas, comprimir melhor e processar em lotes.</li>
+<li>A coluna cobra na gravação miúda, na alteração e em <code>SELECT *</code>. Por isso se carrega em lotes.</li>
+<li>Os formatos atuais cortam a tabela em <strong>grupos de linhas</strong> e guardam por coluna dentro de cada grupo.</li>
+<li>Cassandra e HBase são de colunas largas, que é outra coisa.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela por coluna tem 50 colunas de mesma largura. A consulta filtra por data e soma o valor. Que fração dos dados ela lê, sem contar compressão?</legend>
+<label><input type="radio" name="e1"><span>100%, porque o filtro precisa olhar todas as linhas</span><small>Ela olha todas as linhas, mas só nas colunas de data e valor. As outras 48 nem saem do disco.</small></label>
+<label><input type="radio" name="e1"><span>2%, porque só soma uma coluna</span><small>Faltou a coluna do filtro. A data também precisa ser lida.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>4%, porque usa duas colunas de 50</span><small>Data e valor, 2 ÷ 50. Se a tabela estiver ordenada por data, dá para ler menos ainda.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destes trabalhos combina <strong>menos</strong> com um banco por coluna?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Registrar 200 pedidos por minuto, um de cada vez, e abrir cada um na tela</span><small>Gravação miúda e leitura da linha inteira são os dois pontos fracos da coluna. É trabalho para um banco por linha.</small></label>
+<label><input type="radio" name="e2"><span>Calcular a venda por categoria e mês dos últimos cinco anos</span><small>Poucas colunas e muitas linhas: é o caso ideal da coluna.</small></label>
+<label><input type="radio" name="e2"><span>Receber de madrugada um lote com 3&nbsp;milhões de linhas</span><small>Lote grande é o jeito certo de gravar por coluna. O custo por linha fica pequeno.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Num warehouse que cobra por byte lido, uma analista roda <code>SELECT * FROM vendas LIMIT 100</code> para espiar a tabela de 60 colunas. O que acontece na fatura?</legend>
+<label><input type="radio" name="e3"><span>Quase nada, porque só 100&nbsp;linhas voltaram</span><small>O <code>LIMIT</code> corta o resultado depois da leitura. No BigQuery, em tabela comum, a documentação avisa que a tabela inteira é cobrada.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Ela paga a leitura de todas as colunas</span><small>Pedir só as colunas necessárias reduz a conta. Para espiar, use a prévia da ferramenta, que não cobra.</small></label>
+<label><input type="radio" name="e3"><span>Paga por 100&nbsp;linhas de 60 colunas</span><small>A cobrança segue os bytes lidos, e o motor leu os trechos inteiros de cada coluna.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um time guarda eventos no Cassandra, um banco de "colunas largas", e reclama que a soma mensal é lenta. O que explica?</legend>
+<label><input type="radio" name="e4"><span>Falta ligar o modo colunar do banco</span><small>Não há esse modo. O nome vem da organização em famílias de colunas, não da ordem no disco.</small></label>
+<label><input type="radio" name="e4"><span>Colunas largas ocupam mais espaço, então a leitura demora</span><small>A largura não é a causa. O problema é ler linhas inteiras para usar um campo.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Dentro de cada família, os valores de uma linha ficam juntos, então a soma lê muito mais do que usa</span><small>Ele foi feito para buscar pela chave. Para somar meses, copie os eventos para um formato por coluna.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um índice no papel de coluna.</strong> No <code>aurora.db</code>, que você baixa na <a href="../../../aurora/#banco">página da Aurora</a>, rode as duas linhas e veja o plano. Depois crie o índice, peça o plano de novo e compare. Por que o plano muda? E por que ele não serve para somar <code>quantidade * preco_<wbr>unitario</code>?</p>
+<pre class="trace"><span class="k">EXPLAIN</span> QUERY PLAN
+<span class="k">SELECT</span> produto_id, sum(quantidade)
+<span class="k">FROM</span> erp_itens_pedido
+<span class="k">GROUP</span> <span class="k">BY</span> produto_id;
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> itens_por_produto
+<span class="k">ON</span> erp_itens_pedido
+  (produto_id, quantidade);</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Antes, o plano mostra <code>SCAN erp_itens_pedido</code> e uma árvore temporária para agrupar. Depois, <code>SCAN erp_<wbr>itens_<wbr>pedido USING COVERING INDEX itens_<wbr>por_<wbr>produto</code>. O índice já tem produto e quantidade, em ordem de produto, e o banco nem abre a tabela. São 29 páginas no lugar de 67.</p>
+<p>Com <code>quantidade * preco_<wbr>unitario</code>, falta o preço no índice. O SQLite ainda usa o índice para agrupar, mas volta à tabela em cada linha para buscar o preço. Incluir <code>preco_unitario</code> no índice resolve essa consulta e deixa o índice quase do tamanho da tabela.</p>
+<p>No fim, apague com <code>DROP INDEX itens_<wbr>por_<wbr>produto;</code>.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Grave dos dois jeitos.</strong> Baixe o <code>aurora-csv.zip</code> na <a href="../../../aurora/#banco">página da Aurora</a>. Em Python, grave as cinco primeiras colunas de <code>erp_itens_pedido.csv</code> como números de 8 bytes, primeiro por linha e depois um arquivo por coluna. Quantos bytes a soma das quantidades lê em cada caso? E depois de comprimir com <code>zlib</code>?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import csv
+from struct import pack
+from zlib import compress
+
+COLS = ["pedido_id", "item",
+        "produto_id", "quantidade",
+        "preco_unitario"]
+with open("erp_itens_pedido.csv",
+          encoding="utf-8") as arq:
+    lidas = csv.DictReader(arq)
+    itens = [[float(l[c]) for c in COLS]
+             for l in lidas]
+
+linhas = b"".join(
+    pack("&lt;5d", *i) for i in itens)
+n = f"&lt;{len(itens)}d"
+colunas = [pack(n, *valores)
+           for valores in zip(*itens)]
+
+print(len(linhas), len(colunas[3]))
+print(len(compress(linhas)))
+print([len(compress(c))
+       for c in colunas])</pre>
+
+<p>Sem comprimir, a soma lê 421.200 bytes por linha e 84.240 por coluna, cinco vezes menos. Comprimido, o arquivo por linha fica perto de 61&nbsp;KB. As cinco colunas somam perto de 41&nbsp;KB, e a da quantidade tem 5&nbsp;KB. São os mesmos números com o mesmo compressor: só a ordem mudou.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual é a tabela mais larga do seu trabalho? Quantas colunas o relatório mais usado pede dela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Divida uma pela outra e você tem a fração que um formato por coluna leria. Abaixo de 10%, a mudança costuma aparecer no relógio ou na fatura. Perto de 100%, procure o ganho em outro lugar, como nos filtros por data.</p></details></li>
+<li>Se cada ordem é boa para um uso, por que não guardar as duas sempre?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Alguns bancos fazem isso, com um índice colunar mantido ao lado da tabela por linha. O custo é gravar cada mudança duas vezes e disputar memória e processador na mesma máquina. Para muita empresa, uma cópia atualizada à noite entrega quase o mesmo com menos risco para a operação.</p></details></li>
+<li>Um colega guardou um cadastro de 300 clientes em Parquet "porque é mais rápido". Faz sentido?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pelo desempenho, não. Trezentas linhas cabem em poucas páginas em qualquer formato. Pode fazer sentido por outros motivos: o Parquet guarda os tipos, evita a briga do separador do CSV e já é o formato das outras tabelas do time.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (2ª edição, 2026). O capítulo 4 explica o armazenamento por coluna, a compressão e o que muda na gravação.</li>
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, de Silberschatz, Korth e Sudarshan (7ª edição, 2019). A seção 13.6 trata do armazenamento por coluna.</li>
+<li><span class="tp">Artigo</span><a href="https://www.cs.umd.edu/~abadi/talks/abadi-sigmod08-slides.pdf">Column-Stores vs. Row-Stores: How Different Are They Really?</a>, de Abadi, Madden e Hachem (SIGMOD 2008). São os slides da apresentação, com os tempos citados aqui.</li>
+<li><span class="tp">Artigo</span><a href="https://ir.cwi.nl/pub/21772">The Design and Implementation of Modern Column-Oriented Database Systems</a>, de Abadi e outros (2013). É o panorama mais completo do assunto.</li>
+<li><span class="tp">Artigo</span><a href="https://courses.cs.washington.edu/courses/cse444/21wi/papers/ailamaki-2001.pdf">Weaving Relations for Cache Performance</a>, de Ailamaki e outros (VLDB 2001). A origem dos grupos de linhas, com o nome PAX.</li>
+<li><span class="tp">Artigo</span><a href="https://uwaterloo.ca/data-systems-group/blog/distinguishing-two-major-types-column-stores">Distinguishing Two Major Types of Column-Stores</a>, Universidade de Waterloo. Por que Cassandra e HBase não são colunares.</li>
+<li><span class="tp">Documentação</span>SQL Server: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/indexes/columnstore-indexes-data-loading-guidance">carga em índices colunares</a>. BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/best-practices-costs">controle de custos</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medidas no banco da Aurora, as contas, a figura passo a passo e os exercícios são deste site. O teste de tempo usou SQLite e DuckDB na mesma máquina, com uma linha de execução. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Armazenamento</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

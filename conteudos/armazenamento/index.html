@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Armazenamento</title>
+<meta name="description" content="Onde o dado fica parado entre uma etapa e outra, as quatro decisões que se repetem em cada parada, o que se paga por elas e a ordem para estudar os oito assuntos do tema.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#paradas">Um pedido, seis gravações</a></li>
+    <li><a href="#andares">Três andares, do disco ao warehouse</a></li>
+    <li><a href="#decisoes">As quatro decisões</a></li>
+    <li><a href="#preco">O que se paga</a></li>
+    <li><a href="#caminho">A ordem dos oito assuntos</a></li>
+    <li><a href="#critica">O que cada livro enxerga</a></li>
+    <li><a href="#aurora">Na Aurora: o que fazer primeiro</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · visão geral</div>
+<h1>Armazenamento</h1>
+<p class="lead">Em janeiro de 2025, o Supermercado Popular comprou 3 caixas de manteiga na loja online da <a href="../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site. A venda ficou gravada em seis lugares, e em um deles as 3 caixas viraram 30. Este tema trata das escolhas por trás de cada gravação dessas: onde guardar, em que formato, em que pedaços e por quanto tempo.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="paradas">Um pedido, seis gravações</h2>
+<p>Todos estes registros estão no <a href="../../aurora/#banco">banco para baixar</a>:</p>
+<div class="tw"><table>
+<tr><th>Onde ficou</th><th>O que está escrito</th><th>De que jeito</th></tr>
+<tr><td><strong>Pedido da loja online</strong></td><td>3 caixas, em 24 de janeiro</td><td>Texto JSON</td></tr>
+<tr><td><strong>Pedido no ERP</strong></td><td>R$&nbsp;4.295,00, em 27 de janeiro</td><td>Uma linha de tabela</td></tr>
+<tr><td><strong>Itens do pedido no ERP</strong></td><td>30 caixas</td><td>Cinco linhas, uma por produto</td></tr>
+<tr><td><strong>Nota fiscal</strong></td><td>R$&nbsp;4.295,00, em 28 de janeiro</td><td>Uma linha de tabela</td></tr>
+<tr><td><strong>Planilha de devoluções</strong></td><td>"R$&nbsp;3.186,00", "veio a mais"</td><td>Texto digitado</td></tr>
+<tr><td><strong>Devoluções tratadas</strong></td><td>3186.0, em 30 de janeiro</td><td>Número e data de verdade</td></tr>
+</table></div>
+<p>Alguém <a href="../../aurora/#loja">digitou o pedido de novo no ERP</a> e pôs um zero a mais. O caminhão entregou 30 caixas, e 27 voltaram dois dias depois. Nenhum dos seis lugares conta essa história sozinho. A loja sabe a quantidade certa, o ERP sabe o que foi cobrado, e a planilha sabe o que voltou.</p>
+<p>Cada lugar também existe por um motivo diferente. O ERP precisa achar uma nota em milissegundos. A planilha precisa ser fácil de digitar. A tabela tratada precisa ser fácil de somar. Quando a Aurora montar uma plataforma de dados, a mesma venda ganhará mais paradas:</p>
+<figure class="fig" aria-label="Depois do ERP, a venda passa por quatro paradas: arquivo bruto, arquivo da análise, tabela pronta e cache do painel">
+<div class="fluxo"><div class="caixa"><b>Arquivo bruto</b>como chegou, por data</div><div class="caixa"><b>Arquivo da análise</b>Parquet, por mês</div><div class="caixa"><b>Tabela pronta</b>faturamento por dia</div><div class="caixa"><b>Cache</b>o número já na tela</div></div>
+<figcaption>Em cada parada, alguém escolhe o lugar, o formato e o prazo. Às vezes sem perceber que está escolhendo.</figcaption>
+</figure>
+
+<p>É por isso que o armazenamento não cabe numa etapa só do <a href="../ciclo-de-vida/">ciclo de vida</a>. A <a href="../ingestao/">ingestão</a> grava o que chegou, a <a href="../transformacao/">transformação</a> grava o que calculou, e a <a href="../disponibilizacao/">disponibilização</a> grava o que vai mostrar. O livro <em>Fundamentals of Data Engineering</em> lista o armazenamento como etapa e, ao mesmo tempo, o descreve como a base das outras. A segunda descrição é a mais útil.</p>
+<h2 id="andares">Três andares, do disco ao warehouse</h2>
+<p>O mesmo livro organiza o assunto em três andares. Com as nossas palavras:</p>
+<div class="tw"><table>
+<tr><th>Andar</th><th>O que tem nele</th><th>Quem cuida, na nuvem</th></tr>
+<tr><td><strong>Plataformas</strong></td><td><a href="../padroes-de-arquitetura/">Data warehouse, data lake, lakehouse</a></td><td>Você escolhe e configura</td></tr>
+<tr><td><strong>Sistemas</strong></td><td>Banco de dados, armazenamento de objetos, cache</td><td>O provedor opera. Você escolhe o tipo, a classe e os endereços</td></tr>
+<tr><td><strong>Ingredientes</strong></td><td>Disco, SSD, memória, rede, formato, compressão</td><td>O provedor cuida das máquinas. O formato e a ordem dos dados continuam com você</td></tr>
+</table></div>
+<p>Quem usa um warehouse gerenciado passa o dia no andar de cima, e pode trabalhar meses sem descer. Os outros dois aparecem quando algo fica lento ou caro: a consulta que lê a tabela inteira para somar uma coluna, a fatura que dobrou, a pasta com 200&nbsp;mil arquivos minúsculos. Imagine um relatório de março que demora quatro minutos:</p>
+<ul>
+<li>Quem só conhece o andar de cima aumenta a máquina. O relatório melhora, e a fatura também cresce.</li>
+<li>Quem conhece o do meio percebe que a tabela está em 9&nbsp;mil arquivos pequenos, e que o tempo vai embora abrindo um por um.</li>
+<li>Quem conhece o de baixo vê que as linhas estão fora de ordem, e que por isso nenhum arquivo pode ser pulado.</li>
+</ul>
+<p>As duas últimas correções reduzem o tempo e a conta juntos.</p>
+<p>Este tema cuida dos dois andares de baixo. O de cima tem um tema próprio, <a href="../padroes-de-arquitetura/">Padrões de arquitetura</a>, e o que acontece por dentro de um banco está em <a href="../internos-de-bancos/">Internos de bancos</a>.</p>
+<h2 id="decisoes">As quatro decisões</h2>
+<p>Em qualquer parada, as mesmas quatro perguntas aparecem. Os números são das aulas do tema.</p>
+
+<div class="etapa"><h3><ol>
+<li>Em que tipo de lugar</li>
+</ol></h3>
+<p>Um banco, um disco, uma pasta ou o armazenamento de objetos. O que decide é o jeito de gravar e de ler. Guardar 1&nbsp;TB por um mês em São Paulo custa 41 dólares em objetos, 156 num disco de bloco e 584 numa pasta compartilhada gerenciada. Veja <a href="arquivo-bloco-e-objeto/">Arquivo, bloco e objeto</a> e <a href="escolha-do-armazenamento/">Escolher onde guardar</a>.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Em que ordem e formato</li>
+</ol></h3>
+<p>Por linha, para achar um pedido, ou por coluna, para somar milhões. Os 10.530 itens de pedido da região Serra ocupam 1.028&nbsp;KB em JSON, 266&nbsp;KB em CSV e 31&nbsp;KB em Parquet comprimido. Veja <a href="linha-e-coluna/">Linha e coluna</a>, <a href="formatos-de-arquivo/">Formatos de arquivo</a> e <a href="compressao/">Compressão e codificação</a>.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>Em que pedaços</li>
+</ol></h3>
+<p>Dividir por mês e ordenar por data deixa a consulta de março abrir 1 arquivo de 12. Dividir demais atrapalha: um arquivo por dia fez a tabela de pedidos ocupar 21 vezes mais. Veja <a href="particoes-e-ordenacao/">Partições e ordenação</a>.</p></div>
+
+<div class="etapa"><h3><ol start="4">
+<li>Por quanto tempo</li>
+</ol></h3>
+<p>O que quase ninguém lê pode ir para uma classe mais barata, e o que ninguém precisa pode sumir. As duas coisas têm armadilha. Mover 2,4&nbsp;milhões de arquivos pequenos para a classe fria sairia mais caro do que deixá-los onde estão. Veja <a href="quente-e-frio/">Dado quente e frio</a>.</p></div>
+
+<p>As decisões se influenciam. A ordem das linhas muda a compressão, o formato muda o que dá para pular, e o tipo de lugar muda quanto custa ter muitos arquivos. Por isso vale tomá-las juntas, uma vez por parada. Para a venda do começo da página, as respostas poderiam ser estas:</p>
+<div class="tw"><table>
+<tr><th>Parada</th><th>Lugar</th><th>Formato</th><th>Pedaços</th><th>Prazo</th></tr>
+<tr><td><strong>Arquivo bruto</strong></td><td>Objetos</td><td>O mesmo em que chegou</td><td>Por data de chegada</td><td>Um ano ou mais</td></tr>
+<tr><td><strong>Arquivo da análise</strong></td><td>Objetos</td><td>Parquet comprimido</td><td>Por mês, em ordem de data</td><td>Cinco anos</td></tr>
+<tr><td><strong>Tabela pronta</strong></td><td>Warehouse</td><td>O do próprio warehouse</td><td>Ele mesmo divide</td><td>Refeita a cada carga</td></tr>
+<tr><td><strong>Cache</strong></td><td>Memória</td><td>Resultado da consulta</td><td>Um por filtro da tela</td><td>Minutos</td></tr>
+</table></div>
+<p>Quem aplica a mesma resposta às quatro linhas acaba com arquivo bruto apagado cedo demais ou com cache guardado por cinco anos.</p>
+<h2 id="preco">O que se paga</h2>
+<p>O preço por gigabyte é o número que todo mundo compara, e costuma ser o menor deles:</p>
+<div class="tw"><table>
+<tr><th>O que se paga</th><th>Quando pesa</th><th>O que reduz</th></tr>
+<tr><td><strong>Espaço</strong></td><td>Cópias esquecidas, versões antigas, dado frio em lugar caro</td><td>Prazo para apagar, compressão, classe fria</td></tr>
+<tr><td><strong>Leitura</strong></td><td>Consultas que varrem tudo</td><td>Colunas, partições, ordem</td></tr>
+<tr><td><strong>Pedidos</strong></td><td>Milhões de arquivos pequenos</td><td>Juntar os arquivos</td></tr>
+<tr><td><strong>Espera</strong></td><td>Dado longe da máquina que calcula, ou arquivado</td><td>Cache, mesma região, classe de leitura imediata</td></tr>
+<tr><td><strong>Gente</strong></td><td>Muitos sistemas diferentes para manter</td><td>Menos lugares, serviço gerenciado</td></tr>
+</table></div>
+<p>Espaço barato mudou o jeito de trabalhar. Hoje se guarda o dado bruto primeiro e se transforma depois, como no <a href="../ciclo-de-vida/etl-e-elt/">ELT</a>, e as máquinas que calculam ficam separadas do lugar que guarda, assunto de <a href="../motores-analiticos/#computacao-separada">Computação separada</a>.</p>
+<div class="nota"><b>"Armazenamento é barato, guarde tudo" é um bom conselho?</b> Para os bytes, quase sempre. O conselho esquece o resto da tabela, e esquece também quem procura. Uma pasta com oitocentas tabelas sem dono custa horas de cada pessoa que tenta descobrir qual vale, e cada cópia de dado pessoal é mais uma para proteger e apagar. <em>(opinião deste site)</em></div>
+
+<h2 id="caminho">A ordem dos oito assuntos</h2>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>A pergunta que ele responde</th></tr>
+<tr><td><strong><a href="disco-e-memoria/">Disco, SSD e memória</a></strong></td><td>Por que a mesma leitura leva milissegundos ou minutos?</td></tr>
+<tr><td><strong><a href="arquivo-bloco-e-objeto/">Arquivo, bloco e objeto</a></strong></td><td>Em que tipo de lugar ficam os bytes?</td></tr>
+<tr><td><strong><a href="linha-e-coluna/">Linha e coluna</a></strong></td><td>Em que ordem gravar para ler menos?</td></tr>
+<tr><td><strong><a href="formatos-de-arquivo/">Formatos de arquivo</a></strong></td><td>CSV, JSON, Avro, ORC ou Parquet?</td></tr>
+<tr><td><strong><a href="compressao/">Compressão e codificação</a></strong></td><td>Como guardar menos bytes, e o que isso faz com a velocidade?</td></tr>
+<tr><td><strong><a href="particoes-e-ordenacao/">Partições e ordenação</a></strong></td><td>Como pular os arquivos que não interessam?</td></tr>
+<tr><td><strong><a href="quente-e-frio/">Dado quente e frio</a></strong></td><td>Quando mudar de lugar, e quando apagar?</td></tr>
+<tr><td><strong><a href="escolha-do-armazenamento/">Escolher onde guardar</a></strong></td><td>Como decidir, com tudo isso na mesa?</td></tr>
+</table></div>
+<p>Se você só tem uma hora, leia a terceira e a quarta: elas explicam a maior parte das diferenças de velocidade e de custo que você vai encontrar. Se já trabalha com um warehouse, a sexta costuma pagar o tempo gasto no mesmo dia. Depois deste tema, os caminhos naturais são <a href="../formatos-de-tabela/">Formatos de tabela</a>, que dá transações a arquivos soltos, e <a href="../motores-analiticos/">Motores analíticos</a>, que mostra como uma consulta aproveita tudo isso.</p>
+<h2 id="critica">O que cada livro enxerga</h2>
+<p>Três livros tratam de armazenamento, e cada um corta o assunto de um jeito:</p>
+<ul>
+<li><em>Fundamentals of Data Engineering</em> parte do uso. Pergunta quem vai ler, com que frequência e por quanto tempo, e depois escolhe. É a melhor visão geral. Os números de velocidade e preço envelhecem, e convém refazê-los com a tabela do dia.</li>
+<li><em>Designing Data-Intensive Applications</em> abre o motor. Explica por que gravar por coluna acelera a soma, e o que uma réplica garante. Fala pouco de fatura.</li>
+<li>O <em>DAMA-DMBOK</em> olha pelo lado de quem administra: cópias de segurança, disponibilidade, crescimento e descarte. Foi escrito pensando em bancos de dados, e o armazenamento de objetos aparece pouco.</li>
+</ul>
+<p>Os três concordam no principal: conhecer o uso vem antes de escolher o produto. As aulas deste tema usam o primeiro como roteiro, o segundo para explicar os porquês e o terceiro para lembrar do que acontece depois que o projeto termina.</p>
+<h2 id="aurora">Na Aurora: o que fazer primeiro</h2>
+<p>Três problemas da empresa passam pelo armazenamento. Nenhum time resolve os três de uma vez, então a pergunta é a ordem:</p>
+<div class="tw"><table>
+<tr><th>Problema</th><th>O que falta</th><th>Dá para fazer depois?</th></tr>
+<tr><td><strong><a href="../../aurora/#sem-historico">O passado que some</a></strong></td><td>Guardar uma cópia por noite e os arquivos como chegaram</td><td>Não. A noite que não foi guardada não volta</td></tr>
+<tr><td><strong><a href="../../aurora/#erp-travado">O ERP que trava no fechamento</a></strong></td><td>Levar os relatórios para uma cópia por coluna</td><td>Sim, e dói todo fim de mês</td></tr>
+<tr><td><strong><a href="../../aurora/#documentos">A resposta que está num PDF</a></strong></td><td>Endereço estável e versões para os documentos</td><td>Sim</td></tr>
+</table></div>
+<p>A tentação é começar pelo segundo, que faz mais barulho. A nossa proposta começa pelo primeiro, porque é o único que piora a cada dia de espera. Ele também é o menor: uma tarefa que copia o que foi publicado para o armazenamento de objetos, com a data no endereço. O espaço custa centavos por mês, e o trabalho é de alguns dias.</p>
+<p>Essa ordem tem um preço, e ele é político. A primeira entrega não acelera nenhum relatório. Otávio, da diretoria financeira, vai perguntar o que mudou, e a resposta honesta é "nada, ainda". O ganho aparece em abril, quando ele puder ver o faturamento de março exatamente como foi apresentado. Combine isso com ele antes de começar.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O mesmo dado é gravado várias vezes no caminho, e cada parada tem um uso diferente.</li>
+<li>O assunto tem três andares: ingredientes, sistemas e plataformas. A nuvem cuida das máquinas, e o jeito de organizar os dados continua com você.</li>
+<li>Quatro decisões se repetem: o tipo de lugar, a ordem e o formato, os pedaços e o prazo.</li>
+<li>O preço por gigabyte é só uma parte. Leitura, pedidos, espera e gente costumam pesar mais.</li>
+<li>Entre vários problemas de armazenamento, comece pelo que não dá para recuperar depois.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Em qual parada o dado deve ficar exatamente como chegou, com erros e tudo?</legend>
+<label><input type="radio" name="e1"><span>Na tabela pronta, para o painel mostrar a verdade</span><small>O painel precisa de número tratado. A quantidade errada do pedido apareceria no faturamento sem explicação.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>No arquivo bruto, guardado por data de chegada</span><small>Quando alguém descobre um erro na transformação, a carga é refeita a partir dele. Sem o bruto, sobra pedir de novo à origem, que pode já ter mudado.</small></label>
+<label><input type="radio" name="e1"><span>No cache, porque é o mais rápido</span><small>O cache guarda resultados prontos, por minutos. Ele pode sumir a qualquer momento.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma empresa usa um warehouse gerenciado. Um relatório lê a tabela inteira, de 3&nbsp;TB, para mostrar as vendas de ontem, e o time quer trocar de fornecedor. O que verificar antes?</legend>
+<label><input type="radio" name="e2"><span>Se o fornecedor usa SSD</span><small>Ele cuida disso, e ler 3&nbsp;TB para mostrar um dia custa caro em qualquer máquina.</small></label>
+<label><input type="radio" name="e2"><span>Se o plano contratado é o mais caro</span><small>Mais máquina termina antes a mesma leitura inútil, e a fatura acompanha.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Se a consulta filtra pela partição e pede só as colunas que usa</span><small>A organização dos dados e a consulta continuam sob responsabilidade do time. Essa mudança costuma ser de uma linha.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. "Espaço custa centavos, então vamos guardar todas as cópias para sempre." Qual custo essa frase esquece?</legend>
+<label class="certa"><input type="radio" name="e3"><span>O das pessoas, que precisam achar a cópia certa, proteger os dados pessoais e apagá-los no prazo</span><small>Uma cópia a mais também é um lugar a mais onde o número pode divergir. O espaço é a parte menor.</small></label>
+<label><input type="radio" name="e3"><span>O da compressão, que gasta processador</span><small>Ela costuma se pagar, porque ler menos bytes também economiza tempo.</small></label>
+<label><input type="radio" name="e3"><span>Nenhum, porque a frase está certa sobre o preço</span><small>Sobre o preço do espaço, está. A conta tem outras quatro linhas.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Siga a nota 51342.</strong> Baixe o <a href="../../aurora/#banco">banco da Aurora</a> e encontre todas as gravações dessa venda: a nota, o pedido, os itens, o pedido original da loja e uma possível devolução. O que cada lugar diz? O que só aparece quando você compara dois deles?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> * <span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> nota_id = 51342;  <span class="c">-- pedido 11294</span>
+
+<span class="k">SELECT</span> * <span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> pedido_id = 11294;  <span class="c">-- loja W2320</span>
+
+<span class="k">SELECT</span> * <span class="k">FROM</span> erp_itens_pedido
+<span class="k">WHERE</span> pedido_id = 11294;
+
+<span class="k">SELECT</span> total, itens <span class="k">FROM</span> loja_pedidos
+<span class="k">WHERE</span> numero = 'W2320';
+
+<span class="k">SELECT</span> * <span class="k">FROM</span> devolucoes
+<span class="k">WHERE</span> nota_id = 51342;</pre>
+
+<p>A loja registrou 2 caixas de batata congelada, num total de R$&nbsp;584,00. O ERP tem 20 caixas e uma nota de R$&nbsp;2.816,00. A última consulta volta vazia: não há devolução.</p>
+<p>Cada lugar, sozinho, parece correto. Só a comparação mostra que o cliente foi cobrado por 18 caixas a mais, R$&nbsp;2.232,00, e que ninguém registrou reclamação. Se a loja apagasse os pedidos antigos, o erro ficaria invisível. Comparar cópias todo dia é o assunto de <a href="../qualidade/#reconciliacao">Reconciliação</a>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas vezes um pedido da sua empresa é gravado, da tela de venda até o relatório da diretoria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte também os anexos de e-mail e as planilhas. O número costuma surpreender, e a lista já mostra onde estão as cópias que ninguém atualiza.</p></details></li>
+<li>Se você só pudesse manter uma das cópias, qual seria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A mais próxima da origem e menos transformada, porque dela dá para refazer as outras. A exceção é a informação que alguém acrescentou no caminho, como o motivo da devolução digitado na planilha. Essa também é origem.</p></details></li>
+<li>O que muda no seu trabalho se o provedor cuida dos discos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Você deixa de trocar peças e de planejar compra de máquina. Continua escolhendo formato, divisão, prazo e quem pode ler. Quando algo fica lento, a causa está nesse grupo com muito mais frequência do que no disco.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch06.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 6. A organização em ingredientes, sistemas e abstrações vem dele.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026), capítulo 4, sobre como os motores guardam e encontram os dados.</li>
+<li><span class="tp">Livro</span><em>DAMA-DMBOK: Data Management Body of Knowledge</em>, 2ª edição (Technics, 2017), capítulo 6, sobre armazenamento e operações.</li>
+<li><span class="tp">Curso</span><a href="https://15445.courses.cs.cmu.edu/fall2025/schedule.html">CMU 15-445, Intro to Database Systems</a>, Carnegie Mellon, turma de 2025. Gratuito, em inglês. As aulas 3 a 6 tratam de armazenamento.</li>
+<li><span class="tp">Vídeos</span><a href="https://www.youtube.com/playlist?list=PLdsnXVqbHDUcM0LTAxqrVrTy6Q7jQprjt">Entendendo Armazenamento</a>, de Fabio Akita. Gratuito, em português, para quem quer a base de computação.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A história do pedido usa os registros do banco da Aurora para baixar, com a região Serra em 2025. As quatro decisões, a comparação dos livros e a ordem de ação na Aurora são leitura deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

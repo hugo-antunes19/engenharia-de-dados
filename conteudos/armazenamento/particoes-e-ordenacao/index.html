@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partições e ordenação</title>
+<meta name="description" content="Como dividir uma tabela em pastas e ordenar as linhas para a consulta pular o que não interessa, o preço de dividir demais e quando não dividir nada, com medidas nas notas da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#pular">Pular sem ler</a></li>
+    <li><a href="#particoes">Partições: uma pasta por valor</a></li>
+    <li><a href="#dividir-demais">O preço de dividir demais</a></li>
+    <li><a href="#ordenar">A ordem dentro dos arquivos</a></li>
+    <li><a href="#dois-filtros">Quando há dois filtros</a></li>
+    <li><a href="#decidir">Como decidir</a></li>
+    <li><a href="#aurora">Na Aurora: por mês, e não pela velocidade</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · partições e ordenação</div>
+<h1>Partições e ordenação</h1>
+<p class="lead">Um relatório de março não deveria tirar do disco os outros onze meses. Para isso, os dados precisam estar <strong>divididos</strong> e <strong>em ordem</strong> antes de a pergunta chegar. Esta aula mostra as duas técnicas, o que cada uma cobra e por que muita tabela fica melhor sem nenhuma divisão.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="pular">Pular sem ler</h2>
+<p>Um banco de sistema acha uma linha pelo índice. A maioria dos motores analíticos trabalha de outro jeito: guarda anotações curtas sobre pedaços grandes da tabela e com elas descarta pedaços inteiros. O nome da técnica é <strong><em>data skipping</em></strong> (pular dados) ou <em>pruning</em> (poda). Ela funciona em três alturas:</p>
+<div class="tw"><table>
+<tr><th>Altura</th><th>A anotação</th><th>O que dá para pular</th></tr>
+<tr><td><strong>Pasta</strong></td><td>O valor escrito no nome, como <code>mes=2025-03</code></td><td>Todos os arquivos da pasta</td></tr>
+<tr><td><strong>Arquivo e grupo de linhas</strong></td><td>O menor e o maior valor de cada coluna, no <a href="../formatos-de-arquivo/">rodapé</a></td><td>Um arquivo ou um grupo</td></tr>
+<tr><td><strong>Página</strong></td><td>O mesmo, em blocos menores</td><td>Algumas páginas de uma coluna</td></tr>
+</table></div>
+<p>A pasta depende de alguém ter escolhido a divisão. O menor e o maior valor já vêm de graça no Parquet e no ORC, e só ajudam quando as linhas parecidas estão juntas.</p>
+<h2 id="particoes">Partições: uma pasta por valor</h2>
+<p><strong>Particionar</strong> (<em>partitioning</em>) é separar as linhas em grupos pelo valor de uma coluna. No armazenamento de objetos, cada grupo vira uma pasta com o valor no nome. A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. Veja as notas fiscais dela divididas por mês:</p>
+<pre class="trace"><span class="k">COPY</span> (
+  <span class="k">SELECT</span> *,
+    strftime(emitida_em, '%Y-%m') <span class="k">AS</span> mes
+  <span class="k">FROM</span> 'erp_notas_fiscais.csv'
+) <span class="k">TO</span> 'notas'
+(<span class="k">FORMAT</span> parquet, PARTITION_BY (mes));</pre>
+
+<pre class="trace">notas/
+  mes=2025-01/data_0.parquet
+  mes=2025-02/data_0.parquet
+  mes=2025-03/data_0.parquet
+  ...</pre>
+
+<p>O mês não é gravado dentro dos arquivos. Ele está no caminho, e o motor o devolve como se fosse uma coluna. Ao receber <code>WHERE mes = '2025-03'</code>, ele escolhe a pasta só pelo nome.</p>
+<p>Medimos a mesma pergunta com dois filtros que devolvem as mesmas 237 notas:</p>
+<div class="tw"><table>
+<tr><th>Filtro</th><th>Arquivos abertos</th><th>Dados lidos</th></tr>
+<tr><td><code>mes = '2025-03'</code></td><td>1 de 12</td><td>9&nbsp;KB</td></tr>
+<tr><td><code>emitida_<wbr>em BETWEEN '2025-03-01' AND '2025-03-31'</code></td><td>12 de 12</td><td>53&nbsp;KB</td></tr>
+</table></div>
+<p>O segundo filtro não cita a coluna da partição, e o motor não sabe que <code>mes</code> veio de <code>emitida_em</code>. Ele precisa abrir os doze arquivos para descobrir. Essa é a armadilha mais comum em tabelas particionadas: a consulta está certa, o resultado está certo, e ela lê tudo. Alguns <a href="../../formatos-de-tabela/#evolucao-da-tabela">formatos de tabela</a> guardam a relação entre as duas colunas e resolvem isso. A aula <a href="../../desempenho-e-custo/#ler-menos-dados">Ler menos dados</a> mostra como conferir no plano da consulta.</p>
+<div class="nota"><b>A mesma palavra, outros usos.</b> Num <a href="../../sistemas-distribuidos/particionamento/">banco distribuído</a>, partição é a fatia que cada máquina guarda. No <a href="../../mensageria/#topicos-e-particoes">Kafka</a>, é uma fila dentro do tópico. Aqui é um jeito de organizar arquivos.</div>
+
+<h2 id="dividir-demais">O preço de dividir demais</h2>
+<p>Se dividir por mês ajuda, por dia ajudaria mais? Gravamos os 2.822 pedidos da região Serra de quatro jeitos:</p>
+<figure class="fig" aria-label="Os pedidos ocupam 21 KB num arquivo só, 44 KB em 12 arquivos por mês, 248 KB em 120 arquivos por cliente e 440 KB em 251 arquivos por dia">
+<dl class="barras"><dt>Um arquivo</dt><dd style="--p:0.048">21&nbsp;KB</dd><dt>Por mês, 12 arquivos</dt><dd style="--p:0.100">44&nbsp;KB</dd><dt>Por cliente, 120 arquivos</dt><dd style="--p:0.564">248&nbsp;KB</dd><dt>Por dia, 251 arquivos</dt><dd style="--p:1.000">440&nbsp;KB</dd></dl>
+<figcaption>Os mesmos pedidos de 2025, em Parquet com Zstandard.</figcaption>
+</figure>
+
+<p>Por dia, a tabela ficou 21 vezes maior. Cada arquivo carrega o próprio rodapé, e com 11&nbsp;linhas não há repetição para <a href="../compressao/">comprimir</a>. O tamanho é o problema menor. No armazenamento de objetos, cada arquivo custa pelo menos um pedido, com perto de 100 milissegundos de espera. Quem quer o ano inteiro faz 251 pedidos para ler o que caberia em um.</p>
+<p>A conta explode quando as colunas se multiplicam. Dividir por dia, estado e canal de venda parece razoável:</p>
+<pre class="trace">365 dias × 27 estados × 3 canais
+= 29.565 pastas por ano</pre>
+
+<p>E cada pasta pode ter vários arquivos. Num cluster, cada tarefa grava o seu em cada pasta em que tem dados. Duzentas tarefas e doze meses podem virar 2.400 arquivos. O tratamento desse problema está em <a href="../../desempenho-e-custo/#arquivos-pequenos">Arquivos pequenos</a>.</p>
+<p>O número de valores diferentes de uma coluna se chama <strong>cardinalidade</strong>. Partição pede cardinalidade baixa, como mês ou país. Cliente, pedido e hora com minuto quase nunca servem.</p>
+<h2 id="ordenar">A ordem dentro dos arquivos</h2>
+<p>Sem pasta nenhuma, as linhas ainda podem estar em ordem. Aí o menor e o maior valor de cada grupo passam a dizer alguma coisa. Cortamos as 2.900 notas em dez grupos de 290:</p>
+<figure class="fig quadros" aria-label="Passo a passo de uma consulta por março em dez grupos de notas, primeiro ordenados por data e depois embaralhados">
+<div class="palco">
+<div><p class="raia">1. Em ordem de data: cada grupo cobre um pedaço do ano</p>
+<div class="blocos" style="--n:5"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span></div>
+
+<p>O grupo 1 vai de 3 de janeiro a 12 de fevereiro. O grupo 2, de 12 de fevereiro a 21 de março. O grupo 3, de 24 de março a 25 de abril. E assim até dezembro.</p></div>
+<div><p class="raia">2. Em ordem de data: a pergunta é março</p>
+<div class="blocos" style="--n:5"><span>1</span><span class="lido">2</span><span class="lido">3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span></div>
+
+<p>Só dois grupos podem ter alguma nota de março. Os outros oito ficam no disco.</p></div>
+<div><p class="raia">3. Embaralhadas: cada grupo cobre o ano inteiro</p>
+<div class="blocos" style="--n:5"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span></div>
+
+<p>Mesmas notas, em ordem aleatória. Agora o grupo 1 tem notas de janeiro e de dezembro. Os outros também.</p></div>
+<div><p class="raia">4. Embaralhadas: a mesma pergunta</p>
+<div class="blocos" style="--n:5"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span class="lido">9</span><span class="lido">10</span></div>
+
+<p>Todos os grupos podem ter março, e o motor lê os dez. A anotação existe e não serve para nada.</p></div>
+</div>
+<figcaption>O motor decide pelo menor e pelo maior valor de cada grupo, sem abrir as linhas.</figcaption>
+</figure>
+
+<p>Tabelas carregadas todo dia já nascem quase em ordem de data, sem ninguém pedir. Um processamento que espalha as linhas entre máquinas costuma destruir essa ordem na hora de gravar. Se a consulta ficou lenta depois de uma mudança no pipeline, confira isso primeiro.</p>
+<p>Existe um caso em que a anotação ajuda mesmo sem ordem: a busca por valores raros e extremos. Só 2 das 2.900 notas passam de R$&nbsp;4.000. Os outros oito grupos têm o maior valor abaixo disso e são descartados.</p>
+<h2 id="dois-filtros">Quando há dois filtros</h2>
+<p>Uma ordem só atende uma coluna. O relatório de vendas filtra por data, e o da compradora filtra por produto. Ordenar por data e depois por produto não resolve, porque dentro de cada grupo de datas aparecem todos os produtos. Veja um exemplo pequeno, com 4&nbsp;dias, 4 produtos e 4 arquivos:</p>
+<figure class="fig quadros" aria-label="Passo a passo de dois filtros sobre quatro arquivos, com as linhas em ordem de dia e depois em Z-order">
+<div class="palco">
+<div><p class="raia">1. Em ordem de dia, filtro por dia</p>
+<div class="blocos" style="--n:4"><span>1A</span><span>1B</span><span>1C</span><span>1D</span><span class="lido">2A</span><span class="lido">2B</span><span class="lido">2C</span><span class="lido">2D</span><span>3A</span><span>3B</span><span>3C</span><span>3D</span><span>4A</span><span>4B</span><span>4C</span><span>4D</span></div>
+
+<p>Cada fila é um arquivo, e 2B quer dizer dia 2, produto B. O filtro pelo dia 2 lê 1 arquivo de 4.</p></div>
+<div><p class="raia">2. Em ordem de dia, filtro por produto</p>
+<div class="blocos" style="--n:4"><span class="lido">1A</span><span class="lido">1B</span><span class="lido">1C</span><span class="lido">1D</span><span class="lido">2A</span><span class="lido">2B</span><span class="lido">2C</span><span class="lido">2D</span><span class="lido">3A</span><span class="lido">3B</span><span class="lido">3C</span><span class="lido">3D</span><span class="lido">4A</span><span class="lido">4B</span><span class="lido">4C</span><span class="lido">4D</span></div>
+
+<p>Todo arquivo tem os quatro produtos. O filtro pelo produto B lê os 4 arquivos.</p></div>
+<div><p class="raia">3. Em Z-order, filtro por dia</p>
+<div class="blocos" style="--n:4"><span class="lido">1A</span><span class="lido">1B</span><span class="lido">2A</span><span class="lido">2B</span><span class="lido">1C</span><span class="lido">1D</span><span class="lido">2C</span><span class="lido">2D</span><span>3A</span><span>3B</span><span>4A</span><span>4B</span><span>3C</span><span>3D</span><span>4C</span><span>4D</span></div>
+
+<p>Cada arquivo agora junta 2&nbsp;dias e 2 produtos. O filtro pelo dia 2 lê 2 de 4.</p></div>
+<div><p class="raia">4. Em Z-order, filtro por produto</p>
+<div class="blocos" style="--n:4"><span class="lido">1A</span><span class="lido">1B</span><span class="lido">2A</span><span class="lido">2B</span><span>1C</span><span>1D</span><span>2C</span><span>2D</span><span class="lido">3A</span><span class="lido">3B</span><span class="lido">4A</span><span class="lido">4B</span><span>3C</span><span>3D</span><span>4C</span><span>4D</span></div>
+
+<p>O filtro pelo produto B também lê 2 de 4. Nenhum dos dois fica ótimo, e nenhum lê tudo.</p></div>
+</div>
+<figcaption>O nome vem do desenho em Z que a ordem percorre quando os dias ficam num eixo e os produtos no outro.</figcaption>
+</figure>
+
+<p>A técnica se chama <strong><em>Z-order</em></strong>. Ela intercala as duas colunas para que linhas vizinhas sejam parecidas nas duas. Com dados reais, os 10.530 itens de pedido da região Serra em 16 grupos:</p>
+<div class="tw"><table>
+<tr><th>Ordem das linhas</th><th>Grupos lidos para março</th><th>Grupos lidos para um produto</th></tr>
+<tr><td><strong>Por data</strong></td><td>2 de 16</td><td>16 de 16</td></tr>
+<tr><td><strong>Por produto</strong></td><td>16 de 16</td><td>2 de 16</td></tr>
+<tr><td><strong>Z-order de data e produto</strong></td><td>5 de 16</td><td>9 de 16</td></tr>
+</table></div>
+<p>O Z-order perde para a ordem certa em cada coluna e ganha da ordem errada. Vale quando os dois filtros são frequentes. Com três ou quatro colunas, o ganho de cada uma fica pequeno.</p>
+<p>As plataformas atuais escondem o mecanismo atrás de um nome geral, <strong>agrupamento</strong> (<em>clustering</em>): você diz as colunas, e elas reorganizam os arquivos sozinhas, cobrando pelo trabalho. É o caso do <em>liquid clustering</em> da Databricks, das tabelas agrupadas do BigQuery e das chaves de agrupamento do Snowflake.</p>
+<p>Para uma coluna com milhões de valores, como cliente, há ainda os <strong>baldes</strong> (<em>buckets</em>). O arquivo é escolhido por uma conta sobre a chave, por exemplo o resto da divisão por 32. Quem busca um cliente lê 1 balde de 32, e o número de arquivos fica sob controle.</p>
+<h2 id="decidir">Como decidir</h2>
+<p>Comece pelo tamanho. As recomendações dos fabricantes surpreendem quem aprendeu a particionar tudo:</p>
+<div class="tw"><table>
+<tr><th>Produto</th><th>O que a documentação recomenda</th></tr>
+<tr><td><strong>Databricks</strong></td><td>Não particionar tabela com menos de 1&nbsp;TB. Acima disso, cada partição com pelo menos 1&nbsp;GB. Em tabela nova, preferir o agrupamento</td></tr>
+<tr><td><strong>BigQuery</strong></td><td>Começar pelo agrupamento, com até 4 colunas. Partições pequenas, abaixo de uns 10&nbsp;GB, são sinal de que o agrupamento serviria melhor</td></tr>
+<tr><td><strong>Snowflake</strong></td><td>Ele divide sozinho, em pedaços de 50 a 500&nbsp;MB antes da compressão. Chave de agrupamento só para tabelas de vários terabytes</td></tr>
+<tr><td><strong>DuckDB</strong></td><td>Arquivos de 100&nbsp;MB a 10&nbsp;GB, com grupos de 100&nbsp;mil a 1&nbsp;milhão de linhas</td></tr>
+</table></div>
+<p>Depois do tamanho, três perguntas:</p>
+<ol>
+<li><strong>Que filtro aparece em quase toda consulta?</strong> Se for a data, ela decide a divisão ou a ordem. Se cada consulta filtra por uma coisa, partição não ajuda.</li>
+<li><strong>De que tamanho fica cada pedaço?</strong> Divida o volume de um ano, já comprimido, pelo número de pastas. Se der menos de algumas dezenas de megabytes, suba um degrau: de dia para mês, de mês para nenhuma.</li>
+<li><strong>Você precisa refazer ou apagar por período?</strong> Esta é a melhor razão para particionar, e vale até em tabela pequena. Reprocessar o dia 12 vira trocar uma pasta, sem risco para os outros dias. Apagar o que passou de cinco anos vira remover pastas, sem reescrever nada. As aulas de <a href="../../orquestracao/#reprocessamento">reprocessamento</a> e de <a href="../../privacidade/#retencao-e-descarte">retenção</a> contam com isso.</li>
+</ol>
+<div class="nota"><b>Os livros e os fabricantes discordam?</b> Um pouco. O livro <em>Fundamentals of Data Engineering</em> apresenta partição e agrupamento como dois níveis que se somam. Os fabricantes, hoje, empurram para o agrupamento automático, que também é um serviço cobrado. Nossa leitura: em arquivos que você administra, partição por período ainda é a ferramenta mais simples de entender e de consertar. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: por mês, e não pela velocidade</h2>
+<p>Na aula <a href="../linha-e-coluna/">Linha e coluna</a>, a proposta foi manter uma cópia dos itens de pedido em Parquet, ao lado do ERP. Como dividir essa cópia? São 8,7&nbsp;milhões de linhas em cinco anos. No banco para baixar, cada linha ocupa 3 bytes em Parquet, com seis colunas:</p>
+<div class="tw"><table>
+<tr><th>Divisão</th><th>Arquivos</th><th>Tamanho de cada um</th></tr>
+<tr><td><strong>Nenhuma</strong></td><td>1</td><td>26&nbsp;MB</td></tr>
+<tr><td><strong>Por ano</strong></td><td>5</td><td>5&nbsp;MB</td></tr>
+<tr><td><strong>Por mês</strong></td><td>60</td><td>0,4&nbsp;MB</td></tr>
+<tr><td><strong>Por dia</strong></td><td>1.255</td><td>21&nbsp;KB</td></tr>
+</table></div>
+<p>Pelo critério de velocidade, a resposta é não dividir. Vinte e seis megabytes cabem na memória de um celular, e um arquivo em ordem de data já deixa pular quase tudo.</p>
+<p>O que muda a decisão é a rotina. <a href="../../../aurora/#planilha">Sônia digita as devoluções numa planilha</a>, só às segundas-feiras, e o total do mês corrente muda depois de publicado. A carga vai precisar refazer meses recentes toda semana. Com uma pasta por mês, ela troca um arquivo de 0,4&nbsp;MB e não encosta nos meses fechados. Se a carga falhar no meio, o estrago fica em um mês.</p>
+<p>A decisão, então, é <strong>por mês, em ordem de data dentro do arquivo</strong>. O preço:</p>
+<ul>
+<li>São 60 arquivos no lugar de 1. Quem consulta cinco anos espera 60 pedidos, que em paralelo somam cerca de um segundo.</li>
+<li>Todo relatório precisa filtrar por <code>mes</code>, e alguém vai esquecer. Como a tabela é pequena, o esquecimento custa pouco.</li>
+<li>Se a Aurora crescer cem vezes, a conta muda e a divisão se refaz. Regravar 60 arquivos pequenos leva minutos.</li>
+</ul>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O motor pula pastas pelo nome e grupos de linhas pelo menor e maior valor. Os dois dependem de como os dados foram gravados.</li>
+<li><strong>Partição</strong> é uma pasta por valor. Pede coluna de poucos valores, e o filtro precisa citar a coluna da partição.</li>
+<li>Dividir demais cria arquivos minúsculos, que ocupam mais e demoram mais.</li>
+<li><strong>Ordenar</strong> aproxima linhas parecidas e faz o menor e o maior valor funcionarem. Uma ordem atende uma coluna.</li>
+<li><strong>Z-order</strong> e agrupamento repartem o ganho entre duas ou três colunas.</li>
+<li>Abaixo de centenas de gigabytes, a velocidade raramente justifica partição. Refazer e apagar por período justificam.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela de 40&nbsp;GB por ano foi particionada por <code>cliente_id</code>, e há 200&nbsp;mil clientes. O que você espera encontrar?</legend>
+<label><input type="radio" name="e1"><span>Consultas por cliente rápidas e nenhum efeito colateral</span><small>Uma busca por cliente abre poucos arquivos, é verdade. Qualquer outra consulta paga por 200&nbsp;mil pastas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Uns 200&nbsp;mil arquivos perto de 0,2&nbsp;MB, e lentidão em tudo que olha muitos clientes</span><small>40&nbsp;GB ÷ 200&nbsp;mil dá 0,2&nbsp;MB. Só listar os arquivos já demora. Baldes ou ordenação por cliente resolveriam melhor.</small></label>
+<label><input type="radio" name="e1"><span>Um erro, porque partição só aceita data</span><small>Aceita qualquer coluna. Por isso é fácil errar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A tabela tem pastas <code>dia=2025-03-01</code>, <code>dia=2025-03-02</code> e assim por diante. A consulta filtra <code>WHERE criado_<wbr>em &gt;= '2025-03-01'</code> e lê a tabela inteira. Por quê?</legend>
+<label class="certa"><input type="radio" name="e2"><span>O filtro não usa a coluna da partição</span><small>O motor escolhe pastas pelo nome, que fala de <code>dia</code>. Acrescente <code>AND dia &gt;= '2025-03-01'</code> e confira no plano.</small></label>
+<label><input type="radio" name="e2"><span>O operador <code>&gt;=</code> impede o uso de partições</span><small>Faixas funcionam bem com partição, desde que o filtro seja na coluna certa.</small></label>
+<label><input type="radio" name="e2"><span>As pastas estão com o nome no formato errado</span><small><code>coluna=valor</code> é o padrão que quase todo motor entende.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma tabela de 3&nbsp;TB está em ordem de data. Metade das consultas filtra por data e a outra metade por loja, e as de loja leem quase tudo. O que tentar primeiro?</legend>
+<label><input type="radio" name="e3"><span>Particionar também por loja, além da ordem por data</span><small>Com centenas de lojas, os pedaços ficam pequenos, e o ganho não chega às consultas que filtram as duas coisas de outro jeito.</small></label>
+<label><input type="radio" name="e3"><span>Trocar a ordem para loja</span><small>Conserta uma metade e estraga a outra.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Agrupar por data e loja, com o recurso da plataforma ou com Z-order</span><small>As duas metades passam a pular uma parte. Meça antes e depois com as consultas reais, porque reorganizar 3&nbsp;TB tem custo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A tabela não está em ordem nenhuma. A consulta procura vendas acima de R$&nbsp;100&nbsp;mil, e só houve três no ano. O menor e o maior valor de cada grupo ajudam?</legend>
+<label><input type="radio" name="e4"><span>Não, porque a tabela está fora de ordem</span><small>A falta de ordem estraga filtros comuns. Este procura um valor extremo.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Sim, porque quase todo grupo tem o maior valor abaixo de R$&nbsp;100&nbsp;mil</span><small>No máximo três grupos passam no teste. Funciona para valores raros nas pontas, como recordes e erros de digitação.</small></label>
+<label><input type="radio" name="e4"><span>Só se houver uma partição por valor</span><small>Partição por valor criaria uma pasta por preço. A anotação do grupo basta.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Veja o motor pular arquivos.</strong> Com o DuckDB, grave as notas da Aurora divididas por mês, usando o <code>COPY</code> do começo da aula. Depois rode <code>EXPLAIN ANALYZE</code> nas duas consultas de março, uma com <code>mes = '2025-03'</code> e a outra com <code>emitida_em BETWEEN</code>. Quantos arquivos cada uma abre? O que você mudaria na segunda?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import duckdb
+
+duckdb.sql("""
+COPY (
+  SELECT *,
+    strftime(emitida_em, '%Y-%m') AS mes
+  FROM 'erp_notas_fiscais.csv'
+) TO 'notas' (FORMAT parquet,
+  PARTITION_BY (mes), OVERWRITE)
+""")
+filtros = ["mes = '2025-03'",
+  "emitida_em BETWEEN '2025-03-01' "
+  "AND '2025-03-31'"]
+for f in filtros:
+    plano = duckdb.sql(f"""
+    EXPLAIN ANALYZE SELECT sum(valor)
+    FROM 'notas/*/*.parquet' WHERE {f}
+    """).fetchall()[0][1]
+    print([l.strip("│ ")
+           for l in plano.split("\n")
+           if "Files" in l])</pre>
+
+<p>A primeira mostra <code>Scanning Files: 1/12</code>. A segunda abre os 12. As duas devolvem R$&nbsp;187.781,50, contando as notas canceladas.</p>
+<p>Na segunda, acrescente <code>AND mes = '2025-03'</code>. O filtro de data continua valendo, e o motor passa a escolher a pasta.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escolha a divisão.</strong> Uma tabela recebe 3&nbsp;bilhões de linhas por ano, com 20 bytes por linha já comprimida, de 500 lojas. Quase toda consulta filtra um intervalo de dias, e 40% filtram também a loja. Calcule o tamanho de cada pedaço ao dividir por hora, por dia, por mês e por dia com loja. Qual você escolhe?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São 60&nbsp;GB por ano.</p>
+<div class="tw"><table>
+<tr><th>Divisão</th><th>Pastas por ano</th><th>Tamanho de cada uma</th></tr>
+<tr><td><strong>Por hora</strong></td><td>8.760</td><td>7&nbsp;MB</td></tr>
+<tr><td><strong>Por dia</strong></td><td>365</td><td>164&nbsp;MB</td></tr>
+<tr><td><strong>Por mês</strong></td><td>12</td><td>5&nbsp;GB</td></tr>
+<tr><td><strong>Por dia e loja</strong></td><td>182.500</td><td>0,3&nbsp;MB</td></tr>
+</table></div>
+<p>Por dia, em ordem de loja dentro do arquivo. O pedaço tem um bom tamanho, o filtro por dias escolhe pastas, e o filtro por loja pula grupos. Por hora e por dia com loja, os arquivos ficam pequenos demais. Por mês também funciona, e perde quando a consulta quer uma semana.</p>
+<p>Numa plataforma com agrupamento automático, a resposta muda. Com 60&nbsp;GB, a orientação da Databricks seria não particionar e agrupar por dia e loja.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha uma tabela grande do seu trabalho. Os filtros das cinco consultas mais usadas combinam com a divisão dela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Muitas tabelas foram divididas pela data da carga, e as consultas filtram pela data do negócio. As duas são parecidas, e o motor não sabe disso. Se for o caso, dá para filtrar pelas duas agora e corrigir a divisão na próxima reescrita.</p></details></li>
+<li>Por que não ordenar por todas as colunas de uma vez?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Porque só existe uma ordem física. A segunda coluna só fica em ordem dentro de cada valor da primeira, e a terceira, dentro da segunda. O Z-order reparte o benefício, e quanto mais colunas entram, menor a parte de cada uma. Guardar uma segunda cópia em outra ordem é possível, e custa espaço e uma carga a mais.</p></details></li>
+<li>Dividir por período facilita apagar dados antigos. E se a lei pedir para apagar uma pessoa só?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Aí a partição por data atrapalha, porque a pessoa está espalhada em muitas pastas e cada arquivo precisa ser reescrito. É um motivo para guardar os dados pessoais numa tabela à parte, ligada por um código, e apagar só lá.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch06.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O capítulo 6 tem uma seção sobre índices, partições e agrupamento, com o exemplo do Snowflake.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025). O capítulo 8 trata partição, baldes e ordenação como padrões, com as consequências de cada um.</li>
+<li><span class="tp">Artigo</span><a href="https://vldb.org/pvldb/vol13/p3411-armbrust.pdf">Delta Lake: High-Performance ACID Table Storage over Cloud Object Stores</a>, de Armbrust e outros (VLDB, 2020). O uso de Z-order e de estatísticas para pular arquivos.</li>
+<li><span class="tp">Documentação</span>Databricks: <a href="https://docs.databricks.com/aws/en/tables/partitions">quando particionar</a> e <a href="https://docs.databricks.com/aws/en/tables/clustering">liquid clustering</a>.</li>
+<li><span class="tp">Documentação</span>BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/partitioned-tables">tabelas particionadas</a> e <a href="https://docs.cloud.google.com/bigquery/docs/clustered-tables">agrupadas</a>. Snowflake: <a href="https://docs.snowflake.com/en/user-guide/tables-clustering-micropartitions">micropartições</a> e <a href="https://docs.snowflake.com/en/user-guide/tables-clustering-keys">chaves de agrupamento</a>.</li>
+<li><span class="tp">Documentação</span>Athena: <a href="https://docs.aws.amazon.com/athena/latest/ug/performance-tuning-data-optimization-techniques.html">otimização dos dados</a>. DuckDB: <a href="https://duckdb.org/docs/2.0/guides/performance/file_formats">tamanho de arquivos e grupos</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medidas com partições, grupos e Z-order foram feitas por este site nas notas e nos itens da Aurora, com o DuckDB 2.0. A decisão sobre a Aurora e os exercícios também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Armazenamento</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

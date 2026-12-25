@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formatos de arquivo</title>
+<meta name="description" content="CSV, JSON, Avro, Parquet e ORC: o que cada formato garante, como lida com colunas novas, quanto ocupa e onde usar cada um, com os arquivos de frete da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-decide">O que o formato decide</a></li>
+    <li><a href="#texto">CSV e JSON: texto que todo mundo abre</a></li>
+    <li><a href="#avro">Avro: por linha, com o esquema junto</a></li>
+    <li><a href="#parquet-e-orc">Parquet e ORC: por coluna, com o índice no fim</a></li>
+    <li><a href="#tamanho">Quanto cada um ocupa</a></li>
+    <li><a href="#qual-usar">Qual usar em cada trecho</a></li>
+    <li><a href="#aurora">Na Aurora: o frete que mudou duas vezes</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · formatos de arquivo</div>
+<h1>Formatos de arquivo</h1>
+<p class="lead">Um programa escrito em janeiro lê o arquivo de frete que a transportadora manda toda semana. Em julho o arquivo chega com outro separador, e o programa para. Ele aproveitou 277 das 591 entregas do ano. O formato de um arquivo é o <strong>acordo entre quem grava e quem lê</strong>, e cada formato promete coisas diferentes. Esta aula mostra o que cada um garante e onde usar cada um.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-decide">O que o formato decide</h2>
+<p>Na memória, um programa tem listas, datas e números. No disco e na rede só passam bytes. Transformar uma coisa na outra se chama <strong>serialização</strong> (<em>serialization</em>), e o formato é a regra que os dois lados combinam. Quatro perguntas separam um formato do outro:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>O que está em jogo</th></tr>
+<tr><td><strong>Os tipos vão junto?</strong></td><td>Sem eles, quem lê adivinha se <code>03467626000100</code> é número ou texto</td></tr>
+<tr><td><strong>Os valores ficam por linha ou por coluna?</strong></td><td><a href="../linha-e-coluna/">Quanto cada consulta lê</a></td></tr>
+<tr><td><strong>Dá para ler um pedaço sem ler o resto?</strong></td><td>Se dez máquinas podem dividir o mesmo arquivo</td></tr>
+<tr><td><strong>E quando aparece uma coluna nova?</strong></td><td>Se os programas antigos continuam funcionando</td></tr>
+</table></div>
+<p>Os nomes dos tipos e das colunas formam o <strong>esquema</strong> (<em>schema</em>). Boa parte da diferença entre os formatos está em onde ele fica: na cabeça de quem lê, repetido em cada linha ou guardado uma vez dentro do arquivo.</p>
+<h2 id="texto">CSV e JSON: texto que todo mundo abre</h2>
+<p>O CSV (<em>comma-separated values</em>, valores separados por vírgula) é texto puro, uma linha por registro. A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes e recebe assim os dados das entregas terceirizadas. Em 2025 o arquivo mudou duas vezes:</p>
+<pre class="trace"># de janeiro a junho
+nota,cidade,entregue_em,valor_frete
+50002,Santa Lívia,2025-01-06,26.89
+
+# de julho a setembro
+nota;cidade;entregue_em;vl_frete
+51369;Alto Cedro;30/06/2025;21,67
+
+# de outubro em diante
+nf;cidade;peso_kg;entregue_em;vl_frete
+52104;Alto Cedro;20;29/09/2025;20,02</pre>
+
+<p>As três versões são CSV legítimo. Não existe uma especificação única: o documento mais citado, a RFC 4180, descreve o uso comum e avisa que não é um padrão. Separador, formato de data e vírgula decimal ficam por conta de quem exporta, e nada no arquivo diz qual foi a escolha. O que costuma se perder:</p>
+<div class="tw"><table>
+<tr><th>O que se perde</th><th>Exemplo na Aurora</th></tr>
+<tr><td><strong>Zero à esquerda</strong></td><td>15 dos 120 clientes da região Serra têm CNPJ que começa com zero. O pandas lê a coluna como número, e <code>03467626000100</code> vira <code>3467626000100</code></td></tr>
+<tr><td><strong>Dia e mês</strong></td><td>Das 314 entregas com data no formato <code>30/06/2025</code>, 98 viram outro dia se lidas como mês/dia. É o caso de <code>02/07/2025</code></td></tr>
+<tr><td><strong>Decimal</strong></td><td><code>1.564</code> pode ser mil quinhentos e sessenta e quatro ou pouco mais de um e meio</td></tr>
+<tr><td><strong>O fim do arquivo</strong></td><td>Cortamos o CSV de notas 100 bytes antes do fim. O leitor do Python não reclamou: leu 2.898 notas no lugar de 2.900, a última sem valor</td></tr>
+</table></div>
+<p>O <strong>JSON</strong> também é texto, e resolve duas dessas dores. Ele separa texto de número e aceita uma coisa dentro da outra, como a lista de itens de um pedido da loja online:</p>
+<pre class="trace">{"numero": "W2001",
+ "cnpj": "95112744000105",
+ "total": 640.0,
+ "itens": [
+ {"produto_id": 106, "quantidade": 2},
+ {"produto_id": 116, "quantidade": 2}
+]}</pre>
+
+<p>Falta uma data de verdade: ela viaja como texto, e os dois lados combinam o formato. E número muito comprido perde dígitos em alguns programas. A norma do JSON só garante que todos concordem em inteiros de até 15 ou 16 dígitos, então código longo, como a chave de 44 dígitos da nota fiscal eletrônica, deve ir entre aspas.</p>
+<p>Para arquivos grandes, use uma variação chamada <strong>JSON Lines</strong>: um objeto completo por linha. Um arquivo assim pode ser cortado entre duas linhas e dividido entre várias máquinas. Uma lista única, de <code>[</code> a <code>]</code>, precisa ser lida até o fim.</p>
+<p>O preço do JSON é repetir o nome de cada campo em cada registro. A tabela de itens da Aurora ocupa 266&nbsp;KB em CSV e 1.028&nbsp;KB em JSON.</p>
+<h2 id="avro">Avro: por linha, com o esquema junto</h2>
+<p>O <strong>Avro</strong> grava em binário, um registro depois do outro, e põe o esquema uma única vez, no começo do arquivo:</p>
+<pre class="trace">{"type": "record", "name": "Frete",
+ "fields": [
+  {"name": "nota", "type": "long"},
+  {"name": "valor", "type": "double"}
+ ]}</pre>
+
+<p>Quem lê recebe os tipos sem adivinhar. A outra vantagem são as regras para quando o esquema muda. O leitor traz o esquema que espera, o arquivo traz o esquema com que foi gravado, e a biblioteca casa os dois pelo nome dos campos.</p>
+<div class="tw"><table>
+<tr><th>Mudança</th><th>Leitor novo, arquivo antigo</th><th>Leitor antigo, arquivo novo</th></tr>
+<tr><td><strong>Campo novo, com valor padrão</strong></td><td>Recebe o padrão</td><td>Ignora o campo</td></tr>
+<tr><td><strong>Campo novo, sem valor padrão</strong></td><td>Erro</td><td>Ignora o campo</td></tr>
+<tr><td><strong>Campo retirado</strong></td><td>Ignora o campo</td><td>Erro, se não tiver padrão</td></tr>
+<tr><td><code>int</code> virou <code>long</code></td><td>Converte</td><td>Erro</td></tr>
+<tr><td><strong>Campo com outro nome</strong></td><td>Erro, a não ser que declare o nome antigo como apelido (<em>alias</em>)</td><td>Erro</td></tr>
+</table></div>
+<p>Se a primeira coluna dá certo, a mudança é compatível para trás (<em>backward compatible</em>). Se a segunda dá certo, é compatível para a frente (<em>forward compatible</em>). A coluna <code>peso_kg</code>, que surgiu em outubro no arquivo de frete, passaria nos dois sentidos se tivesse nascido com um valor padrão vazio. Testamos: o leitor novo devolve <code>peso_kg</code> vazio nas entregas antigas, e o antigo lê as novas como se nada tivesse mudado.</p>
+<p>Por isso o Avro é comum em <a href="../../mensageria/">filas de eventos</a>. Um <strong>registro de esquemas</strong> (<em>schema registry</em>) guarda as versões e recusa, antes da primeira mensagem, a que quebraria quem já lê. O <strong>Protocol Buffers</strong> resolve o mesmo problema de outro jeito: cada campo tem um número fixo, o nome pode mudar, e o número nunca é reaproveitado.</p>
+<h2 id="parquet-e-orc">Parquet e ORC: por coluna, com o índice no fim</h2>
+<p>O <strong>Parquet</strong> guarda <a href="../linha-e-coluna/">por coluna</a>, dentro de grupos de linhas. O mapa do arquivo fica no <strong>rodapé</strong> (<em>footer</em>), e quem lê começa por ele:</p>
+<figure class="fig quadros" aria-label="Passo a passo da leitura de um arquivo Parquet para somar o frete de março: primeiro o rodapé, depois só os trechos necessários">
+<div class="palco">
+<div><p class="raia">1. O arquivo: quatro grupos de linhas e o rodapé</p>
+<div class="blocos" style="--n:4"><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>tipos</span><span>onde</span><span>mín máx</span><span>PAR1</span></div>
+
+<p>Um ano de entregas em ordem de data, um trimestre em cada grupo. A última fila é o rodapé.</p></div>
+<div><p class="raia">2. <ol>
+<li>Pular para o fim</li>
+</ol></p>
+<div class="blocos" style="--n:4"><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>tipos</span><span>onde</span><span>mín máx</span><span class="lido">PAR1</span></div>
+
+<p>A pergunta é quanto custou o frete de março. Os últimos 8 bytes trazem o tamanho do rodapé e a marca <code>PAR1</code>.</p></div>
+<div><p class="raia">3. <ol start="2">
+<li>Ler o rodapé</li>
+</ol></p>
+<div class="blocos" style="--n:4"><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span class="lido">tipos</span><span class="lido">onde</span><span class="lido">mín máx</span><span class="lido">PAR1</span></div>
+
+<p>Ele diz o tipo de cada coluna, onde começa cada trecho e o menor e o maior valor de cada um.</p></div>
+<div><p class="raia">4. <ol start="3">
+<li>Buscar só o que falta</li>
+</ol></p>
+<div class="blocos" style="--n:4"><span>nota</span><span>cidade</span><span class="lido">data</span><span class="lido">frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span>nota</span><span>cidade</span><span>data</span><span>frete</span><span class="lido">tipos</span><span class="lido">onde</span><span class="lido">mín máx</span><span class="lido">PAR1</span></div>
+
+<p>Pelas datas, só o primeiro grupo pode ter março. Dele, bastam a data e o frete: 2 trechos de 16.</p></div>
+</div>
+<figcaption>O tamanho dos grupos é ilustrativo. As entregas de um ano da região Serra caberiam num grupo só.</figcaption>
+</figure>
+
+<p>O desenho explica três comportamentos do Parquet que surpreendem quem vem do CSV:</p>
+<ul>
+<li><strong>Arquivo pela metade não abre.</strong> O rodapé é gravado por último. Cortamos 100 bytes do Parquet de notas, como fizemos com o CSV, e o DuckDB recusou o arquivo inteiro. O erro aparece na hora, em vez de duas notas sumirem em silêncio.</li>
+<li><strong>Não dá para acrescentar uma linha.</strong> O arquivo está fechado. Dado novo vai para outro arquivo, e juntar os pequenos vira <a href="../../desempenho-e-custo/#arquivos-pequenos">uma tarefa à parte</a>.</li>
+<li><strong>Ninguém lê no bloco de notas.</strong> Você precisa de uma ferramenta, e quase todas as de análise já leem Parquet.</li>
+</ul>
+<p>O <strong>ORC</strong> segue a mesma ideia, com outros nomes. O grupo se chama <em>stripe</em>, e há um índice a cada 10&nbsp;mil linhas. Ele nasceu no Hive e aparece mais em ambientes que vieram do Hadoop. Um estudo de 2023 comparou os dois e não achou um vencedor geral. Escolha o que o seu motor de consulta lê melhor. Hoje, na maioria das plataformas, isso dá em Parquet.</p>
+<div class="nota"><b>E o Arrow?</b> O Apache Arrow também é por coluna, mas foi feito para a memória: os dados ficam prontos para o processador, quase sem compressão. Os dois se completam. O arquivo fica em Parquet, e o programa o carrega em Arrow.</div>
+
+<h2 id="tamanho">Quanto cada um ocupa</h2>
+<figure class="fig" aria-label="Tamanho da tabela de itens em cada formato: JSON 1.028 KB, CSV 266, Avro 67, CSV com gzip 60, ORC 53 e Parquet 31">
+<dl class="barras"><dt>JSON</dt><dd style="--p:1.000">1.028&nbsp;KB</dd><dt>CSV</dt><dd style="--p:0.259">266&nbsp;KB</dd><dt>Avro</dt><dd style="--p:0.065">67&nbsp;KB</dd><dt>CSV com gzip</dt><dd style="--p:0.058">60&nbsp;KB</dd><dt>ORC</dt><dd style="--p:0.052">53&nbsp;KB</dd><dt>Parquet</dt><dd style="--p:0.030">31&nbsp;KB</dd></dl>
+<figcaption>10.530 itens de pedido da região Serra em 2025. Avro com Deflate, ORC e Parquet com Zstandard.</figcaption>
+</figure>
+
+<p>O CSV comprimido com gzip fica menor que o Avro. Então espaço, sozinho, não justifica trocar de formato. A troca se paga na leitura. Repetimos a tabela mil vezes e somamos uma coluna com o DuckDB, em um núcleo: 0,96&nbsp;segundo no CSV e 0,02 no Parquet. Para somar todas as colunas, 1,7 contra 0,1. Um dado repetido comprime bem demais, então conte com menos do que isso no seu caso.</p>
+<p>O CSV perde duas vezes: precisa ser lido inteiro e precisa ser traduzido, letra por letra, de texto para número. O livro <em>Fundamentals of Data Engineering</em> conta que já viu tarefas ficarem cem vezes mais rápidas só com a troca de CSV por Parquet.</p>
+<p>Nem sempre há ganho. A tabela de pedidos da loja guarda a lista de itens como um texto JSON dentro de uma coluna. Em CSV com gzip ela ocupa 19,8&nbsp;KB. Em Parquet, 20,5. Para o Parquet, aquele texto é um valor só, e ele não enxerga as repetições de dentro. Para ganhar, seria preciso abrir o JSON em colunas.</p>
+<h2 id="qual-usar">Qual usar em cada trecho</h2>
+<div class="tw"><table>
+<tr><th>Onde</th><th>Formato</th><th>Por quê</th></tr>
+<tr><td><strong>Arquivo que vem de fora</strong></td><td>O que vier, guardado como chegou</td><td>Quem manda escolhe. A cópia original permite refazer tudo</td></tr>
+<tr><td><strong>API e <em>webhook</em></strong></td><td>JSON</td><td>Qualquer linguagem lê, e ele aninha listas</td></tr>
+<tr><td><strong>Fila de eventos</strong></td><td>Avro ou Protocol Buffers</td><td>Grava um registro por vez, com esquema conferido</td></tr>
+<tr><td><strong>Tabelas de análise</strong></td><td>Parquet</td><td>Lê poucas colunas, leva os tipos e comprime bem</td></tr>
+<tr><td><strong>Arquivo para uma pessoa abrir</strong></td><td>CSV ou planilha</td><td>Abre com dois cliques</td></tr>
+</table></div>
+<p>O caminho mais comum passa por três formatos: chega em texto, é convertido <strong>uma vez</strong>, logo na entrada, e segue em Parquet até o fim. Converter cedo concentra o risco num lugar só. Se cada relatório lê o CSV por conta própria, cada um adivinha o CNPJ de um jeito.</p>
+<div class="nota"><b>Vale banir o CSV?</b> Dentro da plataforma, sim, e o livro vai na mesma direção: chama o CSV de padrão fora de padrão. Na fronteira com outras empresas, quase nunca a escolha é sua. Aceite o CSV na porta e não deixe que ele passe dela. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o frete que mudou duas vezes</h2>
+<p><a href="../../../aurora/#frete">A transportadora manda um CSV por semana</a>, por e-mail. Foram 52 arquivos em 2025, com três cabeçalhos:</p>
+<div class="tw"><table>
+<tr><th>Período</th><th>Arquivos</th><th>Entregas</th></tr>
+<tr><td><strong>Janeiro a junho</strong></td><td>25</td><td>277</td></tr>
+<tr><td><strong>Julho a setembro</strong></td><td>13</td><td>168</td></tr>
+<tr><td><strong>Outubro a dezembro</strong></td><td>14</td><td>146</td></tr>
+</table></div>
+<p>O total do ano, na região Serra, é de R$&nbsp;15.069,07. Quem só entende a primeira versão soma R$&nbsp;7.022,23, menos da metade. Tânia, da logística, decidiria sobre a transportadora com esse número. A proposta tem três partes:</p>
+<ol>
+<li><strong>Guardar cada arquivo como chegou.</strong> Os 52 somam uns 25&nbsp;KB. Custa nada, e permite refazer a conversão quando alguém achar um erro.</li>
+<li><strong>Converter para Parquet com nomes e tipos fixos.</strong> <code>nota</code> inteiro, <code>entregue_em</code> data, <code>valor_frete</code> decimal, <code>peso_kg</code> inteiro e vazio antes de outubro. <code>nf</code> e <code>vl_frete</code> são traduzidos para os nomes da casa.</li>
+<li><strong>Parar diante de um cabeçalho desconhecido.</strong> O programa conhece três. O quarto interrompe a carga e avisa alguém.</li>
+</ol>
+<p>A terceira parte é a que custa. Numa semana qualquer, a carga vai parar por causa de uma coluna boba, e uma pessoa vai gastar meia hora ensinando a versão nova. A alternativa seria seguir em frente e descobrir no fechamento que falta frete. A solução de verdade é combinar com a transportadora, assunto de <a href="../../geracao/acordo-com-a-origem/">Acordo com a origem</a>. A conversão protege a Aurora enquanto isso.</p>
+<p>O formato também tem um limite: o Parquet garante que <code>valor_frete</code> é um número. Se a transportadora escrever 2689 no lugar de 26,89, o arquivo aceita sem aviso. Quem pega esse erro são os <a href="../../qualidade/#testes-de-dados">testes de dados</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O formato define se os tipos vão junto, a ordem dos valores, se dá para ler em pedaços e o que acontece com uma coluna nova.</li>
+<li><strong>CSV</strong> é universal e não promete nada: separador, data, decimal e zero à esquerda ficam por conta de quem lê.</li>
+<li><strong>JSON</strong> aninha e separa texto de número, e repete os nomes em cada registro.</li>
+<li><strong>Avro</strong> grava por linha com o esquema no começo e tem regras claras para mudar o esquema. Combina com filas.</li>
+<li><strong>Parquet</strong> e <strong>ORC</strong> gravam por coluna, com o mapa no rodapé. Combinam com análise.</li>
+<li>Converta uma vez, logo na entrada, e guarde o arquivo original.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O parceiro mandou um CSV com o CEP <code>01310100</code>. No relatório, ele apareceu como <code>1310100</code>. O que aconteceu?</legend>
+<label><input type="radio" name="e1"><span>O parceiro exportou o arquivo errado</span><small>Abra o arquivo num editor de texto: o zero está lá. Quem mudou o valor foi a leitura.</small></label>
+<label><input type="radio" name="e1"><span>O arquivo se corrompeu no caminho</span><small>Corrupção costuma quebrar a linha ou os acentos. Perder só o zero da frente é outra coisa.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Quem leu tratou a coluna como número</span><small>O CSV não diz o tipo, e o programa adivinhou. Declare a coluna como texto na leitura. O mesmo vale para CNPJ, telefone e código de barras.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um tópico usa Avro. O time que produz as mensagens acrescenta o campo <code>canal</code>, sem valor padrão, e atualiza também o programa que lê. Quem quebra?</legend>
+<label class="certa"><input type="radio" name="e2"><span>O programa atualizado, ao reler as mensagens antigas</span><small>Elas não têm <code>canal</code>, e o esquema novo não diz o que pôr no lugar. Um valor padrão resolveria.</small></label>
+<label><input type="radio" name="e2"><span>Os programas que ainda usam o esquema antigo</span><small>Eles ignoram o campo que não conhecem e seguem funcionando.</small></label>
+<label><input type="radio" name="e2"><span>Ninguém, porque o Avro aceita qualquer mudança</span><small>Ele tem regras, e campo novo sem padrão falha na leitura do que já existe.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A máquina caiu enquanto gravava um Parquet de 2&nbsp;GB. Já tinham ido 1,9&nbsp;GB. O que dá para ler?</legend>
+<label><input type="radio" name="e3"><span>Uns 95% das linhas</span><small>Seria assim num CSV, sem aviso. No Parquet, os grupos estão no disco, e falta o mapa.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Nada, porque o rodapé só é gravado no fim</span><small>Sem ele, ninguém sabe onde cada coluna começa nem qual é o tipo. Grave num nome temporário e só publique o arquivo quando fechar.</small></label>
+<label><input type="radio" name="e3"><span>As colunas que já tinham terminado</span><small>Cada grupo tem um trecho de cada coluna, e a posição deles está no rodapé que não chegou a existir.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Cada caminhão manda uma leitura de temperatura a cada dois minutos, e ela precisa entrar na fila na hora. Os sensores vão ganhar campos novos no ano que vem. Que formato combina com a fila?</legend>
+<label><input type="radio" name="e4"><span>Parquet, porque comprime mais</span><small>Ele precisa de muitas linhas para valer a pena, e uma leitura por arquivo seria quase só rodapé. Use-o depois, para o histórico.</small></label>
+<label><input type="radio" name="e4"><span>CSV, porque é simples</span><small>Um campo novo muda a posição dos outros, e quem lê não é avisado.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Avro, com um registro de esquemas</span><small>Grava registro por registro, e as regras de mudança protegem quem já lê a fila.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Leia as três versões.</strong> Baixe o <code>aurora-csv.zip</code> na <a href="../../../aurora/#banco">página da Aurora</a>. Escreva um programa que some o frete do ano inteiro com os 52 arquivos da pasta <code>frete</code>. Quanto deu? Quantas entregas cada versão tem? O seu programa pararia se o cabeçalho mudasse de novo?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São 591 entregas e R$&nbsp;15.069,07. As versões têm 277, 168 e 146 entregas. Uma solução com a biblioteca padrão:</p>
+<pre class="trace">import csv
+from pathlib import Path
+
+NOMES = {"nf": "nota",
+         "vl_frete": "valor_frete"}
+CASA = {"nota", "cidade", "entregue_em",
+        "valor_frete", "peso_kg"}
+total = linhas = 0
+
+pasta = Path("frete")
+for arq in sorted(pasta.glob("*.csv")):
+    texto = arq.read_text("utf-8")
+    cab, *resto = texto.splitlines()
+    sep = ";" if ";" in cab else ","
+    cols = [NOMES.get(c, c)
+            for c in cab.split(sep)]
+    novas = set(cols) - CASA
+    if novas:
+        raise SystemExit((arq, novas))
+    lidas = csv.DictReader(
+        resto, cols, delimiter=sep)
+    for l in lidas:
+        valor = l["valor_frete"]
+        valor = valor.replace(",", ".")
+        total += float(valor)
+        linhas += 1
+
+print(linhas, round(total, 2))</pre>
+
+<p>O programa acha as colunas pelo nome, traduz os nomes que mudaram e para quando vê um que não conhece. Falta converter a data, que também muda de formato em julho.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Olhe dentro de um Parquet.</strong> Instale o DuckDB (<code>pip install duckdb</code>), converta <code>erp_notas_fiscais.csv</code> para Parquet e consulte o rodapé com <code>parquet_metadata</code>. Quais são a menor e a maior data de emissão? Isso ajudaria uma consulta que só quer março?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import duckdb
+
+duckdb.sql("""
+COPY (FROM 'erp_notas_fiscais.csv')
+TO 'notas.parquet'
+""")
+print(duckdb.sql("""
+SELECT path_in_schema,
+       stats_min_value, stats_max_value
+FROM parquet_metadata('notas.parquet')
+"""))</pre>
+
+<p>O arquivo cai de 108&nbsp;KB para perto de 40&nbsp;KB, e <code>emitida_em</code> vai de 2025-01-03 a 2025-12-31.</p>
+<p>Para quem quer março, não ajuda em nada. O arquivo tem um grupo só, e o intervalo dele cobre o ano. O menor e o maior valor permitem pular um grupo inteiro, nunca parte dele. A aula <a href="../particoes-e-ordenacao/">Partições e ordenação</a> mostra como arrumar os dados para isso funcionar.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que arquivo você recebe hoje sem ninguém ter combinado o formato? O que aconteceria se duas colunas trocassem de lugar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se as duas são números, talvez nada na hora, e o erro só apareça num total estranho. Ler pelo nome da coluna, e não pela posição, já evita o pior. Conferir o cabeçalho antes de carregar evita o resto.</p></details></li>
+<li>Se o Parquet é melhor para análise, por que quase todo sistema ainda exporta CSV?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Porque o CSV não exige nada de quem recebe, e quem exporta não sabe que ferramenta há do outro lado. É a mesma razão que faz dele um acordo fraco. Quando os dois lados são da mesma empresa, vale combinar algo melhor.</p></details></li>
+<li>Você guardaria o arquivo original depois de converter? Por quanto tempo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Guardar custa pouco e salva o dia em que se descobre um erro na conversão. O limite costuma vir de outro lugar: se o arquivo tem dados pessoais, precisa de prazo e de controle de acesso como qualquer outra cópia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/app01.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O apêndice A compara os formatos por linha e por coluna e traz o relato sobre CSV e Parquet citado aqui.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch05.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (2ª edição, 2026). O capítulo 5 trata de JSON, Protocol Buffers, Avro e da evolução dos esquemas.</li>
+<li><span class="tp">Especificação</span><a href="https://avro.apache.org/docs/1.12.0/specification/">Avro 1.12</a>. A seção <em>Schema Resolution</em> tem as regras da tabela de mudanças.</li>
+<li><span class="tp">Especificação</span><a href="https://parquet.apache.org/docs/file-format/">Parquet: formato do arquivo</a> e <a href="https://orc.apache.org/specification/ORCv1/">ORC v1</a>.</li>
+<li><span class="tp">Especificação</span>CSV: <a href="https://datatracker.ietf.org/doc/html/rfc4180">RFC 4180</a>. JSON: <a href="https://www.rfc-editor.org/info/rfc8259/">RFC 8259</a>, com a recomendação sobre números na seção 6, e <a href="https://jsonlines.org/">JSON Lines</a>.</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol17/p148-zeng.pdf">An Empirical Evaluation of Columnar Storage Formats</a>, de Zeng e outros (VLDB, 2023). A comparação entre Parquet e ORC.</li>
+<li><span class="tp">Documentação</span>Confluent: <a href="https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html">evolução e compatibilidade de esquemas</a>. Protocol Buffers: <a href="https://protobuf.dev/programming-guides/proto3/">como mudar uma mensagem</a>. Arrow: <a href="https://arrow.apache.org/faq/">perguntas frequentes</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tamanhos, os tempos e os testes com arquivos cortados foram medidos por este site nos dados da Aurora, com DuckDB, pyarrow, fastavro e pandas. A escolha por trecho e os exercícios são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Armazenamento</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
