@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistemas distribuídos</title>
+<meta name="description" content="O que muda quando o dado e o trabalho se espalham por várias máquinas, que problema cada técnica resolve, como ler as promessas de um produto e por que a sua empresa já tem um sistema distribuído, com o caso da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#problemas">Os problemas</a></li>
+    <li><a href="#venda">Uma venda inteira</a></li>
+    <li><a href="#promessas">Ler as promessas</a></li>
+    <li><a href="#hoje">O que fica mais fácil hoje</a></li>
+    <li><a href="#quando-nao">Quando não</a></li>
+    <li><a href="#caminho">Por onde seguir</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas distribuídos · visão geral</div>
+<h1>Sistemas distribuídos</h1>
+<p class="lead">Num computador só, ou o programa funciona ou ele para. Com vários, uma parte funciona, outra parou e uma terceira responde devagar, tudo ao mesmo tempo. Este tema explica as técnicas que fazem um conjunto de máquinas se comportar como um sistema confiável, o que cada uma cobra e como reconhecer quando você não precisa delas.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é, em termos práticos</h2>
+<p>Um <strong>sistema distribuído</strong> (<em>distributed system</em>) é um conjunto de programas em máquinas diferentes, que trocam mensagens pela rede para fazer um trabalho juntos. A definição cobre um cluster de mil servidores e também cobre o seu caso, provavelmente: um banco de um lado, uma planilha na pasta da rede, um painel na nuvem e um programa que copia de um para o outro às duas da manhã.</p>
+<p>Três coisas mudam em relação a um programa numa máquina:</p>
+
+<div class="cols">
+<div><b>Falha em partes</b>Uma máquina para, e as outras seguem sem saber. O sistema fica num estado que ninguém planejou.</div>
+<div><b>Mensagem demora ou some</b>Quem não recebe resposta não sabe se o outro lado parou, se está lento ou se já fez o trabalho.</div>
+<div><b>Não existe um "agora"</b>Cada máquina tem o próprio relógio e a própria cópia do dado. As duas coisas divergem um pouco.</div>
+</div>
+
+<p>Todas as técnicas do tema lidam com uma dessas três. Nenhuma as elimina. O que elas fazem é escolher quem sofre quando acontece: quem grava, quem lê, quem espera ou quem conserta depois.</p>
+<h2 id="problemas">Seis problemas e as aulas que tratam deles</h2>
+<div class="tw"><table>
+<tr><th>O que incomoda</th><th>A técnica</th><th>O que ela cobra</th><th>Aula</th></tr>
+<tr><td><strong>O dado não cabe, ou o trabalho não termina a tempo</strong></td><td>Dividir entre máquinas</td><td>Perguntas que não usam a chave ficam caras</td><td><a href="particionamento/">Particionamento</a></td></tr>
+<tr><td><strong>Se a máquina parar, tudo para</strong></td><td>Manter cópias</td><td>As cópias atrasam, e é preciso saber quem manda</td><td><a href="replicacao/">Replicação</a></td></tr>
+<tr><td><strong>Cada leitura mostra uma coisa</strong></td><td>Escolher o que a leitura promete</td><td>Garantia mais forte é mais lenta</td><td><a href="consistencia/">Consistência e CAP</a></td></tr>
+<tr><td><strong>Não veio resposta, e agora?</strong></td><td>Tempo limite e repetição com chave</td><td>Pensar no que acontece se fizer duas vezes</td><td><a href="falhas-e-relogios/">Falhas e relógios</a></td></tr>
+<tr><td><strong>Um sistema gravou e o outro não</strong></td><td>Saga ou caixa de saída</td><td>Mais código, e um atraso entre os dois</td><td><a href="transacoes-distribuidas/">Transações entre sistemas</a></td></tr>
+<tr><td><strong>Duas máquinas acham que mandam</strong></td><td>Decisão por maioria</td><td>Três máquinas, no mínimo</td><td><a href="consenso/">Consenso</a></td></tr>
+</table></div>
+<p>Antes de todas vem <a href="por-que-distribuir/">Por que distribuir</a>, que ajuda a decidir se alguma delas é necessária.</p>
+<p>A ordem da tabela conta uma história. Você divide porque não coube. Com mais máquinas, falhas ficam comuns, então copia. Com cópias, as leituras divergem. Para acertar as cópias, precisa de alguém que mande, e escolher quem manda exige um acordo que sobreviva às falhas. Cada solução traz o problema seguinte.</p>
+<figure class="fig" aria-label="Cada técnica resolve um problema e abre o próximo">
+<div class="fluxo em-pe"><div class="caixa"><b>Dividir</b>cabe e termina a tempo</div><div class="caixa" data-passo="mais falhas"><b>Copiar</b>aguenta uma máquina parada</div><div class="caixa" data-passo="cópias divergem"><b>Prometer</b>define o que a leitura mostra</div><div class="caixa" data-passo="quem decide?"><b>Concordar</b>uma só manda</div></div>
+<figcaption>Quem usa um serviço pronto pula etapas, e continua pagando o preço delas.</figcaption>
+</figure>
+
+<h2 id="venda">Uma venda do começo ao fim</h2>
+<p>Para ver as técnicas trabalhando juntas, siga uma venda num banco distribuído, daqueles que se contratam prontos:</p>
+<ol>
+<li>A loja cria uma <strong>chave</strong> para o pedido e o envia. A chave é da tentativa, e será a mesma se for preciso repetir.</li>
+<li>O banco calcula em que <strong>partição</strong> o pedido mora, pelo código do cliente, e manda para a máquina que responde por ela.</li>
+<li>Essa máquina é a <strong>líder</strong> da partição. Ela grava e envia a mudança a duas cópias, em outros prédios.</li>
+<li>Quando uma das duas confirma, já são duas máquinas em três. A <strong>maioria</strong> tem o pedido, e a loja recebe "gravado".</li>
+<li>A terceira cópia recebe meio segundo depois. Um relatório que lesse dela nesse intervalo veria o total <strong>antigo</strong>.</li>
+<li>A líder quebra. As outras duas elegem uma nova, que tem o pedido, porque ele só foi confirmado com a maioria.</li>
+<li>Se a loja não ouviu o "gravado", <strong>repete</strong> com a mesma chave, e a nova líder responde que já tem.</li>
+</ol>
+<p>Tudo isso leva alguns milissegundos, ou alguns segundos no caso da queda. São cinco das sete aulas do tema numa venda só. Ficam de fora a primeira, sobre quando vale a pena distribuir, e a que trata do que acontece fora do banco: avisar o estoque, que está em outro sistema.</p>
+<h2 id="promessas">Como ler a promessa de um produto</h2>
+<p>Você vai escolher bancos, filas e serviços muito mais vezes do que vai construir um. O tema rende aqui: as páginas de venda usam palavras que têm significado preciso, e cinco perguntas bastam para achar o que ficou de fora.</p>
+<div class="tw"><table>
+<tr><th>O que está escrito</th><th>Pergunte</th></tr>
+<tr><td><strong>"Altamente disponível"</strong></td><td>Em quantos segundos troca de máquina? O que foi confirmado antes da troca pode se perder?</td></tr>
+<tr><td><strong>"Escala sem limites"</strong></td><td>Qual é a chave da divisão? O que acontece se uma chave concentrar o movimento?</td></tr>
+<tr><td><strong>"Consistente"</strong></td><td>Depois que eu gravo, outra pessoa vê na hora, em qualquer lugar?</td></tr>
+<tr><td><strong>"Entrega exatamente uma vez"</strong></td><td>Até onde? Vale também para o que o meu programa faz ao receber?</td></tr>
+<tr><td><strong>"Replicado em três zonas"</strong></td><td>A gravação espera pelas três, por duas ou por nenhuma?</td></tr>
+</table></div>
+<p>A última linha mostra como a mesma frase pode esconder coisas opostas. Num teste nosso com dois bancos, a réplica que não era esperada perdeu 7.053 pedidos confirmados quando o principal caiu durante um corte de um segundo. Na configuração que esperava, não se perdeu nenhum, e as vendas pararam nesse segundo. "Replicado" descreve as duas.</p>
+<p>As respostas costumam estar na documentação, em páginas com nomes como <em>durability</em>, <em>consistency model</em> e <em>limits</em>. Se não estiverem, a falta também informa.</p>
+<h2 id="hoje">O que fica mais fácil hoje</h2>
+<p>Quase tudo o que este tema descreve pode ser contratado. Um armazenamento de objetos divide, copia e concorda por você. Um banco gerenciado troca de principal sozinho. Um <a href="../ciclo-de-vida/oltp-e-olap/">warehouse</a> reparte a consulta entre máquinas que você nunca vê.</p>
+<p>Isso muda o que é preciso saber. Quem administra um cluster precisa conhecer o algoritmo. Quem usa um serviço precisa conhecer o comportamento, porque uma parte de cada assunto continua do seu lado:</p>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>O que o serviço faz</th><th>O que continua com você</th></tr>
+<tr><td><strong>Dividir</strong></td><td>Move partições quando entra uma máquina</td><td>Escolher a chave, e trocá-la se esquentar</td></tr>
+<tr><td><strong>Copiar</strong></td><td>Mantém as cópias e troca a principal</td><td>Decidir se a gravação espera, e testar a troca</td></tr>
+<tr><td><strong>Prometer</strong></td><td>Oferece níveis de leitura</td><td>Saber qual está ligado em cada consulta</td></tr>
+<tr><td><strong>Repetir</strong></td><td>Reenvia a mensagem sem resposta</td><td>Ignorar a que chegou em dobro</td></tr>
+<tr><td><strong>Concordar</strong></td><td>Escolhe quem manda</td><td>Pagar pelas três zonas, e não desligar duas</td></tr>
+</table></div>
+<p>A coluna da direita é curta, e é nela que estão quase todos os sustos.</p>
+<p>Sobra uma parte que ninguém vende, a que fica <strong>entre</strong> os serviços. O provedor garante que o banco dele não perde dados e que a fila dele não perde mensagens. Ninguém garante que o seu programa gravou no banco <strong>e</strong> mandou a mensagem. A maior parte dos defeitos que chegam a quem trabalha com dados mora nesse intervalo. <em>(opinião deste site, a partir dos casos das aulas)</em></p>
+<h2 id="quando-nao">Quando não distribuir</h2>
+<p>Uma máquina comum, em 2026, soma uma coluna de 100&nbsp;milhões de linhas em centésimos de segundo. O volume, sozinho, raramente justifica um cluster numa empresa média.</p>
+<p>Vale a mesma cautela com as técnicas menores. Réplica síncrona num banco que ninguém usa à noite, grupo de consenso para uma tarefa diária, saga para gravar em duas tabelas do mesmo banco: cada uma acrescenta um modo novo de falhar e alguém que precisa entendê-lo.</p>
+<p>Há ainda um custo que não aparece na proposta. Com uma máquina, o defeito está nela. Com dez, a primeira hora do problema vai em descobrir <strong>onde</strong> ele está: qual delas, qual versão, em que ordem as coisas aconteceram. Cada uma tem os próprios registros, com o próprio relógio. Um time pequeno sente essa hora todas as vezes.</p>
+<p>Uma ordem que costuma funcionar:</p>
+<ol>
+<li><strong>Arrume a consulta.</strong> Ler só o necessário rende mais que dobrar as máquinas. O assunto está em <a href="../armazenamento/particoes-e-ordenacao/">Partições e ordenação</a>.</li>
+<li><strong>Use uma máquina maior.</strong> Custa dinheiro e não custa complexidade.</li>
+<li><strong>Contrate um serviço que já seja distribuído.</strong> O problema passa a ser de quem vende.</li>
+<li><strong>Só então monte o seu</strong>, com gente para cuidar dele.</li>
+</ol>
+<h2 id="caminho">Por onde seguir</h2>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>A pergunta que ele responde</th></tr>
+<tr><td><strong><a href="por-que-distribuir/">Por que distribuir</a></strong></td><td>Quando uma máquina maior não basta?</td></tr>
+<tr><td><strong><a href="particionamento/">Particionamento</a></strong></td><td>Como repartir sem sobrecarregar ninguém?</td></tr>
+<tr><td><strong><a href="replicacao/">Replicação</a></strong></td><td>O que se perde quando a máquina principal cai?</td></tr>
+<tr><td><strong><a href="consistencia/">Consistência e CAP</a></strong></td><td>O que uma leitura pode mostrar?</td></tr>
+<tr><td><strong><a href="falhas-e-relogios/">Falhas e relógios</a></strong></td><td>O que fazer quando não vem resposta?</td></tr>
+<tr><td><strong><a href="transacoes-distribuidas/">Transações entre sistemas</a></strong></td><td>Como gravar em dois lugares sem deixar sobras?</td></tr>
+<tr><td><strong><a href="consenso/">Consenso</a></strong></td><td>Como o grupo decide quem manda?</td></tr>
+</table></div>
+<p>Quem trabalha com cargas de dados e tem pouco tempo deve ler Falhas e relógios primeiro. É a aula que muda o código que você escreve amanhã. Depois, Transações entre sistemas.</p>
+<p>Quem vai administrar ou escolher bancos ganha mais com Replicação e Consistência. Consenso pode ficar para o fim: é a mais teórica, e quase todo mundo usa o resultado pronto.</p>
+<p>O tema prepara para outros três: <a href="../processamento-distribuido/">Processamento distribuído</a>, onde a divisão vale para o trabalho, <a href="../mensageria/">Mensageria</a> e <a href="../bancos-nosql/">Bancos NoSQL</a>. Ler antes <a href="../internos-de-bancos/">Internos de bancos</a> ajuda, porque boa parte das ideias é uma versão com rede do que um banco faz sozinho.</p>
+<h2 id="aurora">Na Aurora: já é distribuído</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, tem um servidor de ERP e nenhum cluster. Mesmo assim, os defeitos dela estão neste tema:</p>
+<ul>
+<li><strong>Dois sistemas que não gravam juntos.</strong> A loja online recebe o pedido, e alguém digita de novo no ERP. Na região Serra, em 2025, <a href="../../aurora/#loja">14 pedidos ficaram só na loja</a>.</li>
+<li><strong>Um silêncio que ninguém interpretou.</strong> O sensor do caminhão C2 parou de responder às 13h56, e a tela seguiu mostrando a última temperatura. <a href="../../aurora/#caminhao">A carga se perdeu</a> nesse intervalo.</li>
+<li><strong>Uma máquina que faz tudo.</strong> Vendas, relatórios e a carga da madrugada usam o mesmo banco. Num fechamento de mês, <a href="../../aurora/#erp-travado">ele travou</a>.</li>
+<li><strong>Cópias que não combinam.</strong> A planilha do comercial, o relatório do financeiro e o ERP guardam o mesmo faturamento em momentos diferentes.</li>
+</ul>
+<p>O que as aulas decidem para ela, juntas, é modesto: uma réplica de leitura do ERP, sem esperar por ela; cópias noturnas publicadas só quando o conjunto está completo; alarme depois de três leituras que não chegam; e uma conferência diária entre a loja e o ERP. Nenhuma pede um cluster.</p>
+<p>O custo soma um servidor, algumas tardes de trabalho e uma lista curta de coisas para vigiar. O que fica de fora também está decidido: dividir tabelas entre máquinas, montar um grupo de consenso, trocar o banco por um distribuído. Um ano de itens da empresa inteira cabe em 45&nbsp;MB. A decisão é reaberta se o volume crescer mil vezes ou se a empresa passar a vender em outro continente.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um sistema é distribuído quando partes em máquinas diferentes dependem da rede para trabalhar juntas. Quase toda empresa tem um.</li>
+<li>As dificuldades são três: falha em partes, mensagem que some e falta de um "agora" comum.</li>
+<li>Dividir, copiar, prometer e concordar resolvem um problema cada e criam o seguinte.</li>
+<li>Palavras como "disponível" e "consistente" pedem uma pergunta de volta antes da compra.</li>
+<li>Os serviços cuidam do que acontece dentro deles. O intervalo entre dois serviços é seu.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas situações é um sistema distribuído?</legend>
+<label><input type="radio" name="e1"><span>Só um cluster com dezenas de servidores.</span><small>O tamanho não entra na definição. Duas máquinas que dependem uma da outra já têm os mesmos problemas.</small></label>
+<label><input type="radio" name="e1"><span>Um programa que usa os oito núcleos de um computador.</span><small>O trabalho é paralelo, mas tudo está na mesma máquina, sem rede no meio. Se ela parar, para tudo junto.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Um programa que lê um banco, grava numa planilha da rede e avisa por e-mail.</span><small>São três sistemas, e qualquer um pode falhar enquanto os outros seguem. A planilha pode ser gravada sem que o e-mail saia.</small></label>
+<label><input type="radio" name="e1"><span>Nenhuma delas.</span><small>A terceira cumpre a definição: partes em máquinas diferentes, ligadas pela rede, fazendo um trabalho juntas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um fornecedor diz que o banco dele é "replicado em três zonas". Que pergunta separa uma boa garantia de uma fraca?</legend>
+<label><input type="radio" name="e2"><span>Quantos quilômetros há entre as zonas?</span><small>Interessa para desastres grandes, e não diz se a cópia está em dia.</small></label>
+<label><input type="radio" name="e2"><span>Qual é a marca dos discos?</span><small>As cópias existem para que a falha de um disco não importe.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A confirmação de uma gravação espera por quantas das cópias?</span><small>Se não espera por nenhuma, o que foi confirmado há um segundo pode se perder numa queda.</small></label>
+<label><input type="radio" name="e2"><span>O serviço usa Raft ou Paxos?</span><small>Os dois fazem o mesmo. O nome do algoritmo não informa como o produto foi configurado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma equipe usa um banco gerenciado e uma fila gerenciada, os dois excelentes. Onde ainda pode se perder uma mensagem?</legend>
+<label><input type="radio" name="e3"><span>Dentro da fila, quando uma máquina dela para.</span><small>A fila gerenciada mantém cópias. É para isso que se paga por ela.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Entre a gravação no banco e o envio para a fila, no programa da equipe.</span><small>Se o programa cair nesse ponto, o banco tem o registro e a fila nunca soube. Nenhum dos dois serviços tem como perceber.</small></label>
+<label><input type="radio" name="e3"><span>Em lugar nenhum, porque os dois garantem durabilidade.</span><small>Cada um garante o que recebeu. A fila não recebeu.</small></label>
+<label><input type="radio" name="e3"><span>No banco, quando ele troca de máquina principal.</span><small>Um bom banco gerenciado protege o que confirmou. Vale checar a configuração, mas o ponto fraco mais provável é o outro.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Desenhe o seu sistema distribuído.</strong> Escolha um número que você usa no trabalho, como o total de vendas de ontem. Desenhe todas as máquinas e programas por onde o dado passa até virar esse número. Em cada seta, escreva o que acontece se ela falhar e quem percebe.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Um exemplo com a venda de uma loja da Aurora até o painel:</p>
+<ol>
+<li><strong>Celular do cliente → loja online.</strong> Se falhar, o cliente vê o erro e tenta de novo. Ele percebe.</li>
+<li><strong>Loja → pessoa que digita → ERP.</strong> Se falhar, o pedido não é entregue. O cliente percebe, dias depois.</li>
+<li><strong>ERP → carga das 2h → tabela de relatórios.</strong> Se falhar, o painel mostra a véspera. Alguém percebe às 8h, se prestar atenção na data.</li>
+<li><strong>Tabela → painel.</strong> Se falhar, a tela fica em branco. Todos percebem.</li>
+</ol>
+<p>A seta mais perigosa costuma ser aquela em que a resposta para "quem percebe" é "ninguém" ou "o cliente". Aqui é a segunda. A última falha é a mais visível e a menos grave.</p>
+<p>O desenho também mostra quantas máquinas existem num processo que todos descrevem como "o painel". Neste caso são cinco, mais uma pessoa.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual foi a última falha do seu trabalho em que cada parte "estava funcionando"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o painel abriu, a carga terminou sem erro e o arquivo do parceiro veio, só que com metade das linhas. Todo mundo olhou a própria parte e disse que estava certo. O defeito estava no envio, entre duas partes, e ninguém era responsável por ele.</p></details></li>
+<li>Que sistema seu tem uma máquina só, e tudo bem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o servidor de testes. Se parar, perde-se uma manhã. Reconhecer isso evita gastar com cópias onde elas não fazem falta, e libera o dinheiro para o banco de vendas.</p></details></li>
+<li>De qual serviço contratado você depende sem saber o que ele promete?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o armazenamento onde ficam as cópias de segurança. Ninguém leu quanto tempo um arquivo apagado pode ser recuperado. É uma página de documentação e cinco minutos.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>, 2ª edição (O'Reilly, 2026). Os capítulos 6 a 10 são a referência principal do tema.</li>
+<li><span class="tp">Livro</span>Roberto Vitillo, <a href="https://understandingdistributed.systems/"><em>Understanding Distributed Systems</em></a>, 2ª edição (2022). Mais curto e mais fácil, bom para uma primeira leitura.</li>
+<li><span class="tp">Curso</span>Martin Kleppmann, <a href="https://www.youtube.com/playlist?list=PLeKd45zvjcDFUEv_ohr_HdUFe97RItdiB">aulas de sistemas distribuídos em Cambridge</a>, em vídeo, sobre relógios, replicação e consenso.</li>
+<li><span class="tp">Curso</span><a href="https://www.youtube.com/playlist?list=PLrw6a1wE39_tb2fErI4-WkMbsvGQk9_UB">MIT 6.824, <em>Distributed Systems</em></a>, turma de 2020, em vídeo. Para depois das aulas daqui.</li>
+<li><span class="tp">Documentação</span>PostgreSQL, <a href="https://www.postgresql.org/docs/current/high-availability.html">alta disponibilidade e replicação</a>, usada nos testes do tema.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm das aulas do tema, medidos por este site em bancos PostgreSQL e nos dados da Aurora. As cinco perguntas da terceira seção também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

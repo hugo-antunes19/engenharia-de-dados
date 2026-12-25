@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consenso</title>
+<meta name="description" content="Como várias máquinas concordam sobre quem manda mesmo quando algumas param, por que os grupos têm número ímpar, como funciona o Raft em quatro quadros e quando um cadeado num banco comum resolve, com a carga das 2h da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#decisao">Uma decisão só</a></li>
+    <li><a href="#maioria">A regra da maioria</a></li>
+    <li><a href="#raft">Raft em quatro quadros</a></li>
+    <li><a href="#pronto">Onde isso já está pronto</a></li>
+    <li><a href="#cadeado">Um cadeado com prazo</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas distribuídos · quem manda agora</div>
+<h1>Consenso</h1>
+<p class="lead">Duas máquinas acham que são a principal. As duas aceitam pedidos, dão os mesmos números a clientes diferentes e nenhuma está com defeito. Só faltou combinar quem mandava. Esta aula explica como um grupo de máquinas chega a uma decisão única, quanto isso custa e quando dá para resolver com algo bem mais simples.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="decisao">Uma decisão que ninguém pode contradizer</h2>
+<p><strong>Consenso</strong> é fazer várias máquinas concordarem sobre um valor, de modo que a decisão, uma vez tomada, não mude, mesmo que algumas parem no meio. O valor pode ser "a máquina B é a líder" ou "a próxima gravação da lista é esta".</p>
+<p>Parece fácil: cada uma vota, e ganha a mais votada. A dificuldade vem da aula de <a href="../falhas-e-relogios/">falhas e relógios</a>. Um voto pode se perder. Uma máquina pode votar, congelar e voltar achando que nada mudou. E ninguém sabe se a que não respondeu parou ou está do outro lado de uma rede cortada, votando em outra.</p>
+<p>O que acontece sem acordo é fácil de mostrar. Pegamos dois bancos, um líder e sua réplica, promovemos a réplica e deixamos o antigo no ar. Gravamos 100 pedidos em cada um. Os 100 números de pedido saíram iguais nos dois, e cada número pertencia a clientes diferentes. Desligar um deles depois não resolve, porque os dois têm vendas de verdade. É o <strong>cérebro dividido</strong> (<em>split brain</em>) da aula de <a href="../replicacao/">replicação</a>.</p>
+<h2 id="maioria">A regra da maioria</h2>
+<p>A solução é uma regra curta: <strong>só decide quem consegue o voto de mais da metade do grupo</strong>. Num grupo de cinco, três. Se a rede se parte em dois pedaços, no máximo um deles tem três máquinas. O outro sabe que não tem e para de decidir. Duas maiorias ao mesmo tempo não existem, porque pelo menos uma máquina teria votado nas duas.</p>
+<p>O preço está na mesma frase: o lado menor para. E um grupo que perde a maioria para inteiro, ainda que restem máquinas funcionando.</p>
+<p>Quantas máquinas usar? Suponha que cada uma fique fora do ar 1% do tempo, uns três dias e meio por ano, sem relação entre as falhas:</p>
+<div class="tw"><table>
+<tr><th>Grupo</th><th>Precisam concordar</th><th>Podem parar</th><th>Sem maioria por ano</th></tr>
+<tr><td><strong>1 máquina</strong></td><td>1</td><td>Nenhuma</td><td>88&nbsp;horas</td></tr>
+<tr><td><strong>2 máquinas</strong></td><td>2</td><td>Nenhuma</td><td>174&nbsp;horas</td></tr>
+<tr><td><strong>3 máquinas</strong></td><td>2</td><td>1</td><td>2,6&nbsp;horas</td></tr>
+<tr><td><strong>4 máquinas</strong></td><td>3</td><td>1</td><td>5,2&nbsp;horas</td></tr>
+<tr><td><strong>5 máquinas</strong></td><td>3</td><td>2</td><td>5&nbsp;minutos</td></tr>
+</table></div>
+<p>Duas linhas surpreendem. Com <strong>duas</strong> máquinas, o resultado é pior do que com uma, porque as duas precisam estar de pé. E <strong>quatro</strong> toleram a mesma única falha que três, com mais uma máquina para quebrar. É por isso que os grupos têm três ou cinco. O manual do etcd, um dos programas mais usados para isso, diz que um número par não compra tolerância.</p>
+<p>A conta supõe falhas independentes, e na prática elas vêm juntas: a mesma tomada, a mesma atualização às 3h, a mesma pessoa digitando no terminal errado. Pôr as três no mesmo armário desfaz boa parte do ganho.</p>
+<h3>Dois prédios não bastam</h3>
+<p>O mesmo raciocínio vale para lugares. Com quatro máquinas em dois prédios, duas em cada, a queda de um deixa metade dos votos no outro. Metade não é maioria, e tudo para, com o prédio bom funcionando. Pôr três num e duas no outro só escolhe qual queda será fatal.</p>
+<p>A saída é um terceiro lugar, mesmo que pequeno. Ele pode ter só uma <strong>testemunha</strong> (<em>witness</em>), que vota e não guarda os dados. Nos clusters do Windows Server, por exemplo, ela pode ser um arquivo num armazenamento de nuvem. É também por isso que as regiões dos grandes provedores costumam ter três zonas ou mais.</p>
+<h2 id="raft">Raft em quatro quadros</h2>
+<p>O algoritmo de consenso mais ensinado hoje é o <strong>Raft</strong>, publicado por Diego Ongaro e John Ousterhout em 2014 com o objetivo declarado de ser fácil de entender. O anterior, o Paxos, faz o mesmo e tem fama de difícil.</p>
+<p>O Raft mantém uma lista de comandos igual em todas as máquinas. Uma delas é a líder e só ela acrescenta itens. O tempo é dividido em <strong>mandatos</strong> (<em>terms</em>) numerados, e cada mandato tem no máximo uma líder:</p>
+<figure class="fig quadros" aria-label="Raft com três máquinas: uma líder para, outra é eleita, e a antiga volta sem poder">
+<div class="palco">
+<div><p class="raia">1. Funcionamento normal</p>
+<div class="leque" style="--n:2"><div class="caixa verde"><b>A, líder</b>mandato 1</div><div class="caixa"><b>B</b>segue A</div><div class="caixa"><b>C</b>segue A</div></div>
+
+<p>A manda sinais de vida a cada poucos milissegundos. Um item só vale depois que a maioria o gravou: A e mais uma.</p></div>
+<div><p class="raia">2. A líder some</p>
+<div class="leque" style="--n:2"><div class="caixa ambar"><b>A</b>sem resposta</div><div class="caixa"><b>B</b>cansou de esperar</div><div class="caixa"><b>C</b>ainda espera</div></div>
+
+<p>Cada máquina espera um tempo sorteado. O de B acaba primeiro, e ela se candidata ao mandato 2.</p></div>
+<div><p class="raia">3. Nova eleição</p>
+<div class="leque" style="--n:2"><div class="caixa verde"><b>B, líder</b>mandato 2</div><div class="caixa ambar"><b>A</b>sem resposta</div><div class="caixa verde"><b>C</b>votou em B</div></div>
+
+<p>São dois votos em três, contando o da própria B. C só vota se a lista de B não estiver atrás da sua.</p></div>
+<div><p class="raia">4. A antiga volta</p>
+<div class="leque" style="--n:2"><div class="caixa verde"><b>B, líder</b>mandato 2</div><div class="caixa"><b>A</b>vê o mandato 2 e obedece</div><div class="caixa"><b>C</b>segue B</div></div>
+
+<p>A ainda achava que mandava. O número do mandato mostra que o dela é velho.</p></div>
+</div>
+<figcaption>O tempo de espera sorteado evita que B e C se candidatem juntas e dividam os votos.</figcaption>
+</figure>
+
+<p>Três detalhes sustentam o resto. Um item só é confirmado quando a maioria o tem em disco, então qualquer maioria futura inclui alguém que o conhece. Uma candidata com a lista incompleta não consegue os votos. E toda mensagem leva o número do mandato, de modo que a ordem de uma líder antiga é recusada na hora.</p>
+<p>Até trocar uma máquina do grupo é uma decisão votada. Tira-se uma, confirma-se, põe-se a nova. Quem troca duas de uma vez num grupo de três pode deixar a maioria nas mãos de máquinas vazias.</p>
+<p>Cada gravação espera a resposta da maioria, então o grupo é tão rápido quanto a rede entre suas máquinas. Por isso ele costuma ficar numa região só e guardar pouca coisa: configurações, cadeados, a lista de quem está vivo. Os dados grandes ficam em outro lugar.</p>
+<h3>O que o consenso não faz</h3>
+<p>Ele não aumenta a capacidade de gravar. Toda gravação passa pela líder e é copiada para a maioria, então cinco máquinas gravam um pouco mais devagar que três. Para gravar mais, divide-se o dado, e cada <a href="../particionamento/">partição</a> ganha o próprio grupo.</p>
+<p>Ele também supõe máquinas honestas, que param ou demoram, mas não mentem. Uma rede em que participantes desconhecidos podem trapacear, como a de uma criptomoeda, precisa de outra família de algoritmos, bem mais cara. Dentro de uma empresa, isso quase nunca faz falta.</p>
+<h2 id="pronto">Onde isso já está pronto</h2>
+<p>Escrever um algoritmo desses é trabalho para especialistas e anos de testes. O comum é usar um produto que já o traz por dentro:</p>
+<ul>
+<li><strong>etcd</strong>, que guarda o estado do Kubernetes, usa Raft.</li>
+<li><strong>Kafka</strong> usou por anos um programa separado, o ZooKeeper. Desde a versão 4.0, de março de 2025, cuida disso sozinho, com um protocolo baseado no Raft.</li>
+<li><strong>Bancos distribuídos</strong> usam um grupo de consenso para cada pedaço dos dados. O Spanner, do Google, é o exemplo mais descrito.</li>
+<li><strong>Bancos gerenciados</strong> na nuvem escolhem a nova principal por você. O cadastro de quem manda fica com o provedor.</li>
+</ul>
+<p>Quem trabalha com dados raramente administra um desses de perto. O que chega até você é a conta: um cluster que pede três máquinas "de controle" além das que trabalham, e que para se duas delas forem desligadas para economizar no fim de semana.</p>
+<h2 id="cadeado">Um cadeado com prazo</h2>
+<p>Muita coisa que parece pedir consenso pede só que <strong>uma</strong> máquina por vez faça uma tarefa. Se já existe um banco de dados confiável, ele serve de árbitro.</p>
+<p>O jeito mais simples é o cadeado do próprio banco. No PostgreSQL, <code>SELECT pg_<wbr>try_<wbr>advisory_<wbr>lock(42)</code> devolve verdadeiro para o primeiro programa e falso para os outros. Se o dono cair e a conexão fechar, o banco solta o cadeado sozinho. No teste, foi o que aconteceu.</p>
+<p>Ele não cobre a máquina que congelou sem cair. Para isso existe a <strong>concessão</strong> (<em>lease</em>), um cadeado com prazo. O dono renova enquanto trabalha. Se parar de renovar, outro pode pegar:</p>
+<pre class="trace"><span class="k">UPDATE</span> dono_da_carga
+<span class="k">SET</span> dono = 'maquina-2',
+    vale_ate = now()
+             + interval '5 minutes',
+    senha = senha + 1
+<span class="k">WHERE</span> tarefa = 'carga'
+  <span class="k">AND</span> vale_ate &lt; now()
+<span class="k">RETURNING</span> senha;</pre>
+
+<p>Se a consulta devolve uma linha, o cadeado é seu. Se não devolve nada, outro o tem. O banco garante que duas máquinas não consigam ao mesmo tempo.</p>
+<p>Sobra um buraco. A máquina 1 pega a concessão, congela por seis minutos e volta. O prazo venceu, a máquina 2 já está trabalhando, e a 1 segue gravando de onde parou, sem saber. O prazo sozinho não a impede. É para isso que serve a <code>senha</code>, um número que cresce a cada nova dona (<em>fencing token</em>). O destino recusa quem chega com senha menor que a última vista:</p>
+<pre class="trace"><span class="k">INSERT</span> <span class="k">INTO</span> resultado
+  (dia, total, senha)
+<span class="k">VALUES</span> ('2026-01-15', 9120.00, 1)
+<span class="k">ON</span> <span class="k">CONFLICT</span> (dia) <span class="k">DO</span> <span class="k">UPDATE</span>
+<span class="k">SET</span> total = excluded.total,
+    senha = excluded.senha
+<span class="k">WHERE</span> excluded.senha
+      &gt;= resultado.senha;
+<span class="c">-- INSERT 0 0: a senha 2 já gravou</span></pre>
+
+<p>No nosso teste, a máquina 1 tentou gravar com a senha 1 depois que a 2 já tinha gravado com a 2. O banco respondeu que nenhuma linha mudou. Martin Kleppmann descreveu essa armadilha em 2016 e resume bem quando se preocupar: se o cadeado serve para evitar trabalho repetido, um erro raro é tolerável. Se serve para evitar dado errado, a senha é obrigatória.</p>
+<div class="nota"><b>Antes de montar um cadeado, veja se a tarefa pode rodar duas vezes sem estrago.</b> Uma carga que apaga o dia e grava de novo, na mesma transação, dá o mesmo resultado com uma ou duas máquinas. O cadeado vira economia, e um defeito nele deixa de ser grave. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: duas máquinas para a carga</h2>
+<p>A carga das 2h da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, <a href="../../../aurora/#madrugada">falhou 54 vezes em 2025</a>, e só Nelson sabe reiniciá-la. Uma ideia natural é ter uma segunda máquina pronta: se a primeira falhar, a segunda assume. Com ela vem a pergunta desta aula. Como a segunda sabe que a primeira falhou?</p>
+<p>Se ela decidir por conta própria, um dia as duas vão rodar. O estrago depende da carga. Se ela acrescenta linhas à tabela de relatórios, duas execuções dobram o faturamento do dia, e Otávio, o diretor financeiro, vê vendas que não existem.</p>
+<p>As opções, da mais simples à mais cara:</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>O que resolve</th><th>O que custa</th></tr>
+<tr><td><strong>Tentar de novo na mesma máquina, com alerta</strong></td><td>Falhas passageiras</td><td>Um dia de trabalho</td></tr>
+<tr><td><strong>Segunda máquina com concessão no banco</strong></td><td>A máquina que quebrou</td><td>Outra máquina e código para testar</td></tr>
+<tr><td><strong>Serviço gerenciado de agendamento</strong></td><td>O mesmo, sem código de cadeado</td><td>Mensalidade e aprendizado</td></tr>
+<tr><td><strong>Grupo de três máquinas com etcd</strong></td><td>Nada que as outras não resolvam aqui</td><td>Três servidores para cuidar</td></tr>
+</table></div>
+<p><strong>A decisão é a primeira.</strong> As falhas de 2025 têm outra causa mais provável do que a máquina: arquivo com formato novo, ERP ocupado, senha trocada. Uma segunda máquina tropeçaria no mesmo arquivo. O que falta é tentar de novo, avisar alguém e qualquer pessoa conseguir reiniciar.</p>
+<p>Antes disso, vem a mudança que torna o resto seguro: fazer a carga substituir o dia, em vez de acrescentar. Feito isso, rodar duas vezes deixa de ser perigoso, por engano de máquina ou de gente.</p>
+<p>O custo dessa decisão é ficar sem carga se a máquina queimar. Trocar o servidor levaria um dia, e nesse dia o painel mostraria a véspera. Se a empresa passar a depender do painel hora a hora, o serviço gerenciado entra na conversa. O grupo de três fica fora: seria mais uma coisa que só uma pessoa sabe reiniciar.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Consenso é o acordo que não muda depois de tomado, mesmo com máquinas parando no meio.</li>
+<li>Só decide quem tem mais da metade do grupo. O lado menor de uma rede partida para.</li>
+<li>Três máquinas toleram uma falha, cinco toleram duas. Duas são piores que uma, e quatro não ajudam mais que três.</li>
+<li>O Raft elege uma líder por mandato, confirma com a maioria e recusa ordens de mandatos antigos.</li>
+<li>Para uma tarefa por vez, uma concessão no banco com senha crescente costuma bastar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um grupo de cinco máquinas foi dividido por uma falha de rede: três de um lado, duas do outro. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>Os dois lados elegem uma líder e continuam.</span><small>As duas do lado menor não chegam a três votos. Nenhuma líder sai de lá.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O lado com três continua, e o lado com dois para de aceitar gravações.</span><small>Três é mais da metade de cinco. Quando a rede voltar, as duas copiam o que perderam.</small></label>
+<label><input type="radio" name="e1"><span>Tudo para até a rede voltar.</span><small>Só pararia se nenhum lado tivesse maioria, como numa divisão em dois, dois e um.</small></label>
+<label><input type="radio" name="e1"><span>O lado que tinha a líder continua, seja qual for o tamanho.</span><small>Uma líder com dois votos não consegue confirmar nada. Se as outras três elegerem uma nova, a antiga perde o posto.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma empresa quer aumentar a tolerância a falhas do seu grupo de três máquinas e propõe comprar mais uma. O que você diz?</legend>
+<label><input type="radio" name="e2"><span>Boa ideia: quatro toleram duas falhas.</span><small>Com quatro, a maioria é três. Se duas pararem, sobram duas.</small></label>
+<label><input type="radio" name="e2"><span>Não muda nada, nem para melhor nem para pior.</span><small>Fica um pouco pior: há mais uma máquina que pode falhar, e a tolerância é a mesma.</small></label>
+<label><input type="radio" name="e2"><span>É melhor voltar para duas.</span><small>Com duas, qualquer falha para o grupo.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Compre duas ou nenhuma.</span><small>Cinco toleram duas falhas. Quatro toleram uma, como as três de hoje.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. No Raft, a líder antiga volta depois de dez minutos fora e tenta gravar. Por que a gravação não é aceita?</legend>
+<label><input type="radio" name="e3"><span>Porque o endereço dela foi bloqueado.</span><small>Nada no algoritmo bloqueia endereços. Ela continua no grupo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque a mensagem leva um número de mandato menor que o atual.</span><small>As outras respondem com o mandato novo, e a antiga passa a seguir a líder eleita.</small></label>
+<label><input type="radio" name="e3"><span>Porque o relógio dela está atrasado.</span><small>O Raft não compara horários de máquinas diferentes para decidir quem manda.</small></label>
+<label><input type="radio" name="e3"><span>Porque a lista dela foi apagada ao reiniciar.</span><small>A lista fica em disco. O que falta a ela são os itens dos últimos dez minutos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma tarefa usa uma concessão de cinco minutos. A dona congela por oito minutos e volta no meio da gravação. O que impede o estrago?</legend>
+<label><input type="radio" name="e4"><span>O prazo vencido.</span><small>Ela não sabe que venceu. Se checar o prazo e congelar logo depois da checagem, o problema é o mesmo.</small></label>
+<label><input type="radio" name="e4"><span>Um prazo maior, de meia hora.</span><small>Diminui a chance e aumenta o tempo parado quando a dona morre de verdade.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O destino recusar gravações com a senha antiga.</span><small>A nova dona recebeu um número maior. O destino compara e rejeita a atrasada, sem depender de relógio.</small></label>
+<label><input type="radio" name="e4"><span>O sistema operacional, que encerra programas congelados.</span><small>Pode até acontecer, mas ninguém garante que seja antes da gravação.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Faça a conta da maioria.</strong> Escreva uma função que calcule por quantas horas por ano um grupo de <em>n</em> máquinas fica sem maioria, se cada uma fica fora do ar uma fração <em>f</em> do tempo, de forma independente. Compare 3 e 5 máquinas com <em>f</em> de 1% e de 5%.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from math import comb
+
+def horas_sem_maioria(n, f):
+    maioria = n // 2 + 1
+    com = sum(
+        comb(n, k)
+        * (1 - f) ** k * f ** (n - k)
+        for k in range(maioria, n + 1)
+    )
+    return (1 - com) * 365 * 24
+
+for f in (0.01, 0.05):
+    for n in (1, 3, 5):
+        h = horas_sem_maioria(n, f)
+        print(f, n, round(h, 2))
+<span class="c"># 0.01 1 87.6</span>
+<span class="c"># 0.01 3 2.61</span>
+<span class="c"># 0.01 5 0.09</span>
+<span class="c"># 0.05 1 438.0</span>
+<span class="c"># 0.05 3 63.51</span>
+<span class="c"># 0.05 5 10.15</span></pre>
+
+<p>A função soma a chance de haver pelo menos a maioria de pé. Com máquinas ruins, que ficam 5% do tempo fora, cinco delas dão um grupo que para 10&nbsp;horas por ano, melhor do que uma máquina boa.</p>
+<p>A conta esconde a suposição de que as falhas são independentes. Se uma vez por ano alguém desliga a sala inteira por quatro horas, essas quatro horas entram em todas as linhas, e a diferença entre 3 e 5 quase some.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Precisa de consenso?</strong> Para cada situação, diga se você usaria um grupo de consenso, um cadeado no banco ou nada: a) dois servidores do site, e só um deve mandar o e-mail diário; b) dez programas processando arquivos, cada arquivo uma vez; c) escolher qual cópia do banco de vendas assume se a principal cair; d) uma consulta de relatório que roda em duas máquinas por engano.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>a) Cadeado no banco</strong>, ou uma tabela com a data do último envio e chave única no dia. Quem conseguir inserir a linha manda o e-mail. O pior erro possível é um e-mail repetido.</p>
+<p><strong>b) Nenhum grupo.</strong> Uma tabela com os arquivos a processar, em que cada programa marca o seu, já distribui o trabalho. Se dois pegarem o mesmo por azar, a gravação por substituição evita a duplicata.</p>
+<p><strong>c) Consenso, pronto.</strong> Aqui um engano cria dois bancos de vendas. Use o que o serviço gerenciado oferece ou uma ferramenta de troca automática conhecida, e não um script próprio.</p>
+<p><strong>d) Nada.</strong> Relatório só lê. Rodar duas vezes gasta um pouco de máquina.</p>
+<p>A pergunta que separa os casos é o que acontece se dois fizerem ao mesmo tempo. Quanto mais caro o estrago, mais forte a garantia.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que tarefa do seu trabalho não pode rodar em dois lugares ao mesmo tempo? O que garante isso hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a emissão de cobranças. O que garante é ela estar instalada num servidor só. No dia em que alguém copiar esse servidor para testes, com a tarefa ligada, os clientes receberão duas. Uma chave única por cliente e mês impediria.</p></details></li>
+<li>Algum sistema seu tem duas máquinas "para não cair"? O que acontece quando elas deixam de se ver?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: dois servidores de arquivos em espelho. Ninguém sabe a resposta. O fornecedor diz que o segundo assume, e nada na documentação fala do caso em que os dois estão vivos. Vale perguntar por escrito.</p></details></li>
+<li>Se uma automação sua fosse executada duas vezes hoje à noite, amanhã alguém notaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a que soma vendas notaria, porque o total dobraria. A que manda arquivos ao contador, só quando ele ligasse. A segunda é a mais urgente de tornar segura.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Diego Ongaro e John Ousterhout, <a href="https://raft.github.io/raft.pdf"><em>In Search of an Understandable Consensus Algorithm</em></a> (2014), o artigo do Raft. O site <a href="https://raft.github.io/">raft.github.io</a> tem uma animação para mexer.</li>
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>, 2ª edição (O'Reilly, 2026), capítulo 10, "Consistency and Consensus".</li>
+<li><span class="tp">Livro</span>Alex Petrov, <a href="https://www.oreilly.com/library/view/database-internals/9781492040330/"><em>Database Internals</em></a> (O'Reilly, 2019), capítulos 10, "Leader Election", e 14, "Consensus".</li>
+<li><span class="tp">Artigo</span>Martin Kleppmann, <a href="https://martin.kleppmann.com/2016/02/08/how-to-do-distributed-locking.html"><em>How to do distributed locking</em></a> (2016), sobre a senha que cresce.</li>
+<li><span class="tp">Documentação</span>etcd, <a href="https://etcd.io/docs/v3.5/faq/">perguntas frequentes</a>, com a tabela de tamanhos de grupo, e Microsoft, <a href="https://learn.microsoft.com/en-us/windows-server/failover-clustering/deploy-cloud-witness">testemunha na nuvem</a>, com a conta dos dois prédios.</li>
+<li><span class="tp">Documentação</span>PostgreSQL, <a href="https://www.postgresql.org/docs/current/explicit-locking.html">cadeados consultivos</a>, e Apache Kafka, <a href="https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/">anúncio da versão 4.0</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O teste dos dois líderes e o do cadeado foram feitos em bancos PostgreSQL 16. As contas de disponibilidade supõem falhas independentes. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas distribuídos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

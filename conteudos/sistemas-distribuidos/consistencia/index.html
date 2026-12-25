@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consistência e CAP</title>
+<meta name="description" content="O que esperar de uma leitura quando as cópias ainda não concordam, os níveis de garantia em linguagem comum, o que o teorema CAP diz de verdade e por que copiar duas tabelas em momentos diferentes estraga um relatório, com os dados da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#palavra">Uma palavra, três sentidos</a></li>
+    <li><a href="#niveis">Do mais forte ao mais fraco</a></li>
+    <li><a href="#cap">CAP, sem a lenda</a></li>
+    <li><a href="#quorum">Contar respostas</a></li>
+    <li><a href="#dados">Para quem trabalha com dados</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas distribuídos · o que uma leitura promete</div>
+<h1>Consistência e CAP</h1>
+<p class="lead">Você atualiza a página e o pedido aparece. Atualiza de novo e ele sumiu. Mais uma vez, e está lá. Nada foi apagado: cada clique leu uma cópia diferente. Esta aula explica que promessas um sistema com cópias pode fazer sobre uma leitura, quanto cada uma custa e como conviver com a mais fraca.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="palavra">Uma palavra, três sentidos</h2>
+<p>"Consistência" aparece em três conversas, com significados que não têm relação entre si:</p>
+<div class="tw"><table>
+<tr><th>Onde aparece</th><th>O que quer dizer</th></tr>
+<tr><td><strong>Em <a href="../../internos-de-bancos/transacoes-concorrencia-recuperacao/">ACID</a></strong></td><td>A transação leva o banco de um estado válido a outro, com as regras respeitadas</td></tr>
+<tr><td><strong>Em sistemas com cópias</strong></td><td>O que uma leitura pode devolver enquanto as cópias não concordam</td></tr>
+<tr><td><strong>Em qualidade de dados</strong></td><td>O mesmo fato tem o mesmo valor em todas as tabelas</td></tr>
+</table></div>
+<p>Esta aula trata da segunda. A terceira está em <a href="../../qualidade/#dimensoes-da-qualidade">Dimensões da qualidade</a>. Quando alguém disser que um banco "é consistente", pergunte em qual dos sentidos.</p>
+<p>O problema só existe porque há mais de uma cópia. Com uma máquina, a leitura devolve a última gravação, e pronto. Com três, uma gravação chega a cada uma num momento, e durante esse intervalo a resposta depende de quem foi perguntado.</p>
+<h2 id="niveis">Do mais forte ao mais fraco</h2>
+<p>Os níveis de garantia têm nomes difíceis e ideias simples. Do mais exigente ao menos:</p>
+<div class="def"><strong>Linearizável</strong> (<em>linearizable</em>, ou consistência forte): o sistema se comporta como se houvesse uma cópia só. Depois que uma gravação termina, toda leitura, de qualquer pessoa, em qualquer cópia, mostra esse valor ou um mais novo.</div>
+
+<div class="def"><strong>Leia o que você gravou</strong> (<em>read your writes</em>): quem gravou vê a própria gravação. Os outros podem ver o valor antigo por um tempo.</div>
+
+<div class="def"><strong>Leitura que não volta atrás</strong> (<em>monotonic reads</em>): depois de ver um valor, a mesma pessoa nunca vê um mais antigo que ele.</div>
+
+<div class="def"><strong>Eventual</strong> (<em>eventual consistency</em>): se as gravações pararem, todas as cópias acabam iguais. Não diz quando, nem o que aparece até lá.</div>
+
+<p>A palavra inglesa <em>eventual</em> engana quem lê em português. Ela significa "por fim", "no final", e não "de vez em quando".</p>
+<p>O segundo e o terceiro níveis são os que mais evitam reclamação, e custam pouco. A sequência abaixo mostra a falta do terceiro:</p>
+<figure class="fig quadros" aria-label="Leituras seguidas em réplicas com atrasos diferentes: o pedido aparece, some e volta">
+<div class="palco">
+<div><p class="raia">1. A gravação chega a uma réplica</p>
+<div class="leque" style="--n:2"><div class="caixa verde"><b>Líder</b>pedido 101 gravado</div><div class="caixa verde"><b>Réplica 1</b>tem o 101</div><div class="caixa"><b>Réplica 2</b>ainda no 100</div></div>
+
+<p>A réplica 2 está alguns segundos atrás.</p></div>
+<div><p class="raia">2. Primeira leitura</p>
+<div class="fluxo"><div class="caixa"><b>Você</b>abre a lista</div><div class="caixa verde" data-passo="lê"><b>Réplica 1</b>mostra o 101</div></div>
+
+<p>O pedido está lá.</p></div>
+<div><p class="raia">3. Segunda leitura</p>
+<div class="fluxo"><div class="caixa"><b>Você</b>atualiza a página</div><div class="caixa ambar" data-passo="lê"><b>Réplica 2</b>mostra até o 100</div></div>
+
+<p>O pedido sumiu. Para você, o tempo andou para trás.</p></div>
+<div><p class="raia">4. Terceira leitura</p>
+<div class="fluxo"><div class="caixa"><b>Você</b>atualiza de novo</div><div class="caixa verde" data-passo="lê"><b>Réplica 2</b>já tem o 101</div></div>
+
+<p>A réplica alcançou, e ele voltou.</p></div>
+</div>
+<figcaption>Mandar a mesma pessoa sempre à mesma réplica já evita o vaivém.</figcaption>
+</figure>
+
+<p>Há um incômodo parecido entre registros diferentes. Alguém pergunta num comentário, outra pessoa responde, e a sua réplica recebe a resposta primeiro. Você lê "sim, às 15h" sem ver a que pergunta. A garantia que evita isso se chama <strong>ordem causal</strong>: se uma gravação dependeu de outra, ninguém vê a segunda sem ver a primeira. Em dados, o caso típico é o item que chega antes do pedido a que pertence, e a carga que o recusa por não achar o cadastro.</p>
+<p>O que cada nível exige do sistema também muda. A leitura que não volta atrás se resolve escolhendo a réplica pela pessoa. "Leia o que gravou" pede lembrar quem gravou há pouco. O nível linearizável obriga as cópias a conversar antes de responder, e é nele que a rede passa a mandar.</p>
+<h2 id="cap">CAP, sem a lenda</h2>
+<p>O teorema CAP é a parte mais citada deste assunto e a mais mal contada. A versão popular diz "consistência, disponibilidade e tolerância à partição: escolha duas". Quem propôs a ideia, Eric Brewer, escreveu em 2012 que o "duas de três" engana.</p>
+<p>O que o teorema afirma é mais estreito. <strong>Partição</strong>, aqui, é uma falha de rede que divide as máquinas em dois grupos que não se falam (nada a ver com a <a href="../particionamento/">partição de uma tabela</a>). Enquanto ela dura, cada grupo tem duas opções diante de um pedido:</p>
+
+<div class="duo">
+<div><b>Responder com o que tem</b>O sistema continua no ar dos dois lados. Os valores podem divergir, e alguém terá de acertar depois.</div>
+<div><b>Recusar ou esperar</b>Ninguém vê um valor errado. Parte das pessoas não consegue trabalhar até a rede voltar.</div>
+</div>
+
+<p>Ninguém escolhe se haverá partição, porque a rede falha quando quer. E, sem partição, dá para ter as duas outras coisas. Brewer resume assim o conselho prático: detectar a divisão, limitar as operações perigosas enquanto ela durar e acertar as diferenças no fim.</p>
+<p>Martin Kleppmann foi além num texto de 2015: pediu que se parasse de chamar bancos de "CP" ou "AP". As definições do teorema são tão estritas que muito banco conhecido não cabe em nenhuma das duas letras. Um banco com um líder e réplicas de leitura, por exemplo, não é linearizável nas réplicas nem totalmente disponível se o líder sumir.</p>
+<h3>A escolha de todo dia</h3>
+<p>Partições são raras. A escolha que acontece em cada gravação é outra, e Daniel Abadi deu nome a ela em 2012, com a sigla <strong>PACELC</strong>: se há partição, escolha entre disponibilidade e consistência; senão, escolha entre latência (tempo de resposta) e consistência. Esperar que as cópias concordem demora, mesmo com a rede boa. É por isso que tanto sistema lê de uma cópia próxima e aceita um pouco de atraso.</p>
+<h2 id="quorum">Contar respostas</h2>
+<p>Bancos sem líder deixam você regular isso em cada operação. Com três cópias, dá para escolher de quantas esperar resposta ao gravar e ao ler. Se a gravação espera por duas e a leitura consulta duas, pelo menos uma das consultadas tem o valor novo, porque duas mais duas passam de três. O grupo mínimo de respostas se chama <strong>quórum</strong> (<em>quorum</em>), e a regra é: gravações mais leituras maior que o número de cópias.</p>
+<p>Simulamos 100&nbsp;mil gravações, cada uma seguida de uma leitura imediata, com atrasos sorteados na rede:</p>
+<div class="tw"><table>
+<tr><th>Espera ao gravar</th><th>Consulta ao ler</th><th>Leituras com valor antigo</th></tr>
+<tr><td><strong>1 de 3</strong></td><td>1 de 3</td><td>50%</td></tr>
+<tr><td><strong>1 de 3</strong></td><td>2 de 3</td><td>13%</td></tr>
+<tr><td><strong>2 de 3</strong></td><td>1 de 3</td><td>25%</td></tr>
+<tr><td><strong>2 de 3</strong></td><td>2 de 3</td><td>Nenhuma</td></tr>
+<tr><td><strong>3 de 3</strong></td><td>1 de 3</td><td>Nenhuma</td></tr>
+</table></div>
+<p>A primeira linha é a mais rápida, e metade das leituras vem velha. O número assusta porque a leitura vem logo depois da gravação. Meio segundo mais tarde, quase todas estariam certas.</p>
+<p>A última linha não erra, e qualquer máquina parada impede a gravação. A quarta é a preferida de muita gente: tolera uma máquina fora do ar e não devolve valor antigo neste teste. Em condições reais ainda há casos de borda, como duas gravações ao mesmo tempo ou uma que falhou pela metade, e os livros recomendam não tratar o quórum como garantia de consistência forte.</p>
+<h3>O que alguns produtos prometem</h3>
+<p>A garantia padrão quase nunca é a mais forte, e em geral dá para pedir outra em cada leitura:</p>
+<div class="tw"><table>
+<tr><th>Produto</th><th>Sem mexer em nada</th><th>O que dá para pedir</th></tr>
+<tr><td><strong>DynamoDB</strong></td><td>Eventual</td><td>Leitura forte, pelo dobro do preço</td></tr>
+<tr><td><strong>Azure Cosmos DB</strong></td><td>Cada um lê o que gravou</td><td>Quatro outros níveis, do forte ao eventual</td></tr>
+<tr><td><strong>MongoDB</strong></td><td>Grava na maioria, lê sem conferir</td><td>Sessão em que se lê o que se gravou</td></tr>
+<tr><td><strong>Réplica do PostgreSQL</strong></td><td>Eventual, sem prazo</td><td>Esperar a réplica aplicar cada gravação</td></tr>
+<tr><td><strong>Amazon S3</strong></td><td>Forte</td><td>Não há o que pedir</td></tr>
+</table></div>
+<p>Dois avisos de quem leu os manuais. No DynamoDB, a leitura forte vale para a tabela e não vale para os índices globais, e quem consulta por um índice desses recebe um erro se pedir. No MongoDB, a sessão só garante algo se a gravação e a leitura forem configuradas para esperar a maioria.</p>
+<h2 id="dados">O que isso muda para quem trabalha com dados</h2>
+<p>Durante anos, um programa que gravasse um arquivo no S3, da AWS, e listasse a pasta em seguida podia não vê-lo. Ferramentas inteiras foram criadas para contornar isso. Em 1º de dezembro de 2020, a AWS anunciou consistência forte para leituras e listagens, sem custo extra. Muito texto antigo ainda ensina a esperar alguns segundos depois de gravar. No S3, não é mais preciso.</p>
+<p>Em cargas, a pergunta importante raramente é sobre uma linha. É sobre <strong>várias tabelas vistas no mesmo instante</strong>. Se a carga copia os pedidos às 2h00 e as notas às 2h20, tudo o que aconteceu nesses vinte minutos aparece em uma cópia e falta na outra. Cada tabela está certa, e as duas juntas descrevem uma empresa que nunca existiu.</p>
+<p>O remédio dentro de um banco é ler todas na mesma transação, com uma <strong>foto</strong> (<em>snapshot</em>) do início:</p>
+<pre class="trace"><span class="k">BEGIN</span> ISOLATION LEVEL
+  REPEATABLE READ READ ONLY;
+<span class="k">SELECT</span> * <span class="k">FROM</span> pedidos;
+<span class="k">SELECT</span> * <span class="k">FROM</span> notas;
+<span class="k">COMMIT</span>;</pre>
+
+<p>No PostgreSQL, os dois comandos enxergam o banco como ele estava no primeiro. A explicação de como isso funciona está em <a href="../../internos-de-bancos/transacoes-concorrencia-recuperacao/#concorrencia">Concorrência e MVCC</a>. Entre sistemas diferentes essa foto não existe, e o que sobra é combinar um horário de corte: tudo o que aconteceu até a meia-noite, segundo a data de cada registro.</p>
+<div class="nota"><b>Escreva a promessa junto do dado.</b> "Pode mostrar valores de até cinco minutos atrás" é uma frase que qualquer pessoa entende. "Consistência eventual" faz o leitor acenar com a cabeça e descobrir o significado no dia ruim. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: duas cópias de noites diferentes</h2>
+<p>O plano da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, prevê guardar toda noite uma cópia das tabelas do ERP, uma tabela por vez. Suponha que isso já existisse em abril de 2025, e que nas noites de 22 e 23 a cópia dos pedidos falhasse e a das notas funcionasse. Quem montasse um relatório no dia 24 teria pedidos até o dia 21 e notas até o dia 23.</p>
+<p>O faturamento por cidade precisa das duas: o valor está na nota, e o cliente está no pedido. No <a href="../../../aurora/#banco">banco para baixar</a>, com a região Serra em 2025, dá para medir o estrago:</p>
+<div class="tw"><table>
+<tr><th>Notas emitidas até 23 de abril</th><th>Notas</th><th>Valor</th></tr>
+<tr><td><strong>Só a tabela de notas</strong></td><td>838</td><td>R$&nbsp;662.726,90</td></tr>
+<tr><td><strong>Juntando com os pedidos do dia 21</strong></td><td>811</td><td>R$&nbsp;637.691,64</td></tr>
+<tr><td><strong>Diferença</strong></td><td>27</td><td>R$&nbsp;25.035,26</td></tr>
+</table></div>
+<p>As 27 notas pertencem a pedidos do dia 22, que não estão na cópia velha. A junção as descarta em silêncio, e o relatório sai com R$&nbsp;25&nbsp;mil a menos. Não há erro na tela, só um total menor. É o mesmo tipo de susto da <a href="../../../aurora/#madrugada">carga que falha de madrugada</a>, agora pela metade.</p>
+<p>Três cuidados evitam isso, do mais barato ao mais caro:</p>
+<ul>
+<li><strong>Publicar só o conjunto completo.</strong> As cópias da noite ficam numa pasta provisória, e o relatório passa a usá-la quando todas terminaram. Se uma falhar, ele continua com o conjunto da véspera, inteiro. São poucas linhas de código a mais.</li>
+<li><strong>Mostrar a data do conjunto.</strong> O painel diz "dados até 21 de abril". O número está velho e está certo.</li>
+<li><strong>Ler tudo numa transação.</strong> A foto única elimina a diferença de vinte minutos entre a primeira e a última tabela. De madrugada, com pouca gravação, o ganho é pequeno. Se a carga passar a rodar a cada hora, vira necessário.</li>
+</ul>
+<p>A decisão é adotar os dois primeiros desde o começo. O custo é aceitar que uma falha em uma tabela atrasa todas. Nelson, que cuida do ERP, pode achar exagero segurar as notas por causa dos pedidos. A tabela acima é o argumento.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>"Consistência" tem três sentidos. Em sistemas com cópias, é o que uma leitura pode devolver enquanto elas não concordam.</li>
+<li>Linearizável age como uma cópia só. Eventual promete apenas que as cópias ficarão iguais se as gravações pararem.</li>
+<li>O CAP trata do momento em que a rede se divide: responder com o que tem ou recusar. Sem divisão, a troca é entre rapidez e consistência.</li>
+<li>Com quórum, gravações mais leituras maior que o número de cópias evita a maior parte das leituras velhas.</li>
+<li>Tabelas copiadas em momentos diferentes não combinam entre si. Publique o conjunto completo, com a data dele.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um banco anuncia "consistência eventual". O que ele garante?</legend>
+<label><input type="radio" name="e1"><span>Que de vez em quando a leitura estará certa.</span><small>É a tradução que a palavra parece ter. Em inglês, <em>eventual</em> quer dizer "por fim".</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Que, se as gravações pararem, todas as cópias acabarão iguais.</span><small>É só isso. Ele não informa em quanto tempo, nem o que as leituras mostram até lá.</small></label>
+<label><input type="radio" name="e1"><span>Que a leitura está atrasada em no máximo um segundo.</span><small>Um limite de tempo é uma promessa mais forte. Alguns sistemas a oferecem, com outro nome.</small></label>
+<label><input type="radio" name="e1"><span>Que quem gravou vê a própria gravação.</span><small>Essa garantia tem nome próprio, "leia o que você gravou", e precisa ser pedida à parte.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A rede entre dois centros de dados caiu. Cada um tem uma cópia do estoque. O que o CAP diz sobre este momento?</legend>
+<label><input type="radio" name="e2"><span>Que o sistema perdeu a consistência, a disponibilidade e a tolerância.</span><small>Ele perde uma das duas primeiras, e pode escolher qual.</small></label>
+<label><input type="radio" name="e2"><span>Que é preciso escolher duas das três letras no projeto.</span><small>A versão popular ignora que a partição acontece sem ser escolhida.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Que cada lado precisa escolher entre vender com um número talvez errado e parar de vender.</span><small>É a escolha entre disponibilidade e consistência, e só existe enquanto a rede está dividida.</small></label>
+<label><input type="radio" name="e2"><span>Que o lado com mais máquinas está certo.</span><small>Essa é uma regra de desempate usada em consenso. O teorema não diz quem está certo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Com cinco cópias, uma gravação espera por três respostas. Quantas a leitura precisa consultar para encontrar a gravação mais recente?</legend>
+<label><input type="radio" name="e3"><span>Uma.</span><small>Três mais uma são quatro, menos que cinco. A cópia consultada pode ser uma das duas que faltam receber.</small></label>
+<label><input type="radio" name="e3"><span>Duas.</span><small>Três mais duas são cinco, igual ao total. As duas consultadas podem ser as que ainda não receberam.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Três.</span><small>Três mais três passam de cinco, então ao menos uma das consultadas tem o valor novo.</small></label>
+<label><input type="radio" name="e3"><span>As cinco.</span><small>Funciona, e deixa a leitura presa à máquina mais lenta sem necessidade.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um painel lê de duas réplicas com atrasos diferentes, e o total às vezes diminui de um clique para o outro. Qual é a correção mais simples?</legend>
+<label><input type="radio" name="e4"><span>Trocar o banco por um linearizável.</span><small>Resolve com um custo alto. O incômodo aqui é só o número voltar atrás.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Fazer cada pessoa ler sempre da mesma réplica.</span><small>O total pode estar um pouco atrasado, mas nunca diminui. É a leitura que não volta atrás.</small></label>
+<label><input type="radio" name="e4"><span>Somar os dois resultados e dividir por dois.</span><small>A média de dois totais não é o total em momento nenhum.</small></label>
+<label><input type="radio" name="e4"><span>Ler das duas e mostrar o maior.</span><small>Funciona enquanto o total só cresce. Um cancelamento faz o maior ser o valor velho.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça a diferença no banco da Aurora.</strong> No <a href="../../../aurora/#banco">banco para baixar</a>, escreva a consulta que soma as notas emitidas até 23/04/2025 e a que faz a mesma soma juntando com pedidos feitos só até 21/04/2025. Depois troque a junção para que nenhuma nota suma e apareça quantas ficaram sem pedido.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*), sum(n.valor)
+<span class="k">FROM</span> erp_notas_fiscais <span class="k">AS</span> n
+<span class="k">JOIN</span> erp_pedidos <span class="k">AS</span> p
+  <span class="k">ON</span> p.pedido_id = n.pedido_id
+ <span class="k">AND</span> p.feito_em &lt;= '2025-04-21'
+<span class="k">WHERE</span> n.situacao = 'emitida'
+  <span class="k">AND</span> n.emitida_em &lt;= '2025-04-23';
+<span class="c">-- 811 | 637691.64</span></pre>
+
+<p>Sem a junção, são 838 notas e R$&nbsp;662.726,90. Para enxergar o que falta, use <code>LEFT JOIN</code> e conte as notas sem par:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> notas,
+  sum(p.pedido_id <span class="k">IS</span> <span class="k">NULL</span>) <span class="k">AS</span> sem_par,
+  sum(n.valor) <span class="k">AS</span> total
+<span class="k">FROM</span> erp_notas_fiscais <span class="k">AS</span> n
+<span class="k">LEFT</span> <span class="k">JOIN</span> erp_pedidos <span class="k">AS</span> p
+  <span class="k">ON</span> p.pedido_id = n.pedido_id
+ <span class="k">AND</span> p.feito_em &lt;= '2025-04-21'
+<span class="k">WHERE</span> n.situacao = 'emitida'
+  <span class="k">AND</span> n.emitida_em &lt;= '2025-04-23';
+<span class="c">-- 838 | 27 | 662726.90</span></pre>
+
+<p>O total volta a ficar certo, e a coluna <code>sem_par</code> vira um teste. Se ela for maior que zero, as duas cópias não são da mesma noite, e o relatório não deve ser publicado. A aula de <a href="../../sql/juncoes/">junções</a> explica o <code>LEFT JOIN</code>.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Que promessa cada tela precisa?</strong> Para cada caso, escolha o nível mais fraco que ainda serve: a) o saldo que aparece antes de confirmar um saque; b) o contador de curtidas de uma foto; c) a lista de pedidos do próprio cliente; d) o relatório mensal de vendas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>a) Linearizável.</strong> Um saldo velho autoriza um saque sem dinheiro. Vale esperar as cópias, ou ler sempre do líder.</p>
+<p><strong>b) Eventual.</strong> Ninguém decide nada com a diferença entre 1.203 e 1.207 curtidas.</p>
+<p><strong>c) Leia o que você gravou.</strong> O cliente acabou de comprar e espera ver o pedido. Ele não tem como saber se a lista está dois segundos atrás no que os outros fizeram.</p>
+<p><strong>d) Nenhum desses, isoladamente.</strong> O que importa é que pedidos, notas e devoluções sejam da mesma foto. O relatório pode ter um dia de idade, desde que todas as tabelas tenham a mesma idade.</p>
+<p>Quem responde "forte" para os quatro paga em tempo e em disponibilidade por duas telas que não precisavam.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No seu trabalho, alguma tela mostra um valor antigo logo depois de salvar? Como as pessoas lidam com isso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: no sistema de chamados, o status demora a mudar, e o time aprendeu a apertar F5. Quem é novo salva duas vezes. A correção é ler do banco principal na tela seguinte ao salvamento, e costuma ser uma linha de configuração.</p></details></li>
+<li>Os seus relatórios juntam tabelas copiadas em horários diferentes? O que acontece com uma venda feita no intervalo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a de vendas é copiada às 3h, e a de clientes, às 5h. Um cliente novo das 4h não atrapalha, porque aparece na tabela copiada depois. Se fosse o contrário, a venda dele sumiria da junção. Às vezes basta inverter a ordem das cópias.</p></details></li>
+<li>Se a rede entre os seus sistemas caísse por dez minutos, o que deveria continuar aceitando gravações?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o caixa da loja precisa vender, mesmo sem consultar o estoque central. Emitir nota fiscal pode esperar. A lista mostra que a resposta muda por operação, e que um sistema só pode precisar das duas escolhas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>, 2ª edição (O'Reilly, 2026), capítulo 6, sobre os efeitos do atraso e o quórum, e capítulo 10, "Consistency and Consensus", sobre o que é ser linearizável.</li>
+<li><span class="tp">Livro</span>Alex Petrov, <a href="https://www.oreilly.com/library/view/database-internals/9781492040330/"><em>Database Internals</em></a> (O'Reilly, 2019), capítulo 11, "Replication and Consistency", com a lista completa dos modelos.</li>
+<li><span class="tp">Artigo</span>Eric Brewer, <a href="https://www.infoq.com/articles/cap-twelve-years-later-how-the-rules-have-changed"><em>CAP Twelve Years Later: How the "Rules" Have Changed</em></a> (2012), em que o autor corrige a leitura popular da própria ideia.</li>
+<li><span class="tp">Artigo</span>Martin Kleppmann, <a href="https://martin.kleppmann.com/2015/05/11/please-stop-calling-databases-cp-or-ap.html"><em>Please stop calling databases CP or AP</em></a> (2015).</li>
+<li><span class="tp">Artigo</span>Daniel Abadi, <a href="https://www.cs.umd.edu/~abadi/papers/abadi-pacelc.pdf"><em>Consistency Tradeoffs in Modern Distributed Database System Design</em></a> (IEEE Computer, 2012), que propõe o PACELC.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/HowItWorks.ReadConsistency.html">DynamoDB</a>, <a href="https://learn.microsoft.com/en-us/azure/cosmos-db/consistency-levels">Azure Cosmos DB</a> e <a href="https://www.mongodb.com/docs/manual/core/causal-consistency-read-write-concerns/">MongoDB</a>, sobre os níveis de cada um.</li>
+<li><span class="tp">Anúncio</span>AWS, <a href="https://aws.amazon.com/about-aws/whats-new/2020/12/amazon-s3-now-delivers-strong-read-after-write-consistency-automatically-for-all-applications/">consistência forte no S3</a>, de 1º de dezembro de 2020.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A tabela de leituras velhas vem de uma simulação deste site, com atrasos sorteados. Os valores da Aurora saem do banco para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas distribuídos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

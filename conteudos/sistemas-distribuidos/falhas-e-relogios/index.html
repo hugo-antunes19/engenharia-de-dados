@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falhas e relógios</title>
+<meta name="description" content="Por que uma resposta que não chega é o caso mais difícil, quanto esperar, como tentar de novo sem duplicar, por que dois relógios nunca marcam a mesma hora e o que o silêncio de um caminhão da Distribuidora Aurora já dizia antes de o sinal voltar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#silencio">Três silêncios iguais</a></li>
+    <li><a href="#espera">Quanto esperar</a></li>
+    <li><a href="#tentar">Tentar de novo sem piorar</a></li>
+    <li><a href="#relogios">Relógios que discordam</a></li>
+    <li><a href="#ordem">Quem veio antes</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas distribuídos · quando a resposta não vem</div>
+<h1>Falhas e relógios</h1>
+<p class="lead">Um programa pede para gravar um pedido e não recebe resposta. O outro lado caiu? Está lento? Gravou, e a resposta se perdeu? De onde ele está, os três casos são idênticos, e cada um pede uma atitude diferente. Esta aula ensina a decidir sem saber.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="silencio">Três silêncios iguais</h2>
+<p>Quando duas partes conversam pela rede, uma mensagem pode se perder na ida ou na volta. Quem pediu só enxerga a falta de resposta:</p>
+<figure class="fig quadros" aria-label="Três falhas diferentes que, para quem pediu, parecem a mesma">
+<div class="palco">
+<div><p class="raia">1. O pedido se perdeu</p>
+<div class="fluxo"><div class="caixa"><b>Programa</b>espera</div><div class="caixa ambar" data-passo="grave 101"><b>Rede</b>perdeu a mensagem</div><div class="caixa"><b>Banco</b>não soube de nada</div></div>
+
+<p>Nada foi gravado. Repetir é seguro e necessário.</p></div>
+<div><p class="raia">2. O outro lado parou</p>
+<div class="fluxo"><div class="caixa"><b>Programa</b>espera</div><div class="caixa" data-passo="grave 101"><b>Rede</b>entregou</div><div class="caixa ambar"><b>Banco</b>caiu no meio</div></div>
+
+<p>Pode ter gravado ou não. Só o banco sabe, e ele não responde.</p></div>
+<div><p class="raia">3. A resposta se perdeu</p>
+<div class="fluxo"><div class="caixa"><b>Programa</b>espera</div><div class="caixa verde" data-passo="grave 101"><b>Banco</b>gravou o 101</div><div class="caixa ambar" data-passo="gravado"><b>Rede</b>perdeu a resposta</div></div>
+
+<p>O pedido existe. Repetir sem cuidado cria dois.</p></div>
+</div>
+<figcaption>Nos três quadros, o programa vê a mesma coisa.</figcaption>
+</figure>
+
+<p>O terceiro caso é o mais esquecido, e acontece. Num teste que fizemos para a aula de <a href="../replicacao/">replicação</a>, derrubamos um banco enquanto quatro programas gravavam. No fim, havia quatro pedidos na tabela cujos programas receberam erro. O erro dizia que a conexão caiu, e o pedido estava lá.</p>
+<p>É tentador achar que a rede de um centro de dados não falha. Peter Bailis e Kyle Kingsbury reuniram em 2014 relatos públicos que mostram o contrário: uma placa de rede que parava ao receber um certo tipo de pacote, noventa segundos de rede dividida que fizeram dois servidores desligar um ao outro. Os próprios autores avisam que é uma coleção de casos, sem estatística, e que algumas empresas dizem quase nunca ver o problema. Para quem escreve o programa, a frequência muda pouco. Ele precisa ter uma resposta pronta para o dia em que acontecer.</p>
+<h2 id="espera">Quanto esperar</h2>
+<p>O único jeito de desistir é escolher um tempo. O <strong>timeout</strong> (tempo limite) é essa escolha, e os dois erros são possíveis:</p>
+<div class="tw"><table>
+<tr><th>Tempo limite</th><th>O que acontece</th><th>Exemplo</th></tr>
+<tr><td><strong>Curto demais</strong></td><td>Desiste de quem ia responder</td><td>Limite de 1 s para uma consulta que às vezes leva 3</td></tr>
+<tr><td><strong>Longo demais</strong></td><td>Fica preso a quem já morreu</td><td>Sem limite, e a carga das 2h ainda "rodando" às 9h</td></tr>
+</table></div>
+<p>Muitas bibliotecas vêm sem limite nenhum. A <code>requests</code>, a mais usada em Python para chamar APIs, só desiste se você disser quando. O silêncio sem prazo é o pior dos dois erros, porque a carga não falha nem termina, e nenhum alerta toca.</p>
+<p>Para escolher o número, meça quanto a operação leva em dias normais e olhe para o fim da lista, não para a média. Se 99 em cada 100 respostas chegam em até 4&nbsp;segundos, um limite de 10 deixa folga. A aula de <a href="../../arquitetura/requisitos-nao-funcionais/">requisitos não funcionais</a> mostra como ler esse percentil.</p>
+<p>Quem vigia outra máquina usa a mesma ideia ao contrário. Ela manda um aviso de vida, o <strong>heartbeat</strong> (batimento), a cada poucos segundos. Quando faltam alguns seguidos, é dada como morta. Pode ser engano: a máquina talvez esteja só lenta. Isso não tem solução perfeita, e o que se escolhe é o preço de cada engano.</p>
+<h3>A máquina meio doente</h3>
+<p>Entre a que funciona e a que parou existe um caso pior. A máquina responde ao batimento, aparece verde no painel e falha no trabalho de verdade: o disco está dez vezes mais lento, ou uma placa perde uma mensagem em cada cem. Pesquisadores da Microsoft deram a isso o nome de <strong>falha cinza</strong> (<em>gray failure</em>) num artigo de 2017 e contam que ela estava por trás da maioria dos incidentes que viram na nuvem da empresa.</p>
+<p>O sinal está na diferença entre o que o vigia vê e o que o usuário sente. Por isso o melhor teste de vida faz o trabalho real, pequeno: em vez de perguntar "você está aí?", lê uma linha de uma tabela e confere quanto demorou.</p>
+<h2 id="tentar">Tentar de novo sem piorar</h2>
+<p>A resposta mais comum para o silêncio é repetir. Ela é boa, com duas condições.</p>
+<h3>Repetir não pode duplicar</h3>
+<p>Uma operação é <strong>idempotente</strong> quando fazê-la duas vezes dá o mesmo resultado de fazê-la uma. "O endereço passa a ser este" é. "Some 10 caixas" não é. Para as que não são, a saída é dar um número a cada pedido, criado por quem pede:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> pedidos (
+  chave TEXT <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  valor NUMERIC
+);
+
+<span class="k">INSERT</span> <span class="k">INTO</span> pedidos
+<span class="k">VALUES</span> ('loja-W2321', 480.00)
+<span class="k">ON</span> <span class="k">CONFLICT</span> (chave) <span class="k">DO</span> <span class="k">NOTHING</span>;
+
+<span class="c">-- a segunda tentativa grava 0 linhas</span>
+<span class="k">INSERT</span> <span class="k">INTO</span> pedidos
+<span class="k">VALUES</span> ('loja-W2321', 480.00)
+<span class="k">ON</span> <span class="k">CONFLICT</span> (chave) <span class="k">DO</span> <span class="k">NOTHING</span>;</pre>
+
+<p>A chave precisa nascer antes da primeira tentativa e ser a mesma nas seguintes. Se o programa cria uma nova a cada vez, ela não protege nada. Vários serviços da AWS pedem um campo assim nas chamadas que criam coisas. A aplicação disso a cargas inteiras está em <a href="../../orquestracao/#idempotencia">Idempotência</a>.</p>
+<h3>Repetir não pode derrubar quem já está mal</h3>
+<p>Se um banco está lento por excesso de trabalho, mil programas repetindo a cada segundo terminam de derrubá-lo. Um artigo da biblioteca de engenharia da Amazon dá o exemplo de cinco camadas de programas, cada uma tentando três vezes: uma falha no fundo vira 243 chamadas ao banco.</p>
+<p>O cuidado tem três partes: poucas tentativas, espera que dobra a cada uma (<em>backoff</em>) e um pouco de sorteio na espera (<em>jitter</em>), para que os mil não voltem juntos:</p>
+<pre class="trace">import time
+from random import uniform
+
+def tenta(faz, vezes=4):
+    for n in range(vezes):
+        try:
+            return faz()
+        except TimeoutError:
+            if n == vezes - 1:
+                raise
+            time.sleep(uniform(0, 2**n))</pre>
+
+<p>A primeira espera sorteia até 1&nbsp;segundo, a segunda até 2, a terceira até 4. Depois disso o erro sobe, e alguém fica sabendo. Repetir só faz sentido para falhas que passam sozinhas. Senha errada continua errada na quarta vez.</p>
+<h2 id="relogios">Relógios que discordam</h2>
+<p>Cada máquina tem o próprio relógio, e nenhum marca exatamente a mesma hora que o outro. O cristal de quartzo que conta o tempo varia com o calor e adianta ou atrasa um pouco por dia. Para corrigir, as máquinas perguntam a hora a servidores de referência, com um protocolo chamado <strong>NTP</strong>. Dentro de uma nuvem, a diferença que sobra fica bem abaixo de um milissegundo. Num rastreador de caminhão, num celular ou num servidor esquecido, pode ser de minutos.</p>
+<p>A correção cria outro problema: o relógio pode <strong>voltar</strong>. Por isso os sistemas oferecem dois:</p>
+<div class="tw"><table>
+<tr><th>Relógio</th><th>O que responde</th><th>Pode voltar?</th><th>Use para</th></tr>
+<tr><td><strong>De parede (<code>time.time()</code>)</strong></td><td>Que horas são?</td><td>Sim, quando é acertado</td><td>Registrar quando algo aconteceu</td></tr>
+<tr><td><strong>Monotônico (<code>time.<wbr>monotonic()</code>)</strong></td><td>Quanto tempo passou?</td><td>Não</td><td>Medir duração e tempo limite</td></tr>
+</table></div>
+<p>O número do monotônico não quer dizer nada sozinho. Só a diferença entre dois serve, e só na mesma máquina.</p>
+<p>A Cloudflare publicou um exemplo do que dá errado. Na virada para 2017, o mundo acrescentou um segundo ao relógio oficial, e o horário das máquinas deu um passo para trás. Um programa dela media o tempo de resposta com o relógio de parede e obteve um valor negativo, que o autor supunha impossível. Parte dos endereços que ela atendia deixou de funcionar, e o conserto levou algumas horas para chegar a todos os lugares.</p>
+<h2 id="ordem">Quem veio antes</h2>
+<p>Com relógios diferentes, comparar horários de duas máquinas não diz quem veio primeiro. O erro fica caro na regra de desempate mais simples que existe, <strong>vence o último</strong> (<em>last write wins</em>): duas máquinas gravaram o mesmo registro, fica a de horário maior. Simulamos duas gravações com até um segundo entre elas, e a máquina da segunda com o relógio atrasado:</p>
+<div class="tw"><table>
+<tr><th>Atraso do relógio</th><th>A gravação mais nova é descartada em</th></tr>
+<tr><td><strong>10 milissegundos</strong></td><td>1% dos casos</td></tr>
+<tr><td><strong>100 milissegundos</strong></td><td>10% dos casos</td></tr>
+<tr><td><strong>500 milissegundos</strong></td><td>50% dos casos</td></tr>
+</table></div>
+<p>Ninguém recebe erro. A mudança foi aceita, confirmada e jogada fora. O Cassandra usa essa regra, e o manual avisa que ela supõe relógios acertados.</p>
+<p>Leslie Lamport mostrou em 1978 que dá para ordenar sem relógio. Basta observar que uma coisa veio antes da outra quando pode tê-la influenciado: a mensagem é enviada antes de ser recebida. Cada máquina mantém um contador, soma um a cada evento e manda o valor junto com a mensagem. Quem recebe ajusta o seu para um número maior que o recebido. O resultado respeita a ordem de causa. Dois eventos sem relação ficam numa ordem qualquer, e está certo, porque nenhum dependia do outro.</p>
+<p>No dia a dia, a mesma ideia aparece como um <strong>número de versão</strong>. O registro sai do banco com a versão 7. Quem altera diz "troque a 7 pela 8". Se alguém já gravou a 8, a troca é recusada, e a pessoa decide o que fazer:</p>
+<pre class="trace"><span class="k">UPDATE</span> clientes
+<span class="k">SET</span> cidade = 'Alto Cedro',
+    versao = 8
+<span class="k">WHERE</span> cliente_id = 1027
+  <span class="k">AND</span> versao = 7;
+<span class="c">-- 0 linhas: alguém gravou antes</span></pre>
+
+<h3>A máquina que parou e não sabe</h3>
+<p>Falta um personagem. Um programa pode congelar por vários segundos, porque a linguagem está limpando a memória ou porque a máquina virtual foi movida. Ele não percebe. Volta e continua da linha seguinte, com a certeza de que nada mudou. Se nesse meio-tempo outro foi escolhido para o lugar dele, os dois vão gravar. A defesa contra isso está na aula de <a href="../consenso/">consenso</a>.</p>
+<div class="nota"><b>Guarde dois horários.</b> O de quando aconteceu, segundo quem mediu, e o de quando chegou, segundo o seu servidor. O primeiro responde às perguntas do negócio. O segundo é o único em que você manda. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: quarenta minutos de silêncio</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega frios e congelados na serra. Um sensor manda a temperatura do baú de cada caminhão a cada dois minutos. Em 13 de novembro de 2025, <a href="../../../aurora/#caminhao">o caminhão C2 ficou sem sinal</a>, a refrigeração falhou nesse trecho, e a carga se perdeu.</p>
+<p>O banco guarda os dois horários de cada leitura, e eles contam a história:</p>
+<div class="tw"><table>
+<tr><th>Hora no sensor</th><th>Chegou ao servidor</th><th>Temperatura</th></tr>
+<tr><td><strong>13:54:10</strong></td><td>13:54:12</td><td>3,9&nbsp;°C</td></tr>
+<tr><td><strong>13:56:10</strong></td><td>13:56:12</td><td>4,6&nbsp;°C</td></tr>
+<tr><td><strong>13:58:10</strong></td><td>14:38:00</td><td>5,1&nbsp;°C</td></tr>
+<tr><td><strong>14:16:10</strong></td><td>14:38:00</td><td>9,5&nbsp;°C</td></tr>
+</table></div>
+<p>Às 14h38, vinte leituras chegaram juntas. Quem olhasse o site às 14h16 veria "4,6&nbsp;°C", a última recebida, e acharia tudo bem. O baú já estava com 9,5.</p>
+<p>O banco traz também o terceiro silêncio da primeira seção. Das 611 leituras do dia, 9 são repetidas: mesmo caminhão, mesma hora no sensor, chegando cerca de meio minuto depois. O aparelho enviou, não ouviu a confirmação e enviou de novo. Agiu certo. Quem recebe é que precisa ignorar a segunda, e o par caminhão mais hora do sensor serve de chave.</p>
+<p><strong>A decisão é alarmar pelo silêncio.</strong> Três leituras seguidas sem chegar, seis minutos, já disparam uma ligação para o motorista. Naquele dia, o aviso sairia às 14h02, com o baú perto de 6&nbsp;°C, e não às 14h38. Não seria preciso saber se era o rádio ou o motor.</p>
+<p>O preço é o alarme falso. A estrada da serra tem trechos sem cobertura, e em alguns deles o caminhão estará bem. Tânia, que coordena a logística, precisa escolher quantas ligações desnecessárias por semana aceita para não perder outra carga. Se forem muitas, o limite sobe para dez minutos nos trechos conhecidos. Um segundo cuidado sai de graça: comparar a hora do sensor com a de chegada nas leituras normais. A diferença é de dois segundos. No dia em que for de cinco minutos, o relógio daquele aparelho está errado, e a hora em que o baú esquentou também estará.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Sem resposta, não dá para saber se o pedido se perdeu, se o outro lado caiu ou se só a resposta sumiu.</li>
+<li>Todo pedido pela rede precisa de um tempo limite, escolhido pelos casos lentos e não pela média.</li>
+<li>Repita com uma chave que impeça a duplicata, poucas vezes, com espera que dobra e um pouco de sorteio.</li>
+<li>O relógio de parede pode voltar. Para medir duração, use o monotônico.</li>
+<li>Horários de máquinas diferentes não provam a ordem. Um número de versão prova.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga chama a API de um fornecedor para criar um pagamento e recebe "tempo esgotado". O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Supor que falhou e criar outro pagamento.</span><small>Se a resposta é que se perdeu, o fornecedor receberá dois.</small></label>
+<label><input type="radio" name="e1"><span>Supor que funcionou e seguir.</span><small>Se o pedido é que se perdeu, ninguém pagou, e o registro diz que sim.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Repetir com a mesma chave de identificação usada na primeira vez.</span><small>Se o pagamento já existe, o outro lado devolve o que tem. Se não existe, cria. Os dois casos terminam certos.</small></label>
+<label><input type="radio" name="e1"><span>Aumentar o tempo limite para uma hora.</span><small>Adia a mesma dúvida em uma hora e deixa a carga parada até lá.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um programa mede a duração de uma tarefa subtraindo dois valores de <code>time.time()</code>. Uma vez por mês o resultado é negativo. Por quê?</legend>
+<label><input type="radio" name="e2"><span>A tarefa foi rápida demais para o relógio medir.</span><small>Uma tarefa rápida daria zero ou quase isso. Negativo significa que o segundo valor foi menor.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O relógio foi acertado para trás entre as duas medidas.</span><small>O de parede muda quando a máquina corrige a hora. O <code>time.monotonic()</code> existe para medir duração e não volta.</small></label>
+<label><input type="radio" name="e2"><span>O computador tem mais de um processador.</span><small>Os dois leem a mesma hora do sistema. O problema é a hora ter mudado.</small></label>
+<label><input type="radio" name="e2"><span>Faltou converter para o fuso local.</span><small>O fuso soma o mesmo valor aos dois horários e desaparece na subtração.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Mil programas perdem a conexão com o mesmo banco no mesmo segundo. Todos esperam exatamente 5&nbsp;segundos e tentam de novo. O que falta?</legend>
+<label><input type="radio" name="e3"><span>Esperar menos, para voltar logo.</span><small>Com menos espera, o banco recebe os mil enquanto ainda está subindo.</small></label>
+<label><input type="radio" name="e3"><span>Tentar mais vezes.</span><small>Mais tentativas ao mesmo tempo aumentam a pancada.</small></label>
+<label><input type="radio" name="e3"><span>Nada, cinco segundos bastam.</span><small>O tempo é razoável. O problema é todos voltarem no mesmo instante.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Sortear parte da espera, para que voltem espalhados.</span><small>É o <em>jitter</em>. Mil chamadas ao longo de cinco segundos são 200 por segundo, e o banco dá conta de se recuperar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Dois atendentes alteram o mesmo cadastro em servidores diferentes. A regra é "vence o maior horário". O servidor B está 3&nbsp;segundos atrasado. O que pode acontecer?</legend>
+<label><input type="radio" name="e4"><span>As duas alterações serem combinadas.</span><small>A regra escolhe uma inteira. Combinar campos exige uma lógica própria.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>A alteração feita por último, em B, ser descartada sem aviso.</span><small>O horário dela é menor que o da outra, mesmo tendo vindo depois. Um número de versão recusaria a segunda gravação e avisaria.</small></label>
+<label><input type="radio" name="e4"><span>O banco recusar as duas por conflito.</span><small>Recusar é o que o número de versão faz. "Vence o último" sempre aceita.</small></label>
+<label><input type="radio" name="e4"><span>Nada, porque 3&nbsp;segundos é pouco.</span><small>Basta que as duas alterações aconteçam com menos de 3&nbsp;segundos entre elas.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Encontre o silêncio na tabela.</strong> No <a href="../../../aurora/#banco">banco para baixar</a>, escreva uma consulta que ache, para cada caminhão, os intervalos de mais de seis minutos entre a chegada de uma leitura e a chegada seguinte. Use <code>recebida_em</code>. Depois rode a mesma consulta com <code>lida_em</code> e explique a diferença.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> chegadas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    caminhao, recebida_em,
+    lead(recebida_em) <span class="k">OVER</span> (
+      <span class="k">PARTITION</span> <span class="k">BY</span> caminhao
+      <span class="k">ORDER</span> <span class="k">BY</span> recebida_em
+    ) <span class="k">AS</span> proxima
+  <span class="k">FROM</span> caminhao_leituras
+)
+<span class="k">SELECT</span>
+  caminhao,
+  substr(recebida_em, 12) <span class="k">AS</span> parou,
+  substr(proxima, 12) <span class="k">AS</span> voltou
+<span class="k">FROM</span> chegadas
+<span class="k">WHERE</span> julianday(proxima)
+    - julianday(recebida_em)
+    &gt; 6.0 / 1440;
+<span class="c">-- C2 | 13:56:12 | 14:38:00</span></pre>
+
+<p>Com <code>recebida_em</code>, aparece uma linha: o C2 sem chegar nada das 13h56 às 14h38. Com <code>lida_em</code>, não aparece nenhuma, porque o sensor continuou medindo a cada dois minutos e guardou as leituras até o sinal voltar.</p>
+<p>As duas respostas estão certas. A primeira diz quando você ficou sem saber. A segunda diz o que aconteceu no baú. O alarme precisa da primeira. O laudo para o seguro precisa da segunda. A função <code>lead</code> está na aula de <a href="../../sql/funcoes-de-janela/">funções de janela</a>.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Repetir ou não repetir?</strong> Uma carga chama serviços externos. Para cada resposta, decida se ela deve tentar de novo e por quê: a) tempo esgotado; b) "senha inválida"; c) "limite de chamadas atingido, volte em 60&nbsp;segundos"; d) "erro interno do servidor"; e) "o campo data está em formato inválido".</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>a) Sim, com a chave de identificação.</strong> É o silêncio desta aula. Poucas vezes, com espera crescente.</p>
+<p><strong>b) Não.</strong> A senha não vai mudar sozinha, e várias tentativas podem bloquear a conta. Pare e avise alguém.</p>
+<p><strong>c) Sim, depois dos 60&nbsp;segundos.</strong> O serviço disse quando voltar. Tentar antes só gasta o limite.</p>
+<p><strong>d) Sim, poucas vezes.</strong> Costuma ser passageiro. Se continuar depois da quarta tentativa, é problema do outro lado, e alguém precisa ligar para lá.</p>
+<p><strong>e) Não.</strong> O dado está errado e continuará errado. Separe essa linha e siga com as outras, como faz a <a href="../../qualidade/#quarentena">quarentena</a>.</p>
+<p>A divisão é entre falha passageira e falha permanente. Repetir a permanente gasta tempo e esconde o erro por mais alguns minutos.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que chamadas pela rede do seu trabalho não têm tempo limite definido? O que aconteceria se o outro lado parasse de responder?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a carga que baixa um arquivo do servidor do parceiro. Ela ficaria parada para sempre, sem erro. Descobriríamos quando alguém reclamasse do relatório. Um limite de dez minutos transforma isso em falha, e falha tem alerta.</p></details></li>
+<li>Alguma tabela sua junta horários vindos de máquinas diferentes? O que mudaria se uma delas estivesse três minutos adiantada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: os cliques vêm do celular do cliente, e as compras, do servidor. Um celular adiantado faz a compra aparecer antes do clique, e o relatório de conversão descarta a linha. Contar quantas linhas têm essa inversão dá uma ideia do tamanho do erro.</p></details></li>
+<li>Se um equipamento ou sistema que você acompanha ficasse mudo, em quanto tempo alguém notaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: no dia seguinte, quando o gráfico aparecesse sem o último trecho. Os alertas atuais olham para valores altos, e nenhum olha para a falta de valor. Um alerta de "nada chegou na última hora" costuma ser o mais simples de criar e o que mais faltava.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <em>Designing Data-Intensive Applications</em>, 2ª edição (O'Reilly, 2026), <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch09.html">capítulo 9</a>, "The Trouble with Distributed Systems", sobre redes, relógios e pausas.</li>
+<li><span class="tp">Livro</span>Roberto Vitillo, <a href="https://understandingdistributed.systems/"><em>Understanding Distributed Systems</em></a>, 2ª edição (2022), capítulos 7, "Failure detection", e 8, "Time".</li>
+<li><span class="tp">Artigo</span>Marc Brooker, <a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/"><em>Timeouts, retries, and backoff with jitter</em></a> (Amazon Builders' Library, 2019), com a conta das 243 chamadas.</li>
+<li><span class="tp">Artigo</span>Leslie Lamport, <a href="https://cacm.acm.org/research/time-clocks-and-the-ordering-of-events-in-a-distributed-system/"><em>Time, Clocks, and the Ordering of Events in a Distributed System</em></a> (1978).</li>
+<li><span class="tp">Artigo</span>Peter Bailis e Kyle Kingsbury, <a href="https://dl.acm.org/doi/pdf/10.1145/2643130"><em>The Network is Reliable</em></a> (2014), a coleção de falhas de rede.</li>
+<li><span class="tp">Artigo</span>Peng Huang e outros, <a href="https://www.microsoft.com/en-us/research/publication/gray-failure-achilles-heel-cloud-scale-systems/"><em>Gray Failure: The Achilles' Heel of Cloud-Scale Systems</em></a> (HotOS, 2017).</li>
+<li><span class="tp">Relato</span>Cloudflare, <a href="https://blog.cloudflare.com/how-and-why-the-leap-second-affected-cloudflare-dns/"><em>How and why the leap second affected Cloudflare DNS</em></a> (2017).</li>
+<li><span class="tp">Documentação</span>Python, <a href="https://docs.python.org/3/library/time.html">módulo <code>time</code></a>; Requests, <a href="https://docs.python-requests.org/en/latest/user/advanced/">uso avançado</a>, sobre a falta de limite; Apache Cassandra, <a href="https://cassandra.apache.org/doc/stable/cassandra/architecture/dynamo.html">arquitetura</a>, sobre a regra do último.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As leituras do caminhão saem do banco para baixar. A tabela do relógio atrasado vem de uma simulação deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas distribuídos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

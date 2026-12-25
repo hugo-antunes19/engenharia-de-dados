@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Por que distribuir</title>
+<meta name="description" content="Os motivos que obrigam a usar várias máquinas, quanto cabe em uma só, o que se perde ao dividir o trabalho e em que ordem tentar, com medidas feitas num computador comum e a conta da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#definicao">O que muda com a rede</a></li>
+    <li><a href="#motivos">Os motivos que obrigam</a></li>
+    <li><a href="#uma-maquina">Quanto cabe em uma máquina</a></li>
+    <li><a href="#perdas">O que se perde ao dividir</a></li>
+    <li><a href="#ordem">Em que ordem tentar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas distribuídos · uma máquina ou várias</div>
+<h1>Por que distribuir</h1>
+<p class="lead">Dez máquinas parecem dez vezes mais rápidas que uma. Na prática, dividir o trabalho cobra uma taxa: os pedaços viajam pela rede, alguém precisa juntar tudo, e qualquer uma das dez pode parar no meio. Esta aula mostra quando essa taxa compensa e quando uma máquina só resolve.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="definicao">O que muda quando há rede no meio</h2>
+<p>Um <strong>sistema distribuído</strong> é um conjunto de programas em máquinas diferentes que trocam mensagens para fazer um trabalho juntos. Cada máquina é um <strong>nó</strong> (<em>node</em>), e o conjunto é um <strong>cluster</strong> (agrupamento). Um site com o servidor numa máquina e o banco em outra já é um sistema distribuído pequeno. Um warehouse na nuvem, que divide cada consulta entre dezenas de máquinas, é um grande.</p>
+<p>A diferença para um programa comum aparece numa simples chamada. Dentro do mesmo programa, chamar uma função tem dois finais: ela termina, ou o programa inteiro cai. Entre duas máquinas existe um terceiro: a resposta não vem, e quem pediu não sabe por quê. O pedido pode ter se perdido, o outro lado pode estar lento, ou o trabalho foi feito e só a resposta sumiu. A aula <a href="../falhas-e-relogios/">Falhas e relógios</a> trata desse silêncio.</p>
+<figure class="fig" aria-label="Dentro de um programa a chamada sempre volta; entre duas máquinas, a rede pode atrasar ou perder a mensagem">
+<div class="fluxo"><div class="caixa"><b>Programa</b>pede um total</div><div class="caixa ambar" data-passo="pede"><b>Rede</b>atrasa ou perde</div><div class="caixa" data-passo="chega"><b>Outra máquina</b>responde, para ou demora</div></div>
+<figcaption>A caixa do meio não existe quando tudo roda num programa só.</figcaption>
+</figure>
+
+<p>Repare que usar vários núcleos do mesmo computador é outra coisa. Eles também dividem o trabalho, mas enxergam a mesma memória e param juntos se a máquina parar. A caixa do meio não existe.</p>
+<p>Quase tudo o que este tema ensina serve para conviver com ela. Antes de aprender a conviver, vale perguntar se ela precisa existir.</p>
+<h2 id="motivos">Os motivos que obrigam</h2>
+<p>Quatro situações levam a mais de uma máquina:</p>
+
+<div class="areas">
+<div><b>Não cabe</b>O dado ou o cálculo passa do que uma máquina aguenta, mesmo a maior que dá para alugar.</div>
+<div><b>Não pode parar</b>Se a única máquina quebra, tudo espera o conserto. Com outra ligada ao lado, alguém assume.</div>
+<div><b>Precisa estar perto</b>Quem está em Lisboa espera mais por um servidor em São Paulo. A distância não diminui com dinheiro.</div>
+<div><b>Já nasceu separado</b>A loja, o ERP e a transportadora têm donos e máquinas diferentes. Juntar os três já é distribuir.</div>
+</div>
+
+<p>Os três primeiros são os que os livros destacam, entre eles <em>Designing Data-Intensive Applications</em>. O quarto costuma passar despercebido, e quase toda empresa já o tem. Existem outros, como uma lei que obriga a guardar o dado num país. O que ajuda na decisão é separar os motivos que uma máquina maior resolve dos que ela não resolve:</p>
+<div class="tw"><table>
+<tr><th>Motivo</th><th>Uma máquina maior resolve?</th><th>O que costuma resolver</th></tr>
+<tr><td><strong>Não cabe</strong></td><td>Quase sempre</td><td>A máquina maior primeiro, e o <a href="../particionamento/">particionamento</a> depois</td></tr>
+<tr><td><strong>Não pode parar</strong></td><td>Não, porque a maior também quebra</td><td>Uma <a href="../replicacao/">réplica</a> em outra máquina</td></tr>
+<tr><td><strong>Precisa estar perto</strong></td><td>Não, a distância é a mesma</td><td>Uma cópia na região de quem usa</td></tr>
+<tr><td><strong>Já nasceu separado</strong></td><td>Não, cada dono tem a sua</td><td>Combinar como os dados trafegam</td></tr>
+</table></div>
+<p>Trocar por uma máquina maior se chama <strong>escala vertical</strong> (<em>scale up</em>). Acrescentar máquinas ao lado se chama <strong>escala horizontal</strong> (<em>scale out</em>). A vertical tem um teto, que é a maior máquina à venda, e o preço perto dele sobe mais depressa que a força. A horizontal vai mais longe e cobra a taxa desta aula em cada passo.</p>
+<p>O primeiro motivo é o mais lembrado quando alguém propõe um cluster. É também o que mais se resolve sem ele, como a próxima seção mostra. O segundo é o que leva mais empresas pequenas a ter duas máquinas, e nele o tamanho do dado não importa.</p>
+<h2 id="uma-maquina">Quanto cabe em uma máquina</h2>
+<p>Para ter uma ideia, criamos 100&nbsp;milhões de linhas de venda num computador de quatro núcleos (as unidades que calculam ao mesmo tempo dentro do processador). Depois pedimos três contas ao DuckDB, um banco analítico que roda numa máquina só:</p>
+<div class="tw"><table>
+<tr><th>Conta sobre 100&nbsp;milhões de linhas</th><th>1 núcleo</th><th>4 núcleos</th></tr>
+<tr><td><strong>Somar todos os valores</strong></td><td>0,08 s</td><td>0,02 s</td></tr>
+<tr><td><strong>Somar por cliente, com 5&nbsp;mil clientes</strong></td><td>0,73 s</td><td>0,21 s</td></tr>
+<tr><td><strong>Contar pares distintos de cliente e produto</strong></td><td>1,53 s</td><td>0,44 s</td></tr>
+</table></div>
+<p>São tempos com o dado já na memória, e sem mais ninguém usando a máquina. Ainda assim, dão a escala: muita empresa não chega a 100&nbsp;milhões de linhas em nenhuma tabela, e quem chega espera menos de um segundo por uma soma.</p>
+<p>No outro extremo, a AWS aluga máquinas com até 48&nbsp;TB de memória e mais de 2&nbsp;mil núcleos virtuais. Um banco analítico que guarda o dado comprimido trabalha com tabelas bem maiores que a memória.</p>
+<p>A comparação mais citada sobre o assunto é de 2015. Três pesquisadores refizeram em um notebook, usando um núcleo só, contas que artigos anteriores tinham publicado com clusters de 128 núcleos. Calcular a importância de cada perfil de uma rede do Twitter levou 153&nbsp;segundos no notebook. Dois dos sistemas distribuídos levaram 242 e 251&nbsp;segundos. Os autores deram nome à medida que faltava nos artigos: quantas máquinas o sistema precisa para vencer um bom programa que roda em uma só.</p>
+<p>O resultado tem limite. O dado tinha poucos gigabytes, e o programa do notebook foi escrito à mão para aquela conta. Um cluster que perde nesse teste pode ganhar com terabytes, ou pode ser escolhido porque o time inteiro sabe usá-lo. O que o artigo derruba é a ideia de que "escala bem" quer dizer "é rápido".</p>
+<h2 id="perdas">O que se perde ao dividir</h2>
+<h3>A parte que não se divide</h3>
+<p>Suponha uma carga em que 95% do trabalho pode ser repartido e 5% precisa acontecer em ordem, como abrir a conexão, planejar e gravar o resultado final. Com duas máquinas, ela não fica duas vezes mais rápida, e a diferença cresce conforme as máquinas entram:</p>
+<figure class="fig" aria-label="O ganho com 95% do trabalho repartido cresce cada vez menos">
+<dl class="barras"><dt>2 máquinas</dt><dd style="--p:0.113">1,9 vezes</dd><dt>4 máquinas</dt><dd style="--p:0.208">3,5 vezes</dd><dt>16 máquinas</dt><dd style="--p:0.542">9,1 vezes</dd><dt>100 máquinas</dt><dd style="--p:1.000">16,8 vezes</dd></dl>
+<figcaption>Cem máquinas trabalham como 17. As outras 83 aparecem na fatura.</figcaption>
+</figure>
+
+<p>Essa conta é a <strong>lei de Amdahl</strong>. O teto dela é fácil de achar: 5% do tempo nunca diminui, então nem com máquinas infinitas a carga passa de 20 vezes a velocidade original. Antes de comprar a décima máquina, meça quanto do trabalho fica em fila.</p>
+<h3>A viagem dos dados</h3>
+<p>Somar tudo é fácil de dividir: cada máquina soma a sua parte e manda um número. Contar clientes distintos não é. O mesmo cliente aparece em várias máquinas, e para não contá-lo duas vezes as linhas dele precisam se encontrar em algum lugar. Essa redistribuição pela rede tem nome, <a href="../../processamento-distribuido/#shuffle">shuffle</a>, e em muitos trabalhos ela custa mais que o cálculo.</p>
+<h3>A mais lenta decide</h3>
+<p>Quando uma resposta depende de todas as máquinas, ela só fica pronta quando a última termina. Se cada uma demora demais em 1% das vezes, a conta fica assim:</p>
+<div class="tw"><table>
+<tr><th>Máquinas consultadas</th><th>Chance de esperar por alguma lenta</th></tr>
+<tr><td><strong>1</strong></td><td>1%</td></tr>
+<tr><td><strong>10</strong></td><td>9,6%</td></tr>
+<tr><td><strong>100</strong></td><td>63,4%</td></tr>
+</table></div>
+<p>Jeffrey Dean e Luiz Barroso, do Google, descreveram o efeito num artigo de 2013, <em>The Tail at Scale</em>, e o remédio que usavam: se a resposta passa do tempo normal, pedir a mesma coisa a outra cópia e ficar com a que chegar primeiro. Num teste deles, isso exigiu 2% de pedidos a mais e derrubou o pior caso de 1.800 para 74 milissegundos.</p>
+<h3>Mais máquinas, mais paradas</h3>
+<p>Numa palestra de 2009, Dean fez outra conta. Imagine servidores excelentes, que quebram uma vez a cada 30&nbsp;anos. Junte 10&nbsp;mil deles, e um quebra por dia. Nesse tamanho a falha é rotina, e o programa precisa seguir funcionando com uma parte fora do ar. Os livros chamam isso de <strong>falha parcial</strong> (<em>partial failure</em>).</p>
+<h2 id="ordem">Em que ordem tentar</h2>
+
+<div class="passo"><h3>Fazer menos trabalho</h3>
+<p>Ler só as colunas necessárias, filtrar pela data, guardar o resultado que se repete. Uma consulta que lê a tabela inteira sem precisar continua lendo a tabela inteira em dez máquinas. O tema <a href="../../desempenho-e-custo/">Desempenho e custo</a> trata disso.</p></div>
+
+<div class="passo"><h3>Usar uma máquina maior</h3>
+<p>Dobrar a memória leva uma tarde e não muda uma linha de código. Dá para desfazer se não ajudar.</p></div>
+
+<div class="passo"><h3>Separar por função</h3>
+<p>O banco que registra as vendas fica numa máquina, e a análise vai para outra. Já é distribuir, com uma fronteira só e fácil de explicar.</p></div>
+
+<div class="passo"><h3>Copiar</h3>
+<p>Uma réplica atende leituras e assume se a principal parar. Aqui aparece o primeiro problema novo, que é a cópia estar atrasada.</p></div>
+
+<div class="passo"><h3>Dividir o dado</h3>
+<p>Cada máquina guarda uma parte. É o passo que mais muda o sistema, porque toda consulta passa a depender de como o dado foi repartido.</p></div>
+
+<h3>Dividir o dado ou só a conta</h3>
+<p>O último degrau tem duas versões. Na mais antiga, cada máquina guarda uma parte da tabela no próprio disco e calcula sobre ela (<em>shared-nothing</em>, nada compartilhado). Tirar ou pôr uma máquina obriga a mudar dados de lugar. Na outra, a tabela inteira fica num armazenamento de objetos, e as máquinas pegam emprestado o pedaço que vão calcular. Dá para ligar oito durante a carga e desligar todas depois, sem mover a tabela. Em troca, cada leitura atravessa a rede, e as máquinas guardam cópias dos pedaços mais usados para compensar.</p>
+<p>Boa parte dos warehouses na nuvem usa a segunda versão. A aula <a href="../../motores-analiticos/#computacao-separada">sobre separar computação e armazenamento</a> entra no assunto.</p>
+<p>Quem contrata um serviço desses começa direto no último degrau, muitas vezes sem saber. Ele divide o trabalho, troca a máquina que quebrou e junta o resultado. A taxa continua existindo, embutida no preço da consulta e nas escolhas de como organizar a tabela. É um bom negócio para muita gente, e continua útil saber o que está sendo pago.</p>
+<div class="nota"><b>Desconfie do cluster pedido para o futuro.</b> "Quando crescermos, já estará pronto" troca um custo certo, todo mês, por um problema que talvez não venha. Guardar o dado em formato aberto deixa a porta aberta por quase nada. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: duas máquinas, por outro motivo</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. A empresa inteira emite 40&nbsp;mil notas por mês, com uns 145&nbsp;mil itens. Num ano são 1,7&nbsp;milhão de linhas, ou 45&nbsp;MB em CSV. Dez anos de histórico cabem na memória de um celular.</p>
+<p>Pelo tamanho, portanto, nada precisa ser dividido. Os outros motivos contam uma história diferente:</p>
+<ul>
+<li><strong>Não pode atrapalhar.</strong> A carga e os relatórios consultam o mesmo banco que registra os pedidos, e num fechamento de mês <a href="../../../aurora/#erp-travado">o ERP travou</a> com todo mundo trabalhando nele. Isso pede o terceiro e o quarto degraus: a análise sai para outra máquina, lendo de uma cópia.</li>
+<li><strong>Não pode sumir.</strong> Hoje o histórico existe num lugar só. Uma cópia dos arquivos num serviço de objetos resolve, e o serviço já guarda cada arquivo em mais de um prédio.</li>
+</ul>
+<p>A decisão que sai daí é ter uma réplica do ERP e um warehouse pequeno, e recusar o cluster de processamento. O que a recusa economiza pode ser estimado. Suponha 6&nbsp;horas por mês cuidando de um cluster, a R$&nbsp;120 a hora: são R$&nbsp;8.640 por ano antes de pagar qualquer máquina. Numa empresa em que <a href="../../../aurora/#custo">ninguém somou esses gastos</a>, pôr o número no papel já muda a conversa.</p>
+<p>O que se perde é o conforto de não pensar mais no assunto. Se a Aurora comprar outra distribuidora dez vezes maior, a conta precisa ser refeita. Com 17&nbsp;milhões de itens por ano, ela ainda daria o mesmo resultado.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Entre duas máquinas, a resposta pode não vir, e quem pediu não sabe o motivo.</li>
+<li>Os motivos para usar várias são quatro: não cabe, não pode parar, precisa estar perto ou já nasceu separado. Só o primeiro se resolve com uma máquina maior.</li>
+<li>Cem milhões de linhas são somadas em menos de um segundo num computador comum.</li>
+<li>Dividir cobra: a parte em fila limita o ganho, os dados viajam, a mais lenta decide e sempre há alguma parada.</li>
+<li>Tente nesta ordem: menos trabalho, máquina maior, separar funções, copiar e, por último, dividir o dado.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um relatório leva 40&nbsp;minutos num banco pequeno, e o time propõe um cluster de dez máquinas. O que verificar primeiro?</legend>
+<label><input type="radio" name="e1"><span>Se dez são suficientes ou se já é melhor começar com vinte.</span><small>Falta saber por que ele demora. Se a causa for uma leitura desnecessária, vinte máquinas farão a mesma leitura.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O que a consulta lê, e se ela precisa ler tudo aquilo.</span><small>Fazer menos trabalho é o primeiro degrau. É comum um filtro de data ou uma tabela pronta reduzir minutos a segundos, sem máquina nova.</small></label>
+<label><input type="radio" name="e1"><span>Se a rede entre as máquinas é rápida.</span><small>Importa para quem já decidiu distribuir. Antes disso, há dois degraus mais baratos.</small></label>
+<label><input type="radio" name="e1"><span>Se o time conhece a ferramenta do cluster.</span><small>É um critério para escolher entre clusters. A pergunta anterior é se algum deles faz falta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma carga tem 90% do trabalho repartível. Ela leva 100&nbsp;minutos em uma máquina. Quanto leva, no melhor caso, com dez?</legend>
+<label><input type="radio" name="e2"><span>10&nbsp;minutos.</span><small>Seria assim se tudo pudesse ser dividido. Dez minutos já são só a parte que fica em fila.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>19&nbsp;minutos.</span><small>Os 10&nbsp;minutos em fila não mudam, e os outros 90 viram 9. O ganho é de 5,3 vezes, com dez máquinas pagas.</small></label>
+<label><input type="radio" name="e2"><span>50&nbsp;minutos.</span><small>Seria o resultado com pouco mais de duas máquinas: 10 em fila mais 90 divididos por 2,25.</small></label>
+<label><input type="radio" name="e2"><span>90&nbsp;minutos.</span><small>É o tamanho da parte repartível, que cai para 9 quando dez máquinas a dividem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A diretoria quer que o painel continue no ar quando o servidor quebrar. Qual proposta atende?</legend>
+<label><input type="radio" name="e3"><span>Trocar o servidor por um com o dobro da memória.</span><small>Ele fica mais rápido e continua sendo um só. No dia em que parar, o painel para junto.</small></label>
+<label><input type="radio" name="e3"><span>Dividir a tabela entre duas máquinas, metade em cada.</span><small>Piora. Agora basta uma das duas parar para o painel ficar sem metade dos dados.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Manter uma segunda máquina com uma cópia atualizada.</span><small>É o motivo "não pode parar". A cópia assume, e o preço é decidir o que fazer com o atraso dela.</small></label>
+<label><input type="radio" name="e3"><span>Guardar um backup diário no mesmo servidor.</span><small>O backup some junto com a máquina e, mesmo em outra, levaria horas para voltar ao ar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma consulta espera a resposta de 50 máquinas, e cada uma demora demais em 1% das vezes. Em quantas consultas alguém espera pela lenta?</legend>
+<label><input type="radio" name="e4"><span>Em 1% delas.</span><small>É a chance de cada máquina, olhando uma por vez. A consulta depende das 50.</small></label>
+<label><input type="radio" name="e4"><span>Em 50% delas.</span><small>Somar 1% cinquenta vezes parece natural, mas conta em dobro os casos em que duas atrasam juntas.</small></label>
+<label><input type="radio" name="e4"><span>Em quase nenhuma, porque as outras 49 compensam.</span><small>Elas não compensam. O resultado só fica pronto com a parte da última.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Em quase 40% delas.</span><small>A chance de todas estarem bem é 0,99 multiplicado por si mesmo 50 vezes, ou 60,5%. O resto espera.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça o ganho da sua máquina.</strong> Rode o programa abaixo (é preciso instalar o <code>duckdb</code>). Anote os tempos com 1, 2 e 4 núcleos e calcule quantas vezes o de 4 foi mais rápido que o de 1. O ganho foi de 4 vezes?</p>
+<pre class="trace">import time
+import duckdb
+
+c = duckdb.connect()
+c.execute("""
+  CREATE TABLE itens AS
+  SELECT
+    (random()*5000)::INT AS cliente,
+    (random()*90)::DECIMAL(9,2) AS valor
+  FROM range(100_000_000)
+""")
+
+for n in (1, 2, 4):
+    c.execute(f"SET threads = {n}")
+    t = time.perf_counter()
+    c.execute("""
+      SELECT cliente, sum(valor)
+      FROM itens
+      GROUP BY cliente
+    """).fetchall()
+    print(n, time.perf_counter() - t)</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Na nossa máquina, a soma por cliente levou 0,73&nbsp;segundo com um núcleo, 0,38 com dois e 0,21 com quatro. O ganho de quatro núcleos foi de 3,5 vezes.</p>
+<p>Faltou meio porque uma parte não se divide: cada núcleo monta a sua lista de clientes, e no fim alguém junta as quatro listas. Pela lei de Amdahl, 3,5 vezes com quatro núcleos corresponde a uns 95% de trabalho repartível.</p>
+<p>Se o seu notebook deu menos, há duas explicações comuns. Ele pode ter núcleos de tipos diferentes, uns mais lentos, ou outros programas podem estar usando a máquina. Repare que tudo isso aconteceu sem rede. Entre máquinas de verdade, juntar as listas inclui uma viagem.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Cluster ou máquina maior?</strong> Uma empresa processa 2&nbsp;TB por noite, lidos a 500&nbsp;MB por segundo em cada máquina. A leitura e o cálculo podem ser repartidos, e isso é 90% do tempo total. Hoje o trabalho inteiro leva 74&nbsp;minutos em uma máquina, e precisa caber em 30. Quantas máquinas bastam? O que você tentaria antes?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>A parte em fila leva 10% de 74, ou 7,4&nbsp;minutos, e não diminui. Sobram 22,6&nbsp;minutos para os outros 66,6. Dividindo, 66,6 por 22,6 dá 2,9, e portanto três máquinas bastam: 7,4 mais 22,2 são 29,6&nbsp;minutos. É apertado, e quatro dariam folga, com 24&nbsp;minutos.</p>
+<p>Antes de contratar as três, há perguntas mais baratas. Os 2&nbsp;TB são lidos inteiros por necessidade, ou a carga relê o histórico todo para calcular um dia? O arquivo é CSV? Guardar por coluna e com compressão pode reduzir a leitura a uma fração, como mostra a aula sobre <a href="../../armazenamento/linha-e-coluna/">linha e coluna</a>. Um disco mais rápido faria o mesmo trabalho em uma máquina só.</p>
+<p>Se a resposta continuar sendo o cluster, o prazo de 30&nbsp;minutos precisa considerar o dia em que uma das máquinas falha no meio.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais sistemas do seu trabalho já estão em mais de uma máquina, e qual dos quatro motivos explica cada um?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o site e o banco estão separados porque nasceram assim. O banco tem uma cópia porque não pode parar. O warehouse divide o dado porque foi contratado pronto. Se algum não se encaixa em nenhum motivo, pergunte a quem o montou. Às vezes a resposta é "era o que se usava", e aí vale fazer a conta de novo.</p></details></li>
+<li>Qual é a maior tabela que você consulta, em linhas e em gigabytes? Ela caberia na memória da sua máquina?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: 60&nbsp;milhões de linhas e 9&nbsp;GB em CSV, que viram uns 2&nbsp;GB guardados por coluna. Cabe num notebook comum. O exercício costuma surpreender, porque a impressão de tamanho vem da demora, e a demora pode ter outra causa.</p></details></li>
+<li>Se uma das máquinas de que você depende parasse agora, o que ainda funcionaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o painel abriria com o dado de ontem, porque lê do warehouse, e a carga da noite falharia, porque a máquina que a dispara é única. A lista mostra onde uma segunda máquina teria mais efeito do que uma máquina maior.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <em>Designing Data-Intensive Applications</em>, 2ª edição (O'Reilly, 2026), <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch01.html">capítulo 1</a>, que compara sistemas de uma máquina e distribuídos, e <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch09.html">capítulo 9</a>, sobre a falha parcial.</li>
+<li><span class="tp">Livro</span>Roberto Vitillo, <a href="https://understandingdistributed.systems/"><em>Understanding Distributed Systems</em></a>, 2ª edição (2022), a introdução e a parte sobre escalabilidade. Mais curto e mais fácil que o anterior.</li>
+<li><span class="tp">Artigo</span>Frank McSherry, Michael Isard e Derek Murray, <a href="https://www.usenix.org/system/files/conference/hotos15/hotos15-paper-mcsherry.pdf"><em>Scalability! But at what COST?</em></a> (HotOS, 2015), de onde vêm os tempos do notebook e dos clusters.</li>
+<li><span class="tp">Artigo</span>Jeffrey Dean e Luiz Barroso, <a href="https://cacm.acm.org/research/the-tail-at-scale/"><em>The Tail at Scale</em></a> (Communications of the ACM, 2013), sobre a espera pela máquina mais lenta.</li>
+<li><span class="tp">Palestra</span>Jeffrey Dean, <a href="https://www.cs.cornell.edu/projects/ladis2009/talks/dean-keynote-ladis2009.pdf"><em>Designs, Lessons and Advice from Building Large Distributed Systems</em></a> (LADIS, 2009), com a conta dos 10&nbsp;mil servidores.</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://aws.amazon.com/ec2/instance-types/memory-optimized/">máquinas otimizadas para memória</a>, consultada em dezembro de 2026 para o tamanho das maiores.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas foram medidas com DuckDB 2.0 numa máquina de quatro núcleos. A ordem de tentativas e a decisão sobre a Aurora são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas distribuídos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
