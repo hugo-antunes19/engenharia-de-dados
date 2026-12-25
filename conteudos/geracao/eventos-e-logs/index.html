@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Eventos e logs</title>
+<meta name="description" content="A diferença entre guardar como as coisas estão e registrar o que aconteceu, o que um evento precisa trazer, onde ele deve nascer e como tirar dados de um log de servidor.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#estado">Estado e evento</a></li>
+    <li><a href="#campos">Os campos de um evento</a></li>
+    <li><a href="#logs">O log do servidor</a></li>
+    <li><a href="#onde">Onde o evento nasce</a></li>
+    <li><a href="#volume">Quanto guardar</a></li>
+    <li><a href="#reconstruir">Do evento ao estado</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas de origem · o registro do que aconteceu</div>
+<h1>Eventos e logs</h1>
+<p class="lead">Um pedido de três caixas de manteiga virou trinta, foi entregue, e 27 voltaram. No sistema de gestão, hoje, ele aparece como "faturado", com valor de R$&nbsp;4.295,00. Nada conta como chegou ali. Esta aula é sobre a outra forma de guardar dados: anotar cada coisa que aconteceu, no momento em que acontece.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="estado">O estado e o caminho até ele</h2>
+<p>Há dois jeitos de registrar o mesmo assunto. O <strong>estado</strong> diz como algo está agora. O <strong>evento</strong> diz o que aconteceu, com quem e quando.</p>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, tem as duas visões do pedido W2038, espalhadas em quatro sistemas:</p>
+<div class="tw"><table>
+<tr><th>Quando</th><th>O que aconteceu</th><th>Onde ficou</th></tr>
+<tr><td><strong>24/01, à tarde</strong></td><td>Cliente comprou, total de R$&nbsp;1.109,00</td><td>Loja online</td></tr>
+<tr><td><strong>27/01</strong></td><td>Alguém digitou o pedido com 30 caixas no lugar de 3</td><td>ERP</td></tr>
+<tr><td><strong>28/01</strong></td><td>A nota saiu, com R$&nbsp;4.295,00</td><td>ERP</td></tr>
+<tr><td><strong>30/01</strong></td><td>27 caixas voltaram, R$&nbsp;3.186,00</td><td>Recebimento</td></tr>
+<tr><td><strong>03/02</strong></td><td>A devolução foi lançada</td><td>Planilha</td></tr>
+</table></div>
+<p>A linha do pedido no ERP mostra só o fim: faturado, R$&nbsp;4.295,00. A coluna <code>situacao</code> guarda um valor por vez, e cada mudança apagou a anterior. Se alguém perguntar quanto tempo passou entre a compra e a digitação, só cruzando os sistemas.</p>
+<p>Dos eventos dá para calcular o estado: basta aplicá-los em ordem. Do estado não dá para voltar aos eventos. Jay Kreps, um dos criadores do Kafka, explica a relação num artigo de 2013 com a imagem da contabilidade. O registro de lançamentos é o livro completo, e o saldo é um resumo que se refaz a partir dele.</p>
+<p>Guardar eventos tem preço. São mais linhas, o estado precisa ser calculado e as perguntas simples ficam mais difíceis. Por isso os sistemas do dia a dia guardam estado, e os eventos aparecem onde a história importa: pagamento, estoque, comportamento no site, auditoria.</p>
+<h2 id="campos">O que um evento precisa trazer</h2>
+<p>Um evento é lido meses depois, por alguém que não estava lá. Ele precisa se explicar sozinho:</p>
+<pre class="trace">{
+  "id": "ev-01J8Z6",
+  "tipo": "pedido.criado",
+  "origem": "loja-online",
+  "ocorrido_em": "2025-01-24T18:20:51Z",
+  "versao": 1,
+  "dados": {
+    "numero": "W2038",
+    "total": 1109.00,
+    "canal": "celular"
+  }
+}</pre>
+
+<p>Cada campo responde a uma pergunta que alguém vai fazer:</p>
+<ul>
+<li><strong><code>id</code></strong> permite descartar repetidos. Quem envia pode mandar duas vezes, porque a rede falhou depois da entrega.</li>
+<li><strong><code>tipo</code></strong> é um fato no passado. "Pedido criado" aconteceu. "Criar pedido" seria uma ordem, que ainda pode ser recusada.</li>
+<li><strong><code>ocorrido_em</code></strong> é a hora do fato, com fuso. A hora em que o evento chegou à plataforma é outra coluna, preenchida por quem recebe.</li>
+<li><strong><code>versao</code></strong> avisa que o formato mudou. O assunto continua em <a href="../../mensageria/#esquemas-de-eventos">Esquemas de eventos</a>.</li>
+</ul>
+<p>O <strong>CloudEvents</strong>, um padrão aberto para esse envelope, exige só quatro: <code>id</code>, <code>source</code> (origem), <code>type</code> (tipo) e a versão do próprio padrão. A combinação de origem e <code>id</code> tem de ser única. A hora é opcional nele, e numa plataforma de dados vale tratá-la como obrigatória.</p>
+<h3>Combine os nomes antes</h3>
+<p>Dois desenvolvedores registram a mesma coisa como <code>pedido.criado</code> e <code>novoPedido</code>, e a contagem sai pela metade. Escreva a lista de eventos antes do código: nome, quando dispara, campos e a pergunta que responde. O nome segue um molde só, como coisa e verbo no passado. A definição de "quando" é a que mais rende discussão: <code>pedido.criado</code> dispara ao clicar no botão ou quando o pagamento é aceito? As duas respostas servem, e só uma pode ter esse nome.</p>
+<h3>Um evento não se corrige</h3>
+<p>O que aconteceu não muda. Se o pedido foi criado com o valor errado, você não edita o evento de ontem: registra um novo, <code>pedido.corrigido</code>, com o valor certo. Quem somou ontem tinha o número de ontem, e quem somar hoje entende a diferença. É o mesmo raciocínio do estorno na contabilidade.</p>
+<h2 id="logs">O log do servidor</h2>
+<p><strong>Log</strong> é o registro que um programa escreve enquanto trabalha. O mais antigo ainda em uso é o de servidores web. A documentação do Apache traz este exemplo:</p>
+<pre class="trace">127.0.0.1 - frank
+[10/Oct/2000:13:55:36 -0700]
+"GET /apache_pb.gif HTTP/1.0" 200 2326</pre>
+
+<p>No arquivo é uma linha só: quem pediu, quando, o que pediu, o código da resposta e o tamanho em bytes. Esse formato foi pensado para uma pessoa ler. Para analisar, é preciso desmontar o texto:</p>
+<pre class="trace">import re
+
+linha = (
+    '10.0.0.7 - - '
+    '[24/Jan/2025:15:20:51 -0300] '
+    '"POST /pedidos HTTP/1.1" 201 512'
+)
+MOLDE = re.compile(
+    r'(\S+) \S+ \S+ '
+    r'\[(.+?)\] '
+    r'"(\S+) (\S+) \S+" '
+    r'(\d+) (\d+|-)'
+)
+m = MOLDE.match(linha)
+print(m.groups())</pre>
+
+<p>A saída é a lista <code>10.0.0.7</code>, a data, <code>POST</code>, <code>/pedidos</code>, <code>201</code> e <code>512</code>. Funciona até o dia em que alguém acrescenta um campo no meio, e o molde para de casar.</p>
+<p>A saída atual é o <strong>log estruturado</strong>: em vez de uma frase, o programa escreve um JSON por linha, com nomes. Continua legível e deixa de precisar de molde. Como escrever um bom log no seu próprio programa está em <a href="../../engenharia-de-software/erros-e-logs/">Erros e logs</a>.</p>
+<h3>Log e evento não são sinônimos</h3>
+<p>O log conta o que o <strong>programa</strong> fez, para quem cuida dele. O evento conta o que o <strong>negócio</strong> viveu, para quem analisa. "Conexão com o banco refeita em 40&nbsp;ms" é log. "Pedido cancelado pelo cliente" é evento. Contar vendas a partir do log do servidor funciona até o desenvolvedor mudar uma mensagem, e ele nem sabia que alguém dependia dela.</p>
+<p>A palavra tem um terceiro uso. Todo banco de dados mantém por dentro um log das mudanças, para se recuperar de quedas. Ler esse log é a base da <a href="../../ingestao/cdc/">captura de mudanças</a>.</p>
+<h2 id="onde">Onde o evento nasce</h2>
+<p>O mesmo clique em "comprar" pode ser registrado no navegador ou no servidor, e os dois números não batem.</p>
+<div class="tw"><table>
+<tr><th>Onde registrar</th><th>O que só ele vê</th><th>Onde falha</th></tr>
+<tr><td><strong>No navegador ou aplicativo</strong></td><td>Rolagem, clique, tela aberta, desistência</td><td>Bloqueadores, conexão que cai, relógio do aparelho errado</td></tr>
+<tr><td><strong>No servidor</strong></td><td>O pedido aceito, o pagamento, o erro</td><td>Não sabe o que a pessoa olhou antes</td></tr>
+</table></div>
+<p>Bloqueadores de anúncio barram muitos rastreadores de navegador. Empresas que vendem ferramentas de medição falam em perdas de 10% a 30%. São estimativas de quem tem interesse em vender a alternativa, e a perda real depende do seu público. Compare com o que o servidor registrou, e você terá o número do seu site.</p>
+<p>A divisão que costuma funcionar: dinheiro e compromisso se registram no servidor, comportamento se registra no navegador. Se a diretoria vai cobrar pelo número, ele não pode depender do bloqueador do cliente.</p>
+<p>O relógio merece atenção. O celular pode estar com a hora errada, e o evento registrado sem internet chega horas depois. Guarde as duas horas, a do aparelho e a da chegada. O padrão OpenTelemetry faz o mesmo com logs, em dois campos: <code>Timestamp</code>, a hora na origem, e <code>ObservedTimestamp</code>, a hora em que o sistema de coleta viu o registro. O que fazer com a diferença é tema de <a href="../../streaming/#tempo-do-evento">Tempo do evento</a>.</p>
+<figure class="fig" aria-label="O caminho de um evento, do navegador até a plataforma">
+<div class="fluxo em-pe"><div class="caixa"><b>Navegador</b>clique às 15h20</div><div class="caixa" data-passo="envia"><b>Servidor da loja</b>pedido aceito</div><div class="caixa verde" data-passo="envia"><b>Plataforma de dados</b>guarda as duas horas</div></div>
+<figcaption>A plataforma guarda a hora do clique e a hora da chegada.</figcaption>
+</figure>
+
+<h2 id="volume">Quanto guardar</h2>
+<p>Eventos crescem com o uso, e não com o número de clientes. Uma conta simples, para uma loja com mil visitas por dia e 30 eventos por visita:</p>
+<pre class="trace">1.000 visitas x 30 eventos = 30.000/dia
+30.000 x 500 bytes      = 15 MB por dia
+em um ano               = 5,5 GB</pre>
+
+<p>É pouco. Multiplique por mil visitas simultâneas e vira outra conversa. Três decisões controlam o tamanho:</p>
+<ul>
+<li><strong>O que registrar.</strong> "Passou o mouse no botão" quase nunca responde a uma pergunta. Comece pelas perguntas e registre o que elas pedem.</li>
+<li><strong>Quanto tempo.</strong> O evento bruto pode ficar 90&nbsp;dias à mão, e o resumo diário, para sempre. As opções de custo estão em <a href="../../armazenamento/quente-e-frio/">Dado quente e frio</a>.</li>
+<li><strong>Amostra.</strong> Guardar uma visita em cada dez reduz o custo e ainda serve para médias. Não serve para dinheiro nem para achar o caso de uma pessoa. Sorteie a <strong>visita</strong>, e guarde todos os eventos dela. Sortear eventos soltos deixa histórias sem começo.</li>
+</ul>
+<p>Há um cuidado que não é de custo. Logs guardam o que ninguém pensou em guardar: endereço de rede, e-mail numa mensagem de erro, uma senha que alguém digitou no campo errado. A lei trata isso como <a href="../../privacidade/#dados-pessoais">dado pessoal</a>, com as mesmas obrigações de uma tabela de clientes.</p>
+<h2 id="reconstruir">Do evento ao estado</h2>
+<p>Quem recebe eventos quase sempre precisa responder "e agora, como está?". A resposta é o último evento de cada coisa. Com os do W2038 numa tabela:</p>
+<pre class="trace"><span class="k">WITH</span> eventos (
+  pedido, ocorrido_em, tipo, valor
+) <span class="k">AS</span> (
+  <span class="k">VALUES</span>
+  ('W2038', '2025-01-24',
+   'criado', 1109),
+  ('W2038', '2025-01-28',
+   'faturado', 4295),
+  ('W2038', '2025-01-30',
+   'devolvido', -3186),
+  ('W2041', '2025-01-25',
+   'criado', 620)
+), em_ordem <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    *,
+    row_number() <span class="k">OVER</span> (
+      <span class="k">PARTITION</span> <span class="k">BY</span> pedido
+      <span class="k">ORDER</span> <span class="k">BY</span> ocorrido_em <span class="k">DESC</span>
+    ) <span class="k">AS</span> posicao
+  <span class="k">FROM</span> eventos
+)
+<span class="k">SELECT</span> pedido, tipo, ocorrido_em
+<span class="k">FROM</span> em_ordem
+<span class="k">WHERE</span> posicao = 1;
+<span class="c">-- W2038 | devolvido | 2025-01-30</span>
+<span class="c">-- W2041 | criado    | 2025-01-25</span></pre>
+
+<p>A mesma tabela responde o que o estado não responde: quantos dias entre criar e faturar, quantos pedidos voltaram depois de faturados, como estava tudo em 29 de janeiro. Para essa última, basta filtrar <code>ocorrido_<wbr>em &lt;= '2025-01-29'</code> antes. A função de janela está explicada em <a href="../../sql/funcoes-de-janela/">Funções de janela</a>.</p>
+<p>Esse cálculo supõe que nenhum evento se perdeu. Se um <code>pedido.cancelado</code> não chegar, o pedido fica aberto para sempre na sua tabela, e nada acusa. Por isso, quem reconstrói estado compara de vez em quando com a origem: conta os pedidos abertos aqui e lá, e investiga a diferença. A técnica tem aula própria, <a href="../../qualidade/#reconciliacao">Reconciliação</a>.</p>
+<p>O valor líquido do pedido é a soma do que foi faturado e devolvido: 4.295 − 3.186 = R$&nbsp;1.109,00, exatamente o que o cliente quis comprar.</p>
+<div class="nota"><b>Guarde o evento bruto antes de resumir.</b> Resumo se refaz, e evento descartado não volta. Quando o espaço apertar, apague primeiro o que nenhuma pergunta usou em um ano. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: cinco eventos para a agência</h2>
+<p>A <a href="../../../aurora/#loja">loja online</a> é de uma agência externa e guarda só o pedido pronto. Renato, o gerente comercial, quer saber por que alguns clientes entram na loja e ligam para o representante. O pedido fechado não responde.</p>
+<p>A tentação é instalar uma ferramenta que registra tudo. A proposta é menor. Cinco eventos, escritos numa página antes de qualquer código:</p>
+<div class="tw"><table>
+<tr><th>Evento</th><th>Onde nasce</th><th>Pergunta que responde</th></tr>
+<tr><td><code>busca.feita</code></td><td>Navegador</td><td>O que procuram e não acham?</td></tr>
+<tr><td><code>carrinho.<wbr>abandonado</code></td><td>Navegador</td><td>Quanto se perde, e em que produto?</td></tr>
+<tr><td><code>pedido.<wbr>criado</code></td><td>Servidor</td><td>Quanto a loja vendeu?</td></tr>
+<tr><td><code>pedido.<wbr>alterado</code></td><td>Servidor</td><td>Quem corrige a quantidade depois?</td></tr>
+<tr><td><code>pedido.<wbr>cancelado</code></td><td>Servidor</td><td>Quando e por quê?</td></tr>
+</table></div>
+<p>O quarto existe por causa do histórico: em 2025, na região Serra, 23 pedidos chegaram ao ERP com dez vezes a quantidade de algum item. Se a loja registrar cada alteração, dá para separar o engano do cliente do engano de quem redigitou.</p>
+<p>O custo fica com a agência: suponha 40&nbsp;horas de trabalho, e mais uma conversa a cada mudança. Do lado da Aurora, é uma carga a mais e um prazo para apagar, porque a busca feita por um cliente identificado é dado pessoal. Os dois eventos de navegador ficam para uma segunda etapa. Os três de servidor resolvem primeiro o problema que já custa dinheiro.</p>
+<p>O que ficou de fora também tem motivo. Um evento por clique custaria pouco para guardar e ninguém teria tempo de olhar. Se em três meses <code>busca.feita</code> não tiver mudado nenhuma decisão, ele também sai.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O estado mostra como está. O evento registra o que aconteceu. Do segundo se calcula o primeiro, e o contrário não dá.</li>
+<li>Um evento traz identificador, tipo no passado, origem e a hora do fato com fuso.</li>
+<li>Evento não se edita. Uma correção é um evento novo.</li>
+<li>Log de programa serve a quem cuida do programa. Não conte vendas por ele.</li>
+<li>Dinheiro se registra no servidor. Comportamento, no navegador, com perda.</li>
+<li>Decida o que registrar pelas perguntas, e por quanto tempo guardar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O sistema guarda só a situação atual de cada pedido. A diretoria pergunta quantos dias, em média, um pedido leva entre "criado" e "faturado". O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Calcular pela data de atualização da linha.</span><small>Ela guarda só a última mudança. Um pedido cancelado depois de faturado mostraria a data do cancelamento.</small></label>
+<label><input type="radio" name="e1"><span>Estimar pela diferença entre pedidos vizinhos.</span><small>Números vizinhos são de clientes diferentes e não dizem nada sobre o tempo de cada um.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Registrar cada mudança de situação daqui para a frente, e avisar que o passado não está disponível.</span><small>O estado apagou a história. Se houver outra tabela com a data da nota, ela serve para o passado, com ressalva.</small></label>
+<label><input type="radio" name="e1"><span>Usar o log do servidor web dos últimos dois anos.</span><small>Servidores costumam apagar logs em semanas, e o log mostra acessos, não situações.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um evento <code>pedido.criado</code> foi enviado com o total errado. Qual é o procedimento?</legend>
+<label><input type="radio" name="e2"><span>Alterar o valor do evento já gravado.</span><small>Relatórios de ontem deixariam de bater, sem explicação.</small></label>
+<label><input type="radio" name="e2"><span>Apagar o evento e mandar outro com o mesmo <code>id</code>.</span><small>Quem descarta repetidos pelo <code>id</code> ignoraria a correção.</small></label>
+<label><input type="radio" name="e2"><span>Deixar como está, porque evento não se corrige.</span><small>O registro antigo fica, mas o erro precisa de resposta.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Publicar um evento novo, <code>pedido.corrigido</code>, com o valor certo.</span><small>A história mostra o erro e a correção, cada um com a sua hora.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O painel do site mostra 820 compras num mês, pela ferramenta do navegador. O banco mostra 1.004. Qual número vai para a diretoria?</legend>
+<label><input type="radio" name="e3"><span>820, porque a ferramenta é especializada em medir.</span><small>Ela mede bem o que chega até ela. O que o bloqueador barrou nunca chegou.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>1.004, do servidor, com o outro usado só para comportamento.</span><small>Compra é compromisso registrado pelo sistema. A diferença de 18% é a perda da medição no navegador.</small></label>
+<label><input type="radio" name="e3"><span>A média dos dois, 912.</span><small>Misturar um número completo com um incompleto dá um terceiro número, sem significado.</small></label>
+<label><input type="radio" name="e3"><span>Nenhum, até os dois baterem.</span><small>Eles nunca vão bater. A diferença é da natureza de cada um.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Para reduzir custo, a equipe guarda um evento em cada dez, sorteado. O relatório de "telas por visita" caiu de 12 para pouco mais de 1. O que houve?</legend>
+<label><input type="radio" name="e4"><span>O sorteio foi viciado.</span><small>Um sorteio perfeito daria o mesmo resultado.</small></label>
+<label><input type="radio" name="e4"><span>As visitas ficaram mais curtas no mês.</span><small>Uma queda de dez vezes no dia da mudança tem outra causa.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O sorteio foi por evento, e cada visita perdeu nove décimos dos seus.</span><small>Sorteie a visita inteira. Assim, uma em cada dez fica completa, e a média continua certa.</small></label>
+<label><input type="radio" name="e4"><span>Falta multiplicar o total por dez.</span><small>Isso acerta contagens totais. A média por visita continuaria errada, porque as histórias estão rasgadas.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A história do W2321.</strong> O pedido W2321 da loja aparece duas vezes no ERP. No <a href="../../../aurora/#banco">banco da Aurora</a>, junte <code>loja_pedidos</code>, <code>erp_pedidos</code> e <code>erp_notas_fiscais</code> numa lista única de eventos, com data e descrição, em ordem.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Cada tabela vira um trecho do <code>UNION ALL</code>, com as mesmas colunas:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  substr(criado_em, 1, 10) <span class="k">AS</span> dia,
+  'criado na loja' <span class="k">AS</span> evento
+<span class="k">FROM</span> loja_pedidos
+<span class="k">WHERE</span> numero = 'W2321'
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span>
+  feito_em,
+  'digitado como ' || pedido_id
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> pedido_loja = 'W2321'
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span>
+  n.emitida_em,
+  'nota ' || n.nota_id
+<span class="k">FROM</span> erp_notas_fiscais <span class="k">AS</span> n
+<span class="k">JOIN</span> erp_pedidos <span class="k">AS</span> p
+  <span class="k">USING</span> (pedido_id)
+<span class="k">WHERE</span> p.pedido_loja = 'W2321'
+<span class="k">ORDER</span> <span class="k">BY</span> 1;</pre>
+
+<p>O resultado mostra uma criação e duas digitações, os pedidos 11303 e 11304. No estado, são dois pedidos comuns, cada um com a sua situação. Só a história em ordem revela que nasceram da mesma compra.</p>
+<p>Repare no que falta: quem digitou. O ERP não guarda isso nestas tabelas, e nenhuma consulta recupera um dado que não foi registrado.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva dois eventos.</strong> Um restaurante cancela metade de um pedido por telefone, porque o caminhão atrasou. Escreva os eventos que você registraria, com os campos. Explique por que não basta um <code>pedido.cancelado</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Um registro possível, com dois eventos:</p>
+<pre class="trace">{"id": "ev-501",
+ "tipo": "entrega.atrasada",
+ "ocorrido_em": "2025-06-10T14:30:00Z",
+ "dados": {"pedido": 90001,
+           "atraso_min": 210}}</pre>
+
+<pre class="trace">{"id": "ev-502",
+ "tipo": "pedido.reduzido",
+ "ocorrido_em": "2025-06-10T14:52:00Z",
+ "dados": {"pedido": 90001,
+           "motivo": "atraso",
+           "itens_retirados": [
+             {"produto_id": 113,
+              "quantidade": 4}]}}</pre>
+
+<p><code>pedido.cancelado</code> diria que tudo foi cancelado e perderia o motivo. Com os dois, dá para responder quanto os atrasos custam em pedidos reduzidos, que é a pergunta de Tânia, da logística. Os 22&nbsp;minutos entre um e outro mostram que o cliente esperou antes de desistir.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que coluna de situação do seu trabalho apaga a própria história a cada mudança?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a de chamados do suporte. Sabemos que 40 estão "em análise", e ninguém sabe há quanto tempo. Uma tabela com chamado, situação e hora, preenchida a cada troca, resolve.</p></details></li>
+<li>Que número da sua empresa vem do navegador e é tratado como dinheiro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a taxa de conversão usada para decidir o orçamento de anúncios. O numerador vem do navegador, com perda. Trocar pelo pedido do servidor mudou a taxa de 1,9% para 2,3%.</p></details></li>
+<li>O que os logs dos seus sistemas guardam sobre pessoas sem ninguém ter decidido?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o CPF aparece no endereço da página de consulta, e o endereço inteiro vai para o log do servidor, guardado por dois anos.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Jay Kreps, <a href="https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying"><em>The Log: What every software engineer should know about real-time data's unifying abstraction</em></a> (2013), sobre o registro de mudanças e a tabela como dois lados do mesmo dado.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 5, com logs, mensagens, fluxos e os tipos de tempo.</li>
+<li><span class="tp">Especificação</span><a href="https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md">CloudEvents</a>, com os campos obrigatórios e a regra de unicidade.</li>
+<li><span class="tp">Documentação</span>OpenTelemetry, <a href="https://opentelemetry.io/docs/specs/otel/logs/data-model/">modelo de dados de logs</a>, e Apache, <a href="https://httpd.apache.org/docs/2.4/logs.html">arquivos de log</a>, de onde vem a linha de exemplo.</li>
+<li><span class="tp">Artigo</span>Snowplow, <a href="https://snowplow.io/blog/server-side-vs-client-side-tracking">medição no servidor e no navegador</a>. É de um fornecedor. Vale pelas causas de perda, e as porcentagens pedem desconfiança.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A história do pedido W2038 foi tirada do banco da Aurora (região Serra, 2025). O código foi executado por este site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas de origem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sensores e IoT</title>
+<meta name="description" content="O que há dentro de uma leitura, quanto volume um conjunto de sensores produz, como mandar menos sem perder o que importa, o que acontece sem sinal e como reconhecer uma leitura que mente.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#leitura">Uma leitura por dentro</a></li>
+    <li><a href="#volume">Quanto dado</a></li>
+    <li><a href="#banda">Mandar só quando muda</a></li>
+    <li><a href="#sem-sinal">Sem sinal</a></li>
+    <li><a href="#mentem">Leituras que mentem</a></li>
+    <li><a href="#resumir">Resumir sem apagar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas de origem · equipamentos que não param de falar</div>
+<h1>Sensores e IoT</h1>
+<p class="lead">A média de temperatura do caminhão C2 naquele dia foi de 3,7 graus, boa para frios. A carga estragou mesmo assim, porque durante meia hora o baú passou de 10 e chegou a 16. Sensores produzem muito dado e pouca explicação. Esta aula mostra o que vem numa leitura, o que se perde no caminho e o que não se pode resumir.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="leitura">O que há numa leitura</h2>
+<p><strong>IoT</strong> (<em>internet of things</em>, internet das coisas) é o nome dado a equipamentos que medem algo e mandam pela rede: termômetro de caminhão, medidor de energia, relógio de pulso, máquina de fábrica. Cada mensagem é pequena. Esta é uma do caminhão C2 da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site:</p>
+<div class="tw"><table>
+<tr><th>Campo</th><th>Valor</th></tr>
+<tr><td><code>caminhao</code></td><td>C2</td></tr>
+<tr><td><code>lida_em</code></td><td>2025-11-13 13:56:10</td></tr>
+<tr><td><code>recebida_em</code></td><td>2025-11-13 13:56:12</td></tr>
+<tr><td><code>temperatura</code></td><td>4,6</td></tr>
+</table></div>
+<p>Uma leitura é um <a href="../eventos-e-logs/">evento</a>, com duas particularidades. Ela se repete em ritmo fixo, mesmo quando nada acontece. E ela depende de aparelhos baratos, com bateria, numa estrada.</p>
+<p>As duas horas importam. <code>lida_em</code> é quando o termômetro mediu. <code>recebida_em</code> é quando o servidor soube. Quase sempre há dois segundos entre elas. Guarde sempre as duas, porque a diferença mede a saúde da conexão, e sem ela não dá para saber se uma temperatura alta é de agora ou de meia hora atrás.</p>
+<p>O que falta na tabela costuma ser o mais difícil de achar depois: a unidade (graus Celsius?), onde o sensor está preso (perto da porta ou do motor?) e quando foi aferido. Mantenha um cadastro dos sensores com isso. Se o aparelho for trocado, registre a data, e a mudança de comportamento terá explicação.</p>
+<h3>O caminho até você</h3>
+<p>Entre o termômetro e a sua tabela há quase sempre três donos: quem fez o sensor, quem vende o rastreador que o lê e quem opera a rede de celular. O dado costuma ficar no site do segundo. Para tirá-lo de lá, valem as regras de <a href="../sistemas-de-terceiros/">sistemas de terceiros</a>: limite de uso, prazo de guarda e formato que ele decide.</p>
+<figure class="fig" aria-label="O caminho de uma leitura, do termômetro até a plataforma">
+<div class="fluxo em-pe"><div class="caixa"><b>Termômetro</b>mede a cada 2 min</div><div class="caixa" data-passo="fio"><b>Rastreador</b>junta com a posição</div><div class="caixa" data-passo="rede"><b>Site do fornecedor</b>guarda por um prazo</div><div class="caixa verde" data-passo="API"><b>Sua plataforma</b>lê pela API</div></div>
+<figcaption>A leitura passa por três donos antes de chegar à sua tabela.</figcaption>
+</figure>
+
+<p>Pergunte logo por quanto tempo o fornecedor guarda as leituras. Se forem 90&nbsp;dias, o verão passado já não existe, e a comparação entre estações só começa quando a sua cópia começar.</p>
+<h2 id="volume">Quanto dado isso produz</h2>
+<p>O volume cresce com o número de aparelhos vezes a frequência. Suponha uma frota de 40 caminhões, com uma leitura a cada dois minutos:</p>
+<pre class="trace">30 leituras por hora x 24 h =    720
+720 x 40 caminhões          = 28.800/dia
+em um ano                   = 10,5 mi
+com 50 bytes cada           = 526 MB</pre>
+
+<p>É pouco: cabe num banco comum, como mostra a conta da aula de <a href="../../internos-de-bancos/lsm/">árvores LSM</a>. A frequência muda tudo. Um sensor de vibração em uma máquina industrial pode medir mil vezes por segundo:</p>
+<dl class="barras"><dt>40 caminhões, um dia</dt><dd style="--p:0.480">28.800 leituras</dd><dt>1 sensor de vibração, um minuto</dt><dd style="--p:1.000">60.000 leituras</dd></dl>
+
+<p>Um sensor só, em um minuto, produz mais que a frota inteira em um dia. Por isso, em fábrica, o cálculo é feito ao lado da máquina, num computador pequeno que manda só o resultado. Isso se chama <strong>computação de borda</strong> (<em>edge computing</em>). Nos caminhões, não há motivo para tanto.</p>
+<p>Antes de falar em volume, pergunte qual é a decisão. Se alguém precisa abrir a porta do baú em dez minutos, uma leitura a cada dois basta. Medir a cada segundo daria 120 vezes mais dado, gastaria bateria e não mudaria a ação.</p>
+<h2 id="banda">Mandar só quando muda</h2>
+<p>A maior parte das leituras repete a anterior: 3,1, 3,1, 3,2. Dá para o próprio aparelho decidir calar quando a mudança for pequena. A faixa em que ele fica quieto se chama <strong>banda morta</strong> (<em>deadband</em>), e o padrão industrial OPC UA a define como uma variação dentro da qual nenhuma notificação é gerada.</p>
+<p>Simulamos com as leituras do dia. A regra: mandar só se a temperatura mudou pelo menos o tanto da banda, ou se passaram 30&nbsp;minutos sem mandar nada.</p>
+<div class="tw"><table>
+<tr><th>Banda morta</th><th>Enviadas pelo C1</th><th>Enviadas pelo C2</th><th>Maior erro</th></tr>
+<tr><td><strong>Sem banda</strong></td><td>298 de 298</td><td>301 de 301</td><td>0</td></tr>
+<tr><td><strong>0,2 grau</strong></td><td>148</td><td>178</td><td>0,2 grau</td></tr>
+<tr><td><strong>0,5 grau</strong></td><td>43</td><td>69</td><td>0,4 grau</td></tr>
+<tr><td><strong>1 grau</strong></td><td>23</td><td>39</td><td>1 grau</td></tr>
+</table></div>
+<p>Com meio grau, o C1 manda 43 mensagens em vez de 298, uma economia de 86%, e o valor lembrado nunca erra mais que 0,4 grau. O C2 manda mais, porque teve mais a contar.</p>
+<h3>O silêncio fica ambíguo</h3>
+<p>O preço aparece quando não chega nada. Está tudo estável, ou o sensor morreu? A regra dos 30&nbsp;minutos existe por isso: uma mensagem de vez em quando, mesmo sem novidade, prova que o aparelho está vivo. Serviços de nuvem oferecem o mesmo, com um tempo máximo de silêncio. Quanto maior o intervalo, mais tarde se descobre a pane, como na conta do <a href="../../sistemas-distribuidos/falhas-e-relogios/">alarme pelo silêncio</a>.</p>
+<h2 id="sem-sinal">Sem sinal</h2>
+<p>Em 13 de novembro, o C2 <a href="../../../aurora/#caminhao">ficou 40&nbsp;minutos sem sinal</a> na serra. O aparelho continuou medindo e guardou as leituras. Quando a conexão voltou, mandou as 20 de uma vez, às 14h38. A técnica se chama <strong>guardar e enviar</strong> (<em>store and forward</em>).</p>
+<figure class="fig quadros" aria-label="As leituras do C2 durante e depois do trecho sem sinal">
+<div class="palco">
+<div><p class="raia">1. 13h56: tudo normal</p>
+<div class="fluxo"><div class="caixa"><b>Sensor</b>4,6 graus</div><div class="caixa verde" data-passo="envia"><b>Servidor</b>sabe em 2 s</div></div>
+
+<p>A última leitura antes da serra.</p></div>
+<div><p class="raia">2. 14h16: sem sinal</p>
+<div class="fluxo"><div class="caixa ambar"><b>Sensor</b>9,5 graus</div><div class="caixa" data-passo="guarda"><b>Memória do aparelho</b>10 leituras</div></div>
+
+<p>O baú já está quente. Só o aparelho sabe.</p></div>
+<div><p class="raia">3. 14h38: o sinal voltou</p>
+<div class="fluxo"><div class="caixa"><b>Memória do aparelho</b>20 leituras</div><div class="caixa ambar" data-passo="envia"><b>Servidor</b>todas às 14h38</div></div>
+
+<p>O servidor recebe 40&nbsp;minutos de história em um segundo. A de 13h58 tem 40&nbsp;minutos de atraso.</p></div>
+</div>
+<figcaption>Se a tabela só tivesse a hora de chegada, pareceria que o baú esquentou de uma vez, às 14h38.</figcaption>
+</figure>
+
+<p>Sem a memória no aparelho, os 40&nbsp;minutos teriam sumido, e ninguém saberia quando a refrigeração falhou. Com ela, o dado chega tarde e inteiro. Três detalhes para perguntar ao fornecedor: quantas horas cabem na memória, o que é descartado quando ela enche e se o envio atrasado mantém a hora da medição.</p>
+<h3>Repetir ou perder</h3>
+<p>O protocolo mais comum nesse mundo é o <strong>MQTT</strong>, leve o bastante para conexões ruins. Ele oferece três níveis de entrega:</p>
+<div class="tw"><table>
+<tr><th>Nível</th><th>Promessa</th><th>Bom para</th></tr>
+<tr><td><strong>QoS 0</strong></td><td>No máximo uma vez</td><td>Leitura que outra substitui em segundos</td></tr>
+<tr><td><strong>QoS 1</strong></td><td>Pelo menos uma vez, com repetidas</td><td>A maioria dos casos, se você descarta repetidas</td></tr>
+<tr><td><strong>QoS 2</strong></td><td>Exatamente uma vez</td><td>Comandos e cobrança. É o mais lento</td></tr>
+</table></div>
+<p>O exemplo que a própria norma dá para o nível 0 é um sensor de ambiente, em que perder uma leitura não importa porque outra vem logo depois. Num caminhão de congelados, a leitura perdida pode ser a que interessa, e o nível 1 é mais prudente. Ele repete: das 611&nbsp;linhas do dia, 9 são cópias, enviadas de novo porque a confirmação não chegou. Retirar cópias é fácil quando existe <code>caminhao</code> e <code>lida_em</code>, e o assunto continua em <a href="../../transformacao/#deduplicacao">Deduplicação</a>.</p>
+<h2 id="mentem">Leituras que mentem</h2>
+<p>O sensor não sabe que está errado. Estes são os enganos mais comuns, e como cada um aparece:</p>
+<div class="tw"><table>
+<tr><th>O que houve</th><th>Como aparece nos dados</th></tr>
+<tr><td><strong>Falha de leitura</strong></td><td>Um valor impossível, como −999</td></tr>
+<tr><td><strong>Sensor travado</strong></td><td>O mesmo número por horas, sem variar um décimo</td></tr>
+<tr><td><strong>Desgaste</strong></td><td>Afasta-se aos poucos dos vizinhos, ao longo de meses</td></tr>
+<tr><td><strong>Unidade trocada</strong></td><td>Salta de 3 para 37 no dia da troca do aparelho: virou Fahrenheit</td></tr>
+<tr><td><strong>Relógio errado</strong></td><td>Leituras do futuro, ou todas com a data de fabricação</td></tr>
+</table></div>
+<p>O −999 é um código, combinado pelo fabricante para dizer "não consegui medir". Se entrar na média, estraga tudo: com três deles, a média do C1 naquele dia vai de 2,71 para −7,18 graus. Troque por nulo na entrada, sem apagar a linha, porque a falha também é informação.</p>
+<pre class="trace"><span class="k">SELECT</span>
+  caminhao,
+  count(*) <span class="k">AS</span> leituras,
+  sum(temperatura &lt; -90) <span class="k">AS</span> falhas,
+  round(avg(
+    nullif(temperatura, -999)
+  ), 2) <span class="k">AS</span> media
+<span class="k">FROM</span> caminhao_leituras
+<span class="k">GROUP</span> <span class="k">BY</span> caminhao;</pre>
+
+<p>Há uma diferença entre o que se corrige e o que se marca. A unidade trocada tem conserto exato: converta, e registre que converteu. O desgaste não tem, porque ninguém sabe quanto do desvio é do aparelho. Nesse caso, deixe o valor como veio e acrescente uma coluna que diga "suspeito desde tal dia". Quem analisa decide se usa.</p>
+<p>O sensor travado é o mais perigoso, porque o número parece ótimo. Um termômetro real oscila. Se 60 leituras seguidas são idênticas até o décimo, desconfie. E comparar com o vizinho ajuda: dois caminhões na mesma rota, com o mesmo tempo, não deveriam se afastar.</p>
+<h2 id="resumir">Resumir sem apagar o problema</h2>
+<p>Ninguém guarda leitura de dois em dois minutos para sempre. O comum é resumir por hora ou por dia, e é aí que o problema some:</p>
+<div class="tw"><table>
+<tr><th>Período do C2</th><th>Média</th><th>Máxima</th></tr>
+<tr><td><strong>O dia inteiro</strong></td><td>3,67 graus</td><td>16,3 graus</td></tr>
+<tr><td><strong>Das 14h às 15h</strong></td><td>10,99 graus</td><td>16,3 graus</td></tr>
+</table></div>
+<p>Quem guardar só a média do dia dirá que a carga viajou bem. O resumo precisa levar, para cada hora, <strong>mínimo, máximo, quantidade de leituras e tempo acima do limite</strong>. A quantidade denuncia buraco: uma hora completa tem 30, e uma com 12 não merece a mesma confiança.</p>
+<p>Outra pergunta é o que fazer com o bruto. A prática comum é deixar algumas semanas à mão e mover o resto para um <a href="../../armazenamento/quente-e-frio/">armazenamento barato</a>, em arquivos por dia. Bem comprimido, um dia da frota cabe em poucos quilobytes. Se houver uma disputa com o cliente ou com o seguro, o resumo não serve de prova.</p>
+<p>Ao juntar horas num dia, cuidado com a média das médias. Uma hora com 30 leituras e outra com 12 não pesam o mesmo. Guarde a soma e a contagem, e calcule a média no fim. É o mesmo tropeço explicado em <a href="../../sql/agregacoes/">Agregações</a>.</p>
+<div class="nota"><b>Guarde o máximo antes da média.</b> Quem mede temperatura, pressão ou carga quer saber do pior momento. A média responde a uma pergunta que quase ninguém fez. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: tirar as leituras do site</h2>
+<p>Hoje as leituras só aparecem no site do fornecedor do rastreador, e Tânia, que cuida da logística, olha quando lembra. O objetivo está combinado desde a aula de <a href="../../ciclo-de-vida/batch-e-streaming/">batch e streaming</a>: alarme na cabine, para o motorista, e um painel com atraso de dez minutos, para o escritório.</p>
+<p>Do lado da origem, o que falta é um pedido ao fornecedor, em cinco linhas:</p>
+<ol>
+<li>Uma API com as leituras recebidas desde uma hora dada, para a Aurora consultar a cada dez minutos.</li>
+<li>As duas horas em cada leitura, a da medição e a da chegada.</li>
+<li>O código de falha documentado, e a garantia de que ele não muda sem aviso.</li>
+<li>Alarme sonoro no próprio aparelho, acima de 8 graus, sem depender de sinal.</li>
+<li>A data da última aferição de cada sensor.</li>
+</ol>
+<p>O quarto item é o que teria salvado a carga. Os outros servem para saber o que houve. É comum acontecer isto com sensores: a decisão urgente cabe no aparelho, e a plataforma de dados fica com a investigação e com o padrão ao longo dos meses.</p>
+<p>O custo é a mensalidade do acesso, que o fornecedor vai cobrar, e uma carga a mais para manter. A alternativa de instalar sensores próprios daria mais controle, e a Aurora passaria a cuidar de bateria, chip e aferição em cada caminhão. Para uma distribuidora, isso é trocar um fornecedor por uma profissão nova.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Toda leitura precisa da hora da medição e da hora da chegada, com um cadastro que diga unidade, posição e aferição do sensor.</li>
+<li>O volume é aparelhos vezes frequência. Escolha a frequência pela decisão que alguém vai tomar.</li>
+<li>A banda morta corta a maior parte do envio, e pede um sinal de vida para o silêncio não enganar.</li>
+<li>Sem conexão, o aparelho guarda e envia depois. Espere dado atrasado e repetido.</li>
+<li>Códigos como −999 viram nulo na entrada. Número parado por horas é suspeito.</li>
+<li>No resumo, guarde máximo, mínimo e contagem, além da média.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um freezer manda 3 graus negativos, sem variar um décimo, há 14&nbsp;horas. O painel está verde. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Nada, porque o valor está dentro do limite.</span><small>O limite não foi o problema. Um freezer liga e desliga o motor, e a temperatura oscila.</small></label>
+<label><input type="radio" name="e1"><span>Aumentar a frequência das leituras.</span><small>Se o sensor travou, você receberá o mesmo número mais vezes.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Mandar alguém conferir com outro termômetro.</span><small>Valor idêntico por horas é sinal de sensor travado. O freezer pode estar em qualquer temperatura.</small></label>
+<label><input type="radio" name="e1"><span>Trocar o valor por nulo no painel.</span><small>Esconde a dúvida. O produto continua lá, e alguém precisa olhar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Para economizar, o fornecedor sugere mandar a leitura só quando ela mudar mais de um grau. O que pedir junto?</legend>
+<label><input type="radio" name="e2"><span>Que ele mande também a média do dia.</span><small>Ela não diz se o aparelho está vivo agora.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma mensagem a cada meia hora, mesmo sem mudança.</span><small>Sem ela, silêncio pode ser estabilidade ou pane, e ninguém distingue.</small></label>
+<label><input type="radio" name="e2"><span>Que ele guarde as leituras não enviadas para sempre.</span><small>Ajuda numa investigação, e não avisa que o sensor morreu.</small></label>
+<label><input type="radio" name="e2"><span>Que a banda seja menor, de 0,2 grau.</span><small>Reduz o erro e mantém a mesma ambiguidade.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A tabela de leituras só tem a hora em que o servidor recebeu. O que não dá para saber sobre o dia 13 de novembro?</legend>
+<label><input type="radio" name="e3"><span>A temperatura máxima do C2.</span><small>O valor de 16,3 está lá, com a hora errada ou certa.</small></label>
+<label><input type="radio" name="e3"><span>Quantas leituras chegaram.</span><small>É só contar as linhas.</small></label>
+<label><input type="radio" name="e3"><span>Se houve leituras repetidas.</span><small>Seria mais difícil, mas valores iguais seguidos dariam uma pista.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Quando o baú começou a esquentar.</span><small>As 20 leituras da serra têm a mesma hora de chegada, 14h38. A subida gradual desaparece.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Você vai resumir as leituras por hora e apagar as originais depois de 90&nbsp;dias. Qual resumo guardar?</legend>
+<label><input type="radio" name="e4"><span>A média da hora, com duas casas decimais.</span><small>Mais casas não trazem de volta o pico de dez minutos.</small></label>
+<label><input type="radio" name="e4"><span>A última leitura de cada hora.</span><small>O pico pode ter acontecido no meio.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Mínima, máxima, média, quantidade de leituras e minutos acima do limite.</span><small>Cobre a pergunta sobre o pior momento e mostra se a hora teve buracos.</small></label>
+<label><input type="radio" name="e4"><span>Uma leitura sorteada por hora.</span><small>Sorteio serve para estimar médias de muitos casos, e não para achar uma falha.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Conte os buracos.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, descubra quantas leituras distintas cada caminhão tem e quantas deveria ter entre a primeira e a última, com uma a cada dois minutos. Depois repita usando a hora de chegada: em que janela de dez minutos o C2 ficou mudo?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  caminhao,
+  count(<span class="k">DISTINCT</span> lida_em) <span class="k">AS</span> vieram,
+  (strftime('%s', max(lida_em))
+   - strftime('%s', min(lida_em)))
+   / 120 + 1 <span class="k">AS</span> esperadas
+<span class="k">FROM</span> caminhao_leituras
+<span class="k">GROUP</span> <span class="k">BY</span> caminhao;</pre>
+
+<p>Os dois têm 301 de 301, das 5h30 às 15h30. Pela hora da medição, não falta nada. O C1 tem três leituras com −999, que vieram e não mediram.</p>
+<p>Pela hora de chegada, agrupe por dezena de minutos:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  substr(recebida_em, 12, 4) || '0'
+    <span class="k">AS</span> janela,
+  count(*) <span class="k">AS</span> chegaram
+<span class="k">FROM</span> caminhao_leituras
+<span class="k">WHERE</span> caminhao = 'C2'
+  <span class="k">AND</span> recebida_em &gt;= '2025-11-13 13:40'
+  <span class="k">AND</span> recebida_em &lt;  '2025-11-13 15:00'
+<span class="k">GROUP</span> <span class="k">BY</span> janela;</pre>
+
+<p>Aparecem 13:40, 13:50, 14:30, 14:40 e 14:50. As janelas de 14:00, 14:10 e 14:20 nem existem no resultado, e a de 14:30 tem 21 leituras. O <code>GROUP BY</code> não mostra o que não veio, então um alarme precisa partir da lista de horários esperados.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Dimensione a frota.</strong> Uma empresa de 600 caminhões quer leituras a cada 10&nbsp;segundos, com temperatura, posição e velocidade, em mensagens de 120 bytes. Calcule as mensagens por segundo, o volume por dia e por ano. Depois recalcule com banda morta que corta 85%. O que muda na escolha da tecnologia?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">600 / 10 s        =     60 por segundo
+60 x 86.400       =  5.184.000 por dia
+x 120 bytes       =    622 MB por dia
+em um ano         =    227 GB
+
+com corte de 85%  =      9 por segundo
+                       93 MB por dia
+                       34 GB por ano</pre>
+
+<p>Sessenta gravações por segundo cabem com folga num banco comum. O que pesa é acumular quase dois bilhões de linhas por ano na mesma tabela. Com a separação entre a última posição (uma tabela de 600&nbsp;linhas) e o histórico em arquivos por dia, continua sem exigir nada especial.</p>
+<p>A banda morta corta bem a temperatura e quase nada da posição, porque o caminhão está sempre andando. O corte real será menor que 85%. Vale uma regra para cada medida: temperatura por mudança, posição a cada 30&nbsp;segundos.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que equipamento da sua empresa já mede algo e não manda para lugar nenhum?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: os freezers das lojas têm visor com temperatura. Alguém anota num papel duas vezes por dia, e as anotações são sempre iguais.</p></details></li>
+<li>Se um sensor importante travasse no valor bom, quanto tempo levaria para alguém perceber?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: até o cliente reclamar. Uma regra de "valor idêntico por duas horas" custaria uma consulta por hora.</p></details></li>
+<li>Que decisão urgente depende hoje da internet, e poderia ser tomada no próprio aparelho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o portão da câmara fria avisa por mensagem no celular quando fica aberto. Uma sirene no local resolveria o caso em que a rede cai.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 5, sobre mensagens, fluxos e os diferentes tempos de um dado.</li>
+<li><span class="tp">Norma</span>OASIS, <a href="https://docs.oasis-open.org/mqtt/mqtt/v5.0/mqtt-v5.0.html">MQTT 5.0</a>, com os três níveis de entrega e o exemplo do sensor de ambiente.</li>
+<li><span class="tp">Norma</span>OPC Foundation, <a href="https://reference.opcfoundation.org/Core/Part4/v104/docs/7.17.2">DataChangeFilter</a>, a definição de banda morta no OPC UA.</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://docs.aws.amazon.com/greengrass/v2/developerguide/manage-data-streams.html">fluxos de dados no Greengrass</a>, um exemplo de guardar e enviar, e <a href="https://docs.aws.amazon.com/iot-sitewise/latest/userguide/opcua-data-acquisition.html">coleta por OPC UA</a>, com o tempo máximo de silêncio.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm das 611 leituras de dois caminhões da Aurora em 13 de novembro de 2025, que podem ser baixadas. As contas de volume com mais caminhões são hipóteses, e o texto diz quando. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas de origem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistemas de origem</title>
+<meta name="description" content="Onde os dados nascem, as quatro perguntas que revelam o que esperar de cada origem, as diferenças entre banco, API, arquivo, evento e sensor, e como montar o inventário de uma empresa.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#onde">Onde os dados nascem</a></li>
+    <li><a href="#perguntas">Quatro perguntas</a></li>
+    <li><a href="#tipos">Como cada tipo falha</a></li>
+    <li><a href="#conhecer">Conhecer antes de copiar</a></li>
+    <li><a href="#inventario">O inventário das origens</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#ordem">Por onde começar</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas de origem · visão geral</div>
+<h1>Sistemas de origem</h1>
+<p class="lead">Todo relatório começa num lugar que não foi feito para relatórios. A tela do vendedor, o termômetro do caminhão, a planilha que alguém preenche na segunda. Esses são os sistemas de origem, e quem trabalha com dados quase nunca manda neles. Este tema ensina a conhecer cada um antes de depender dele.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="onde">Onde os dados nascem</h2>
+<p>Um <strong>sistema de origem</strong> (<em>source system</em>) é qualquer lugar onde um dado aparece pela primeira vez. Ele existe para vender, entregar, cobrar ou medir. Gerar dado para análise é um efeito colateral.</p>
+<figure class="fig" aria-label="Cinco tipos de origem que alimentam a plataforma de dados">
+<div class="leque junta" style="--n:5"><div class="caixa"><b>Banco de um sistema</b>pedidos, notas</div><div class="caixa"><b>API de outra empresa</b>CRM, anúncios</div><div class="caixa"><b>Arquivo</b>planilha, CSV por e-mail</div><div class="caixa"><b>Eventos e logs</b>cliques, acessos</div><div class="caixa"><b>Sensores</b>temperatura, posição</div><div class="caixa verde"><b>Plataforma de dados</b>onde tudo se encontra</div></div>
+<figcaption>Cinco lugares com donos, ritmos e defeitos diferentes, e um destino comum.</figcaption>
+</figure>
+
+<p>Isso explica a maior parte das dificuldades da área. O banco do ERP foi desenhado para gravar um pedido por vez, e você quer ler um milhão. A planilha foi feita para uma pessoa se organizar, e virou insumo do fechamento. Ninguém errou. O dado está sendo usado para algo que não estava nos planos.</p>
+<p>Joe Reis e Matt Housley, em <em>Fundamentals of Data Engineering</em>, chamam essa etapa de <strong>geração</strong> e avisam que ela costuma ficar fora do controle do engenheiro de dados. Vale tratar isso como parte do trabalho: entender a origem é o que separa uma carga que dura de uma que quebra todo mês.</p>
+<h2 id="perguntas">Quatro perguntas para qualquer origem</h2>
+<p>Antes de escolher ferramenta, quatro perguntas já dizem quase tudo sobre o que esperar:</p>
+<p><strong>1. Ela guarda como está ou o que aconteceu?</strong> Um cadastro mostra o endereço de hoje, e o de ontem foi apagado. Um registro de eventos mostra cada mudança. Se a origem só tem o agora, o passado começa no dia em que você fizer a primeira cópia. A diferença é o assunto de <a href="eventos-e-logs/">Eventos e logs</a>.</p>
+<p><strong>2. Você busca ou ela manda?</strong> Buscar deixa o ritmo na sua mão, e um dia perdido se recupera pedindo de novo. Receber é mais rápido e exige que você esteja de pé quando o dado chega. <a href="apis/">APIs e webhooks</a> mostra os dois lados com números.</p>
+<p><strong>3. Quem decide quando ela muda?</strong> Um colega, um fornecedor com contrato, uma empresa com um milhão de clientes, ou uma pessoa que edita a planilha às segundas. A resposta define quanto aviso dá para esperar.</p>
+<p><strong>4. O que acontece com o que é corrigido ou apagado?</strong> Esta quase ninguém faz. Um pedido cancelado pode continuar lá marcado, sumir da lista ou virar um lançamento negativo no mês seguinte. Cada caso pede uma carga diferente, e a resposta errada só aparece meses depois, como diferença no fechamento.</p>
+<h3>Os tempos de um dado</h3>
+<p>Um mesmo registro tem mais de uma data, e a origem raramente explica qual delas mostra. A venda <strong>aconteceu</strong> na sexta à noite. Foi <strong>registrada</strong> no sistema na segunda. <strong>Chegou</strong> à plataforma na madrugada de terça. Um relatório por dia dá três resultados diferentes conforme a data escolhida, e nenhum está errado.</p>
+<p>Peça as datas que a origem tiver e guarde todas, com nomes que digam o que são. A do fato serve para analisar o negócio. A da chegada serve para saber o que mudou desde a última carga. As confusões mais comuns, incluindo o fuso horário, estão em <a href="../sql/datas-e-fusos/">Datas e fusos</a>.</p>
+<h2 id="tipos">Cada tipo falha de um jeito</h2>
+<div class="tw"><table>
+<tr><th>Origem</th><th>O que ela dá de bom</th><th>A falha típica</th></tr>
+<tr><td><strong><a href="bancos-transacionais/">Banco de sistema</a></strong></td><td>Dado completo e com tipos</td><td>A leitura atrapalha quem está vendendo</td></tr>
+<tr><td><strong><a href="apis/">API</a></strong></td><td>Uma porta estável</td><td>Limite de uso, e o apagado que some</td></tr>
+<tr><td><strong><a href="sistemas-de-terceiros/">Sistema de terceiros</a></strong></td><td>Pronto, sem manutenção sua</td><td>Versão desligada, número que muda depois</td></tr>
+<tr><td><strong><a href="arquivos-e-planilhas/">Arquivo ou planilha</a></strong></td><td>Qualquer um consegue mandar</td><td>Formato diferente toda semana</td></tr>
+<tr><td><strong><a href="eventos-e-logs/">Eventos</a></strong></td><td>A história inteira</td><td>Repetidos, fora de ordem, perdidos no navegador</td></tr>
+<tr><td><strong><a href="sensores/">Sensor</a></strong></td><td>Medida contínua</td><td>Buraco sem sinal e valor que mente</td></tr>
+</table></div>
+<p>Leia a tabela pensando na conversa que cada linha exige. Com o banco, é com um colega, sobre horário e limite. Com o sistema de terceiros, é com um contrato. Com a planilha, é com a pessoa que a preenche, de preferência sentada ao lado. Com o sensor, é com quem o instalou. O trabalho técnico de ler o dado é parecido nos seis casos. O trabalho de saber se ele está certo é diferente em cada um.</p>
+<p>As falhas da direita têm um traço em comum: em quase todas, nenhum programa dá erro. A planilha com a data trocada carrega. O sensor travado manda um número bonito. A API sem permissão devolve uma lista vazia. Por isso, a conferência na entrada olha o conteúdo, e não só se a carga terminou.</p>
+<p>A tabela também mostra que não existe origem melhor. Trocar uma planilha por uma API troca um conjunto de problemas por outro. A troca vale quando o conjunto novo é mais fácil de vigiar.</p>
+<h2 id="conhecer">Conhecer antes de copiar</h2>
+<p>A primeira semana com uma origem nova costuma ser gasta escrevendo a carga. Rende mais gastá-la olhando. Um roteiro que cabe em dois dias:</p>
+<ol>
+<li><strong>Fale com quem usa a tela.</strong> Peça para ver um caso normal e um estranho: um pedido cancelado, uma devolução parcial. As exceções são o que quebra a regra de negócio.</li>
+<li><strong>Pegue uma amostra à mão.</strong> Uma exportação de um mês já mostra colunas vazias, códigos sem explicação e datas em três formatos.</li>
+<li><strong>Confira um total conhecido.</strong> Some o faturamento de um mês fechado e compare com o relatório oficial. Se não bater, descubra o porquê antes de continuar.</li>
+<li><strong>Meça o ritmo.</strong> Quantas linhas por dia, em que horas, e até quando uma linha antiga ainda muda.</li>
+<li><strong>Combine o básico.</strong> Contato, horário, limite e aviso de mudança. É a aula de <a href="acordo-com-a-origem/">Acordo com a origem</a>.</li>
+</ol>
+<p>Durante esses dois dias, anote o que as pessoas dizem com as palavras delas. "Pedido fechado" pode significar pago para o financeiro e entregue para a logística. Se cada um usa o termo de um jeito, a tabela também usa, e a diferença vai aparecer no seu relatório com o seu nome embaixo.</p>
+<p>O terceiro passo é o mais pulado. Ele custa uma hora e evita construir três semanas de trabalho em cima de uma consulta que esquece as notas canceladas.</p>
+<div class="nota"><b>Escreva o que descobriu numa página por origem.</b> Quem cuida, o que cada data significa, até quando o passado muda, o que é estranho e está certo. É o documento mais consultado de qualquer equipe de dados, e quase nenhuma o tem. <em>(opinião deste site)</em></div>
+
+<h2 id="inventario">O inventário</h2>
+<p>Com mais de três origens, a memória não dá conta. Uma tabela simples, num lugar que todos abram, resolve. Estas são as colunas que provaram utilidade:</p>
+<div class="tw"><table>
+<tr><th>Coluna</th><th>Para que serve no dia ruim</th></tr>
+<tr><td><strong>Nome e o que guarda</strong></td><td>Saber se o problema é aqui</td></tr>
+<tr><td><strong>Dono, com contato</strong></td><td>Saber para quem ligar</td></tr>
+<tr><td><strong>Como sai, e em que horário</strong></td><td>Saber se o atraso é normal</td></tr>
+<tr><td><strong>Até quando o passado muda</strong></td><td>Saber quantos dias recarregar</td></tr>
+<tr><td><strong>Dados pessoais, sim ou não</strong></td><td>Saber quem pode ver uma amostra</td></tr>
+<tr><td><strong>Quem usa aqui dentro</strong></td><td>Saber quem avisar</td></tr>
+</table></div>
+<p>Há uma sétima pergunta que vale responder ao lado da tabela, em uma frase: o que acontece aqui dentro se esta origem sumir por uma semana? A resposta ordena o resto. Uma origem que para o fechamento do mês merece cópia diária, alerta e um substituto para o contato de férias. Uma que alimenta um gráfico que ninguém abre merece ser desligada.</p>
+<p>Comece pelas origens que alimentam o relatório mais importante da empresa, e deixe o resto para quando alguém pedir. Um inventário completo e desatualizado é pior que um curto e certo. Quando ele crescer, vira parte do <a href="../governanca/#catalogo">catálogo de dados</a>.</p>
+<p>Repare no que não está na tabela: a tecnologia. Saber que o banco é PostgreSQL ajuda quem vai escrever a carga. Às 8h, com o painel errado, ajuda mais saber o telefone de quem cuida dele.</p>
+<h2 id="aurora">Na Aurora: seis origens, uma ordem</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. O projeto de dados começou porque o faturamento do financeiro nunca bate com o do comercial. Os dados dela nascem em seis lugares:</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Quem cuida</th><th>O que esperar dela</th></tr>
+<tr><td><strong>ERP, com pedidos e notas</strong></td><td>Nelson e o fornecedor</td><td>Nota cancelada depois, e risco de travar</td></tr>
+<tr><td><strong>Loja online</strong></td><td>Uma agência</td><td>Não sai de lá. Alguém digita de novo</td></tr>
+<tr><td><strong>CRM</strong></td><td>Renato e o comercial</td><td>CSV mensal, 12 de 121 cadastros sem CNPJ</td></tr>
+<tr><td><strong>Planilha de devoluções</strong></td><td>Sônia</td><td>Três formatos de data, digitada às segundas</td></tr>
+<tr><td><strong>Arquivos de frete</strong></td><td>A transportadora</td><td>Mudou de formato duas vezes em 2025</td></tr>
+<tr><td><strong>Sensores dos caminhões</strong></td><td>Tânia e o fornecedor</td><td>Só aparecem no site do rastreador</td></tr>
+</table></div>
+<p>A tentação é ligar as seis. A pergunta do projeto, porém, é o faturamento, e ele depende de duas: o ERP e a <a href="../../aurora/#planilha">planilha de devoluções</a>. A ordem fica assim:</p>
+<ol>
+<li><strong>ERP e planilha</strong>, porque sem elas não há resposta. São também as duas que a empresa já lê toda noite.</li>
+<li><strong>Loja</strong>, porque os pedidos digitados errado viram devolução e entram na conta do mês.</li>
+<li><strong>Frete</strong>, porque o arquivo já existe, a carga é pequena e o <a href="../../aurora/#frete">formato que muda sem aviso</a> ensina a equipe a conferir a entrada antes de carregar.</li>
+<li><strong>CRM e sensores</strong>, depois. Nenhum dos dois muda o faturamento.</li>
+</ol>
+<p>Cada uma entra só depois que a anterior passou um mês sem conserto. É mais lento do que ligar tudo de uma vez, e evita o cenário em que quatro cargas quebram na mesma manhã e ninguém sabe por qual começar.</p>
+<p>O custo dessa ordem é dizer não a Tânia por alguns meses, e ela já perdeu uma carga por falta de aviso. A saída foi separar o urgente do importante: o alarme no próprio caminhão não depende da plataforma e pode ser pedido ao fornecedor hoje. O histórico das leituras espera.</p>
+<h2 id="ordem">Por onde começar</h2>
+<p>Quem está chegando ganha mais com <a href="bancos-transacionais/">Bancos de sistemas</a> e <a href="arquivos-e-planilhas/">Arquivos e planilhas</a>, as duas origens que existem em toda empresa. <a href="apis/">APIs</a> vem em seguida, e é pré-requisito de <a href="sistemas-de-terceiros/">Sistemas de terceiros</a>. <a href="eventos-e-logs/">Eventos e logs</a> abre caminho para <a href="sensores/">Sensores</a> e, mais adiante, para o tema de <a href="../streaming/">Streaming</a>. <a href="acordo-com-a-origem/">Acordo com a origem</a> pode ser lida a qualquer momento, e é a única sem código que você vai usar toda semana.</p>
+<p>Depois daqui, o caminho natural é a <a href="../ingestao/">Ingestão</a>: como trazer cada um desses dados sem perder nem repetir.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Sistema de origem é onde o dado nasce. Ele foi feito para outra finalidade, e outra pessoa manda nele.</li>
+<li>Pergunte se guarda estado ou eventos, se você busca ou recebe, quem decide as mudanças e o que acontece com o apagado.</li>
+<li>Cada tipo falha de um jeito próprio, e quase sempre sem dar erro.</li>
+<li>Antes da carga, veja a tela, pegue uma amostra e confira um total conhecido.</li>
+<li>Um inventário curto, com dono e contato, vale mais que um completo e velho.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Você vai usar pela primeira vez a tabela de pedidos de um sistema. O que fazer antes de escrever a carga?</legend>
+<label><input type="radio" name="e1"><span>Copiar a tabela inteira e explorar depois.</span><small>A cópia não explica os códigos nem as exceções, e você pode descobrir o problema com o painel no ar.</small></label>
+<label><input type="radio" name="e1"><span>Pedir a documentação do banco ao fornecedor.</span><small>Ajuda, se existir. Ela descreve as colunas e raramente diz como a empresa as usa.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Somar um mês já fechado e comparar com o relatório oficial.</span><small>Se não bater, há uma regra que você não conhece, e é melhor descobri-la agora.</small></label>
+<label><input type="radio" name="e1"><span>Escolher a ferramenta de ingestão.</span><small>A escolha depende do que você ainda vai descobrir: ritmo, limites e se o passado muda.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A origem guarda só o preço atual de cada produto. A diretoria quer comparar os preços de hoje com os de um ano atrás. O que dizer?</legend>
+<label><input type="radio" name="e2"><span>Que basta consultar o log do servidor.</span><small>Logs registram acessos, e costumam ser apagados em semanas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Que o preço antigo pode ser visto nas vendas já feitas, e que o histórico completo começa quando a cópia diária começar.</span><small>O item vendido guarda o preço da época. Para produto que não vendeu, a informação se perdeu.</small></label>
+<label><input type="radio" name="e2"><span>Que dá para calcular pela inflação do período.</span><small>Seria uma estimativa apresentada como dado.</small></label>
+<label><input type="radio" name="e2"><span>Que é impossível saber qualquer preço antigo.</span><small>As vendas guardam parte da resposta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma carga terminou sem erro nas últimas 30 noites. O que isso garante?</legend>
+<label><input type="radio" name="e3"><span>Que os dados estão completos.</span><small>Uma API sem permissão devolve lista vazia, e a carga termina bem.</small></label>
+<label><input type="radio" name="e3"><span>Que a origem não mudou de formato.</span><small>Uma coluna que mudou de significado não causa erro nenhum.</small></label>
+<label><input type="radio" name="e3"><span>Que os números batem com os do sistema.</span><small>Só uma comparação de totais mostra isso.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Que o programa rodou até o fim.</span><small>É só isso. O conteúdo precisa de outra conferência: contagem, total e data mais recente.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Um inventário em meia hora.</strong> Escolha três origens de uma empresa que você conhece (ou de uma padaria com loja, aplicativo de entregas e planilha de fornecedores). Preencha, para cada uma: o que guarda, quem cuida, como sai, até quando o passado muda e a falha mais provável. Depois diga qual você ligaria primeiro e por quê.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Para a padaria:</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Como sai</th><th>Até quando o passado muda</th><th>Falha provável</th></tr>
+<tr><td><strong>Caixa da loja</strong></td><td>Exportação do sistema do caixa</td><td>Um dia, por estorno</td><td>Venda registrada como "diversos"</td></tr>
+<tr><td><strong>Aplicativo de entregas</strong></td><td>Relatório semanal por e-mail</td><td>Até 30&nbsp;dias, por contestação</td><td>Valor sem a taxa do aplicativo</td></tr>
+<tr><td><strong>Planilha de fornecedores</strong></td><td>Pasta do computador da dona</td><td>Sempre que ela corrige</td><td>Preço em texto, data sem ano</td></tr>
+</table></div>
+<p>O caixa vem primeiro: tem o maior volume, e o dono confia nele para conferir o resto. O aplicativo entra depois, relendo os últimos 30&nbsp;dias a cada carga. A planilha fica por último, e antes dela vale a pena arrumar a própria planilha.</p>
+<p>Se você não soube preencher "até quando o passado muda" em alguma linha, essa é a primeira pergunta a fazer ao responsável.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual dado que você usa todo dia tem a origem mais frágil?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a meta de vendas, que nasce numa mensagem do diretor e é digitada por alguém numa planilha. Se a mensagem for mal lida, 30 pessoas trabalham com a meta errada.</p></details></li>
+<li>Se uma origem parasse hoje sem dar erro, em quanto tempo alguém notaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a de estoque, em horas, porque o depósito reclama. A de avaliações de clientes, em um mês, quando o relatório trimestral vier vazio.</p></details></li>
+<li>Que dado a sua empresa gera e joga fora sem saber?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: as buscas sem resultado no site. Elas dizem o que os clientes queriam comprar e não acharam, e o servidor apaga o registro em sete dias.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 5, inteiro sobre geração e sistemas de origem.</li>
+<li><span class="tp">Livro</span>James Densmore, <a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/"><em>Data Pipelines Pocket Reference</em></a> (O'Reilly, 2021), capítulos 3 e 4, para ver o código que lê cada tipo de origem. Há <a href="https://www.oreilly.com/library/view/referencia-de-bolso/9798341642218/">edição em português</a>.</li>
+<li><span class="tp">Livro</span>Andrew Jones, <a href="https://www.packtpub.com/en-us/product/driving-data-quality-with-data-contracts-9781837635009"><em>Driving Data Quality with Data Contracts</em></a> (Packt, 2023), para quem quer transformar o combinado com a origem em regra que se confere.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A comparação entre os tipos de origem e o inventário da Aurora são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

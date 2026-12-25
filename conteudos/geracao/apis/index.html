@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APIs e webhooks</title>
+<meta name="description" content="Pedir o dado a outro sistema ou ser avisado quando ele muda, o que cada código de resposta manda fazer, as garantias que um aviso não dá e o que perguntar antes de depender de uma API.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#pedido">Um pedido e uma resposta</a></li>
+    <li><a href="#codigos">Os códigos de resposta</a></li>
+    <li><a href="#webhook">Perguntar ou ser avisado</a></li>
+    <li><a href="#garantias">O que o aviso não garante</a></li>
+    <li><a href="#perguntas">O que perguntar antes</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas de origem · pedir ou ser avisado</div>
+<h1>APIs e webhooks</h1>
+<p class="lead">Uma loja recebeu 686 pedidos num ano. Um programa que perguntasse a ela "tem pedido novo?" a cada minuto faria 525.600 perguntas para ouvir "sim" 686 vezes. Também dá para combinar o contrário: a loja avisa quando vender. Esta aula explica os dois jeitos, o que cada um promete e onde cada um falha.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="pedido">Um pedido e uma resposta</h2>
+<p><strong>API</strong> (<em>application programming interface</em>, interface de programação) é a porta que um sistema abre para outros programas. Em vez de ler as tabelas dele, você faz perguntas que ele aceita responder. O dono pode trocar o banco inteiro por dentro, e a porta continua igual. É o que a torna uma origem mais estável que uma leitura direta.</p>
+<p>Quase todas funcionam sobre HTTP, o mesmo protocolo do navegador. Uma conversa cabe em poucas linhas:</p>
+<pre class="trace">GET /pedidos?desde=2025-03-01 HTTP/1.1
+Host: api.loja.example
+Authorization: Bearer 8f2c...
+
+HTTP/1.1 200 OK
+Content-Type: application/json
+
+{"pedidos": [
+   {"numero": "W9001",
+    "criado_em": "2025-03-01T13:02:11Z",
+    "total": 412.50}],
+ "proxima": "cur_9x1"}</pre>
+
+<p>Em cima, o pedido: o verbo (<code>GET</code>), o endereço, o filtro e a credencial. Embaixo, a resposta: um código (<code>200</code>), o tipo do conteúdo e os dados em <a href="../../sql/json/">JSON</a>. O campo <code>proxima</code> diz que há mais, e como pedir. Percorrer essas páginas com cuidado é o assunto de <a href="../../ingestao/extracao-de-apis/">Extração de APIs</a>.</p>
+<p>O verbo importa. A norma do HTTP chama <code>GET</code> de <strong>seguro</strong>: ele só lê, e repetir não muda nada. <code>PUT</code> e <code>DELETE</code> mudam alguma coisa, e repeti-los dá no mesmo que fazer uma vez. <code>POST</code> cria algo novo, e repetir pode criar dois. Quem extrai dados usa quase só <code>GET</code>, e por isso pode tentar de novo sem medo.</p>
+<h3>A credencial</h3>
+<p>A linha <code>Authorization</code> leva a chave de acesso, que diz quem está pedindo. Ela vale como senha: quem a tiver lê tudo o que você lê. Três hábitos evitam a maior parte dos acidentes. Peça uma chave só para a carga, separada da de uma pessoa, porque pessoas saem da empresa. Peça a menor permissão que resolve, em geral só leitura. E guarde a chave fora do código, como mostra a aula de <a href="../../engenharia-de-software/ambientes-e-dependencias/">ambientes e dependências</a>.</p>
+<p>Muitas chaves têm validade. As de curta duração são trocadas pelo próprio programa, com uma segunda chave. As longas vencem um dia, meses depois de alguém ter anotado a data num papel. Ponha o vencimento na agenda da equipe no dia em que criar.</p>
+<h2 id="codigos">O que o código da resposta manda fazer</h2>
+<p>O número da resposta diz de quem é o problema. Isso decide se vale tentar outra vez:</p>
+<div class="tw"><table>
+<tr><th>Resposta</th><th>O que quer dizer</th><th>O que o programa faz</th></tr>
+<tr><td><strong>200 a 299</strong></td><td>Deu certo</td><td>Segue</td></tr>
+<tr><td><strong>400</strong></td><td>O pedido está malfeito</td><td>Para. Repetir dá o mesmo erro</td></tr>
+<tr><td><strong>401 e 403</strong></td><td>Sem credencial, ou sem permissão</td><td>Para e avisa alguém</td></tr>
+<tr><td><strong>404</strong></td><td>Não existe</td><td>Depende: pode ter sido apagado</td></tr>
+<tr><td><strong>429</strong></td><td>Pedidos demais</td><td>Espera o tempo indicado e repete</td></tr>
+<tr><td><strong>500 a 599</strong></td><td>O problema é do lado de lá</td><td>Espera e repete, algumas vezes</td></tr>
+</table></div>
+<p>O 429 costuma vir com o cabeçalho <code>Retry-After</code>, que diz quantos segundos esperar. Quem o ignora e insiste costuma piorar a própria situação. O modo de repetir sem derrubar o outro lado, aumentando a espera a cada falha, está em <a href="../../sistemas-distribuidos/falhas-e-relogios/">Falhas e relógios</a>.</p>
+<p>Um caso escapa da tabela. Há APIs que respondem <code>200</code> com um erro escrito dentro do corpo, ou uma lista vazia quando a credencial perdeu uma permissão. Para o programa, deu tudo certo. Por isso a carga confere também o conteúdo: se a loja nunca passou um dia útil sem vender, zero pedidos numa terça é motivo de alarme.</p>
+<h3>Quantas vezes tentar</h3>
+<p>Uma regra simples cobre quase tudo: até cinco tentativas, com espera de 1, 2, 4 e 8&nbsp;segundos entre elas, e um aviso no fim. Uma falha de rede passa nas primeiras. Se a quinta também falhar, o outro lado está fora do ar, e insistir por uma hora só atrasa a notícia. A carga precisa poder ser refeita mais tarde sem duplicar nada, assunto de <a href="../../orquestracao/#idempotencia">Idempotência</a>.</p>
+<h3>Estilos de API</h3>
+<p>A maioria segue o estilo <strong>REST</strong>: cada coisa tem um endereço (<code>/pedidos/W9001</code>), e os verbos dizem o que fazer com ela. Em <strong>GraphQL</strong>, há um endereço só, e o pedido descreve os campos que quer de volta. Serve bem quando cada tela precisa de um recorte diferente. Para extração, a diferença prática é pequena: nas duas há credencial, limite e páginas.</p>
+<p>O que ajuda bastante é a API ter uma descrição no padrão <strong>OpenAPI</strong>, um arquivo que lista endereços, campos e tipos. Com ele, dá para gerar código, testar e comparar uma versão com a outra. Pergunte se existe antes de ler a documentação página por página.</p>
+<h2 id="webhook">Perguntar ou ser avisado</h2>
+<p>Perguntar de tempos em tempos se chama <strong>polling</strong> (sondagem). É simples e desperdiça pedidos. A alternativa é o <strong>webhook</strong>: você dá um endereço seu à loja, e ela manda um <code>POST</code> para lá quando algo acontece. O papel se inverte, e quem fica esperando ligação é você.</p>
+<figure class="fig quadros" aria-label="A mesma venda vista por quem pergunta e por quem é avisado">
+<div class="palco">
+<div><p class="raia">1. Perguntando de hora em hora</p>
+<div class="fluxo"><div class="caixa"><b>Sua carga</b>pergunta às 14h</div><div class="caixa" data-passo="GET"><b>Loja</b>nada novo</div><div class="caixa ambar"><b>Venda</b>às 14h05</div></div>
+
+<p>A venda aconteceu cinco minutos depois da pergunta. Ela só aparece às 15h.</p></div>
+<div><p class="raia">2. Sendo avisado</p>
+<div class="fluxo"><div class="caixa"><b>Venda</b>às 14h05</div><div class="caixa" data-passo="gera"><b>Loja</b>monta o aviso</div><div class="caixa verde" data-passo="POST"><b>Seu endereço</b>recebe às 14h05</div></div>
+
+<p>O aviso chega em segundos. Ninguém perguntou nada.</p></div>
+<div><p class="raia">3. O dia em que o seu servidor caiu</p>
+<div class="fluxo"><div class="caixa"><b>Venda</b>às 14h05</div><div class="caixa" data-passo="gera"><b>Loja</b>tenta avisar</div><div class="caixa ambar" data-passo="POST"><b>Seu endereço</b>fora do ar</div></div>
+
+<p>A loja tenta de novo, ou não. Depende do que ela prometeu. Perguntando, você nem notaria: a pergunta das 15h traria tudo.</p></div>
+</div>
+<figcaption>O aviso é rápido e frágil. A pergunta é lenta e se recupera sozinha.</figcaption>
+</figure>
+
+<p>Com os 686 pedidos de um ano na região Serra, a conta fica assim:</p>
+<div class="tw"><table>
+<tr><th>Jeito de saber</th><th>Pedidos por ano</th><th>Atraso típico</th></tr>
+<tr><td><strong>Perguntar a cada minuto</strong></td><td>525.600</td><td>Até 1&nbsp;minuto</td></tr>
+<tr><td><strong>Perguntar uma vez por hora</strong></td><td>8.760</td><td>Até 1&nbsp;hora</td></tr>
+<tr><td><strong>Perguntar uma vez por noite</strong></td><td>365</td><td>Até 1&nbsp;dia</td></tr>
+<tr><td><strong>Ser avisado, e conferir à noite</strong></td><td>686 + 365</td><td>Segundos</td></tr>
+</table></div>
+<p>A última linha combina os dois. O aviso dá a velocidade, e a pergunta da noite pega o que o aviso perdeu. Quem usa webhook sem essa conferência descobre os buracos no fechamento do mês.</p>
+<h2 id="garantias">O que um aviso não garante</h2>
+<p>Dois serviços conhecidos mostram como as promessas variam. A Stripe, de pagamentos, tenta entregar cada aviso por até três dias. O GitHub não repete sozinho: quem perdeu precisa pedir a reentrega, e só dos últimos três dias. Nos dois casos, a documentação pede resposta rápida. O GitHub dá 10&nbsp;segundos.</p>
+<p>De qualquer fornecedor, espere quatro coisas:</p>
+<ul>
+<li><strong>Repetição.</strong> O mesmo aviso pode chegar duas vezes. Guarde o identificador dele e ignore o segundo.</li>
+<li><strong>Fora de ordem.</strong> "Pedido cancelado" pode chegar antes de "pedido criado". A Stripe avisa que não garante a ordem e recomenda buscar o objeto pela API quando faltar uma peça.</li>
+<li><strong>Perda.</strong> Se o seu servidor ficou fora do ar mais tempo do que o outro lado insiste, o aviso se perdeu.</li>
+<li><strong>Falsificação.</strong> O seu endereço está na internet, e qualquer um pode mandar um <code>POST</code> para ele.</li>
+</ul>
+<p>Contra a última existe a <strong>assinatura</strong>. O fornecedor calcula um código a partir do conteúdo e de um segredo que só vocês dois têm. Você refaz a conta e compara:</p>
+<pre class="trace">import hashlib
+import hmac
+
+SEGREDO = b"troque-por-um-segredo-longo"
+
+def assina(corpo):
+    h = hmac.new(
+        SEGREDO, corpo, hashlib.sha256
+    )
+    return h.hexdigest()
+
+def aceita(corpo, assinatura):
+    return hmac.compare_digest(
+        assina(corpo), assinatura
+    )
+
+aviso = b'{"numero": "W9001"}'
+boa = assina(aviso)
+print(aceita(aviso, boa))  <span class="c"># True</span>
+
+falso = b'{"numero": "W9999"}'
+print(aceita(falso, boa))  <span class="c"># False</span></pre>
+
+<p>Use o corpo exatamente como chegou, antes de abrir o JSON. Se um programa intermediário mudar um espaço, a conta não bate.</p>
+<p>Ao receber, faça o mínimo: confira a assinatura, grave o aviso bruto e responda. O trabalho demorado fica para depois, num segundo programa que lê os avisos gravados. Se você processar antes de responder, um dia lento vira uma enxurrada de reenvios. E, quando o segundo programa tiver um defeito, os avisos estarão guardados para serem processados outra vez.</p>
+<h2 id="perguntas">O que perguntar antes de depender</h2>
+<p>A documentação mostra o que a API faz num dia bom. Estas perguntas mostram o resto, e a resposta de cada uma muda o desenho da sua carga:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Por que muda o desenho</th></tr>
+<tr><td><strong>Quantos pedidos posso fazer por hora?</strong></td><td>Define se cabe pedir um registro por vez</td></tr>
+<tr><td><strong>Dá para filtrar pelo que mudou desde ontem?</strong></td><td>Sem isso, a carga é completa toda noite</td></tr>
+<tr><td><strong>O que acontece com o que foi apagado?</strong></td><td>Se some da lista, você nunca fica sabendo</td></tr>
+<tr><td><strong>Até que data no passado ela responde?</strong></td><td>O histórico pode precisar de outra carga, feita uma vez</td></tr>
+<tr><td><strong>Como avisam quando algo muda?</strong></td><td>Uma versão antiga pode parar com data marcada</td></tr>
+<tr><td><strong>Existe um ambiente de teste?</strong></td><td>Testar com pedido de verdade custa caro</td></tr>
+</table></div>
+<p>A terceira é a mais esquecida. Uma lista de pedidos "atualizados desde ontem" traz os novos e os alterados. O apagado não está mais lá para ser listado. As saídas são a API oferecer uma lista de excluídos, marcar em vez de apagar, ou você comparar todos os identificadores de tempos em tempos.</p>
+<p>A de limite engana na hora da conta. Imagine 5&nbsp;mil clientes e uma API que aceita mil pedidos por hora. Pedindo cliente por cliente, são cinco horas. Em páginas de 200, são 25 pedidos, menos de um minuto. A mesma API é lenta ou rápida conforme a pergunta.</p>
+<div class="nota"><b>Se puder escolher, comece perguntando.</b> Uma carga noturna por API é um programa que roda e termina. Um webhook é um servidor seu, na internet, que precisa estar de pé o tempo todo. Vale quando alguém usa o dado na mesma hora. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: a loja que não conversa</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, a loja online é de uma agência externa. <a href="../../../aurora/#loja">Ela não conversa com o ERP</a>, e alguém digita cada pedido de novo. Em 2025, na região Serra, 14 pedidos nunca foram digitados e 16 entraram duas vezes.</p>
+<p>O pedido natural é "a agência faz uma API". Vale separar o que cada fase resolve:</p>
+<ol>
+<li><strong>Uma pergunta por noite.</strong> A agência abre um endereço que lista os pedidos criados ou alterados desde uma data. A carga compara a lista com o ERP e mostra a Renato, o gerente comercial, o que falta e o que sobra. Ninguém para de digitar ainda, e os 30 erros do ano aparecem no dia seguinte.</li>
+<li><strong>O aviso.</strong> Quando a loja vender, ela chama um endereço da Aurora, e o pedido entra no ERP sozinho. Isso exige um servidor da Aurora de pé, a assinatura e um acordo com o fornecedor do ERP. A pergunta da noite continua, como conferência.</li>
+</ol>
+<p>A decisão é fazer a primeira já e deixar a segunda para depois. A primeira custa alguns dias da agência e entrega a lista que hoje ninguém tem. A segunda mexe no caminho da venda, em que um erro vira caminhão carregado errado, e pede as garantias de <a href="../../sistemas-distribuidos/transacoes-distribuidas/">Transações distribuídas</a>.</p>
+<p>O pedido por escrito à agência leva quatro itens: filtro pela data de <strong>alteração</strong>, cancelados marcados em vez de sumirem, no máximo cem pedidos por página e aviso de 30&nbsp;dias antes de mudar um campo. O último tem motivo: em 2 de setembro de 2025, o campo <code>dispositivo</code> passou a se chamar <code>aparelho</code>, e uma consulta que procura o nome antigo perde os pedidos dali em diante.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>API é a porta que o dono abre para outros programas. Ela muda menos que as tabelas de dentro.</li>
+<li>O código da resposta diz se vale repetir: 429 e 500 em diante, sim, com espera. 400 a 404, não.</li>
+<li>Perguntar de tempos em tempos é lento e se recupera sozinho. Ser avisado é rápido e perde avisos.</li>
+<li>Avisos repetem, trocam de ordem, somem e podem ser falsos. Guarde o identificador e confira a assinatura.</li>
+<li>Webhook pede uma conferência periódica pela API.</li>
+<li>Antes de depender, pergunte sobre limite, exclusões, histórico e mudanças.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A carga recebeu <code>403</code> ao pedir os pedidos de ontem. O programa está configurado para repetir qualquer erro dez vezes. O que melhorar?</legend>
+<label><input type="radio" name="e1"><span>Aumentar para vinte tentativas, com espera maior.</span><small>A espera ajuda quando o outro lado está sobrecarregado. Aqui ele respondeu bem: você não tem permissão.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Parar na primeira e avisar alguém, porque repetir não muda a resposta.</span><small>O 403 quer dizer credencial sem permissão. Só uma pessoa resolve. As repetições atrasam o aviso.</small></label>
+<label><input type="radio" name="e1"><span>Tratar como lista vazia e seguir.</span><small>O painel mostraria zero vendas como se fosse verdade.</small></label>
+<label><input type="radio" name="e1"><span>Trocar o <code>GET</code> por <code>POST</code>.</span><small>O verbo não tem relação com a permissão, e <code>POST</code> ainda pode criar algo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O webhook de pagamentos entregou o mesmo aviso duas vezes, e o painel somou a venda em dobro. Qual é a correção certa?</legend>
+<label><input type="radio" name="e2"><span>Pedir ao fornecedor que garanta uma entrega só.</span><small>Quase nenhum promete isso, porque a rede não permite saber se a primeira chegou.</small></label>
+<label><input type="radio" name="e2"><span>Ignorar avisos que cheguem com menos de um minuto de diferença.</span><small>Uma repetição pode vir horas depois, e dois pagamentos reais podem vir juntos.</small></label>
+<label><input type="radio" name="e2"><span>Desligar as repetições no fornecedor.</span><small>Sem repetição, você troca a venda em dobro pela venda perdida.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Guardar o identificador de cada aviso e pular os que já foram tratados.</span><small>É o que os próprios fornecedores recomendam. A soma fica certa com uma, duas ou dez entregas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma API lista "registros alterados desde uma data". Depois de seis meses de carga, você tem mais clientes que o sistema de origem. Qual a causa mais provável?</legend>
+<label><input type="radio" name="e3"><span>A paginação trouxe clientes repetidos.</span><small>Repetido com o mesmo identificador seria trocado pelo novo, se a carga grava por chave.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Clientes apagados na origem nunca aparecem na lista, e a sua cópia os mantém.</span><small>O apagado não foi "alterado": ele deixou de existir. Compare os identificadores de tempos em tempos ou peça uma lista de exclusões.</small></label>
+<label><input type="radio" name="e3"><span>O fuso horário da data desloca alguns registros.</span><small>Isso faria faltar ou repetir alterações, e não sobrar cliente.</small></label>
+<label><input type="radio" name="e3"><span>A API passou do limite de pedidos.</span><small>Limite causa erro e falta de dado, o contrário do que se vê.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Para um painel que a diretoria abre às 8h, com as vendas de ontem, qual desenho é o mais simples que atende?</legend>
+<label><input type="radio" name="e4"><span>Webhook, para o painel ter o dado na hora.</span><small>Ninguém olha na hora. Você assumiria um servidor permanente sem uso para a rapidez.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Um pedido por noite à API, com as vendas alteradas desde a véspera.</span><small>O dado de ontem está completo de madrugada. Não há servidor para manter de pé.</small></label>
+<label><input type="radio" name="e4"><span>Perguntar a cada minuto, para não perder nada.</span><small>Seriam 1.440 pedidos por dia para montar o que um resolve.</small></label>
+<label><input type="radio" name="e4"><span>Webhook e pergunta a cada minuto, por segurança.</span><small>Soma o custo dos dois para um dado que é lido uma vez por dia.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A conta do limite.</strong> Uma API aceita 600 pedidos por hora. Você precisa de 12&nbsp;mil clientes e das 90&nbsp;mil compras deles. Existem três endereços: <code>/clientes/{id}</code>, <code>/clientes?pagina=</code> (100 por página) e <code>/compras?desde=</code> (500 por página). Quanto demora a primeira carga no pior e no melhor caminho? E a carga de cada noite, com 200 clientes e 900 compras alterados?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>No pior caminho</strong>, um pedido por cliente: 12.000 pedidos, 20&nbsp;horas, sem contar as compras.</p>
+<p><strong>No melhor</strong>, 12.000 ÷ 100 = 120 páginas de clientes e 90.000 ÷ 500 = 180 páginas de compras. São 300 pedidos, meia hora.</p>
+<p><strong>A cada noite</strong>, se os dois endereços filtram por alteração: 2 páginas de clientes e 2 de compras, 4 pedidos. Se <code>/clientes</code> não filtra, são 120 páginas toda noite para achar 200 mudanças. Ainda cabe no limite, com 12&nbsp;minutos. Vale pedir o filtro ao fornecedor quando o número de clientes crescer, e não antes.</p>
+<p>O limite é da empresa inteira. Se outro sistema já usa 400 pedidos por hora, sobram 200, e a primeira carga passa para uma hora e meia.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Um aviso que chegou adiantado.</strong> O seu endereço recebe, nesta ordem: <code>pedido.cancelado</code> do W3001 e, dez segundos depois, <code>pedido.criado</code> do W3001. O programa grava cada aviso como a situação atual do pedido. Como o pedido termina? Proponha duas correções.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Termina como criado, e a Aurora separa a mercadoria de uma venda cancelada. O programa confiou na ordem de chegada.</p>
+<p><strong>Usar a data do evento.</strong> Se cada aviso traz <code>ocorrido_em</code>, só grave se ele for mais novo que o gravado. O "criado" é mais antigo e é ignorado. Depende de o relógio da loja ser um só.</p>
+<p><strong>Tratar o aviso como um cutucão.</strong> Em vez de confiar no conteúdo, pegue só o número e pergunte à API qual é a situação do W3001 agora. A ordem deixa de importar. Custa um pedido a mais por aviso, e é o que a Stripe sugere quando falta uma peça.</p>
+<p>A segunda é mais segura, e funciona também com avisos repetidos.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que sistema da sua empresa você consulta por tela, copiando números, e que talvez tenha uma API?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o portal da transportadora. A documentação da API está no rodapé do site desde sempre. Ninguém procurou porque baixar o relatório leva "só dez minutos" por dia.</p></details></li>
+<li>Se um fornecedor desligasse hoje a versão da API que você usa, quem receberia o aviso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o e-mail de cadastro é de alguém que saiu da empresa. Trocar por um endereço de grupo é a tarefa mais barata desta lista.</p></details></li>
+<li>Que parte do seu trabalho depende de o outro lado avisar, sem conferência depois?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o setor de compras avisa por mensagem quando cadastra um produto novo. Uma consulta semanal pelos produtos sem categoria acharia os esquecidos.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 5, com as APIs entre os tipos de origem.</li>
+<li><span class="tp">Livro</span>James Densmore, <a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/"><em>Data Pipelines Pocket Reference</em></a> (O'Reilly, 2021), capítulo 4, seção sobre extração de uma API REST.</li>
+<li><span class="tp">Norma</span>IETF, <a href="https://www.rfc-editor.org/info/rfc9110/">RFC 9110</a>, sobre verbos seguros e repetíveis, e <a href="https://www.rfc-editor.org/info/rfc6585/">RFC 6585</a>, que define o código 429.</li>
+<li><span class="tp">Documentação</span>Stripe, <a href="https://docs.stripe.com/webhooks">webhooks</a>, e GitHub, <a href="https://docs.github.com/en/webhooks/using-webhooks/handling-failed-webhook-deliveries">entregas que falharam</a>: duas políticas opostas de reenvio.</li>
+<li><span class="tp">Especificação</span><a href="https://spec.openapis.org/oas/latest.html">OpenAPI 3.2</a>, o formato mais usado para descrever uma API HTTP.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O código foi executado por este site. A conta de pedidos por ano usa a loja da Aurora na região Serra em 2025. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas de origem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
