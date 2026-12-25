@@ -8,6 +8,12 @@
 <link rel="stylesheet" href="../../../assets/base.css">
 <link rel="stylesheet" href="../../../assets/pagina.css">
 <script src="../../../assets/fundo.js"></script>
+<style>
+.fig hr { margin: 22px 0 18px; border: 0; border-top: 1px dashed var(--linha); }
+.servidor em { display: block; color: var(--ambar); font-style: normal; }
+.plataforma { flex: 3.6; }
+.plataforma > b { margin-bottom: 10px; color: var(--verde); font-size: 15px; }
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -21,7 +27,9 @@
     <li><a href="#comparacao">ETL vs. ELT na prática</a></li>
     <li><a href="#critica">Riscos do ELT e o modelo EtLT</a></li>
     <li><a href="#alem-do-basico">Reverse ETL e Zero-ETL</a></li>
+    <li><a href="#aurora">Caso: onde fica cada T</a></li>
     <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
     <li><a href="#pensar">Para pensar</a></li>
     <li><a href="#fontes">Fontes</a></li>
   </ol>
@@ -92,67 +100,25 @@
 <h2 id="comparacao">ETL vs. ELT na prática</h2>
 <p>O diagrama abaixo contrasta o caminho do dado nas duas abordagens. Repare onde a fronteira da plataforma analítica começa em cada desenho e em que ponto o dado bruto deixa de existir ou fica guardado.</p>
 
-<figure class="fig">
-<svg viewBox="0 0 720 330" role="img" aria-labelledby="etl-elt-t">
-<title id="etl-elt-t">Comparação do fluxo de dados entre ETL clássico, que transforma em servidor intermediário antes de carregar, e ELT na nuvem, que carrega o dado bruto primeiro e transforma dentro da plataforma</title>
-<defs>
-  <marker id="seta-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
-  <marker id="seta-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ambar)"/></marker>
-</defs>
-
-<!-- Faixa ETL -->
-<text x="20" y="26" font-size="14" font-weight="700" fill="var(--texto)">ETL clássico: transforma fora antes de carregar</text>
-<g text-anchor="middle">
-  <rect x="20" y="42" width="125" height="72" rx="10" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="82.5" y="72" font-size="14" font-weight="700" fill="var(--texto)">Origem (OLTP)</text>
-  <text x="82.5" y="92" font-size="12" fill="var(--suave)">bancos e APIs</text>
-
-  <line x1="147" y1="78" x2="188" y2="78" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-v)"/>
-  <text x="167.5" y="68" font-size="12" font-weight="600" fill="var(--verde)">E</text>
-
-  <rect x="192" y="42" width="195" height="72" rx="10" fill="var(--realce)" stroke="var(--ambar)" stroke-width="1.5"/>
-  <text x="289.5" y="69" font-size="14" font-weight="700" fill="var(--texto)">Servidor de ETL (T)</text>
-  <text x="289.5" y="88" font-size="12" fill="var(--suave)">limpa, mascara, modela</text>
-  <text x="289.5" y="103" font-size="12" fill="var(--ambar)">antes de gravar no destino</text>
-
-  <line x1="389" y1="78" x2="430" y2="78" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-v)"/>
-  <text x="409.5" y="68" font-size="12" font-weight="600" fill="var(--verde)">L</text>
-
-  <rect x="434" y="42" width="266" height="72" rx="10" fill="var(--painel)" stroke="var(--verde)" stroke-width="2"/>
-  <text x="567" y="72" font-size="14" font-weight="700" fill="var(--texto)">Data Warehouse (OLAP)</text>
-  <text x="567" y="92" font-size="12" fill="var(--suave)">recebe apenas dado pronto para BI</text>
-</g>
-
-<!-- Divisor -->
-<line x1="20" y1="140" x2="700" y2="140" stroke="var(--linha)" stroke-width="1" stroke-dasharray="5 5"/>
-
-<!-- Faixa ELT -->
-<text x="20" y="170" font-size="14" font-weight="700" fill="var(--texto)">ELT na nuvem: carrega bruto e transforma dentro da plataforma</text>
-<g text-anchor="middle">
-  <rect x="20" y="192" width="125" height="92" rx="10" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="82.5" y="232" font-size="14" font-weight="700" fill="var(--texto)">Origem (OLTP)</text>
-  <text x="82.5" y="252" font-size="12" fill="var(--suave)">bancos e APIs</text>
-
-  <line x1="147" y1="238" x2="210" y2="238" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-v)"/>
-  <text x="178.5" y="228" font-size="12" font-weight="600" fill="var(--verde)">E + L</text>
-
-  <!-- Caixa grande da plataforma -->
-  <rect x="214" y="182" width="486" height="114" rx="12" fill="var(--painel)" stroke="var(--verde)" stroke-width="2"/>
-  <text x="457" y="202" font-size="12.5" font-weight="700" fill="var(--verde)">Plataforma analítica na nuvem (armazenamento + computação elástica)</text>
-
-  <rect x="230" y="214" width="175" height="68" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="317.5" y="242" font-size="13.5" font-weight="700" fill="var(--texto)">Camada bruta</text>
-  <text x="317.5" y="261" font-size="12" fill="var(--suave)">histórico fiel e barato</text>
-
-  <line x1="407" y1="248" x2="462" y2="248" stroke="var(--ambar)" stroke-width="2" marker-end="url(#seta-a)"/>
-  <text x="434.5" y="238" font-size="12" font-weight="700" fill="var(--ambar)">T</text>
-
-  <rect x="466" y="214" width="218" height="68" rx="8" fill="var(--realce)" stroke="var(--verde)" stroke-width="1.5"/>
-  <text x="575" y="242" font-size="13.5" font-weight="700" fill="var(--texto)">Camada modelada</text>
-  <text x="575" y="261" font-size="12" fill="var(--suave)">SQL / Spark para BI e ML</text>
-</g>
-<text x="360" y="318" text-anchor="middle" font-size="12" fill="var(--suave)">Em arquiteturas híbridas (EtLT), uma limpeza leve ocorre no caminho antes da carga na camada bruta</text>
-</svg>
+<figure class="fig" aria-label="Comparação do fluxo de dados entre ETL clássico, que transforma em servidor intermediário antes de carregar, e ELT na nuvem, que carrega o dado bruto primeiro e transforma dentro da plataforma">
+<p class="raia">ETL clássico: transforma fora antes de carregar</p>
+<div class="fluxo">
+  <div class="caixa"><b>Origem (OLTP)</b>bancos e APIs</div>
+  <div class="caixa ambar destaque servidor" data-passo="E"><b>Servidor de ETL (T)</b>limpa, mascara, modela <em>antes de gravar no destino</em></div>
+  <div class="caixa verde" data-passo="L"><b>Data Warehouse (OLAP)</b>recebe apenas dado pronto para BI</div>
+</div>
+<hr>
+<p class="raia">ELT na nuvem: carrega bruto e transforma dentro da plataforma</p>
+<div class="fluxo">
+  <div class="caixa"><b>Origem (OLTP)</b>bancos e APIs</div>
+  <div class="caixa verde plataforma" data-passo="E + L"><b>Plataforma analítica na nuvem (armazenamento + computação elástica)</b>
+    <div class="fluxo" style="--seta: var(--ambar)">
+      <div class="caixa destaque"><b>Camada bruta</b>histórico fiel e barato</div>
+      <div class="caixa verde destaque" data-passo="T"><b>Camada modelada</b>SQL / Spark para BI e ML</div>
+    </div>
+  </div>
+</div>
+<p class="apoio">Em arquiteturas híbridas (EtLT), uma limpeza leve ocorre no caminho antes da carga na camada bruta</p>
 <figcaption>No ETL, o processamento pesado e a limpeza ficam num servidor fora do warehouse. No ELT, o destino recebe a cópia bruta e usa seu próprio motor elástico para transformá-la em camadas.</figcaption>
 </figure>
 
@@ -208,6 +174,20 @@
 
 <div class="nota"><b>Leitura crítica sobre o Zero-ETL:</b> o nome é enganoso. O que desaparece é a tubulação de <strong>extração e carga (E e L)</strong> entre as origens que o fornecedor aceita e o warehouse dele — e, com frequência, ao custo de aumentar o <em>lock-in</em> (aprisionamento ao provedor). A parte mais difícil, o <strong>T (transformação)</strong> — limpar sujeira da origem, unificar definições entre sistemas diferentes e modelar para análise — continua inteira nas mãos do time de dados, dentro do warehouse. Ou seja, "Zero-ETL" é, na verdade, ELT com ingestão automatizada.</div>
 
+<h2 id="aurora">Na Aurora: onde fica cada T</h2>
+<p>A primeira plataforma da Aurora vai receber cinco origens. Em vez de escolher uma sigla para a empresa toda, dá para decidir origem por origem o que acontece antes da carga e o que fica para depois.</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Antes de carregar</th><th>Depois, em SQL</th><th>Motivo</th></tr>
+<tr><td><strong>Notas e pedidos do ERP</strong></td><td>Nada, só a hora da cópia</td><td>Regra de faturamento</td><td>A definição ainda está em disputa e vai mudar</td></tr>
+<tr><td><strong>Clientes do ERP e do CRM</strong></td><td>Tirar telefone e e-mail</td><td>Juntar cadastros repetidos</td><td>Hoje os <a href="../../../aurora/#acesso">contatos circulam sem controle</a></td></tr>
+<tr><td><strong>Pedidos da loja online</strong></td><td>Nada</td><td>Abrir o JSON e converter o fuso</td><td>A agência <a href="../../../aurora/#loja">muda nomes de campo sem avisar</a></td></tr>
+<tr><td><strong>Planilha de devoluções</strong></td><td>Nada: datas e valores entram como texto</td><td>Converter os três formatos de data</td><td>Uma conversão errada precisa poder ser refeita</td></tr>
+<tr><td><strong>Arquivos de frete</strong></td><td>Nada, o arquivo entra como veio</td><td>Ler cada versão do formato</td><td>O formato <a href="../../../aurora/#frete">mudou duas vezes em 2025</a></td></tr>
+</table></div>
+<p>Quatro das cinco linhas são ELT. A dos clientes é EtLT, e o motivo é a lei: nenhum relatório pedido até agora usa telefone, então ele não precisa entrar. A LGPD chama isso de necessidade, e o artigo 6º limita o tratamento ao mínimo para a finalidade.</p>
+<p>A escolha tem custos. Se Bruna, do marketing, quiser mandar e-mails a partir da plataforma, os contatos vão precisar de outro caminho, com acesso restrito. A camada bruta guarda todos os erros das origens, então ela precisa de aviso, de dono e de prazo para apagar. E o T passa a consumir o warehouse toda noite, o que pede uma medida mensal desde o começo.</p>
+<div class="nota">O caso da loja mostra por que o bruto compensa. Até agosto de 2025, o JSON trazia o campo <code>dispositivo</code>. Em setembro, a agência trocou o nome para <code>aparelho</code>. Num ETL que só gravasse o campo antigo, os 229 pedidos de setembro a dezembro teriam perdido essa informação. Com o texto original guardado, o conserto é uma linha de SQL.</div>
+
 <h2 id="resumo">Em resumo</h2>
 <div class="resumo"><ul>
 <li><strong>ETL</strong> transforma os dados fora do destino antes de carregar; <strong>ELT</strong> carrega o dado bruto no destino e transforma lá dentro usando seu motor de computação.</li>
@@ -218,12 +198,89 @@
 <li><strong>Reverse ETL</strong> devolve dados do warehouse para ferramentas operacionais; <strong>Zero-ETL</strong> automatiza extração e carga dentro do mesmo provedor, mas não elimina a transformação.</li>
 </ul></div>
 
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa lê as vendas de 40 lojas, soma por dia e por loja e grava só o total no warehouse. Seis meses depois, a diretoria pergunta quais produtos venderam mais. O que aconteceu?</legend>
+<label><input type="radio" name="e1"><span>É ELT, e basta escrever outra consulta sobre os dados carregados</span><small>No ELT o detalhe estaria lá. Aqui a soma foi feita antes da carga, e só o total entrou.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>É ETL, e a resposta exige voltar à origem, se ela ainda tiver os dados</span><small>O produto foi descartado na transformação. Se as lojas apagam vendas antigas, os seis meses se perderam.</small></label>
+<label><input type="radio" name="e1"><span>É Reverse ETL, porque o dado saiu das lojas e foi para o warehouse</span><small>O Reverse ETL faz o caminho contrário: tira resultado do warehouse e grava num sistema da operação.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um arquivo chega com o CPF completo de cada paciente. A análise só precisa contar pessoas diferentes por cidade. O que fazer?</legend>
+<label><input type="radio" name="e2"><span>Carregar o arquivo inteiro e pedir que ninguém consulte a coluna</span><small>O CPF entra na plataforma, nas cópias e nos testes. Um pedido por mensagem não protege nada.</small></label>
+<label><input type="radio" name="e2"><span>Apagar a coluna antes de carregar</span><small>Protege, e também impede a análise. Sem um identificador, a mesma pessoa em duas consultas vira duas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Trocar o CPF por um código gerado com uma chave secreta, antes de carregar</span><small>A contagem continua certa, e o CPF não entra. A chave importa: existem só 1&nbsp;bilhão de CPFs possíveis, e um hash sem segredo se descobre testando todos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A carga converte os horários de UTC para Brasília e grava só o resultado. Meses depois, a equipe descobre que uma das lojas já mandava o horário de Brasília. O que tornaria o conserto simples?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Ter guardado também o horário como ele chegou</span><small>Bastaria corrigir a regra dessa loja e refazer a tabela final.</small></label>
+<label><input type="radio" name="e3"><span>Rodar a carga outra vez, com a regra corrigida</span><small>Só funciona se a origem ainda tiver os pedidos antigos, e ela pode ter apagado ou alterado parte deles.</small></label>
+<label><input type="radio" name="e3"><span>Somar três horas a todos os horários gravados</span><small>Estragaria as lojas que estavam certas. Mesmo na loja errada, seria preciso saber em que dia o problema começou.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O time calcula no warehouse a chance de cada cliente parar de comprar. Os representantes querem ver esse número no CRM, antes de cada visita. Qual desenho faz sentido?</legend>
+<label><input type="radio" name="e4"><span>Dar a cada representante um acesso ao warehouse</span><small>Eles trabalham no CRM e não vão abrir outra ferramenta na porta do cliente. Ainda seria preciso controlar quem vê o quê.</small></label>
+<label><input type="radio" name="e4"><span>Copiar o warehouse inteiro para o CRM toda noite</span><small>O CRM não foi feito para isso, e a API dele tem limite de chamadas.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Enviar ao CRM só o número de cada cliente, e só dos que mudaram</span><small>É Reverse ETL. Combine também que o campo é preenchido pelo warehouse, para ninguém editar à mão no CRM.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escreva o T dos pedidos da loja.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, a tabela <code>loja_pedidos</code> guarda o pedido como a loja mandou: <code>criado_em</code> em UTC e <code>metadata</code> em JSON. Crie uma visão (view) com o horário de Brasília, o cupom e o aparelho, juntando os dois nomes que o campo já teve. Quantos pedidos mudam de dia com a conversão? E de mês?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">VIEW</span> loja_vendas <span class="k">AS</span>
+<span class="k">SELECT</span>
+  numero,
+  datetime(criado_em, '-3 hours')
+    <span class="k">AS</span> feito_em,
+  total,
+  metadata -&gt;&gt; 'cupom' <span class="k">AS</span> cupom,
+  coalesce(
+    metadata -&gt;&gt; 'dispositivo',
+    metadata -&gt;&gt; 'aparelho'
+  ) <span class="k">AS</span> aparelho
+<span class="k">FROM</span> loja_pedidos;
+
+<span class="k">SELECT</span> count(*) <span class="k">AS</span> mudam_de_dia
+<span class="k">FROM</span> loja_pedidos <span class="k">AS</span> bruto
+<span class="k">JOIN</span> loja_vendas <span class="k">AS</span> venda
+  <span class="k">USING</span> (numero)
+<span class="k">WHERE</span> date(bruto.criado_em)
+   &lt;&gt; date(venda.feito_em);</pre>
+
+<p>Dos 686 pedidos, 124 mudam de dia. Para contar os que mudam de mês, compare <code>strftime('%Y-%m', ...)</code> dos dois lados: são 6, entre eles o W2153.</p>
+<p>Sem o <code>coalesce</code>, 229 pedidos ficariam sem aparelho. Com ele, nenhum fica.</p>
+<p>O bruto continua intacto na tabela <code>loja_pedidos</code>. Se a agência trocar o nome do campo outra vez, só a visão muda. O operador <code>-&gt;&gt;</code> lê um campo do JSON e existe no SQLite desde a versão 3.38, de 2022. Em versões mais antigas, use <code>json_extract(metadata, '$.cupom')</code>.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Antes ou depois da carga?</strong> Uma rede de clínicas manda agendamentos para um warehouse na nuvem. Para cada transformação, diga se ela fica antes ou depois da carga: trocar o CPF por um código; descartar linhas totalmente vazias do arquivo; calcular a taxa de faltas por médico; converter as datas de texto para data; juntar o agendamento com o cadastro de convênios.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Transformação</th><th>Onde</th><th>Por quê</th></tr>
+<tr><td><strong>Trocar o CPF por um código</strong></td><td>Antes</td><td>Dado pessoal de saúde não deve entrar na camada bruta sem necessidade</td></tr>
+<tr><td><strong>Descartar linhas vazias</strong></td><td>Antes</td><td>Não há informação nelas, então nada se perde</td></tr>
+<tr><td><strong>Calcular a taxa de faltas</strong></td><td>Depois</td><td>A regra muda: um agendamento remarcado conta como falta?</td></tr>
+<tr><td><strong>Converter as datas</strong></td><td>Depois, com o texto original guardado</td><td>Uma data ambígua, como 03/04, pode ter sido lida ao contrário</td></tr>
+<tr><td><strong>Juntar com convênios</strong></td><td>Depois</td><td>Depende de outra origem, que chega em outra hora</td></tr>
+</table></div>
+<p>O critério é o mesmo em todas as linhas. O que protege pessoas vem antes. O que depende de uma decisão da empresa, ou pode ter sido lido errado, vem depois e parte do original.</p>
+</details>
+</div>
+
 <h2 id="pensar">Para pensar</h2>
 <ol>
-<li>Uma empresa de saúde quer centralizar exames e prontuários num warehouse em nuvem compartilhado com o time de BI. Você escolheria ELT puro, ETL ou EtLT? Por quê?</li>
-<li>Por que guardar o dado bruto numa camada inicial torna muito mais fácil corrigir um erro descoberto seis meses depois numa regra de cálculo de faturamento?</li>
-<li>O orçamento da nuvem de uma startup dobrou depois que o time passou a rodar modelos SQL em ELT a cada 15 minutos sobre tabelas de eventos inteiras. Que duas mudanças você investigaria primeiro?</li>
-<li>Se um fornecedor promete "Zero-ETL" entre o banco transacional da aplicação e o warehouse, o que exatamente deixa de ser trabalho do engenheiro de dados e o que continua sendo?</li>
+<li>Uma empresa de saúde quer centralizar exames e prontuários num warehouse em nuvem compartilhado com o time de BI. Você escolheria ELT puro, ETL ou EtLT? Por quê?
+<details class="resposta"><summary>Uma resposta possível</summary><p>EtLT é o caminho mais comum. Nome, CPF e texto livre do prontuário ficam fora ou viram código antes da carga, porque dado de saúde é sensível para a LGPD e o BI não precisa dele para contar exames. O restante entra bruto e é modelado depois. ETL puro só se justifica se nem os dados mascarados puderem sair do hospital.</p></details></li>
+<li>Por que guardar o dado bruto numa camada inicial torna muito mais fácil corrigir um erro descoberto seis meses depois numa regra de cálculo de faturamento?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Com o bruto, você corrige o código e refaz a tabela do período. Sem ele, precisa pedir tudo de novo à origem, que pode ter apagado, alterado ou sobrescrito registros nesses seis meses. O resultado refeito nem seria comparável com o antigo.</p></details></li>
+<li>O orçamento da nuvem de uma startup dobrou depois que o time passou a rodar modelos SQL em ELT a cada 15 minutos sobre tabelas de eventos inteiras. Que duas mudanças você investigaria primeiro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A primeira é processar só o que chegou desde a última rodada, em vez da tabela inteira. A segunda é perguntar quem precisa do resultado a cada 15&nbsp;minutos: se os painéis são abertos duas vezes por dia, quatro rodadas diárias custam uma fração das 96 de hoje.</p></details></li>
+<li>Se um fornecedor promete "Zero-ETL" entre o banco transacional da aplicação e o warehouse, o que exatamente deixa de ser trabalho do engenheiro de dados e o que continua sendo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sai da lista escrever, agendar e consertar a cópia das tabelas. Continuam a limpeza, a junção com outras origens, as definições de negócio, os testes e a conta. Entra uma tarefa nova: a estrutura do banco da aplicação passa a chegar direto na análise, e qualquer mudança de coluna aparece do outro lado sem aviso.</p></details></li>
 </ol>
 
 <h2 id="fontes">Fontes</h2>

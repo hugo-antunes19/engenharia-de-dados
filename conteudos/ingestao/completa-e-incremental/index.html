@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Carga completa e incremental</title>
+<meta name="description" content="Copiar tudo de novo ou só o que mudou, como descobrir o que mudou, o que a carga incremental deixa passar sem avisar e como escolher para cada tabela.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#dois-jeitos">Dois jeitos de copiar</a></li>
+    <li><a href="#completa">O que a completa resolve</a></li>
+    <li><a href="#descobrir">Descobrir o que mudou</a></li>
+    <li><a href="#escapa">O que escapa</a></li>
+    <li><a href="#juntar">Juntar sem duplicar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ingestão · copiar tudo ou só a diferença</div>
+<h1>Carga completa e incremental</h1>
+<p class="lead">Uma tabela tem 480&nbsp;mil pedidos, e 1.300 mudaram ontem. Copiar só os 1.300 parece óbvio. O problema está na palavra "mudaram": o banco precisa contar quais são, e ele nem sempre sabe. Esta aula compara os dois jeitos de copiar e mostra por onde a cópia parcial perde dados sem dar erro.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="dois-jeitos">Dois jeitos de copiar</h2>
+<p>Na <strong>carga completa</strong> (<em>full load</em>), cada execução lê a tabela inteira e troca a cópia antiga pela nova. Na <strong>carga incremental</strong> (<em>incremental load</em>), cada execução lê só o que mudou desde a anterior e junta ao que já existe.</p>
+<figure class="fig" aria-label="A carga completa troca a cópia inteira e a incremental junta só a diferença">
+<div class="fluxo em-pe"><div class="caixa"><b>Completa</b>lê os 480&nbsp;mil</div><div class="caixa verde" data-passo="troca"><b>Cópia</b>trocada inteira</div></div>
+
+<div class="fluxo em-pe"><div class="caixa"><b>Incremental</b>lê os 1.300 de ontem</div><div class="caixa verde" data-passo="junta"><b>Cópia</b>recebe as diferenças</div></div>
+<figcaption>A diferença entre as duas está no que se lê e em como se grava.</figcaption>
+</figure>
+
+<p>Medimos as duas na mesma tabela:</p>
+<div class="tw"><table>
+<tr><th>O que foi lido</th><th>Linhas</th><th>Tamanho</th><th>Tempo</th></tr>
+<tr><td><strong>A tabela inteira</strong></td><td>479.740</td><td>66&nbsp;MB</td><td>241&nbsp;ms</td></tr>
+<tr><td><strong>Os últimos 30&nbsp;dias</strong></td><td>39.420</td><td>5,4&nbsp;MB</td><td>26&nbsp;ms</td></tr>
+<tr><td><strong>O último dia</strong></td><td>1.314</td><td>0,2&nbsp;MB</td><td>2&nbsp;ms</td></tr>
+</table></div>
+<p>A incremental é cem vezes mais rápida. Olhe também a primeira linha: a completa levou um quarto de segundo. Entre um quarto de segundo e dois milésimos, às 3h da manhã, ninguém nota a diferença. Muita equipe começa pela incremental porque é o que "se faz", e passa a cuidar de um problema difícil para resolver outro que não tinha.</p>
+<p>A pergunta certa é quando a completa deixa de caber. São três sinais: ela demora mais que a janela da madrugada, atrapalha quem usa a origem ou custa caro na rede e no banco de destino. Sem nenhum deles, copie tudo.</p>
+<h2 id="completa">O que a completa resolve de graça</h2>
+<p>Trocar tudo tem uma qualidade que não aparece na medição. O resultado não depende do que aconteceu antes. Se a carga de ontem falhou, a de hoje conserta. Se alguém corrigiu mil linhas direto no banco, elas vêm. Se um cliente foi apagado, ele some da cópia também.</p>
+<p>Ela pede dois cuidados. O primeiro é a <strong>troca</strong>. Apagar a tabela e começar a carregar deixa o painel vazio por alguns minutos, e vazio até amanhã se a carga falhar no meio. Carregue numa tabela à parte, confira a contagem e troque os nomes no final:</p>
+<pre class="trace"><span class="k">BEGIN</span>;
+<span class="k">DROP</span> <span class="k">TABLE</span> IF <span class="k">EXISTS</span> clientes_velha;
+<span class="k">ALTER</span> <span class="k">TABLE</span> clientes
+  <span class="k">RENAME</span> <span class="k">TO</span> clientes_velha;
+<span class="k">ALTER</span> <span class="k">TABLE</span> clientes_nova
+  <span class="k">RENAME</span> <span class="k">TO</span> clientes;
+<span class="k">COMMIT</span>;</pre>
+
+<p>Quem consulta vê a tabela de ontem até o último instante, e a de hoje depois. A <code>clientes_velha</code> fica como volta de emergência.</p>
+<p>O segundo cuidado é a conferência. Se a origem devolver zero linhas por uma falha de permissão, a carga completa troca uma tabela boa por uma vazia, com toda a eficiência. Uma regra simples barra isso: se a contagem nova for menor que 80% da anterior, não troque e avise alguém. O número vem do seu dado. Uma tabela de clientes quase nunca encolhe.</p>
+<h3>O passado que ela apaga</h3>
+<p>A completa também apaga a sua própria história. Trocando tudo, a cópia de ontem some, e com ela a resposta para "como estava em março?". Guardar cada cópia num arquivo com a data no nome resolve por pouco dinheiro, e é o começo do que <a href="../../formatos-de-tabela/versoes-da-tabela/">Versões e volta no tempo</a> faz de forma organizada.</p>
+<h2 id="descobrir">Como descobrir o que mudou</h2>
+<p>A incremental precisa de uma <strong>marca d'água</strong> (<em>watermark</em>): um valor que diz até onde a última carga chegou. Na seguinte, ela pede o que está acima da marca.</p>
+<pre class="trace"><span class="k">SELECT</span> *
+<span class="k">FROM</span> notas
+<span class="k">WHERE</span> atualizado_em &gt; '2025-03-14 02:00'
+<span class="k">ORDER</span> <span class="k">BY</span> atualizado_em;</pre>
+
+<p>Depois de gravar, a nova marca é o maior <code>atualizado_em</code> que veio. O que serve de marca depende da tabela:</p>
+<div class="tw"><table>
+<tr><th>Coluna usada</th><th>O que ela encontra</th><th>O que ela perde</th></tr>
+<tr><td><strong>Número que só cresce</strong></td><td>Linhas novas</td><td>Toda alteração e toda exclusão</td></tr>
+<tr><td><strong>Data do fato, como a emissão</strong></td><td>Linhas novas</td><td>Alterações em linhas antigas</td></tr>
+<tr><td><strong>Data da última alteração</strong></td><td>Novas e alteradas</td><td>Exclusões, e correções que não mexem na data</td></tr>
+<tr><td><strong>Registro do banco</strong></td><td>Tudo</td><td>Nada, com o trabalho de <a href="../cdc/">CDC</a></td></tr>
+</table></div>
+<p>Um número que só cresce serve bem para o que nunca muda, como leituras de um sensor. Para uma nota fiscal, que pode ser cancelada dez dias depois, ele traz a nota e nunca traz o cancelamento.</p>
+<p>Guarde a marca junto com os dados, na mesma transação. Se a marca avançar e a gravação falhar, aquele pedaço nunca mais será lido. O contrário é inofensivo: gravar e não avançar a marca só repete trabalho. E use sempre o relógio da <strong>origem</strong>, tirado das linhas que vieram. O relógio da sua máquina pode estar dois minutos à frente, e esses dois minutos viram um buraco por dia.</p>
+<h2 id="escapa">O que escapa sem dar erro</h2>
+<h3>A gravação que demorou</h3>
+<p>Uma linha recebe a hora quando a transação começa, e só aparece para os outros quando ela termina. Se a sua carga passar nesse meio tempo, a linha surge depois com uma hora que já ficou para trás.</p>
+<figure class="fig quadros" aria-label="Como uma linha fica abaixo da marca sem nunca ter sido lida">
+<div class="palco">
+<div><p class="raia">1. 10:00:00, o caixa A começa</p>
+<div class="fluxo"><div class="caixa ambar"><b>Caixa A</b>hora 10:00:00</div><div class="caixa" data-passo="grava"><b>Tabela</b>ainda não mostra</div></div>
+
+<p>A linha tem hora e ainda é invisível para os outros.</p></div>
+<div><p class="raia">2. 10:00:01, o caixa B termina</p>
+<div class="fluxo"><div class="caixa"><b>Caixa B</b>hora 10:00:01</div><div class="caixa" data-passo="grava"><b>Tabela</b>mostra a de B</div></div>
+
+<p>O caixa B começou depois e acabou antes.</p></div>
+<div><p class="raia">3. 10:00:02, a carga passa</p>
+<div class="fluxo"><div class="caixa"><b>Tabela</b>só a de B</div><div class="caixa verde" data-passo="lê"><b>Carga</b>marca 10:00:01</div></div>
+
+<p>A marca avança para a maior hora que ela viu.</p></div>
+<div><p class="raia">4. 10:00:03, o caixa A termina</p>
+<div class="fluxo"><div class="caixa ambar"><b>Linha de A</b>hora 10:00:00</div><div class="caixa" data-passo="fora"><b>Carga</b>pede acima de 10:00:01</div></div>
+
+<p>A linha de A está abaixo da marca. Ela não será lida nunca.</p></div>
+</div>
+<figcaption>Nenhum dos dois lados fez nada errado, e nenhum programa mostra erro.</figcaption>
+</figure>
+
+<p>Reproduzimos isso com oito caixas gravando ao mesmo tempo, algumas com transações lentas, e uma carga por segundo. De 6.810&nbsp;linhas, <strong>61 nunca chegaram</strong>. O remédio é pedir com folga: em vez de tudo acima da marca, tudo acima da marca menos um tempo.</p>
+<div class="tw"><table>
+<tr><th>Folga</th><th>Gravadas</th><th>Perdidas</th><th>Relidas</th></tr>
+<tr><td><strong>Sem folga</strong></td><td>6.810</td><td>61</td><td>0</td></tr>
+<tr><td><strong>0,2&nbsp;segundo</strong></td><td>6.853</td><td>29</td><td>1.509</td></tr>
+<tr><td><strong>1&nbsp;segundo</strong></td><td>6.587</td><td>0</td><td>7.258</td></tr>
+</table></div>
+<p>A transação mais lenta do teste durava 0,4&nbsp;segundo, e por isso um segundo bastou. Num sistema real, a folga precisa ser maior que a transação mais longa: uma hora é comum em carga noturna. Ler de novo custa pouco, desde que a gravação saiba lidar com repetição.</p>
+<h3>A linha que foi apagada</h3>
+<p>Uma linha apagada não tem data de alteração, porque não existe mais. A cópia incremental guarda para sempre um cliente que a origem já esqueceu. Há três saídas: pedir que a origem marque em vez de apagar, comparar todos os identificadores uma vez por semana, ou ler o registro do banco. A segunda é barata, porque lê uma coluna só.</p>
+<pre class="trace"><span class="c">-- na cópia, e não mais na origem</span>
+<span class="k">SELECT</span> c.cliente_id
+<span class="k">FROM</span> copia_clientes <span class="k">AS</span> c
+<span class="k">LEFT</span> <span class="k">JOIN</span> chaves_da_origem <span class="k">AS</span> o
+  <span class="k">USING</span> (cliente_id)
+<span class="k">WHERE</span> o.cliente_id <span class="k">IS</span> <span class="k">NULL</span>;</pre>
+
+<p>A tabela <code>chaves_da_origem</code> traz só os identificadores, relidos por inteiro. Antes de apagar o que a consulta devolver, veja quantos são. Se em vez de 3 vierem 4.900, a lista da origem chegou incompleta, e a limpeza destruiria uma cópia boa. Prefira marcar com a data em que sumiu. Um cliente apagado ainda tem vendas antigas, e o relatório do ano passado precisa do nome dele.</p>
+<h3>A correção que não mexe na data</h3>
+<p>Alguém corrige 200 registros direto no banco, com um comando que não atualiza <code>atualizado_em</code>. Para a carga, nada aconteceu. O mesmo vale para uma coluna de data preenchida pelo aplicativo, e não pelo banco: basta uma tela antiga esquecer.</p>
+<p>Teste antes de confiar. Peça para alterarem um registro por cada caminho que existe, a tela, o aplicativo do celular e o comando do suporte, e veja se a data mudou nos três. É um teste de vinte minutos que decide se a coluna serve de marca.</p>
+<h2 id="juntar">Juntar sem duplicar</h2>
+<p>Com folga, as mesmas linhas chegam duas vezes. A gravação precisa dar o mesmo resultado com uma ou com cinco repetições, o que se chama <a href="../../orquestracao/#idempotencia">idempotência</a>. Há dois jeitos comuns.</p>
+<p><strong>Trocar o período.</strong> Apague os últimos 30&nbsp;dias e grave os 30&nbsp;dias que vieram, numa transação só. Serve quando a data que separa os períodos nunca muda, como a de emissão. É simples, e leva junto as exclusões daquele período, porque o que não veio não volta.</p>
+<p><strong>Juntar pela chave.</strong> Para cada linha que chega, atualize se a chave existe e insira se não existe. É o <code>MERGE</code>, explicado em <a href="../../sql/merge/">MERGE: atualizar e inserir</a>. Serve quando a linha alterada pode ser de qualquer época.</p>
+<pre class="trace">import sqlite3
+
+b = sqlite3.connect("aurora.db")
+b.execute("""
+CREATE TEMP TABLE copia (
+  nota_id INTEGER PRIMARY KEY,
+  emitida_em TEXT, valor REAL)
+""")
+APAGA = """
+DELETE FROM copia
+WHERE emitida_em &gt;= ?
+"""
+TRAZ = """
+INSERT INTO copia
+SELECT nota_id, emitida_em, valor
+FROM erp_notas_fiscais
+WHERE emitida_em &gt;= ?
+"""
+
+def carrega(desde):
+    with b:
+        b.execute(APAGA, (desde,))
+        b.execute(TRAZ, (desde,))
+    q = "SELECT count(*) FROM copia"
+    return b.execute(q).fetchone()[0]
+
+print(carrega("2025-01-01"))  <span class="c"># 2900</span>
+print(carrega("2025-12-01"))
+print(carrega("2025-12-01"))</pre>
+
+<p>As três execuções terminam com 2.900 notas. A segunda e a terceira trocaram só dezembro. O <code>with b</code> abre uma transação: se o programa cair entre apagar e trazer, o banco volta ao que era.</p>
+<h3>A completa de vez em quando</h3>
+<p>Toda carga incremental acumula pequenas diferenças: uma correção feita à mão, uma exclusão, uma folga curta demais. Rode uma completa por mês e compare a contagem e a soma antes de trocar. Se forem iguais, a incremental está saudável. Se não forem, você descobriu pelo teste, e não pelo fechamento.</p>
+<div class="nota"><b>Duas perguntas decidem quase todos os casos.</b> A cópia inteira cabe na madrugada? Então copie tudo. Não cabe? Releia uma janela de dias e troque o período, com uma completa por mês. O resto é exceção que precisa se justificar. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: uma escolha por tabela</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site. A carga dela roda às 2h, lê o banco do ERP e disputa espaço com quem ainda trabalha. Num fechamento, <a href="../../../aurora/#erp-travado">o ERP já travou</a>. Ler menos é um objetivo legítimo, e a escolha não precisa ser igual para tudo:</p>
+<div class="tw"><table>
+<tr><th>Tabela</th><th>Tamanho na empresa</th><th>Como copiar</th></tr>
+<tr><td><strong>Clientes</strong></td><td>5&nbsp;mil linhas</td><td>Completa, toda noite</td></tr>
+<tr><td><strong>Produtos</strong></td><td>Poucas linhas</td><td>Completa, toda noite</td></tr>
+<tr><td><strong>Notas e itens</strong></td><td>145&nbsp;mil itens por mês</td><td>Últimos 30&nbsp;dias, toda noite</td></tr>
+<tr><td><strong>Notas e itens, conferência</strong></td><td>1,7&nbsp;milhão de itens por ano</td><td>Completa do ano, uma vez por mês</td></tr>
+</table></div>
+<p>As duas primeiras não merecem discussão: a cópia inteira de 5&nbsp;mil clientes é menor que a de um dia de itens. E, como os cadastros mudam sem deixar rastro, a completa diária guardada com a data no nome vira o histórico que o ERP não tem.</p>
+<p>Nas notas, a janela de 30&nbsp;dias lê um doze avos do ano. Ela existe por causa dos cancelamentos: em 2025, na região Serra, 38 das 2.900 notas foram canceladas. Quem buscasse só as notas novas teria a nota e perderia o cancelamento.</p>
+<p>O que a escolha custa é aceitar que uma nota cancelada depois de 30&nbsp;dias aparece errada até a completa do mês. Nelson, que cuida do ERP, estima quantas são. Se fossem muitas, a janela iria para 60&nbsp;dias, ao preço de o dobro da leitura. A completa mensal roda no segundo domingo, longe do fechamento, e compara a soma antes de trocar. Quando a diferença passar de zero, a lista das notas vai para ele.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A completa copia tudo e conserta os próprios erros. Use enquanto ela couber no tempo e na origem.</li>
+<li>Troque a tabela no fim, depois de conferir a contagem.</li>
+<li>A incremental depende de uma marca. A data de alteração é a melhor das simples, e não vê exclusões.</li>
+<li>Linhas de transações lentas ficam abaixo da marca. Peça com folga maior que a transação mais longa.</li>
+<li>Com folga, há repetição. Troque o período ou junte pela chave.</li>
+<li>Uma completa por mês mostra se a incremental perdeu alguma coisa.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A cópia incremental de clientes usa <code>atualizado_em</code>. Depois de um ano, ela tem 212 clientes a mais que a origem. O que explica?</legend>
+<label><input type="radio" name="e1"><span>A marca foi guardada com o relógio errado.</span><small>Isso faria faltar linhas na cópia, e aqui sobram.</small></label>
+<label><input type="radio" name="e1"><span>A folga trouxe linhas repetidas.</span><small>Repetidas com a mesma chave são trocadas, se a gravação junta pela chave.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os 212 foram apagados na origem, e a carga não tem como saber.</span><small>Linha apagada não aparece em consulta nenhuma. Compare os identificadores de tempos em tempos.</small></label>
+<label><input type="radio" name="e1"><span>A origem ainda não confirmou essas transações.</span><small>Transação pendente some em segundos, e não acumula por um ano.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma carga lê as linhas acima da marca e perde algumas por semana, sempre em horário de movimento. Qual correção ataca a causa?</legend>
+<label><input type="radio" name="e2"><span>Rodar a carga com mais frequência.</span><small>Mais execuções criam mais momentos em que uma transação lenta pode ficar para trás.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Pedir com folga, relendo a última hora, e juntar pela chave.</span><small>As linhas que demoraram a aparecer entram na leitura seguinte, e as repetidas não duplicam.</small></label>
+<label><input type="radio" name="e2"><span>Usar a hora em que a carga terminou como marca nova.</span><small>Aumenta o buraco: tudo o que mudou durante a carga ficaria abaixo da marca.</small></label>
+<label><input type="radio" name="e2"><span>Ordenar a consulta por <code>atualizado_em</code>.</span><small>Ajuda a retomar do meio, e a linha invisível continua invisível.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual tabela é a melhor candidata a continuar na carga completa?</legend>
+<label><input type="radio" name="e3"><span>Uma de 900&nbsp;milhões de acessos ao site, que só cresce.</span><small>Reler tudo toda noite custa caro para trazer o que nunca muda. A marca por número serve bem aqui.</small></label>
+<label><input type="radio" name="e3"><span>A de itens de nota, com 2&nbsp;milhões de linhas e cancelamentos frequentes.</span><small>A janela de alguns dias cobre os cancelamentos com uma fração da leitura.</small></label>
+<label><input type="radio" name="e3"><span>A de leituras de sensores, com 10&nbsp;milhões por ano.</span><small>São linhas que não mudam depois de gravadas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A de 3&nbsp;mil produtos, com preços corrigidos à mão e sem data de alteração.</span><small>É pequena, e nada na origem diz o que mudou. A completa resolve os dois pontos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A carga completa apaga a tabela, começa a gravar e falha na metade. O painel abre com metade dos dados. O que mudar primeiro?</legend>
+<label><input type="radio" name="e4"><span>Tornar a carga incremental.</span><small>A falha no meio continuaria possível, com outra forma de estrago.</small></label>
+<label><input type="radio" name="e4"><span>Aumentar o número de tentativas.</span><small>Ajuda quando a falha é passageira. O painel continua exposto durante a carga.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Gravar numa tabela à parte e trocar os nomes no fim.</span><small>Até a troca, todos veem a versão de ontem, completa.</small></label>
+<label><input type="radio" name="e4"><span>Esconder o painel durante a madrugada.</span><small>A falha da madrugada aparece de manhã, com o painel aberto.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quanto custa a folga?</strong> Sua carga roda a cada hora e traz em média 6&nbsp;mil linhas novas. Você pensa em reler sempre as últimas 24&nbsp;horas. Quantas linhas a mais ela lê por dia? Em que caso valeria a pena, e que folga menor resolveria?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Cada execução passa a ler 24&nbsp;horas, ou 144&nbsp;mil linhas, em vez de 6&nbsp;mil. Em 24 execuções são 3,46&nbsp;milhões por dia, contra 144&nbsp;mil. É 24 vezes mais leitura para trazer o mesmo.</p>
+<p>A folga precisa cobrir a transação mais longa da origem. Se nenhuma passa de dez minutos, reler a última hora já sobra: 12&nbsp;mil linhas por execução, o dobro do mínimo.</p>
+<p>Reler 24&nbsp;horas faz sentido em outro caso: quando a origem corrige registros do dia e não atualiza a data. Mesmo aí, vale separar. A carga da hora relê uma hora, e a da madrugada relê os últimos dias.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A janela certa para as devoluções.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, a tabela <code>devolucoes</code> tem a nota e o dia em que a mercadoria voltou. Descubra quantos dias passam, no máximo, entre a emissão da nota e a volta. Uma janela de 30&nbsp;dias pela data da nota pegaria todas?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  max(julianday(d.devolvida_em)
+    - julianday(n.emitida_em)) <span class="k">AS</span> maior,
+  count(*) <span class="k">AS</span> total
+<span class="k">FROM</span> devolucoes <span class="k">AS</span> d
+<span class="k">JOIN</span> erp_notas_fiscais <span class="k">AS</span> n
+  <span class="k">USING</span> (nota_id);</pre>
+
+<p>O maior intervalo é de 7&nbsp;dias, em 84 devoluções. A janela de 30&nbsp;dias pegaria todas, com folga.</p>
+<p>Essa medida é a forma honesta de escolher uma janela: olhe o passado e some uma margem. E repita a consulta de vez em quando. Se a empresa passar a aceitar devolução em 60&nbsp;dias, a janela fica curta, e nada vai avisar.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que tabela da sua empresa é copiada por partes e caberia inteira?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a de vendedores, com 300&nbsp;linhas. O programa incremental dela tem mais código que a tabela tem linhas, e já perdeu duas demissões.</p></details></li>
+<li>Quando foi a última vez que alguém comparou a cópia com a origem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: no dia em que a carga entrou no ar, há três anos. Uma contagem por mês de cada lado, lado a lado, leva uma consulta.</p></details></li>
+<li>Quem, na origem, corrige dados direto no banco, e isso mexe na data de alteração?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o suporte, duas vezes por mês, com um comando pronto. Bastou pedir que o comando incluísse a data.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch07.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 7, sobre extração por cópia inteira ou por diferença.</li>
+<li><span class="tp">Livro</span>Bartosz Konieczny, <a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch02.html"><em>Data Engineering Design Patterns</em></a> (O'Reilly, 2025), capítulo 2, com os padrões <em>Full Loader</em> e <em>Incremental Loader</em> e o problema das linhas apagadas.</li>
+<li><span class="tp">Livro</span>James Densmore, <a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch04.html"><em>Data Pipelines Pocket Reference</em></a> (O'Reilly, 2021), capítulos 4 e 5, com o código dos dois lados.</li>
+<li><span class="tp">Documentação</span>Airbyte, <a href="https://docs.airbyte.com/platform/using-airbyte/core-concepts/sync-modes/incremental-append">Incremental Append</a>, que lista as limitações da marca por coluna.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições foram feitas por este site em dezembro de 2026, num PostgreSQL 16 com 479.740 pedidos (os da Aurora, copiados 170 vezes). Os números valem pela proporção. Links conferidos na mesma época.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ingestão</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

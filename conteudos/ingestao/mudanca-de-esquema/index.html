@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mudança de esquema</title>
+<meta name="description" content="O que fazer quando a origem cria, renomeia, apaga ou muda uma coluna, quais mudanças quebram a carga, quais passam caladas e como decidir entre parar, aceitar e separar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tipos">Tipos de mudança</a></li>
+    <li><a href="#tres-jeitos">Lido de três jeitos</a></li>
+    <li><a href="#conferir">Conferir a forma</a></li>
+    <li><a href="#politicas">Parar, aceitar ou separar</a></li>
+    <li><a href="#compatibilidade">Mudanças que convivem</a></li>
+    <li><a href="#passado">O passado depois da mudança</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ingestão · quando a origem muda de forma</div>
+<h1>Mudança de esquema</h1>
+<p class="lead">Em julho, a coluna <code>valor_frete</code> passou a se chamar <code>vl_frete</code>. Uma carga comum não dá erro nesse dia: procura o nome antigo, não acha, grava vazio e segue. O custo de entrega do ano sai em R$&nbsp;7.022,23, quando o certo é R$&nbsp;15.069,07. Esta aula é sobre perceber a mudança no dia em que ela chega e sobre decidir o que a carga faz com ela.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tipos">Nem toda mudança é igual</h2>
+<p>O <strong>esquema</strong> (<em>schema</em>) é o combinado sobre a forma do dado: quais colunas existem, com que nome, em que ordem e de que tipo. Quem envia pode mexer em qualquer uma dessas partes, e cada uma causa um estrago próprio:</p>
+<div class="tw"><table>
+<tr><th>O que mudou na origem</th><th>O que costuma acontecer</th><th>Perigo</th></tr>
+<tr><td><strong>Coluna nova no fim</strong></td><td>Nada, ou a carga a ignora</td><td>Baixo</td></tr>
+<tr><td><strong>Coluna nova no meio</strong></td><td>Quem lê por posição pega a errada</td><td>Alto</td></tr>
+<tr><td><strong>Coluna apagada</strong></td><td>Erro, ou vazio</td><td>Médio</td></tr>
+<tr><td><strong>Coluna renomeada</strong></td><td>Parece uma apagada e uma nova</td><td>Alto</td></tr>
+<tr><td><strong>Tipo ou formato trocado</strong></td><td>Erro, ou conversão errada</td><td>Alto</td></tr>
+<tr><td><strong>Significado trocado, mesmo nome</strong></td><td>Nada</td><td>O maior de todos</td></tr>
+</table></div>
+<p>A última linha é a que nenhum programa enxerga. Se <code>valor</code> vinha com imposto e passou a vir sem, a coluna, o tipo e o nome são os mesmos. Só aparece como um degrau no gráfico. As defesas são um aviso combinado com a origem, assunto de <a href="../../geracao/acordo-com-a-origem/">Acordo com a origem</a>, e um teste que compare a média com a do mês anterior.</p>
+<p>Renomear merece atenção porque, para quem recebe, não existe "renomear". Existe uma coluna que sumiu e outra que surgiu. Um programa não tem como saber que são a mesma. Uma pessoa tem, em dez segundos, se alguém a chamar.</p>
+<h2 id="tres-jeitos">O mesmo arquivo, lido de três jeitos</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos, recebe um CSV de frete por semana. Em 2025, ele teve três formatos:</p>
+<pre class="trace">nota,cidade,entregue_em,valor_frete
+50002,Santa Lívia,2025-01-06,26.89
+
+nota;cidade;entregue_em;vl_frete
+51369;Alto Cedro;30/06/2025;21,67
+
+nf;cidade;peso_kg;entregue_em;vl_frete
+52104;Alto Cedro;20;29/09/2025;20,02</pre>
+
+<p>Mudaram o separador, o nome de duas colunas, a data, a vírgula decimal e, em outubro, entrou o peso no meio. Três programas razoáveis dão três resultados:</p>
+<figure class="fig" aria-label="Barras com o total do ano segundo cada jeito de ler">
+<dl class="barras"><dt>Pelo nome antigo</dt><dd style="--p:0.466">7.022 reais</dd><dt>Pela 4ª posição</dt><dd style="--p:0.751">11.320 reais</dd><dt>Com os três formatos</dt><dd style="--p:1.000">15.069 reais</dd></dl>
+<figcaption>O ano teve R$&nbsp;15.069,07 de frete. Só o terceiro jeito chega lá.</figcaption>
+</figure>
+
+<p><strong>Pelo nome antigo</strong>, <code>valor_frete</code> só existe na primeira metade do ano. São 314 das 591&nbsp;linhas com o valor vazio, e a soma ignora vazios. Nenhum erro.</p>
+<p><strong>Pela posição</strong>, com o separador ajustado, a quarta coluna funciona até setembro. Em outubro ela passa a ser a data, e a conversão falha em 146&nbsp;linhas. Se o programa parar ali, ótimo: alguém vê. Se ele tiver um "em caso de erro, pule a linha", o total fecha em R$&nbsp;11.319,79, com cara de certo.</p>
+<p>O leitor que quebra avisa alguém. O tolerante segue em frente e transforma a mudança em número errado.</p>
+<h2 id="conferir">Conferir a forma antes do conteúdo</h2>
+<p>A defesa é olhar o cabeçalho antes de ler qualquer linha e só aceitar o que se conhece:</p>
+<pre class="trace">from pathlib import Path
+
+FORMATOS = {
+    "nota,cidade,entregue_em,"
+    "valor_frete": (",", 3, False),
+    "nota;cidade;entregue_em;"
+    "vl_frete": (";", 3, True),
+    "nf;cidade;peso_kg;"
+    "entregue_em;vl_frete":
+        (";", 4, True),
+}
+
+def soma(texto):
+    cab, *linhas = texto.splitlines()
+    if cab not in FORMATOS:
+        raise ValueError(
+            "cabeçalho novo: " + cab)
+    sep, pos, virgula = FORMATOS[cab]
+    total = 0
+    for linha in linhas:
+        v = linha.split(sep)[pos]
+        if virgula:
+            v = v.replace(".", "")
+            v = v.replace(",", ".")
+        total += float(v)
+    return total
+
+pasta = Path("frete").glob("*.csv")
+ano = sum(
+    soma(a.read_text("utf-8"))
+    for a in pasta)
+print(round(ano, 2))  <span class="c"># 15069.07</span>
+
+try:
+    soma("nf;cidade;valor\n1;X;2,00")
+except ValueError as erro:
+    print(erro)</pre>
+
+<p>A lista <code>FORMATOS</code> é o histórico das mudanças. Os arquivos de janeiro continuam legíveis em dezembro, e quem chegar depois entende o que houve. A alternativa, corrigir o programa para o formato novo e perder o antigo, impede refazer o ano.</p>
+<p>O que fazer com o arquivo recusado é uma decisão separada. Ele espera, os outros seguem, e alguém recebe o cabeçalho novo na mensagem de erro. Em geral o conserto é uma linha a mais na lista.</p>
+<p>Para bancos e APIs, a ideia é a mesma, com outra fonte. O banco descreve as próprias colunas numa tabela de sistema. Guarde essa descrição a cada carga e compare com a de ontem:</p>
+<pre class="trace"><span class="k">SELECT</span> column_name, data_type
+<span class="k">FROM</span> information_schema.columns
+<span class="k">WHERE</span> table_name = 'notas'
+<span class="k">ORDER</span> <span class="k">BY</span> ordinal_position;</pre>
+
+<p>E nunca escreva <code>SELECT *</code> numa carga que grava em colunas fixas. Peça as colunas pelo nome. Uma coluna nova não atrapalha, e uma que sumiu dá erro na hora, com o nome dela.</p>
+<h2 id="politicas">Parar, aceitar ou separar</h2>
+<p>Diante de uma mudança, a carga pode seguir quatro caminhos. As ferramentas atuais oferecem todos, com nomes diferentes:</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>O que acontece com o dado novo</th><th>Combina com</th></tr>
+<tr><td><strong>Parar</strong></td><td>Nada entra até alguém olhar</td><td>Número que vira pagamento ou imposto</td></tr>
+<tr><td><strong>Ignorar</strong></td><td>As colunas conhecidas entram, as novas não</td><td>Origem com muitos campos inúteis</td></tr>
+<tr><td><strong>Aceitar</strong></td><td>A tabela ganha a coluna sozinha</td><td>Camada bruta, que só guarda</td></tr>
+<tr><td><strong>Separar</strong></td><td>O que não encaixa vai para uma coluna à parte</td><td>Origem que muda toda semana</td></tr>
+</table></div>
+<p>No Auto Loader, da Databricks, o modo padrão mistura dois: a carga para ao ver uma coluna nova, já registra o esquema atualizado e segue quando é reiniciada. Outro modo, <em>rescue</em>, nunca para. O que não encaixa vai para a coluna <code>_rescued_data</code>. A biblioteca dlt deixa escolher para tabelas, colunas e tipos, com quatro opções: evoluir, congelar, descartar a linha ou descartar o valor.</p>
+<p>A escolha não precisa ser uma só para o caminho todo. O desenho mais comum é ser tolerante na porta e rigoroso depois:</p>
+<figure class="fig" aria-label="A camada bruta aceita tudo e a tratada recusa o desconhecido">
+<div class="fluxo em-pe"><div class="caixa"><b>Origem</b>muda quando quer</div><div class="caixa" data-passo="aceita"><b>Camada bruta</b>guarda como veio</div><div class="caixa verde" data-passo="confere"><b>Camada tratada</b>só o combinado</div><div class="caixa" data-passo="lê"><b>Relatório</b>nomes estáveis</div></div>
+<figcaption>A mudança entra e fica guardada. O relatório só a vê depois que alguém decidir.</figcaption>
+</figure>
+
+<p>Com isso, nada se perde enquanto a decisão não vem. É a mesma separação de <a href="../../transformacao/#camadas">Camadas</a>.</p>
+<h3>Descartar em silêncio</h3>
+<p>Duas das opções acima jogam dado fora. Elas são legítimas, desde que alguém conte. "Ignoradas 3 colunas desconhecidas: <code>cupom</code>, <code>origem</code>, <code>teste2</code>" é uma linha no registro da carga. Sem ela, daqui a um ano alguém vai pedir o histórico de cupons, e a resposta será que ele passou pela porta todos os dias.</p>
+<h3>Quando o tipo muda</h3>
+<p>Trocar o tipo é mais traiçoeiro que trocar o nome, porque parte dos valores continua cabendo. Um código de cliente numérico passa a aceitar letras, e 99% dos registros ainda são números. A carga funciona por semanas e falha no primeiro <code>A1042</code>.</p>
+<p>Algumas trocas são seguras: de inteiro para um inteiro maior, ou de número para texto. Todo valor antigo cabe no novo. O caminho contrário perde alguma coisa. Um valor com centavos gravado numa coluna de números inteiros pode ser arredondado sem aviso, conforme o banco e a configuração dele.</p>
+<p>Na camada bruta, guarde como texto o que vier de arquivo ou de JSON. A conversão acontece depois, e o que não converter vai para a <a href="../../qualidade/#quarentena">quarentena</a>, com o valor original ao lado. Você descobre o <code>A1042</code> numa lista, de manhã, com o resto da carga completo.</p>
+<h2 id="compatibilidade">Mudanças que convivem</h2>
+<p>Quando quem envia e quem lê são da mesma empresa, dá para combinar que certas mudanças são livres e outras não. A regra tem nome, <strong>compatibilidade</strong>, e duas direções:</p>
+<ul>
+<li><strong>Para trás</strong> (<em>backward</em>): o leitor novo consegue ler o dado antigo. É o que você precisa para reprocessar o ano passado.</li>
+<li><strong>Para a frente</strong> (<em>forward</em>): o leitor antigo consegue ler o dado novo. É o que permite à origem mudar antes de você.</li>
+</ul>
+<figure class="fig quadros" aria-label="Renomear uma coluna sem quebrar ninguém">
+<div class="palco">
+<div><p class="raia">1. Hoje</p>
+<div class="fluxo"><div class="caixa"><b>Origem</b>valor_frete</div><div class="caixa" data-passo="lê"><b>Leitor</b>valor_frete</div></div>
+
+<p>Trocar o nome de uma vez quebraria o leitor no mesmo dia.</p></div>
+<div><p class="raia">2. Primeiro, as duas</p>
+<div class="fluxo"><div class="caixa verde"><b>Origem</b>valor_frete e vl_frete</div><div class="caixa" data-passo="lê"><b>Leitor</b>valor_frete</div></div>
+
+<p>A coluna nova entra ao lado da antiga, com o mesmo valor. Ninguém percebe.</p></div>
+<div><p class="raia">3. Depois, cada leitor muda</p>
+<div class="fluxo"><div class="caixa"><b>Origem</b>valor_frete e vl_frete</div><div class="caixa verde" data-passo="lê"><b>Leitor</b>vl_frete</div></div>
+
+<p>Cada um troca no seu tempo, dentro de um prazo combinado.</p></div>
+<div><p class="raia">4. Por fim, sai a antiga</p>
+<div class="fluxo"><div class="caixa verde"><b>Origem</b>vl_frete</div><div class="caixa" data-passo="lê"><b>Leitor</b>vl_frete</div></div>
+
+<p>Só quando ninguém mais usa a antiga ela é apagada.</p></div>
+</div>
+<figcaption>Nenhum passo exige que os dois lados mudem no mesmo minuto.</figcaption>
+</figure>
+
+<p>Acrescentar um campo opcional é seguro nas duas direções, assim como retirar um que já era opcional. Acrescentar um campo obrigatório quebra a leitura do dado antigo, que não o tem. A documentação da Confluent, que mantém um registro de esquemas para o Kafka, traz a tabela completa e verifica isso antes de aceitar uma versão nova. O uso em mensagens está em <a href="../../mensageria/#esquemas-de-eventos">Esquemas de eventos</a>.</p>
+<p>E a sua própria tabela? Se o destino é um formato como Iceberg ou Delta, acrescentar e renomear colunas não exige reescrever os arquivos. Quem explica é <a href="../../formatos-de-tabela/evolucao-da-tabela/">Evolução da tabela</a>.</p>
+<h2 id="passado">O passado depois da mudança</h2>
+<p>Resolvida a entrada, resta o histórico. A coluna <code>peso_kg</code> começou em outubro. O que os nove meses anteriores devem mostrar?</p>
+<ul>
+<li><strong>Vazio</strong> diz a verdade: não se sabe. É o melhor padrão.</li>
+<li><strong>Zero</strong> mente. A média de peso do ano cairia, e ninguém saberia por quê.</li>
+<li><strong>Um valor estimado</strong> pode ser útil, desde que uma segunda coluna diga que é estimado.</li>
+</ul>
+<p>Um caso diferente é a coluna que já existia na origem e você não copiava. Ao incluí-la hoje, a carga incremental só a preenche daqui para a frente. É preciso uma <strong>carga retroativa</strong> (<em>backfill</em>) para o resto. Com os arquivos originais guardados, é só reler. Sem eles, é um pedido à origem.</p>
+<p>Renomeie na sua plataforma uma vez só. O nome que a origem usa muda conforme o humor dela. Escolha o seu, <code>valor_frete</code>, e traduza na camada tratada. Os relatórios nunca veem <code>vl_frete</code>, e a próxima troca de nome será conserto de uma linha.</p>
+<div class="nota"><b>O melhor momento para descobrir uma mudança é antes dela.</b> Um e-mail da origem com 15&nbsp;dias de antecedência vale mais que qualquer detector. O detector existe porque o e-mail não vem. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: recusar o arquivo, não a semana</h2>
+<p>O <a href="../../../aurora/#frete">frete da Aurora</a> mudou de formato em julho e em outubro, sem aviso. O número serve a Tânia, da logística, para negociar rotas, e entra no custo do mês que Sônia, a analista financeira, apresenta.</p>
+<p>A decisão combina três regras:</p>
+<ol>
+<li><strong>Cabeçalho desconhecido não entra.</strong> O arquivo vai para <code>recusados/</code>, e os outros são carregados.</li>
+<li><strong>O painel diz até onde está completo</strong>: "frete até 26/09". Um total parcial com data é utilizável. Um total parcial sem data é uma armadilha.</li>
+<li><strong>O aviso vai para duas pessoas.</strong> Para quem cuida da carga, com o cabeçalho novo. Para Tânia, com um texto pronto para a transportadora.</li>
+</ol>
+<p>Aceitar qualquer coluna nova na camada bruta não foi preciso, porque o arquivo original já fica guardado, e ele é a camada bruta.</p>
+<p>Quanto custa? Suponha uma hora por mudança: olhar, acrescentar uma linha na lista, testar com os 52 arquivos e publicar. Foram duas no ano. Um leitor que adivinhasse o formato custaria muito mais e erraria no terceiro. A pressão para trocar isso por algo mais esperto vai aparecer quando houver dez transportadoras, cada uma com o seu arquivo. Aí a conversa muda para exigir um formato único no contrato.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Coluna nova no fim quase nunca quebra. Renomeada, trocada de tipo ou inserida no meio, quase sempre.</li>
+<li>O pior caso é a carga que continua e grava vazio. Peça as colunas pelo nome e confira o cabeçalho antes de ler.</li>
+<li>Guarde a lista de formatos conhecidos, para poder reler o passado.</li>
+<li>Seja tolerante na camada bruta e rigoroso na tratada.</li>
+<li>Para renomear sem quebra, mantenha as duas colunas por um tempo.</li>
+<li>No histórico, vazio é melhor que zero. Use os seus nomes, e não os da origem.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A origem renomeou <code>valor</code> para <code>valor_total</code>. A carga usa <code>linha.get("valor")</code> em Python e não deu erro. Qual foi o efeito?</legend>
+<label><input type="radio" name="e1"><span>A carga encontrou a coluna pelo nome parecido.</span><small>Python não procura nomes parecidos.</small></label>
+<label><input type="radio" name="e1"><span>As linhas novas foram descartadas.</span><small>Elas entraram, com um campo vazio.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O valor passou a entrar vazio, e as somas diminuíram.</span><small><code>get</code> devolve nada quando a chave não existe. Com <code>linha["valor"]</code>, a carga pararia no primeiro registro.</small></label>
+<label><input type="radio" name="e1"><span>A tabela ganhou a coluna <code>valor_total</code>.</span><small>Só se a carga fosse feita para isso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela alimenta o cálculo de comissões. A origem costuma acrescentar colunas sem avisar. Qual combinação é a mais prudente?</legend>
+<label><input type="radio" name="e2"><span>Aceitar tudo automaticamente até o relatório.</span><small>Uma coluna nova raramente atrapalha, mas a mesma regra deixaria passar uma troca de tipo.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Guardar tudo na camada bruta e parar a tratada diante do desconhecido.</span><small>Nada se perde, e a comissão só é calculada sobre o que foi conferido.</small></label>
+<label><input type="radio" name="e2"><span>Ignorar as colunas novas sem registrar.</span><small>Funciona até o dia em que uma delas for a que faltava, e ninguém saberá que existia.</small></label>
+<label><input type="radio" name="e2"><span>Recusar o arquivo inteiro e apagá-lo.</span><small>Sem o original, não há como recuperar depois da decisão.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O time de vendas quer trocar o nome de uma coluna lida por cinco programas. Qual sequência evita quebras?</legend>
+<label><input type="radio" name="e3"><span>Trocar numa sexta à noite e avisar na segunda.</span><small>Os cinco falham no fim de semana.</small></label>
+<label><input type="radio" name="e3"><span>Trocar o nome nos cinco programas e depois na origem.</span><small>Entre um passo e outro, os cinco procuram uma coluna que ainda não existe.</small></label>
+<label><input type="radio" name="e3"><span>Trocar na origem e nos cinco no mesmo minuto.</span><small>Exige coordenação perfeita e uma volta atrás igualmente perfeita.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Publicar as duas colunas, migrar os cinco aos poucos e depois retirar a antiga.</span><small>Cada passo pode ser desfeito, e ninguém depende do horário do outro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A coluna <code>desconto</code> mudou de "em reais" para "em porcentagem", com o mesmo nome e tipo. O que tem mais chance de detectar?</legend>
+<label><input type="radio" name="e4"><span>Conferir o cabeçalho a cada carga.</span><small>O cabeçalho é idêntico.</small></label>
+<label><input type="radio" name="e4"><span>Conferir o tipo de cada coluna.</span><small>Continua sendo número.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Comparar a média e o máximo com os das semanas anteriores.</span><small>A distribuição dá um salto. É um dos poucos sinais que sobram quando a origem não avisa.</small></label>
+<label><input type="radio" name="e4"><span>Rodar a carga completa em vez da incremental.</span><small>Traria o mesmo dado mudado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A diferença de ontem para hoje.</strong> Escreva uma função que receba dois dicionários, coluna e tipo, o de ontem e o de hoje, e diga o que surgiu, o que sumiu e o que mudou de tipo. Depois decida: em quais desses casos a carga deve parar?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def compara(ontem, hoje):
+    o, h = set(ontem), set(hoje)
+    return {
+        "surgiu": sorted(h - o),
+        "sumiu": sorted(o - h),
+        "tipo": sorted(
+            c for c in o &amp; h
+            if ontem[c] != hoje[c]),
+    }
+
+ontem = {"nota": "int",
+         "valor_frete": "float",
+         "cidade": "str"}
+hoje = {"nota": "str",
+        "vl_frete": "float",
+        "cidade": "str"}
+print(compara(ontem, hoje))</pre>
+
+<p>A função mostra <code>vl_frete</code> em "surgiu", <code>valor_frete</code> em "sumiu" e <code>nota</code> em "tipo".</p>
+<p>Uma regra razoável: se algo sumiu ou mudou de tipo, pare. Se só surgiu, siga e avise. Quando uma coluna some e outra surge no mesmo dia com o mesmo tipo, escreva no aviso "talvez seja a mesma". A função levanta a suspeita, e uma pessoa confirma.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva o aviso.</strong> A carga recusou o arquivo de frete de 3 de outubro, porque a coluna <code>peso_kg</code> apareceu no meio e <code>nota</code> virou <code>nf</code>. Escreva a mensagem para a pessoa da logística, que não programa, e a que vai para quem cuida da carga.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Para a logística:</p>
+<blockquote>
+<p>O arquivo de frete de 3/10 veio num formato novo e ainda não entrou no painel, que está completo até 26/09. Nada se perdeu. Pode perguntar à transportadora se a coluna "nf" é o número da nota e se o formato vai continuar assim? Com a resposta, coloco em dia no mesmo dia.</p>
+</blockquote>
+<p>Para quem cuida da carga:</p>
+<blockquote>
+<p>frete/2025-10-03.csv recusado. Cabeçalho desconhecido: <code>nf;<wbr>cidade;<wbr>peso_<wbr>kg;<wbr>entregue_<wbr>em;<wbr>vl_<wbr>frete</code>. Último aceito: <code>nota;<wbr>cidade;<wbr>entregue_<wbr>em;<wbr>vl_<wbr>frete</code>. Os demais arquivos foram carregados.</p>
+</blockquote>
+<p>A primeira diz o que está certo, o que falta e o que se pede. A segunda traz o necessário para consertar sem abrir o arquivo. A confusão mais comum é mandar a segunda para todo mundo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O que a sua carga mais importante faria com uma coluna renomeada hoje à noite?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: gravaria vazio. Descobrimos testando com uma cópia do arquivo, em dez minutos, e trocamos o <code>get</code> por um acesso que falha.</p></details></li>
+<li>Quantos nomes de coluna dos seus relatórios são os da origem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: todos, incluindo <code>VL_TOT_2</code>. Quando o sistema for trocado, os 40 relatórios mudam juntos.</p></details></li>
+<li>Que mudança de significado já aconteceu sem ninguém avisar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: "cliente ativo" passou de 180 para 90&nbsp;dias em março. O gráfico mostra uma queda que nunca existiu.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch07.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 7, sobre mudança de esquema na ingestão.</li>
+<li><span class="tp">Documentação</span>Confluent, <a href="https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html">Schema Evolution and Compatibility</a>, com a tabela do que é compatível em cada direção.</li>
+<li><span class="tp">Documentação</span>Databricks, <a href="https://docs.databricks.com/aws/en/data-engineering/schema-evolution">Schema evolution</a>, com os modos do Auto Loader.</li>
+<li><span class="tp">Documentação</span>dlt, <a href="https://dlthub.com/docs/general-usage/schema-contracts">Schema contract</a>, com as quatro opções para tabelas, colunas e tipos.</li>
+<li><span class="tp">Livro</span>Andrew Jones, <a href="https://www.packtpub.com/en-us/product/driving-data-quality-with-data-contracts-9781837635009"><em>Driving Data Quality with Data Contracts</em></a> (Packt, 2023), para combinar as mudanças antes de elas acontecerem.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O caso usa os 52 arquivos de frete da Aurora (região Serra, 2025). O código foi executado por este site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ingestão</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

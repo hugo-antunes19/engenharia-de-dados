@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sistemas de terceiros</title>
+<meta name="description" content="Tirar dados de CRM, ERP e plataformas de anúncio, em que outra empresa decide o formato, o limite de uso e a data em que a versão atual deixa de funcionar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#de-outro">O que muda</a></li>
+    <li><a href="#portas">As portas de saída</a></li>
+    <li><a href="#limites">O limite de pedidos</a></li>
+    <li><a href="#muda">O número que muda depois</a></li>
+    <li><a href="#campos">Campos inventados</a></li>
+    <li><a href="#contrato">Versão, contrato e saída</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas de origem · o dado na casa dos outros</div>
+<h1>Sistemas de terceiros</h1>
+<p class="lead">Na segunda, o relatório dizia que os anúncios da semana passada trouxeram 40 vendas. Na sexta, a mesma semana tinha 52. Ninguém mexeu no relatório, e a semana já tinha acabado. Quando o dado mora no sistema de outra empresa, as regras são dela, inclusive a de mudar o passado. Esta aula mostra quais são essas regras e como desenhar a carga em volta delas.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="de-outro">O que muda quando o sistema é de outro</h2>
+<p>CRM, ERP em nuvem, plataforma de anúncios, folha de pagamento, atendimento: boa parte do que uma empresa usa hoje são sistemas prontos, vendidos por assinatura, o que se chama <strong>SaaS</strong> (<em>software as a service</em>, software como serviço). Os dados são seus. O banco, não.</p>
+<p>Comparado com um <a href="../bancos-transacionais/">banco dentro de casa</a>, quatro coisas mudam:</p>
+<div class="tw"><table>
+<tr><th>O que muda</th><th>Na sua casa</th><th>Na casa do fornecedor</th></tr>
+<tr><td><strong>Quem abre a porta</strong></td><td>Um colega, por conversa</td><td>Um contrato e um limite de uso</td></tr>
+<tr><td><strong>O formato</strong></td><td>Muda quando o time muda</td><td>Muda para todos os clientes, com data marcada</td></tr>
+<tr><td><strong>O que você enxerga</strong></td><td>As tabelas de verdade</td><td>O que a <a href="../apis/">API</a> resolve mostrar</td></tr>
+<tr><td><strong>O fim</strong></td><td>Você desliga quando quiser</td><td>O acesso acaba com a assinatura</td></tr>
+</table></div>
+<p>A terceira linha engana. A API mostra um retrato arrumado, e às vezes incompleto. Campos calculados na tela não aparecem na API. O histórico de alterações existe para o suporte deles e não para você. Antes de prometer um relatório, abra a documentação e procure os campos de que ele precisa, um por um.</p>
+<h2 id="portas">As portas de saída</h2>
+<p>Há mais de um jeito de tirar os dados, e o melhor nem sempre é a API:</p>
+<div class="tw"><table>
+<tr><th>Porta</th><th>Serve bem quando</th><th>Onde aperta</th></tr>
+<tr><td><strong>Exportar na tela</strong></td><td>É uma vez só, ou para conferir</td><td>Depende de alguém lembrar</td></tr>
+<tr><td><strong>Relatório agendado por e-mail</strong></td><td>O dado cabe num arquivo por dia</td><td>Vira <a href="../arquivos-e-planilhas/">arquivo</a>, com os problemas dele</td></tr>
+<tr><td><strong>API</strong></td><td>Todo dia, com filtro pelo que mudou</td><td>Limite de uso e versões</td></tr>
+<tr><td><strong><a href="../../ingestao/conectores/">Conector pronto</a></strong></td><td>O sistema é popular</td><td>Assinatura à parte, e você herda as escolhas dele</td></tr>
+<tr><td><strong>Compartilhamento direto</strong></td><td>Os dois usam o mesmo warehouse</td><td>Poucos fornecedores oferecem</td></tr>
+</table></div>
+<p>A primeira tem má fama e é útil no começo. Uma exportação manual num dia mostra o que o sistema tem, se os campos vêm preenchidos e se vale automatizar. Muita integração cara foi construída para trazer uma coluna que estava vazia.</p>
+<p>Uma ordem de tentativa que economiza trabalho: exporte uma vez à mão para conhecer o dado, use o relatório agendado enquanto ele bastar e passe para a API quando precisar de mais frequência, mais histórico ou menos gente no meio. Muitas cargas param no segundo passo, e está bem assim.</p>
+<p>O último da tabela não copia nada: o fornecedor dá acesso a uma tabela no ambiente dele. Está em <a href="../../disponibilizacao/#compartilhamento">Compartilhamento de dados</a>.</p>
+<h2 id="limites">O limite de pedidos</h2>
+<p>Todo fornecedor protege o próprio sistema com um teto. O Salesforce, um dos CRMs mais usados, começa em 100&nbsp;mil pedidos à API a cada 24&nbsp;horas e soma mais mil por licença na edição Enterprise. Uma empresa com 15 licenças tem 115&nbsp;mil. Passou disso, a API recusa até o uso das últimas 24&nbsp;horas baixar.</p>
+<p>Parece folgado até a primeira conta. Suponha 60&nbsp;mil contatos, com três perguntas para cada um (dados, histórico e tarefas):</p>
+<pre class="trace">um por um:  60.000 x 3 = 180.000 pedidos
+em páginas de 2.000: 30 x 3 = 90 pedidos</pre>
+
+<p>O primeiro jeito estoura o dia. O segundo nem aparece. A regra prática é nunca pedir um registro por vez se houver um jeito de pedir muitos.</p>
+<p>O teto é da <strong>empresa</strong>, e não da sua carga. O sistema de telefonia, o site e o aplicativo de vendas gastam da mesma conta. Se a sua carga consumir o resto, quem para é o vendedor. Descubra o uso atual antes de começar e fixe um limite seu, bem abaixo do que sobra. Limite de velocidade é outro: além do total por dia, muitos definem quantos pedidos cabem por segundo.</p>
+<h3>A primeira carga é diferente</h3>
+<p>No primeiro dia, você quer todos os anos de histórico. Nos seguintes, só o que mudou. São dois programas com contas diferentes, e o primeiro costuma estourar o limite. Alguns fornecedores têm uma saída própria para grandes volumes: você pede o lote, espera ele ficar pronto e baixa um arquivo. Se não houver, divida por mês e avance alguns por noite, anotando até onde chegou. Em uma semana o histórico está completo, sem disputar com ninguém.</p>
+<h2 id="muda">O número que muda depois</h2>
+<p>O caso da abertura é o funcionamento normal de uma plataforma de anúncios. Alguém clica no dia 3, pensa e compra no dia 15. O Google Ads registra essa venda no dia do <strong>clique</strong>. O total do dia 3 cresce doze dias depois.</p>
+<p>Segundo a própria ajuda do Google, a venda pode chegar até 90&nbsp;dias após o clique, conforme a janela escolhida, e devoluções e cliques inválidos também mudam números antigos, para baixo. A recomendação é fechar um período só quando ele tiver pelo menos 30&nbsp;dias.</p>
+<figure class="fig quadros" aria-label="A mesma semana de anúncios, lida em três dias diferentes">
+<div class="palco">
+<div><p class="raia">1. Lida na segunda</p>
+<dl class="barras"><dt>Semana 1</dt><dd style="--p:0.667">40</dd></dl>
+
+<p>As vendas de quem clicou e comprou logo.</p></div>
+<div><p class="raia">2. Lida na sexta</p>
+<dl class="barras"><dt>Semana 1</dt><dd style="--p:0.867">52</dd></dl>
+
+<p>Gente que clicou na semana 1 comprou depois. A venda é contada no dia do clique.</p></div>
+<div><p class="raia">3. Lida um mês depois</p>
+<dl class="barras"><dt>Semana 1</dt><dd style="--p:0.950">57</dd></dl>
+
+<p>Quase tudo já chegou. Este é o número para comparar com outros meses.</p></div>
+</div>
+<figcaption>Valores de exemplo. O formato da curva depende de quanto o seu cliente demora para decidir.</figcaption>
+</figure>
+
+<p>Uma carga que lê só o dia de ontem fica com 40 para sempre. O desenho certo relê uma <strong>janela</strong>: toda noite, a carga busca de novo os últimos 30&nbsp;dias (ou 90) e substitui o que tinha. É a mesma ideia da carga das notas em <a href="../../sql/merge/">MERGE</a>, e a escolha do tamanho está em <a href="../../ingestao/completa-e-incremental/">Carga completa e incremental</a>.</p>
+<p>E se alguém perguntar por que o relatório de sexta não bate com o de segunda? Guarde também o dia em que cada leitura foi feita. Com <code>dia_do_clique</code> e <code>lido_em</code>, dá para mostrar os dois números e explicar a diferença. No painel, uma faixa cinza nos últimos dias, com a frase "ainda vai subir", poupa a pergunta.</p>
+<p>ERPs têm uma versão disso. Notas são canceladas dias depois, lançamentos entram com data do mês passado, e um mês "fechado" reabre. Pergunte até quando o passado pode mudar.</p>
+<h2 id="campos">Os campos que cada empresa inventa</h2>
+<p>Sistemas prontos são feitos para serem adaptados, e cada cliente os adapta do seu jeito. O campo chamado "Região" na tela pode se chamar <code>custom_field_0147</code> na API. A lista de situações foi montada por alguém que já saiu. Ninguém documentou, porque na tela parece óbvio.</p>
+<p>Um campo desses pode ser apagado ou renomeado por quem administra o sistema, numa tarde qualquer, sem versão nova nem aviso. Guarde a lista de campos junto com cada carga e compare com a do dia anterior. A diferença mostra na hora o que sumiu.</p>
+<p>Três perguntas evitam a maior parte dos enganos:</p>
+<ol>
+<li><strong>Quem preenche este campo, e quando?</strong> Um campo obrigatório que atrapalha a venda vem cheio de "a definir".</li>
+<li><strong>O que ele queria dizer há dois anos?</strong> Um valor pode ter mudado de sentido sem mudar de nome.</li>
+<li><strong>O que liga este sistema aos outros?</strong> O número interno do CRM não existe no ERP. Se ninguém gravou o CNPJ, a ligação se perdeu.</li>
+</ol>
+<h3>O que a integração enxerga</h3>
+<p>Na maioria desses sistemas, a API mostra o que o usuário da integração teria direito de ver na tela. Se a chave pertence a um vendedor, vêm só os clientes dele, e a resposta não avisa que há outros. Uma mudança de permissão, feita por um motivo qualquer, corta metade dos registros de um dia para o outro sem erro nenhum.</p>
+<p>Peça um usuário próprio para a integração, com leitura de tudo o que a carga precisa e de nada além. E guarde a contagem de cada noite: uma queda de 121 para 60 contatos é assunto para uma pessoa olhar antes de o painel mudar.</p>
+<p>Na região Serra da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, o CRM tem 121 cadastros, e 12 estão sem CNPJ. Dos que têm, nenhum bate com o ERP na primeira tentativa, porque um guarda <code>25.640.241/0001-27</code> e o outro, <code>25640241000127</code>. Depois de tirar a pontuação, 99 contatos encontram par. A conta completa está em <a href="../../sql/juncoes/">Junções</a>.</p>
+<p>Há também a divergência que não é defeito. O CRM diz 104 clientes ativos, e o painel diz 96. Para o CRM, ativo é quem o vendedor marcou. Para o painel, é <a href="../../../aurora/#cliente-ativo">quem comprou em 90&nbsp;dias</a>. O sistema de terceiros traz junto a definição de quem o usa.</p>
+<h2 id="contrato">Versão, contrato e saída</h2>
+<p>A API de hoje tem data para acabar. Cada fornecedor escolhe um prazo:</p>
+<div class="tw"><table>
+<tr><th>Fornecedor</th><th>Quanto dura uma versão da API</th></tr>
+<tr><td><strong>Salesforce</strong></td><td>Três anos, no mínimo, com um ano de aviso</td></tr>
+<tr><td><strong>HubSpot</strong></td><td>18 meses de suporte, com versões por data</td></tr>
+<tr><td><strong>Google Ads</strong></td><td>Perto de 12 meses</td></tr>
+</table></div>
+<p>Quem integra com o Google Ads mexe no código todo ano, funcione bem ou não. Em 2026, a versão 21 foi desligada em agosto e a 22, em outubro. Depois da data, os pedidos passam a falhar. Isso entra no cálculo quando se compara <a href="../../arquitetura/escolha-de-tecnologias/">código próprio com um conector pago</a>: parte da assinatura paga exatamente por essa manutenção.</p>
+<p>Inscreva um endereço de grupo na lista de avisos do fornecedor e ponha a data de desligamento na agenda da equipe. A mudança em si costuma ser pequena, de algumas horas. O caro é descobri-la no dia.</p>
+<p>O contrato merece uma leitura com três perguntas na mão. Os dados podem ser exportados inteiros, e em que formato? Por quanto tempo ficam disponíveis depois do cancelamento? O que o fornecedor faz com dados pessoais dos seus clientes? Pela LGPD, a responsabilidade continua sendo sua, assunto de <a href="../../privacidade/#lgpd">LGPD</a>.</p>
+<div class="nota"><b>Copie o histórico antes de precisar dele.</b> No dia da troca de fornecedor, a API responde devagar, o contrato está acabando e todo mundo está ocupado. Uma cópia periódica em arquivos simples, no seu armazenamento, transforma a mudança em rotina. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o CSV mensal do CRM</h2>
+<p>O CRM da Aurora sai num CSV baixado à mão, uma vez por mês, por alguém do time de Renato, o gerente comercial. Dois problemas vêm daí: o dado chega a ter trinta dias, e o arquivo traz nome, e-mail e telefone de quem compra, que <a href="../../../aurora/#acesso">circulam em planilhas</a>.</p>
+<p>A resposta automática seria ligar a API do CRM. Antes, a pergunta: quem usa esse dado, e para quê? Hoje, só duas coisas: saber quais clientes estão ativos para o vendedor e achar cadastros repetidos. As duas aguentam uma semana de atraso.</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>Atraso</th><th>Custo</th></tr>
+<tr><td><strong>Continuar à mão</strong></td><td>Até 30&nbsp;dias</td><td>15&nbsp;minutos por mês, e o risco de esquecer</td></tr>
+<tr><td><strong>Relatório agendado do próprio CRM</strong></td><td>Até 7&nbsp;dias</td><td>Uma manhã para configurar</td></tr>
+<tr><td><strong>Carga pela API</strong></td><td>Até 1&nbsp;dia</td><td>Suponha 24&nbsp;horas de trabalho, mais uma por mês</td></tr>
+</table></div>
+<p>A decisão é a segunda. O relatório passa a sair toda segunda, para uma pasta em vez de um e-mail, com quatro colunas: identificador, CNPJ, situação e data de atualização. Nome, e-mail e telefone ficam no CRM, porque nenhuma das duas perguntas precisa deles.</p>
+<p>O que faria mudar: se a lista de "clientes para ligar" entrar no CRM todo dia, a troca vira diária nos dois sentidos, e a API passa a valer as 24&nbsp;horas. O preço já aceito é que um cadastro novo pode levar uma semana para aparecer no painel.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>No sistema de outra empresa, ela decide o que você vê, quanto pode pedir e quando a versão acaba.</li>
+<li>Peça muitos registros por vez. O limite é da empresa inteira, e sua carga não pode consumi-lo.</li>
+<li>Números de anúncio crescem por semanas. Releia uma janela de dias e guarde quando cada leitura foi feita.</li>
+<li>Campos personalizados só fazem sentido com quem os preenche. Pergunte antes de usar.</li>
+<li>Versões de API duram de um a três anos. A manutenção faz parte do custo.</li>
+<li>Guarde uma cópia sua do histórico enquanto o acesso existe.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A carga dos anúncios busca só o dia de ontem. O marketing reclama que o painel mostra menos vendas que a tela da plataforma. O que explica?</legend>
+<label><input type="radio" name="e1"><span>A plataforma conta visitas como vendas.</span><small>As duas telas mostram a mesma medida. A diferença está em quando ela foi lida.</small></label>
+<label><input type="radio" name="e1"><span>O fuso horário do painel está errado.</span><small>Fuso desloca vendas entre dias vizinhos. O total do mês quase não mudaria.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Vendas que chegaram depois foram contadas no dia do clique, que a carga já não relê.</span><small>Cada dia ficou congelado no primeiro valor. Releia os últimos 30 ou 90&nbsp;dias toda noite.</small></label>
+<label><input type="radio" name="e1"><span>A API esconde parte das vendas de quem não paga mais.</span><small>A tela e a API usam o mesmo dado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma empresa tem teto de 115&nbsp;mil pedidos por dia no CRM. Os outros sistemas usam 90&nbsp;mil. A sua carga precisa de 30&nbsp;mil. O que fazer primeiro?</legend>
+<label><input type="radio" name="e2"><span>Rodar a carga de madrugada, quando ninguém usa.</span><small>O teto conta as últimas 24&nbsp;horas. De madrugada, os seus 30&nbsp;mil somam com os 90&nbsp;mil do dia anterior.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Rever a carga para pedir registros em páginas, em vez de um por um.</span><small>Em geral, isso reduz o consumo em centenas de vezes, e a disputa acaba.</small></label>
+<label><input type="radio" name="e2"><span>Comprar mais licenças para subir o teto.</span><small>Resolve gastando todo mês por um desperdício do programa.</small></label>
+<label><input type="radio" name="e2"><span>Dividir a carga em dois dias.</span><small>Diminui o pico e deixa o dado sempre incompleto, com o mesmo consumo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O CRM mostra 104 clientes ativos e o painel, 96. O que responder a quem pergunta qual está certo?</legend>
+<label><input type="radio" name="e3"><span>O painel, porque usa as vendas reais.</span><small>Usa mesmo, para responder a outra pergunta.</small></label>
+<label><input type="radio" name="e3"><span>O CRM, porque é atualizado por quem conhece o cliente.</span><small>Conhece, e marca com um critério próprio, que ninguém escreveu.</small></label>
+<label><input type="radio" name="e3"><span>A média, 100, até alguém investigar.</span><small>Não corresponde a nenhuma das duas definições.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Os dois respondem a perguntas diferentes, e é preciso escolher qual definição leva o nome.</span><small>Um é a opinião do vendedor, o outro é compra em 90&nbsp;dias. Renomear já resolve metade da discussão.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual destes custos é o mais esquecido ao decidir escrever a própria integração com uma plataforma de anúncios?</legend>
+<label><input type="radio" name="e4"><span>O espaço para guardar os dados.</span><small>São poucos registros por dia. É o menor dos custos.</small></label>
+<label><input type="radio" name="e4"><span>O tempo da primeira versão.</span><small>É o único custo que quase todo mundo calcula.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Refazer parte do código quando a versão da API é desligada.</span><small>Em algumas plataformas isso acontece todo ano, mesmo que nada tenha quebrado.</small></label>
+<label><input type="radio" name="e4"><span>A taxa cobrada por pedido à API.</span><small>Essas plataformas costumam limitar os pedidos, e não cobrá-los.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quanto da janela reler.</strong> Uma plataforma informa que 70% das vendas chegam no dia do clique, 90% em até 7&nbsp;dias, 98% em até 30 e 100% em até 90. A sua carga relê uma janela toda noite. Cada dia da janela custa um pedido. Compare janelas de 1, 7, 30 e 90&nbsp;dias, e diga o que escolheria para um painel diário e para o fechamento do mês.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Janela relida</th><th>Pedidos por mês</th><th>Vendas que ficam de fora</th></tr>
+<tr><td><strong>1&nbsp;dia</strong></td><td>30</td><td>30%</td></tr>
+<tr><td><strong>7&nbsp;dias</strong></td><td>210</td><td>10%</td></tr>
+<tr><td><strong>30&nbsp;dias</strong></td><td>900</td><td>2%</td></tr>
+<tr><td><strong>90&nbsp;dias</strong></td><td>2.700</td><td>0%</td></tr>
+</table></div>
+<p>Para o painel diário, 30&nbsp;dias. A diferença para 90 é de 2%, e o consumo cai a um terço. Vale mostrar na tela que os últimos sete dias ainda vão crescer.</p>
+<p>Para o fechamento, a janela não resolve sozinha: no dia 1º, o mês que acabou ainda tem dias com 70%. Ou se fecha com o número parcial e se diz isso, ou se espera. Uma carga completa de 90&nbsp;dias uma vez por mês corrige o que os 30 deixaram para trás, por 90 pedidos.</p>
+<p>Quando a API aceita um intervalo num pedido só, a conta muda, e reler 90&nbsp;dias toda noite fica barato.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Três perguntas ao fornecedor.</strong> A empresa vai contratar um sistema de atendimento ao cliente. Você tem dez minutos com o vendedor. Quais três perguntas faria sobre dados, e que resposta faria você avisar a diretoria?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>"Consigo exportar todos os atendimentos, com o texto e os anexos, sem depender de vocês?"</strong> Se a resposta for "abra um chamado", a saída futura depende da boa vontade deles. Avise.</p>
+<p><strong>"A API filtra pelo que foi alterado desde uma data, e informa os excluídos?"</strong> Um "não" significa copiar tudo toda noite. Com poucos atendimentos, dá para conviver. Com muitos, vale pôr no preço.</p>
+<p><strong>"O que acontece com os dados no dia seguinte ao cancelamento?"</strong> O aceitável é um prazo escrito, como 30 ou 60&nbsp;dias para baixar, seguido de exclusão comprovada. "Ficam guardados com segurança" é uma resposta ruim, porque ali há dados pessoais dos seus clientes.</p>
+<p>Vale pedir as três por escrito, anexadas ao contrato.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>De qual sistema contratado sua empresa não conseguiria sair em três meses?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o de folha de pagamento, porque o histórico de dez anos só existe lá e a exportação é um PDF por funcionário. Pedir uma exportação completa agora, sem pressa, já mudaria a posição na renovação.</p></details></li>
+<li>Que campo de um sistema pronto você usa em relatório sem saber quem o preenche?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: "origem do cliente". Descobrimos que o valor padrão é "indicação", e 80% dos cadastros o têm porque ninguém mexeu.</p></details></li>
+<li>Que número da sua empresa muda depois de apresentado, e quem sabe disso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o retorno dos anúncios. A agência sabe e nunca comentou. O relatório passou a trazer "valores dos últimos 30&nbsp;dias ainda podem subir", e as discussões de segunda acabaram.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 5, seção sobre fontes de terceiros.</li>
+<li><span class="tp">Documentação</span>Salesforce, <a href="https://developer.salesforce.com/docs/platform/salesforce-app-limits-cheatsheet/guide/salesforce-app-limits-platform-api.html">limites da API</a> e <a href="https://developer.salesforce.com/docs/platform/api-rest/guide/api-rest-eol.html">fim de vida das versões</a>.</li>
+<li><span class="tp">Documentação</span>Google Ads, <a href="https://support.google.com/google-ads/answer/6239119?hl=en">quanto tempo o cliente leva para converter</a> e <a href="https://developers.google.com/google-ads/api/docs/sunset-dates">datas de desligamento da API</a>.</li>
+<li><span class="tp">Documentação</span>HubSpot, <a href="https://developers.hubspot.com/changelog/introducing-date-based-api-versioning">versões por data</a>, com o prazo de 18 meses.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contagens do CRM são do banco da Aurora (região Serra, 2025). Limites e prazos dos fornecedores foram conferidos em dezembro de 2026 e mudam sem aviso a este site.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas de origem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

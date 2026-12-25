@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dado quente e frio</title>
+<meta name="description" content="O que faz um dado ser quente ou frio, como as classes de armazenamento cobram por guardar e por ler, a conta de quando vale mudar e a regra que move e apaga arquivos sozinha.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#temperatura">Temperatura é quantas vezes alguém lê</a></li>
+    <li><a href="#preco">Guardar fica barato, ler fica caro</a></li>
+    <li><a href="#conta">A conta de uma mudança</a></li>
+    <li><a href="#surpresas">O que a fatura cobra além do espaço</a></li>
+    <li><a href="#regra">Uma regra que move e apaga sozinha</a></li>
+    <li><a href="#apagar">Por quanto tempo guardar</a></li>
+    <li><a href="#aurora">Na Aurora: o que vale esfriar</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · dado quente e frio</div>
+<h1>Dado quente e frio</h1>
+<p class="lead">Quase ninguém abre as vendas de três anos atrás. Elas ocupam o mesmo espaço e custam o mesmo que as de ontem, a não ser que você as mude de lugar. Esta aula mostra quanto dá para economizar, como a fatura cobra de volta na hora da leitura e quando é melhor apagar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="temperatura">Temperatura é quantas vezes alguém lê</h2>
+<p>O dado lido o tempo todo é chamado de <strong>quente</strong> (<em>hot</em>). O que quase ninguém lê é <strong>frio</strong> (<em>cold</em>), e o que fica no meio é <strong>morno</strong> (<em>warm</em>). A temperatura decide onde faz sentido guardar:</p>
+<div class="tw"><table>
+<tr><th>Temperatura</th><th>Quem lê</th><th>Exemplo</th><th>Onde costuma ficar</th></tr>
+<tr><td><strong>Quente</strong></td><td>Sistemas e painéis, todo dia</td><td>Pedidos abertos, vendas do mês</td><td><a href="../disco-e-memoria/">Memória, SSD</a>, banco de dados</td></tr>
+<tr><td><strong>Morno</strong></td><td>Análises, de vez em quando</td><td>Vendas do ano passado</td><td><a href="../arquivo-bloco-e-objeto/">Armazenamento de objetos</a>, classe padrão</td></tr>
+<tr><td><strong>Frio</strong></td><td>Auditoria e investigação</td><td>Notas de quatro anos atrás</td><td>A mesma nuvem, em classe fria</td></tr>
+</table></div>
+<p>A idade é a pista mais usada, porque a maior parte das leituras cai sobre o que é recente. Ela erra em casos conhecidos. O fechamento anual relê o ano inteiro em janeiro. Um modelo de previsão pode reler cinco anos por semana. A tabela de produtos foi criada há dez anos e aparece em toda consulta.</p>
+<p>Por isso, meça antes de mudar. O warehouse guarda o histórico das consultas, com as tabelas que cada uma leu. O armazenamento de objetos pode registrar os acessos, e o S3 tem uma análise pronta, que separa os arquivos por idade e mostra quanto de cada grupo foi lido. Ela precisa de cerca de 30&nbsp;dias de observação para dar um resultado confiável.</p>
+<h2 id="preco">Guardar fica barato, ler fica caro</h2>
+<p>As nuvens vendem o mesmo armazenamento de objetos em várias <strong>classes</strong> (<em>storage classes</em>). O endereço do arquivo não muda. O que muda é a forma de cobrar:</p>
+<div class="tw"><table>
+<tr><th>Classe do S3</th><th>Guardar 1&nbsp;TB por mês</th><th>Ler 1&nbsp;TB</th><th>Espera pela resposta</th><th>Prazo mínimo cobrado</th></tr>
+<tr><td><strong>Standard</strong></td><td>41 dólares</td><td>Nada</td><td>Milissegundos</td><td>Nenhum</td></tr>
+<tr><td><strong>Standard-IA</strong></td><td>23 dólares</td><td>10 dólares</td><td>Milissegundos</td><td>30&nbsp;dias</td></tr>
+<tr><td><strong>Glacier Instant Retrieval</strong></td><td>8,50 dólares</td><td>31 dólares</td><td>Milissegundos</td><td>90&nbsp;dias</td></tr>
+<tr><td><strong>Glacier Flexible Retrieval</strong></td><td>7,80 dólares</td><td>14 dólares</td><td>Minutos a 12&nbsp;horas</td><td>90&nbsp;dias</td></tr>
+<tr><td><strong>Glacier Deep Archive</strong></td><td>3,30 dólares</td><td>29 dólares</td><td>12 a 48&nbsp;horas</td><td>180&nbsp;dias</td></tr>
+</table></div>
+<p>De cima para baixo, guardar fica até 12 vezes mais barato. Ler deixa de ser grátis e, nas duas últimas, deixa de ser imediato: primeiro você pede a restauração, depois espera, e só então lê.</p>
+<p>As outras nuvens têm a mesma escada, com outros nomes:</p>
+<div class="tw"><table>
+<tr><th>Papel</th><th>AWS S3</th><th>Google Cloud Storage</th><th>Azure Blob Storage</th></tr>
+<tr><td><strong>Uso diário</strong></td><td>Standard</td><td>Standard</td><td>Hot</td></tr>
+<tr><td><strong>Pelo menos 30&nbsp;dias</strong></td><td>Standard-IA</td><td>Nearline</td><td>Cool</td></tr>
+<tr><td><strong>Pelo menos 90&nbsp;dias</strong></td><td>Glacier Instant Retrieval</td><td>Coldline</td><td>Cold</td></tr>
+<tr><td><strong>Arquivo morto</strong></td><td>Glacier Flexible e Deep Archive (90 e 180&nbsp;dias)</td><td>Archive (365&nbsp;dias)</td><td>Archive (180&nbsp;dias)</td></tr>
+</table></div>
+<p>Há uma diferença que pega quem muda de nuvem. A classe Archive do Google responde em milissegundos. A do Azure fica fora do ar até ser reidratada, o que pode levar 15&nbsp;horas.</p>
+<h2 id="conta">A conta de uma mudança</h2>
+<p>A classe fria compensa enquanto a economia de guardar for maior que o gasto de ler. Dá para achar o ponto de equilíbrio com dois preços da tabela:</p>
+<pre class="trace">leituras por mês até empatar =
+    (preço quente − preço frio)
+    ÷ preço de ler
+
+Standard-IA:  (41 − 23)   ÷ 10 = 1,8
+Glacier IR:   (41 − 8,50) ÷ 31 = 1,1</pre>
+
+<p>Uma "leitura" aqui é o conjunto inteiro. Se um relatório lê <a href="../linha-e-coluna/">duas colunas de vinte</a> e só <a href="../particoes-e-ordenacao/">a partição de um mês</a>, ele conta como uma fração pequena. Veja o custo de um mês com 1&nbsp;TB, somando guardar e ler:</p>
+<figure class="fig quadros" aria-label="Passo a passo do custo mensal de 1 TB em três classes conforme cresce a parte lida">
+<div class="palco">
+<div><p class="raia">1. Ninguém leu nada no mês</p>
+<dl class="barras"><dt>Standard</dt><dd style="--p:0.586">41 dólares</dd><dt>Standard-IA</dt><dd style="--p:0.329">23 dólares</dd><dt>Glacier Instant</dt><dd style="--p:0.121">8,50 dólares</dd></dl>
+
+<p>A mais fria das três custa um quinto da padrão.</p></div>
+<div><p class="raia">2. Um relatório leu 5% do conjunto</p>
+<dl class="barras"><dt>Standard</dt><dd style="--p:0.586">41 dólares</dd><dt>Standard-IA</dt><dd style="--p:0.329">23 dólares</dd><dt>Glacier Instant</dt><dd style="--p:0.143">10 dólares</dd></dl>
+
+<p>A leitura acrescentou 1,50 dólar à classe mais fria. Ela ainda ganha com folga.</p></div>
+<div><p class="raia">3. O conjunto foi lido inteiro uma vez</p>
+<dl class="barras"><dt>Standard</dt><dd style="--p:0.586">41 dólares</dd><dt>Standard-IA</dt><dd style="--p:0.471">33 dólares</dd><dt>Glacier Instant</dt><dd style="--p:0.557">39 dólares</dd></dl>
+
+<p>A vantagem quase acabou, e a melhor passou a ser a do meio.</p></div>
+<div><p class="raia">4. O conjunto foi lido inteiro duas vezes</p>
+<dl class="barras"><dt>Standard</dt><dd style="--p:0.586">41 dólares</dd><dt>Standard-IA</dt><dd style="--p:0.614">43 dólares</dd><dt>Glacier Instant</dt><dd style="--p:1.000">70 dólares</dd></dl>
+
+<p>A classe padrão ficou mais barata que as outras duas.</p></div>
+</div>
+<figcaption>1&nbsp;TB no S3 de São Paulo, sem contar a cobrança por pedido.</figcaption>
+</figure>
+
+<p>A regra prática: se o conjunto inteiro é lido uma vez por mês ou mais, deixe onde está. O número muda com a região. Na Virgínia, com a mesma conta, o empate da classe Glacier Instant cai para 0,6 leitura por mês.</p>
+<h2 id="surpresas">O que a fatura cobra além do espaço</h2>
+<p>Quatro cobranças ficam fora da comparação acima. As quatro pesam mais quando os arquivos são pequenos ou duram pouco.</p>
+<p><strong>Prazo mínimo.</strong> Apagar um arquivo da Glacier Instant com 20&nbsp;dias custa os 90. Isso assusta mais do que deveria. O preço é tão menor que, mesmo pagando os 90&nbsp;dias, a classe fria empata com a padrão quando o arquivo vive 18&nbsp;dias:</p>
+<pre class="trace">90 dias × 8,50 ÷ 41 = 18 dias</pre>
+
+<p>Arquivos temporários, que duram uma semana, continuam melhor na classe padrão.</p>
+<p><strong>Tamanho mínimo.</strong> Na Standard-IA e na Glacier Instant, todo arquivo é cobrado como se tivesse pelo menos 128&nbsp;KB. Um arquivo de 10&nbsp;KB paga por quase 13 vezes o que ocupa. Por isso, a regra automática do S3 deixa de fora os menores que 128&nbsp;KB, a não ser que você mude o padrão. Nas duas classes de restauração lenta, cada arquivo ganha 40&nbsp;KB de anotações, também cobradas.</p>
+<p><strong>Mudança por arquivo.</strong> Passar um milhão de arquivos para a Glacier Instant custa 20 dólares, e para a Deep Archive, 100 dólares, seja qual for o tamanho deles.</p>
+<p><strong>Pedido mais caro.</strong> Cada leitura individual na Glacier Instant custa 18 vezes a da classe padrão. É o preço do pedido, somado ao preço por gigabyte.</p>
+<p>A saída para as quatro é a mesma: junte os arquivos pequenos antes de esfriar. Mil notas num arquivo só pagam uma mudança, um pedido e nenhum tamanho mínimo.</p>
+<div class="nota"><b>E a espera?</b> Numa classe de restauração lenta, a consulta falha na hora, e continua falhando até alguém pedir o arquivo de volta e a restauração terminar. Antes de mandar uma cópia de segurança para lá, pergunte quanto tempo a empresa aguenta parada. Se a resposta for menor que 12&nbsp;horas, a economia não serve.</div>
+
+<h2 id="regra">Uma regra que move e apaga sozinha</h2>
+<p>Ninguém move arquivo à mão todo mês. As nuvens aceitam uma <strong>regra de ciclo de vida</strong> (<em>lifecycle rule</em>), que age pela idade do arquivo. Esta esfria aos 90&nbsp;dias e apaga aos seis anos:</p>
+<pre class="trace">LifecycleConfiguration:
+  Rules:
+    - Id: comprovantes
+      Prefix: comprovantes/
+      Status: Enabled
+      Transitions:
+        - TransitionInDays: 90
+          StorageClass: GLACIER_IR
+      ExpirationInDays: 2192</pre>
+
+<p>Existe também o modo automático. No S3, a classe Intelligent-Tiering observa cada arquivo e o rebaixa depois de 30 e de 90&nbsp;dias sem leitura. Ela não cobra pela leitura, e sim US$ 2,50 por mês para vigiar cada milhão de arquivos. No Google, o recurso se chama Autoclass. Serve bem quando ninguém sabe prever o uso.</p>
+<p>No BigQuery, o desconto vem sem pedir: a tabela ou partição que passa 90&nbsp;dias sem alteração custa cerca de metade, com a mesma velocidade. Ler não atrapalha, e gravar zera a contagem. Quem refaz a tabela inteira toda noite nunca ganha esse desconto. Quem refaz só a partição do mês ganha em todas as outras.</p>
+<p>Num banco de sistema, esfriar é tirar linhas de lá. Levar as notas de mais de dois anos do ERP para arquivos Parquet encurta a cópia de segurança e deixa a memória do banco para o que está em uso. Em troca, quem precisa do histórico completo consulta dois lugares. Antes de apagar a origem, conte as linhas e some os valores dos dois lados, e guarde o resultado da conferência.</p>
+<div class="nota"><b>Cuidado com tabelas Delta e Iceberg.</b> Nelas, um arquivo antigo pode fazer parte da versão de hoje, porque a linha nunca mudou. Uma regra por idade não sabe disso. Se ela apaga o arquivo, a tabela quebra. Se move o registro da tabela para uma classe lenta, nenhuma consulta funciona. Use os comandos do próprio formato, que estão em <a href="../../formatos-de-tabela/manutencao/">Manutenção de tabelas</a>.</div>
+
+<h2 id="apagar">Por quanto tempo guardar</h2>
+<p>Guardar custa pouco, e isso convida a guardar tudo para sempre. O <strong>prazo de retenção</strong> (<em>retention</em>) é a decisão que falta, e três forças puxam para lados diferentes:</p>
+<ul>
+<li><strong>A lei manda guardar.</strong> Quem emite nota fiscal eletrônica precisa manter o arquivo digital pelo prazo da legislação tributária, em geral cinco anos. O prazo exato quem confirma é a contabilidade.</li>
+<li><strong>A lei manda apagar.</strong> Pela LGPD, o dado pessoal deve ser eliminado quando o tratamento termina, com exceções, como a obrigação legal de guardar. O telefone de um ex-cliente numa cópia fria de três anos atrás também conta.</li>
+<li><strong>Alguém ainda vai usar.</strong> Comparar com o mesmo mês do ano passado pede 13 meses. Uma previsão que aprende com as estações pede dois ou três anos. Depois disso, um resumo por mês costuma bastar.</li>
+</ul>
+<p>O livro <em>Fundamentals of Data Engineering</em> trata essa escolha pelo lado do valor e do custo. O DAMA-DMBOK a põe entre as tarefas de quem administra bancos, com nomes separados para arquivar (mudar para um lugar mais lento) e descartar (apagar de vez). A distinção ajuda, porque arquivar costuma virar desculpa para não decidir. As regras para dado pessoal estão em <a href="../../privacidade/#retencao-e-descarte">Retenção e descarte</a>.</p>
+<p>Para o documento que não pode ser apagado nem por engano, há o caminho contrário: uma trava que impede alterar ou excluir o arquivo até a data marcada. No S3, ela se chama Object Lock.</p>
+<h2 id="aurora">Na Aurora: o que vale esfriar</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes e emite 40&nbsp;mil notas por mês. Cada uma é um arquivo XML. Suponha 10&nbsp;KB por arquivo. Em cinco anos, são 2,4&nbsp;milhões de arquivos e só 23&nbsp;GB:</p>
+<div class="tw"><table>
+<tr><th>Plano para os XMLs</th><th>Por mês</th><th>Para mudar</th></tr>
+<tr><td><strong>Deixar na classe padrão</strong></td><td>US$ 0,93</td><td>Nada</td></tr>
+<tr><td><strong>Mover cada um para a Glacier Instant</strong></td><td>US$ 2,43</td><td>US$ 48</td></tr>
+<tr><td><strong>Juntar por mês em 60 arquivos e mover</strong></td><td>US$ 0,19</td><td>Uma tarde de trabalho</td></tr>
+</table></div>
+<p>O plano que parece óbvio, no meio, sai duas vezes e meia mais caro que não fazer nada, por causa dos 128&nbsp;KB. O melhor economiza 74 centavos de dólar por mês. A decisão aqui é <strong>não mexer</strong>, e gastar o esforço no prazo para apagar.</p>
+<p>Agora suponha que Tânia, da logística, passe a pedir uma foto do canhoto assinado em cada entrega. São 40&nbsp;mil fotos de 300&nbsp;KB por mês, 687&nbsp;GB em cinco anos:</p>
+<div class="tw"><table>
+<tr><th>Plano para as fotos</th><th>Por mês, ao fim de cinco anos</th></tr>
+<tr><td><strong>Tudo na classe padrão</strong></td><td>US$ 28</td></tr>
+<tr><td><strong>Três meses na padrão, o resto na Glacier Instant</strong></td><td>US$ 7</td></tr>
+</table></div>
+<p>Aqui vale a pena. As fotos passam dos 128&nbsp;KB. No banco para baixar, com a região Serra em 2025, as 84 devoluções aconteceram em até 7&nbsp;dias depois da nota. Passado esse tempo, a foto só volta a interessar numa cobrança contestada, e aí precisa abrir na hora. A regra de ciclo de vida desta aula resolve o caso e poupa uns 250 dólares por ano.</p>
+<p>O caso mais barato de todos é o que a empresa deixa de fazer. <a href="../../../aurora/#sem-historico">A tabela dos relatórios é apagada e refeita toda noite</a>, e ninguém consegue mostrar o faturamento de março como foi apresentado em abril. Se cada cópia tiver os 26&nbsp;MB da <a href="../particoes-e-ordenacao/">aula sobre partições</a>, guardar uma por noite durante um ano custa 38 centavos de dólar por mês.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A <strong>temperatura</strong> é a frequência de leitura. A idade é uma pista, e o histórico de acessos é a medida.</li>
+<li>Classes frias cobram menos para guardar e passam a cobrar para ler. O empate fica perto de uma leitura inteira por mês.</li>
+<li>Prazo mínimo, tamanho mínimo, mudança e pedidos pesam sobre arquivos pequenos. Junte antes de esfriar.</li>
+<li>Uma <strong>regra de ciclo de vida</strong> move e apaga pela idade. Ela não serve para arquivos de tabelas Delta e Iceberg.</li>
+<li>O <strong>prazo de retenção</strong> é uma decisão com motivo legal ou de uso. Cópias frias também entram nela.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um time guarda 800&nbsp;GB de histórico de cliques com dois anos de idade. Um modelo relê o conjunto inteiro toda semana. Em qual classe ele deve ficar?</legend>
+<label><input type="radio" name="e1"><span>Glacier Instant, porque o dado tem dois anos</span><small>A idade engana aqui. São 7 dólares para guardar e 96 dólares para ler quatro vezes no mês.</small></label>
+<label><input type="radio" name="e1"><span>Deep Archive, a mais barata para guardar</span><small>Cada releitura esperaria 12&nbsp;horas ou mais, além de pagar pela leitura.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Na classe padrão, porque ele é lido quatro vezes por mês</span><small>Custa 32 dólares, e a leitura não é cobrada. Pela frequência, esse dado é quente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma equipe moveu 5&nbsp;milhões de arquivos de 4&nbsp;KB para a Glacier Instant, e a conta subiu. O que explica?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Cada arquivo passou a ser cobrado como 128&nbsp;KB, e a mudança custou US$ 100</span><small>Os 19&nbsp;GB viraram 610&nbsp;GB cobrados. O S3 evita essa mudança por padrão, e a equipe trocou o padrão sem fazer a conta. O caminho era juntar os arquivos primeiro.</small></label>
+<label><input type="radio" name="e2"><span>A classe fria é mais cara em São Paulo</span><small>Por gigabyte ela custa um quinto da padrão, em São Paulo também.</small></label>
+<label><input type="radio" name="e2"><span>Alguém deve estar lendo os arquivos</span><small>Pode somar, e não é preciso para explicar o aumento. Só o tamanho mínimo já multiplica o espaço cobrado por 32.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Para economizar, alguém criou uma regra que apaga arquivos com mais de 180&nbsp;dias na pasta de uma tabela Iceberg de clientes. O que acontece?</legend>
+<label><input type="radio" name="e3"><span>As versões antigas da tabela somem e a atual fica intacta</span><small>Seria assim se todo arquivo antigo fosse de versão antiga. Um cliente que não mudou de cadastro continua no arquivo de um ano atrás.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque a tabela recria os arquivos que faltam</span><small>O registro só guarda endereços. Ele não tem como recriar o conteúdo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Consultas passam a falhar, porque a versão atual ainda aponta para arquivos antigos</span><small>A tabela diz quais arquivos valem, e a regra apagou alguns deles. A limpeza precisa ser feita pelos comandos do formato.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um cliente pede para apagar os dados dele. A equipe apaga do banco e dá o caso por encerrado. O que faltou verificar?</legend>
+<label><input type="radio" name="e4"><span>Nada, porque o banco é a fonte oficial</span><small>A obrigação é sobre o dado, em qualquer lugar em que ele esteja.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>As cópias de segurança e os arquivos frios, e se existe obrigação legal de guardar parte dos dados</span><small>Notas fiscais emitidas para ele, por exemplo, têm prazo próprio. O resto precisa de um caminho para sair também das cópias.</small></label>
+<label><input type="radio" name="e4"><span>Se o cliente tinha compras em aberto, e só</span><small>Isso importa e é um dos motivos para guardar. As cópias esquecidas continuam sendo o problema mais comum.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Descubra o ponto de equilíbrio.</strong> Um conjunto tem 2&nbsp;TB em Parquet. Os relatórios leem, somando tudo, 300&nbsp;GB por mês. Calcule o custo mensal na Standard, na Standard-IA e na Glacier Instant com os preços desta aula. A partir de quantos gigabytes lidos por mês a Glacier Instant deixa de ser a mais barata?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">CLASSES = {  <span class="c"># guardar e ler, US$ por GB</span>
+    "Standard": (0.0405, 0),
+    "Standard-IA": (0.0221, 0.01),
+    "Glacier Instant": (0.0083, 0.03),
+}
+gb, lidos = 2048, 300
+for nome, preco in CLASSES.items():
+    guardar, ler = preco
+    print(nome,
+          gb * guardar + lidos * ler)
+
+ia = CLASSES["Standard-IA"]
+frio = CLASSES["Glacier Instant"]
+print(gb * (ia[0] - frio[0])
+      / (frio[1] - ia[1]))</pre>
+
+<p>Dá 83, 48 e 26 dólares. A Glacier Instant ganha, porque 300&nbsp;GB são só 15% do conjunto.</p>
+<p>Ela perde para a Standard-IA a partir de uns 1.400&nbsp;GB lidos por mês. Se as leituras crescem todo mês, acompanhe esse número, e não a idade dos arquivos.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Monte a política de uma loja.</strong> Uma loja online guarda quatro conjuntos: pedidos (com nome e endereço), registro de cliques (sem identificação, 50&nbsp;GB por mês), cópias diárias do banco e notas fiscais em XML. Para cada um, defina onde fica nos primeiros meses, quando esfria, quando some e o motivo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma política possível:</p>
+<div class="tw"><table>
+<tr><th>Conjunto</th><th>No começo</th><th>Quando esfria</th><th>Quando some</th></tr>
+<tr><td><strong>Pedidos</strong></td><td>Banco de dados</td><td>Depois de 13 meses, vão para Parquet na classe padrão</td><td>Nome e endereço saem quando acaba o prazo legal. Valor, data e produto ficam</td></tr>
+<tr><td><strong>Cliques</strong></td><td>Classe padrão, por dia</td><td>90&nbsp;dias, em arquivos grandes</td><td>Dois anos, com um resumo por mês guardado</td></tr>
+<tr><td><strong>Cópias do banco</strong></td><td>Standard-IA</td><td>Não esfriam mais, porque precisam voltar rápido</td><td>35&nbsp;dias, com uma por mês guardada por um ano</td></tr>
+<tr><td><strong>Notas em XML</strong></td><td>Classe padrão, juntas por mês</td><td>Só se o volume justificar</td><td>Fim do prazo tributário, confirmado com a contabilidade</td></tr>
+</table></div>
+<p>Outras respostas servem, desde que cada prazo tenha um motivo que alguém da empresa reconheça. "Para sempre, por garantia" não é um motivo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual é o dado mais antigo que o seu time guarda, e quem o leu por último?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quase sempre ninguém sabe responder à segunda parte. Se o registro de acessos estiver ligado, a resposta leva minutos. Se não estiver, ligar é o primeiro passo, e a decisão espera um mês.</p></details></li>
+<li>Por que não deixar tudo na classe automática e esquecer o assunto?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Para arquivos grandes de uso imprevisível, é uma boa escolha. Ela não ajuda arquivos menores que 128&nbsp;KB, que nem são vigiados, e não apaga nada. O prazo de retenção continua sendo decisão de uma pessoa.</p></details></li>
+<li>O armazenamento é mesmo a parte da conta que merece atenção?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Em muitas empresas, o processamento custa várias vezes mais que o espaço. Olhe a fatura antes: se guardar representa 5% do total, uma semana de trabalho nesse assunto se paga devagar. Veja <a href="../../desempenho-e-custo/#custo-na-nuvem">Custo na nuvem</a>.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch06.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O capítulo 6 apresenta os dados quentes, mornos e frios e a retenção.</li>
+<li><span class="tp">Livro</span><em>DAMA-DMBOK: Data Management Body of Knowledge</em>, 2ª edição (Technics, 2017). O capítulo 6, sobre armazenamento e operações, separa arquivar, reter e descartar.</li>
+<li><span class="tp">Documentação</span>Amazon S3: <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/storage-class-intro.html">classes de armazenamento</a>, <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/lifecycle-transition-general-considerations.html">regras de ciclo de vida</a> e <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/analytics-storage-class.html">análise de acessos por idade</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.cloud.google.com/storage/docs/storage-classes">Classes do Google Cloud Storage</a> e <a href="https://learn.microsoft.com/en-us/azure/storage/blobs/access-tiers-overview">camadas do Azure Blob Storage</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://cloud.google.com/bigquery/pricing">Preços do BigQuery</a>, com o desconto depois de 90&nbsp;dias sem alteração, e <a href="https://docs.databricks.com/aws/en/optimizations/archive-delta">arquivamento de tabelas Delta</a>, da Databricks.</li>
+<li><span class="tp">Lei</span><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">LGPD, Lei 13.709/2018</a>, artigo 16, sobre a eliminação dos dados, e a <a href="https://atendimento.receita.rs.gov.br/as-empresas-emitentes-e-destinatarias-deverao-guardar-algum-tipo-de-documento-nf-e-ou-danfe">orientação da Receita Estadual do RS</a> sobre a guarda da nota eletrônica.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os preços são da lista oficial da AWS para São Paulo, de 14 de dezembro de 2026, em dólares e sem impostos. As contas, a decisão sobre a Aurora e os exercícios são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Armazenamento</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

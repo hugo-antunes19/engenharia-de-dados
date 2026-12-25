@@ -40,7 +40,7 @@ ferramentas/aurora.py           cria o banco de dados da empresa, para baixar em
 
 O mapa tem só dois níveis, e as páginas têm tamanho parecido em qualquer lugar dele. **Aprofundar é criar mais assuntos ou mais temas, nunca uma página maior.** Armazenamento, por exemplo, continua em Formatos de tabela e em Motores analíticos.
 
-- **Assunto é uma página que responde a uma pergunta.** Entre 2.000 e 3.000 palavras, com 4 a 7 seções de conteúdo, fora "Em resumo", "Para pensar" e "Fontes".
+- **Assunto é uma página que responde a uma pergunta.** Entre 2.000 e 3.000 palavras, com 4 a 7 seções de conteúdo, fora "Em resumo", "Exercícios", "Para pensar" e "Fontes".
 - **Tema é um grupo de 6 a 8 assuntos.** A página dele (hub) segue o mesmo tamanho: dá a visão geral e deixa o detalhe para os assuntos.
 - **Divida** quando a página passar de 3.500 palavras, responder a duas perguntas ou tiver uma seção que alguém procuraria sozinha. Tema com mais de 8 assuntos vira dois temas.
 - **Junte** quando faltar conteúdo para 1.500 palavras ou quando não der para explicar um assunto sem o outro, como DAGs e dependências.
@@ -107,7 +107,10 @@ As fontes ficam em `referencias.yaml`. O gerador faz dele a página `referencias
 - `essencial` é o "Por onde começar", na ordem do arquivo. Mantenha essa parte curta.
 
 - Cada tópico vai para a página da área e do tema a que pertence, não para uma "página do capítulo". Uma página cresce aos poucos com novas seções, sem criar uma página por pergunta.
-- Organize por conceitos, não na ordem das perguntas. Termine com "Em resumo" e "Para pensar" (perguntas de fixação). Cada pergunta aberta tem uma resposta comentada, fechada num `<details class="resposta">`.
+- Organize por conceitos, não na ordem das perguntas. Termine com "Em resumo", "Exercícios", "Para pensar" e "Fontes", nesta ordem.
+- **Toda aula tem exercícios com correção**: três ou mais questões de múltipla escolha (`.questao`), com o porquê de cada alternativa, e pelo menos um exercício aberto (`.desafio`) com a resolução. Quando der, o exercício usa o banco da Aurora, e o resultado foi conferido.
+- A última seção de conteúdo aplica o conceito a um caso real, de preferência na Aurora, com uma decisão e o que ela custa. As perguntas de "Para pensar" levam o assunto para o trabalho de quem lê, e cada uma tem uma resposta possível em `<details class="resposta">`.
+- Quando o movimento explica melhor que o texto (uma leitura no disco, uma mensagem que se perde), use o passo a passo (`.quadros`). Não hospede vídeo no repositório.
 - Seja crítico: traga outras visões (outros autores, DAMA-DMBOK, prática de mercado) e diga onde o livro simplifica ou discorda delas.
 - Explique com **palavras próprias**, com exemplos concretos, analogias e, quando ajudar, diagramas em SVG/HTML. **Não copie trechos do livro.** Citação literal só se for curta e rara, sempre atribuída. Liste as fontes usadas (livro e capítulo, outros autores) numa seção "Fontes" no fim da página.
 - Quando o autor perguntar algo, responda na conversa primeiro. Leve a resposta para a página quando ele pedir ou quando o tópico estiver claramente anotado para o site.
@@ -116,10 +119,10 @@ As fontes ficam em `referencias.yaml`. O gerador faz dele a página `referencias
 ## Verificação antes de entregar
 
 - Rode `python ferramentas/construir.py --servir` e abra a página alterada e o mapa. O comando também confere YAMLs, marcadores e todos os links internos; se algo estiver errado, ele lista os problemas e não gera nada.
-- Rode `python -m unittest discover ferramentas`. Os testes conferem o gerador e os números da Aurora e abrem cada página no Chrome, em tamanho de computador, de tablet e de celular: o título precisa aparecer na primeira tela, nada pode passar da largura e o JavaScript não pode dar erro.
+- Rode `python -m unittest discover ferramentas`. Os testes conferem o gerador e os números da Aurora e abrem cada página no Chrome, em tamanho de computador, de tablet e de dois celulares: o título precisa aparecer na primeira tela, nada pode passar da largura, nenhuma letra pode ficar abaixo de 14 px e o JavaScript não pode dar erro.
 - Confira nos dois fundos, claro e escuro.
 - Se a página tem JS (simuladores, quizzes), confira que o console do navegador não mostra erros.
-- A página precisa funcionar em tela estreita (celular), sem rolagem horizontal no texto.
+- A página precisa funcionar em tela estreita (celular), sem rolagem horizontal no texto, nas tabelas e nos diagramas. As regras estão em "Celular", no `DESIGN.md`.
 
 ## Trabalho com vários agentes
 

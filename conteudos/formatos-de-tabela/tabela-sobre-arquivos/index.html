@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tabela sobre arquivos</title>
+<meta name="description" content="Como um registro que lista os arquivos válidos transforma uma pasta de Parquet em tabela, com gravações que entram inteiras ou não entram, e o que ele ainda não faz.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#problema">Onde a pasta falha</a></li>
+    <li><a href="#registro">O registro que decide</a></li>
+    <li><a href="#por-dentro">O registro por dentro</a></li>
+    <li><a href="#ao-mesmo-tempo">Dois gravando ao mesmo tempo</a></li>
+    <li><a href="#pular">O registro também acelera</a></li>
+    <li><a href="#limites">O que ele não faz</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Formatos de tabela · o registro que diz quais arquivos valem</div>
+<h1>Tabela sobre arquivos</h1>
+<p class="lead">Uma pasta com doze arquivos Parquet parece uma tabela. Dá para consultar com SQL, somar, filtrar. O problema aparece quando alguém corrige março enquanto outra pessoa lê o ano. Por alguns segundos, a pasta tem o março velho e o novo, ou nenhum dos dois, e a leitura não sabe disso. Um formato de tabela resolve com uma ideia simples: um registro que diz quais arquivos valem agora.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="problema">Onde a pasta falha</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia usada nos exemplos deste site. Imagine que ela guarde as notas fiscais num armazenamento de objetos, um arquivo por mês. É uma solução barata, e qualquer ferramenta lê <a href="../../armazenamento/formatos-de-arquivo/">Parquet</a>.</p>
+<p>Enquanto só se acrescenta um arquivo por mês, funciona bem. As dificuldades começam com a primeira correção. Arquivos nesse tipo de armazenamento não se alteram no meio. Para mudar uma linha, grava-se outro arquivo inteiro e apaga-se o antigo. São duas operações, e entre elas existe um intervalo:</p>
+<figure class="fig quadros" aria-label="Uma correção em março enquanto alguém lê o ano">
+<div class="palco">
+<div><p class="raia">1. Antes da correção</p>
+<div class="fluxo"><div class="caixa"><b>jan</b>ok</div><div class="caixa"><b>fev</b>ok</div><div class="caixa"><b>mar</b>velho</div></div>
+
+<p>A soma do ano lê os três arquivos e dá certo.</p></div>
+<div><p class="raia">2. O novo foi gravado</p>
+<div class="fluxo"><div class="caixa"><b>jan</b>ok</div><div class="caixa"><b>fev</b>ok</div><div class="caixa ambar"><b>mar</b>velho</div><div class="caixa ambar"><b>mar</b>novo</div></div>
+
+<p>Por alguns segundos, os dois existem. Quem lê a pasta agora conta março duas vezes.</p></div>
+<div><p class="raia">3. A gravação caiu aqui</p>
+<div class="fluxo"><div class="caixa"><b>jan</b>ok</div><div class="caixa"><b>fev</b>ok</div><div class="caixa ambar"><b>mar</b>velho</div><div class="caixa ambar"><b>mar</b>novo</div></div>
+
+<p>Se o programa morrer antes de apagar o velho, os alguns segundos viram a noite inteira.</p></div>
+<div><p class="raia">4. Na ordem contrária</p>
+<div class="fluxo"><div class="caixa"><b>jan</b>ok</div><div class="caixa"><b>fev</b>ok</div><div class="caixa ambar"><b>mar</b>sumiu</div></div>
+
+<p>Apagar primeiro só troca o erro. Agora março some, e o ano fica menor.</p></div>
+</div>
+<figcaption>Nenhuma das leituras dá erro. Elas devolvem um número, e ele está errado.</figcaption>
+</figure>
+
+<p>Num banco de dados isso não acontece, porque a mudança é uma <a href="../../internos-de-bancos/transacoes/">transação</a>: entra inteira ou não entra. A pasta não tem esse recurso. Cada arquivo é gravado de forma segura, mas não existe uma operação que troque um conjunto deles de uma vez.</p>
+<p>Há outros incômodos. Para saber quais arquivos existem, a ferramenta precisa listar a pasta, o que fica lento com dezenas de milhares deles. Dois programas que gravam ao mesmo tempo não se enxergam. E nada impede alguém de deixar ali um arquivo com uma coluna a mais.</p>
+<h2 id="registro">O registro que decide</h2>
+<p>A saída é parar de perguntar à pasta. Cria-se um registro à parte, que diz: "a tabela, neste momento, é formada por estes arquivos". Quem lê consulta o registro primeiro e só abre o que está nele. Um arquivo que está na pasta e não está no registro não existe para a tabela.</p>
+<div class="def"><strong>Formato de tabela</strong> (<em>table format</em>) é o conjunto de regras sobre como esse registro é escrito, lido e trocado. Delta Lake, Apache Iceberg e Apache Hudi são os três mais usados.</div>
+
+<p>Com isso, a correção de março muda de forma. Grava-se o arquivo novo com calma. Ele fica ali, invisível. Quando está completo, troca-se o registro, numa única operação: sai o março velho, entra o novo. Quem começou a ler antes continua com a lista antiga, e quem começar depois recebe a nova. Ninguém vê o meio.</p>
+<figure class="fig" aria-label="O registro aponta para três dos quatro arquivos da pasta">
+<div class="fluxo em-pe"><div class="caixa verde"><b>Registro</b>jan, fev, mar novo</div><div class="caixa" data-passo="aponta"><b>Pasta</b>jan, fev, mar velho, mar novo</div><div class="caixa" data-passo="lê"><b>Leitura</b>abre só os três do registro</div></div>
+<figcaption>O março velho continua na pasta. Ele deixou de fazer parte da tabela no instante em que o registro mudou.</figcaption>
+</figure>
+
+<p>É bom separar isso do formato de arquivo, porque os nomes confundem. O <strong>Parquet</strong> diz como as linhas e colunas ficam dentro de <em>um</em> arquivo. O <strong>Delta</strong> ou o <strong>Iceberg</strong> diz quais arquivos, juntos, formam <em>a tabela</em>. Uma tabela Iceberg quase sempre é feita de arquivos Parquet comuns.</p>
+<h2 id="por-dentro">O registro por dentro</h2>
+<p>Os formatos escrevem o registro de maneiras diferentes, e olhar as duas principais tira boa parte do mistério.</p>
+<h3>No Delta, um diário</h3>
+<p>O Delta mantém uma pasta <code>_delta_log</code> ao lado dos dados, com um arquivo JSON numerado por gravação. Criamos uma tabela com as notas da Aurora, um mês de cada vez, e o terceiro registro ficou assim, resumido:</p>
+<pre class="trace">{"commitInfo": {
+  "operation": "WRITE",
+  "num_added_rows": 237}}
+{"add": {
+  "path": "part-00000-24d4.parquet",
+  "size": 5703,
+  "stats": {
+    "numRecords": 237,
+    "minValues": {
+      "emitida_em": "2025-03-05"},
+    "maxValues": {
+      "emitida_em": "2025-03-31"}}}}</pre>
+
+<p>Cada linha é uma ação. <code>add</code> diz que um arquivo entrou, e <code>remove</code> diz que um saiu. Para saber a situação atual, lê-se o diário do começo ao fim, somando e subtraindo. Como isso ficaria lento depois de milhares de gravações, de tempos em tempos o Delta grava um resumo, o <em>checkpoint</em>, e a leitura começa dele. É a mesma ideia do diário de um banco de dados, descrita em <a href="../../internos-de-bancos/recuperacao/">Recuperação</a>.</p>
+<h3>No Iceberg, uma árvore</h3>
+<p>O Iceberg guarda a lista completa a cada versão, dividida em níveis para não ser reescrita toda vez:</p>
+<figure class="fig" aria-label="A árvore de metadados do Iceberg, do endereço até os dados">
+<div class="fluxo em-pe"><div class="caixa verde"><b>Catálogo</b>qual é o arquivo de metadados atual</div><div class="caixa" data-passo="aponta"><b>Metadados</b>colunas, partições e versões (JSON)</div><div class="caixa" data-passo="aponta"><b>Lista de manifestos</b>uma por versão (Avro)</div><div class="caixa" data-passo="aponta"><b>Manifestos</b>arquivos e seus mínimos e máximos (Avro)</div><div class="caixa" data-passo="aponta"><b>Dados</b>arquivos Parquet</div></div>
+<figcaption>Uma gravação cria folhas novas e reaproveita o resto. No fim, só uma coisa muda de lugar: o endereço guardado no topo.</figcaption>
+</figure>
+
+<p>Repare no primeiro nível. No Iceberg, alguém precisa guardar o endereço do arquivo de metadados mais recente, e esse alguém é o <a href="../catalogo-de-tabelas/">catálogo</a>. No Delta, basta procurar o maior número na pasta <code>_delta_log</code>.</p>
+<p>O Hudi fica mais perto do Delta. Ele mantém uma linha do tempo de operações na pasta <code>.hoodie</code>, e cada uma aponta para as versões dos arquivos que valem.</p>
+<h3>Uma versão de brinquedo</h3>
+<p>O mecanismo central cabe em poucas linhas. Este programa trata nomes de arquivos como texto, sem dados de verdade, para mostrar só o registro:</p>
+<pre class="trace">import json
+from pathlib import Path
+
+pasta = Path("tabela")
+pasta.mkdir(exist_ok=True)
+
+def ativos():
+    vivos = set()
+    for f in sorted(
+            pasta.glob("*.json")):
+        m = json.loads(f.read_text())
+        vivos -= set(m["sai"])
+        vivos |= set(m["entra"])
+    return sorted(vivos)
+
+def grava(versao, entra, sai=()):
+    alvo = pasta / f"{versao:04}.json"
+    <span class="c"># "x": falha se já existir</span>
+    with open(alvo, "x") as f:
+        json.dump({"entra": entra,
+                   "sai": list(sai)}, f)
+
+grava(1, ["jan"])
+grava(2, ["fev"])
+grava(3, ["mar_velho"])
+grava(4, ["mar_novo"], ["mar_velho"])
+print(ativos())
+
+try:
+    grava(4, ["abr"])
+except FileExistsError:
+    print("a versão 4 já é de outro")</pre>
+
+<p>A saída mostra <code>['fev', 'jan', 'mar_<wbr>novo']</code> e, em seguida, a recusa. Duas linhas fazem o trabalho pesado.</p>
+<p>A primeira é a que escreve entradas e saídas no <strong>mesmo</strong> arquivo. Trocar março é uma operação só, porque gravar um arquivo pequeno acontece por inteiro.</p>
+<p>A segunda é a letra <code>"x"</code> em <code>open</code>. Ela pede "crie, mas só se ainda não existir". Sem isso, dois programas escreveriam a versão 4 e o último apagaria o trabalho do primeiro em silêncio.</p>
+<p>Num armazenamento de objetos, essa segunda garantia demorou a chegar. O S3, da Amazon, passou anos sem uma forma de gravar "só se não existir", e o Delta precisou de uma tabela auxiliar no DynamoDB para quando vários clusters gravavam na mesma tabela. Hoje o S3 tem gravação condicional, com o cabeçalho <code>If-None-Match</code>. Se você usa uma versão antiga da ferramenta, confira na documentação qual dos dois caminhos ela segue.</p>
+<h2 id="ao-mesmo-tempo">Dois gravando ao mesmo tempo</h2>
+<p>Um banco costuma resolver a disputa com travas: o segundo espera o primeiro. Os formatos de tabela apostam no contrário. Cada um trabalha como se estivesse sozinho e só confere no fim. O nome disso é <strong>controle de concorrência otimista</strong>.</p>
+<ol>
+<li>O programa anota a versão que leu, digamos a 16.</li>
+<li>Grava os seus arquivos de dados. Ninguém os vê ainda.</li>
+<li>Tenta publicar a versão 17.</li>
+<li>Se a 17 já existe, olha o que o outro fez. Se não atrapalha, tenta a 18. Se atrapalha, desiste com erro.</li>
+</ol>
+<p>Testamos os dois casos numa tabela Delta. Oito programas acrescentando linhas no mesmo instante passaram todos, e nenhuma linha se perdeu. Acrescentar nunca conflita, porque um não depende do que o outro fez.</p>
+<p>Depois, dois programas leram a mesma versão e alteraram a mesma nota. O primeiro passou. O segundo recebeu <code>CommitFailedError</code>, com o aviso de que a consulta precisava ser refeita sobre os dados novos. É o comportamento correto: ele decidiu com base num valor que já não valia.</p>
+<figure class="fig" aria-label="Resultado dos dois testes de gravação simultânea">
+<div class="leque" style="--n:2"><div class="caixa"><b>Mesma versão</b>dois programas partem dela</div><div class="caixa verde"><b>Ambos acrescentam</b>os dois passam</div><div class="caixa ambar"><b>Ambos alteram a mesma linha</b>o segundo recebe erro</div></div>
+<figcaption>O erro do segundo caso é uma proteção. O programa deve ler de novo e refazer a conta.</figcaption>
+</figure>
+
+<p>Essa aposta é boa quando os conflitos são raros, como em cargas de hora em hora. Ela é ruim quando muita gente altera as mesmas linhas o tempo todo, porque o trabalho perdido se repete. Um sistema de pedidos com centenas de alterações por segundo continua sendo lugar de banco transacional.</p>
+<h2 id="pular">O registro também acelera</h2>
+<p>No exemplo do Delta, cada <code>add</code> traz o menor e o maior valor de cada coluna. Com isso, a ferramenta decide quais arquivos abrir antes de tocar em qualquer um. Nas doze partes da nossa tabela, medimos quantas seriam abertas:</p>
+<dl class="barras"><dt>Nota 51342</dt><dd style="--p:0.019">1 de 12 arquivos</dd><dt>Dia 15 de julho</dt><dd style="--p:0.019">1 de 12 arquivos</dd><dt>Valor acima de 4.000</dt><dd style="--p:0.038">2 de 12 arquivos</dd></dl>
+
+<p>A nota e o dia estão em ordem: cada mês tem uma faixa própria, e só um arquivo serve. O valor não segue ordem nenhuma. Teve sorte aqui, porque notas tão altas são raras. Um filtro por "valor acima de 100" abriria as doze.</p>
+<p>O recurso se chama <em>data skipping</em>, e o quanto ele ajuda depende de como as linhas foram distribuídas, assunto de <a href="../../armazenamento/particoes-e-ordenacao/">Partições e ordenação</a>. O que o formato de tabela acrescenta é o lugar: os mínimos e máximos ficam juntos no registro, e não espalhados dentro de cada arquivo. Também some a necessidade de listar a pasta.</p>
+<p>Um detalhe útil do Delta: por padrão, essas estatísticas cobrem só as primeiras 32 colunas. Numa tabela muito larga, deixe na frente as que você usa em filtros.</p>
+<h2 id="limites">O que ele não faz</h2>
+<p>Comparar com um banco é tentador, e em três pontos engana.</p>
+<p><strong>Ele não verifica chaves.</strong> Nada impede duas linhas com a mesma <code>nota_id</code>. O Hudi trabalha com uma chave de registro, e outros aceitam declarar chaves como informação, mas não conte com a recusa automática de um banco. A conferência é sua, com um teste depois da carga.</p>
+<p><strong>A transação cobre uma tabela.</strong> Trocar notas e devoluções juntas, de modo que ninguém veja uma nova e a outra velha, não é garantido pelo formato. Alguns catálogos oferecem isso por fora. A alternativa comum é publicar um conjunto só quando todas as partes ficam prontas.</p>
+<p><strong>Ele não é um servidor.</strong> Um formato de tabela é um acordo sobre arquivos. Quem lê, grava, controla acesso e faz limpeza é sempre outro programa. Se alguém entrar na pasta e apagar um Parquet à mão, nada impede, e a tabela quebra na próxima leitura.</p>
+<div class="nota"><b>Uma pasta com dono único e só acréscimos dispensa tudo isto.</b> Se um programa grava um arquivo por dia com nome novo e ninguém corrige o passado, o Parquet simples já é seguro. O registro começa a valer quando alguém altera, apaga ou grava ao mesmo tempo. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: ainda não</h2>
+<p>O <a href="../../../aurora/#sem-historico">passado que some</a> é o problema que leva a Aurora a guardar arquivos: hoje, a tabela dos relatórios é apagada e refeita toda noite. O plano, contado em <a href="../../armazenamento/escolha-do-armazenamento/">Escolha do armazenamento</a>, é guardar cópias datadas em objetos e trabalhar num data warehouse gerenciado.</p>
+<p>As cópias devem ser uma tabela Delta ou Iceberg? Passando pelas perguntas desta aula:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Resposta na Aurora</th></tr>
+<tr><td><strong>Alguém altera arquivos antigos?</strong></td><td>Não. Cada noite grava nomes novos</td></tr>
+<tr><td><strong>Quantos programas gravam?</strong></td><td>Um</td></tr>
+<tr><td><strong>Quem lê durante a gravação?</strong></td><td>Ninguém, a carga é de madrugada</td></tr>
+<tr><td><strong>Quantas ferramentas leem os arquivos?</strong></td><td>Uma, o warehouse</td></tr>
+</table></div>
+<p>Quatro respostas a favor do simples. A decisão é ficar com Parquet comum, em pastas por data, com um arquivo vazio chamado <code>_PRONTO</code> gravado por último. Quem lê procura o <code>_PRONTO</code> antes. É um registro de uma linha, e cobre o único risco real, que é ler uma carga pela metade.</p>
+<p>O custo da escolha é conhecido. Se um dia for preciso corrigir uma nota de março dentro dos arquivos, não haverá troca segura, e será preciso gravar a pasta inteira com outro nome. A decisão se reabre quando uma segunda ferramenta precisar gravar nesses arquivos ou quando as correções no passado deixarem de ser exceção. Nesse dia, converter é barato, porque os Parquet podem ser aproveitados como estão e só falta criar o registro.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Trocar um arquivo numa pasta são duas operações, e quem lê no intervalo recebe um número errado, sem aviso.</li>
+<li>Um formato de tabela mantém um registro com os arquivos que valem agora. A tabela muda quando o registro muda.</li>
+<li>O Delta escreve um diário de entradas e saídas. O Iceberg guarda uma árvore, e um catálogo aponta para o topo.</li>
+<li>Quem grava confere no fim se alguém passou na frente. Acréscimos convivem, e alterações na mesma linha geram erro.</li>
+<li>O registro traz mínimos e máximos, que permitem pular arquivos.</li>
+<li>Não há checagem de chave, e a transação vale para uma tabela. Para uma pasta só de acréscimos, com um dono, Parquet simples basta.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga gravou três arquivos novos numa tabela Delta e caiu antes de escrever no <code>_delta_log</code>. O que uma consulta vê?</legend>
+<label><input type="radio" name="e1"><span>Os dados antigos mais parte dos novos.</span><small>Isso aconteceria numa pasta comum. Aqui a consulta parte do registro.</small></label>
+<label><input type="radio" name="e1"><span>Um erro, até alguém apagar os três arquivos.</span><small>Arquivos fora do registro não atrapalham a leitura.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A tabela como estava antes da carga.</span><small>Os três existem na pasta, mas nenhum registro aponta para eles. Ocupam espaço até a limpeza.</small></label>
+<label><input type="radio" name="e1"><span>Os dados novos, porque os arquivos estão completos.</span><small>Estar completo não basta. O arquivo só faz parte da tabela depois de publicado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual frase descreve a relação entre Parquet e Iceberg?</legend>
+<label><input type="radio" name="e2"><span>São concorrentes, e a equipe escolhe um.</span><small>Eles atuam em níveis diferentes e são usados juntos.</small></label>
+<label><input type="radio" name="e2"><span>O Iceberg é uma versão mais nova do Parquet.</span><small>O Iceberg não muda o interior do arquivo.</small></label>
+<label><input type="radio" name="e2"><span>O Parquet guarda os metadados, e o Iceberg guarda os dados.</span><small>É quase o contrário.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O Parquet organiza um arquivo, e o Iceberg diz quais arquivos formam a tabela.</span><small>Por isso uma tabela Iceberg pode ser feita de Parquet comuns.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Dois programas leram a versão 20 de uma tabela. O A acrescentou as vendas de hoje e publicou a 21. O B também só acrescenta, as vendas de outra filial. O que acontece com o B?</legend>
+<label><input type="radio" name="e3"><span>Ele sobrescreve a 21, e as linhas do A se perdem.</span><small>É o que a gravação "só se não existir" impede.</small></label>
+<label><input type="radio" name="e3"><span>Ele espera o A terminar para começar.</span><small>Não há fila. Os dois trabalham juntos e conferem no fim.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Ele percebe que a 21 existe, vê que não há conflito e publica a 22.</span><small>Um acréscimo não depende do que o outro gravou. A biblioteca refaz só a publicação.</small></label>
+<label><input type="radio" name="e3"><span>Ele falha e precisa refazer a leitura.</span><small>Isso valeria se os dois alterassem as mesmas linhas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma equipe grava um arquivo por dia, com nome novo, por um único programa, e nunca corrige o passado. Qual é o ganho mais provável ao trocar Parquet por Iceberg?</legend>
+<label><input type="radio" name="e4"><span>Impedir notas duplicadas.</span><small>O formato não verifica chaves.</small></label>
+<label><input type="radio" name="e4"><span>Reduzir muito o tamanho dos arquivos.</span><small>Os dados continuam em Parquet, com o mesmo tamanho.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Pequeno: evita ler a carga pela metade, e um arquivo de "pronto" também resolve.</span><small>Os ganhos maiores vêm quando há correções, vários gravadores ou muitos arquivos.</small></label>
+<label><input type="radio" name="e4"><span>Permitir consultas em SQL.</span><small>Várias ferramentas já consultam uma pasta de Parquet em SQL.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Olhe o diário de verdade.</strong> Crie uma tabela Delta com as notas da Aurora, um mês por gravação, e apague as notas canceladas. Quantos arquivos a exclusão trocou, e por que não foram os doze? Precisa de <code>pip install deltalake pyarrow</code> e do <a href="../../../aurora/#banco">banco da Aurora</a>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+import pyarrow as pa
+from deltalake import (
+    DeltaTable, write_deltalake)
+
+b = sqlite3.connect("aurora.db")
+for mes in range(1, 13):
+    linhas = b.execute("""
+        SELECT nota_id, emitida_em,
+               situacao, valor
+        FROM erp_notas_fiscais
+        WHERE substr(emitida_em, 1, 7)
+              = printf('2025-%02d', ?)
+        """, (mes,)).fetchall()
+    c = list(zip(*linhas))
+    write_deltalake("notas", pa.table({
+        "nota_id": c[0],
+        "emitida_em": c[1],
+        "situacao": c[2],
+        "valor": c[3],
+    }), mode="append")
+
+t = DeltaTable("notas")
+r = t.delete("situacao = 'cancelada'")
+print(r["num_deleted_rows"])
+print(r["num_removed_files"])
+print(len(DeltaTable("notas")
+          .file_uris()))</pre>
+
+<p>Sai 38, 10 e 3. São 38 notas canceladas, espalhadas por dez meses. Fevereiro e novembro não têm nenhuma, e os seus arquivos ficaram como estavam. Os outros dez foram trocados por um só, maior, com as linhas restantes. Somando, a tabela passou a ter três arquivos.</p>
+<p>Abra o último JSON de <code>notas/_delta_log</code>. Ele tem uma linha <code>add</code> e dez linhas <code>remove</code>, tudo na mesma publicação. Agora olhe a pasta: os dez arquivos removidos continuam lá. O motivo está em <a href="../versoes-da-tabela/">Versões e volta no tempo</a>.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Quebre o brinquedo.</strong> No programa de "Uma versão de brinquedo", troque <code>"x"</code> por <code>"w"</code>. Descreva uma sequência de duas gravações em que linhas se perdem sem erro.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Os programas A e B leem a tabela na versão 4. A grava a versão 5 com <code>{"entra": ["abr"]}</code>. B, que também calculou "a próxima é a 5", grava <code>{"entra": ["mai"]}</code> no mesmo nome. Com <code>"w"</code>, o arquivo de A é substituído.</p>
+<p>O resultado tem maio e não tem abril. Nenhum dos dois recebeu erro, e o arquivo de dados de abril continua na pasta, sem ninguém que aponte para ele. Quem conferir as pastas dirá que abril foi carregado.</p>
+<p>Com <code>"x"</code>, B recebe <code>FileExistsError</code>, relê o registro e publica a versão 6. A diferença entre os dois comportamentos é uma letra, e é nela que se apoia a segurança de toda tabela sobre arquivos.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Existe hoje, no seu trabalho, uma pasta que alguém lê enquanto outro grava? O que impede a leitura pela metade?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o horário. A carga termina às 4h e ninguém chega antes das 7h. No dia em que ela atrasou, o relatório saiu com dois terços dos dados.</p></details></li>
+<li>Quantos programas diferentes gravam na sua tabela mais importante?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: três, contando o script que alguém roda à mão no fim do mês. Era esse que ninguém lembrava.</p></details></li>
+<li>Se alguém apagasse um arquivo da pasta por engano, como você descobriria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: com Parquet solto, só quando o total do mês parecesse baixo. Com um registro, a leitura falha e diz o nome do arquivo que falta.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Armbrust e outros, <a href="https://vldb.org/pvldb/vol13/p3411-armbrust.pdf"><em>Delta Lake: High-Performance ACID Table Storage over Cloud Object Stores</em></a> (VLDB, 2020). Os problemas da pasta comum e o desenho do diário.</li>
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/spec/">Table Spec</a> e <a href="https://iceberg.apache.org/docs/latest/reliability/">Reliability</a>, sobre a árvore de metadados e a troca atômica.</li>
+<li><span class="tp">Livro</span>Shiran, Hughes e Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/ch02.html"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024), capítulos 1 e 2, sobre a arquitetura.</li>
+<li><span class="tp">Documentação</span>Apache Hudi, <a href="https://hudi.apache.org/docs/table_types/">Table &amp; Query Types</a>, sobre a linha do tempo e os arquivos.</li>
+<li><span class="tp">Artigo</span>AWS, <a href="https://aws.amazon.com/blogs/storage/building-multi-writer-applications-on-amazon-s3-using-native-controls/">Building multi-writer applications on Amazon S3</a>, sobre a gravação condicional. É o fornecedor falando do próprio produto.</li>
+<li><span class="tp">Documentação</span>Delta Lake, <a href="https://docs.delta.io/delta-storage/">Storage configuration</a>, sobre vários clusters gravando no S3.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As tabelas Delta e Iceberg desta aula foram criadas por este site com as notas da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Formatos de tabela</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

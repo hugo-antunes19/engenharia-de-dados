@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Captura de mudanças (CDC)</title>
+<meta name="description" content="Como ler inserções, alterações e exclusões do registro interno do banco, o que vem em cada mudança, como aplicá-las na cópia e o risco que a leitura parada cria para a origem.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#diario">O diário do banco</a></li>
+    <li><a href="#jeitos">Três jeitos de capturar</a></li>
+    <li><a href="#evento">O que vem na mudança</a></li>
+    <li><a href="#aplicar">Aplicar na cópia</a></li>
+    <li><a href="#risco">O risco para a origem</a></li>
+    <li><a href="#quando">Quando vale</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ingestão · ler o diário do banco</div>
+<h1>Captura de mudanças (CDC)</h1>
+<p class="lead">Uma nota foi criada, cancelada e substituída por outra entre duas cargas. A cópia da madrugada só vê a nota final. O banco viu tudo, porque anota cada mudança num diário antes de mexer nas tabelas. Esta aula é sobre ler esse diário, o que se ganha com isso e o que pode dar errado para o dono do banco.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="diario">O diário que o banco já escreve</h2>
+<p>Todo banco transacional mantém um registro das mudanças, em ordem, para se recuperar de uma queda. No PostgreSQL ele se chama WAL, no MySQL, <em>binlog</em>, no SQL Server, <em>transaction log</em>. A aula de <a href="../../internos-de-bancos/recuperacao/">Recuperação</a> explica por que ele existe.</p>
+<p><strong>CDC</strong> (<em>change data capture</em>, captura de mudanças) é ler esse registro e transformar cada anotação num evento para fora do banco. Montamos o caso da abertura e pedimos ao PostgreSQL que mostrasse o que anotou:</p>
+<pre class="trace">BEGIN 34465
+INSERT: nota_id:90001 situacao:'emitida'
+        valor:412.50
+COMMIT 34465
+BEGIN 34466
+UPDATE: nota_id:90001
+        situacao:'cancelada'
+        valor:412.50
+COMMIT 34466
+BEGIN 34467
+INSERT: nota_id:90002 situacao:'emitida'
+        valor:412.50
+DELETE: nota_id:90001
+COMMIT 34467</pre>
+
+<p>Três coisas aparecem aqui e em nenhuma consulta à tabela. A nota 90001 passou por "emitida" antes de ser cancelada. Ela foi <strong>apagada</strong>, e o diário diz qual era. E a criação da nova e a exclusão da antiga aconteceram juntas, na mesma transação. Fizemos também uma quarta operação, desfeita antes de terminar. Ela não saiu na lista, porque o banco só entrega o que foi confirmado.</p>
+<h2 id="jeitos">Três jeitos de capturar</h2>
+<p>O nome CDC é usado para coisas diferentes. Vale perguntar qual delas a pessoa tem em mente:</p>
+<div class="tw"><table>
+<tr><th>Jeito de capturar</th><th>O que enxerga</th><th>O que cobra da origem</th></tr>
+<tr><td><strong>Consulta por data de alteração</strong></td><td>O último estado de cada linha</td><td>Uma consulta por execução</td></tr>
+<tr><td><strong>Gatilho em cada tabela</strong></td><td>Tudo, inclusive exclusões</td><td>Uma gravação extra a cada mudança</td></tr>
+<tr><td><strong>Leitura do registro</strong></td><td>Tudo, em ordem de confirmação</td><td>Espaço em disco e uma permissão especial</td></tr>
+</table></div>
+<p>O primeiro é a <a href="../completa-e-incremental/">carga incremental</a> com outro nome. O <strong>gatilho</strong> (<em>trigger</em>) é um pedaço de código que o banco executa a cada mudança, dentro da mesma transação. Funciona em qualquer banco e deixa cada venda um pouco mais lenta. Se o gatilho falhar, a venda falha junto. Quem cuida do sistema costuma recusar, com razão.</p>
+<p>O terceiro é o que esta aula chama de CDC. A leitura acontece depois da venda, fora do caminho dela. O custo é menor, e fica num lugar menos óbvio, como veremos.</p>
+<p>As ferramentas seguem o terceiro caminho. O Debezium, de código aberto, lê o registro de vários bancos e publica no Kafka. O SQL Server tem uma versão própria: um processo lê o registro e grava as mudanças em tabelas à parte, que você consulta com SQL comum. Segundo a documentação da Microsoft, ela existe na edição Standard, e guarda três dias por padrão.</p>
+<h2 id="evento">O que vem em cada mudança</h2>
+<p>O formato do Debezium virou referência. Um cancelamento chega assim:</p>
+<pre class="trace">{
+  "op": "u",
+  "before": {
+    "nota_id": 90001,
+    "situacao": "emitida"
+  },
+  "after": {
+    "nota_id": 90001,
+    "situacao": "cancelada"
+  },
+  "source": {
+    "table": "notas",
+    "lsn": 689087544
+  },
+  "ts_ms": 1766685600000
+}</pre>
+
+<ul>
+<li><strong><code>op</code></strong> diz o que houve: <code>c</code> para criação, <code>u</code> para alteração, <code>d</code> para exclusão e <code>r</code> para linhas lidas na cópia inicial.</li>
+<li><strong><code>before</code> e <code>after</code></strong> são a linha antes e depois. Numa exclusão, <code>after</code> vem nulo.</li>
+<li><strong><code>lsn</code></strong> é a posição no registro. Ela sempre cresce, e é o que permite ordenar e descartar repetidos.</li>
+</ul>
+<p>O <code>before</code> tem uma pegadinha. No PostgreSQL, por padrão, o registro guarda só a chave da linha antiga, e não todos os valores. Para ter o antes completo, é preciso mudar uma opção da tabela, a <code>REPLICA IDENTITY</code>, para <code>FULL</code>. O registro cresce, e o dono do banco precisa concordar. Tabela sem chave primária é pior. Sem mexer nessa opção, as alterações e exclusões não são capturadas, e, se a tabela estiver numa publicação que as inclui, o PostgreSQL <strong>recusa</strong> o <code>UPDATE</code> e o <code>DELETE</code>. Quem para é o sistema de origem. Confira as chaves antes de ligar a captura.</p>
+<h3>A primeira cópia</h3>
+<p>O diário não vai até o começo do mundo. O banco apaga o que já não precisa, e guarda dias, não anos. Então toda captura começa com uma <strong>cópia inicial</strong> (<em>snapshot</em>) da tabela inteira, e passa a ler o registro a partir do instante exato em que a cópia começou. Em tabela grande, essa é a parte demorada e a que mais pesa. Se ela falhar no meio, algumas ferramentas recomeçam do zero. Combine o horário dela como combinaria uma carga completa.</p>
+<h2 id="aplicar">Aplicar as mudanças na cópia</h2>
+<p>Quem recebe as mudanças pode guardá-las todas, como história, ou mantê-las aplicadas numa cópia atual. Em geral se faz os dois. Aplicar exige cuidado com ordem e repetição:</p>
+<pre class="trace">MUDANCAS = [
+    (10, "c", 90001, "emitida"),
+    (20, "u", 90001, "cancelada"),
+    (30, "c", 90002, "emitida"),
+    (31, "d", 90001, None),
+    <span class="c"># chegou de novo, atrasada</span>
+    (20, "u", 90001, "cancelada"),
+]
+copia = {}
+visto = {}
+
+for lsn, op, nota, situacao in MUDANCAS:
+    if lsn &lt;= visto.get(nota, 0):
+        continue
+    visto[nota] = lsn
+    if op == "d":
+        copia.pop(nota, None)
+    else:
+        copia[nota] = situacao
+
+print(copia)  <span class="c"># {90002: 'emitida'}</span></pre>
+
+<p>Sem a comparação de <code>lsn</code>, a mudança repetida traria de volta uma nota apagada. A documentação do Debezium é clara: em operação normal cada mudança chega uma vez, e depois de uma falha algumas podem repetir. A sua gravação precisa aguentar isso sempre, porque a falha não avisa.</p>
+<p>Note que <code>visto</code> guarda também as notas apagadas. Se ele esquecesse a 90001 ao apagá-la, a repetida entraria como nova. Num banco, isso vira uma coluna <code>apagada_em</code> em vez de um <code>DELETE</code>.</p>
+<figure class="fig" aria-label="O caminho de uma mudança, do banco até a cópia">
+<div class="fluxo em-pe"><div class="caixa"><b>Banco de origem</b>anota no diário</div><div class="caixa" data-passo="lê"><b>Leitor</b>transforma em evento</div><div class="caixa" data-passo="envia"><b>Fila durável</b>guarda por alguns dias</div><div class="caixa verde" data-passo="junta"><b>Cópia</b>aplica pela posição</div></div>
+<figcaption>A fila no meio permite que a cópia pare por um dia sem que o leitor precise parar também.</figcaption>
+</figure>
+
+<p>A fila durável protege os dois lados. Se o destino cair, o leitor continua esvaziando o diário, e o disco da origem não enche. Se você descobrir um erro na gravação, relê os últimos dias da fila sem pedir nada ao banco. Quem liga o leitor direto ao destino economiza uma peça e perde essas duas proteções.</p>
+<h3>Tabelas que chegam em tempos diferentes</h3>
+<p>Uma venda grava o pedido e os itens na mesma transação. No caminho, cada tabela costuma seguir por uma fila própria, e a dos itens pode estar um minuto à frente. Quem junta as duas nesse instante encontra item sem pedido. Dois segundos depois, tudo se acerta.</p>
+<p>O remédio depende do uso. Um painel que atualiza a cada dez minutos pode ignorar os itens órfãos e pegá-los na volta seguinte. Um cálculo de comissão precisa esperar: só considere completo o que tem mais de alguns minutos, ou use o número da transação, que vem no evento, para saber o que andou junto.</p>
+<h3>Do evento por linha ao lote</h3>
+<p>Aplicar uma mudança por vez num <a href="../../armazenamento/linha-e-coluna/">banco colunar</a> é caro, porque ele foi feito para gravar muitas linhas juntas. O usual é acumular alguns minutos, ficar só com a última mudança de cada chave e juntar tudo num <code>MERGE</code>. Uma linha alterada 40 vezes em dez minutos vira uma gravação. O dado atrasa os mesmos dez minutos, o que para um painel raramente importa.</p>
+<h2 id="risco">O risco para a origem</h2>
+<p>Para que nada se perca, o banco guarda o diário até o leitor confirmar que leu. No PostgreSQL, isso se chama <strong><em>replication slot</em></strong>. Se o leitor para numa sexta à noite, o banco continua guardando.</p>
+<p>Criamos um leitor, o deixamos parado e alteramos os 479.740 pedidos seis vezes:</p>
+<dl class="barras"><dt>Antes</dt><dd style="--p:0.000">0&nbsp;MB</dd><dt>1ª rodada</dt><dd style="--p:0.167">264&nbsp;MB</dd><dt>2ª rodada</dt><dd style="--p:0.334">529&nbsp;MB</dd><dt>4ª rodada</dt><dd style="--p:0.667">1.057&nbsp;MB</dd><dt>6ª rodada</dt><dd style="--p:1.000">1.585&nbsp;MB</dd></dl>
+
+<p>Uma tabela de 64&nbsp;MB prendeu 1,6&nbsp;GB de diário. Num banco movimentado, um fim de semana enche o disco. E com o disco cheio, o banco <strong>para de aceitar vendas</strong>. É a ironia dessa técnica: escolhida para não atrapalhar a origem, ela pode derrubá-la quando ninguém está olhando.</p>
+<p>O padrão do PostgreSQL é guardar sem limite. Há duas proteções:</p>
+<pre class="trace"><span class="c">-- no máximo 20 GB por leitor parado</span>
+<span class="k">ALTER</span> SYSTEM <span class="k">SET</span>
+  max_slot_wal_keep_size = '20GB';
+
+<span class="c">-- quanto cada leitor está segurando</span>
+<span class="k">SELECT</span>
+  slot_name,
+  active,
+  pg_size_pretty(pg_wal_lsn_diff(
+    pg_current_wal_lsn(), restart_lsn
+  )) <span class="k">AS</span> preso
+<span class="k">FROM</span> pg_replication_slots;</pre>
+
+<p>Com o limite, o banco sobrevive e o leitor atrasado perde o lugar: será preciso refazer a cópia inicial. É a troca certa. A segunda consulta vira alerta, com aviso antes de chegar à metade do limite. No SQL Server, o efeito é parecido: enquanto o processo de captura estiver parado, o registro não pode ser esvaziado.</p>
+<p>Vale dar o mesmo cuidado ao espaço livre em disco: o limite por leitor protege de um leitor, e três leitores somam três limites. E apague o leitor quando desistir da ferramenta. O teste abandonado numa quinta é a causa clássica do disco cheio no mês seguinte.</p>
+<h2 id="quando">Quando vale o trabalho</h2>
+<p>CDC resolve três coisas que a consulta não resolve: exclusões, estados intermediários e atraso de segundos. Se você não precisa de nenhuma delas, está comprando uma máquina a mais para vigiar.</p>
+<p>Some o que vem junto: um leitor que nunca pode parar, um lugar para as mudanças (em geral <a href="../../mensageria/">mensageria</a>), uma permissão alta no banco de produção, a cópia inicial e o plano para quando a origem mudar uma coluna. No SQL Server, por exemplo, uma coluna criada depois não aparece nas mudanças até alguém recriar a captura. O assunto continua em <a href="../mudanca-de-esquema/">Mudança de esquema</a>.</p>
+<p>Há também um limite de significado. O diário conta o que mudou nas <strong>tabelas</strong>, e não o que aconteceu no negócio. Uma única "troca de endereço" pode virar cinco alterações em três tabelas. Quem consome precisa conhecer o desenho interno do sistema, e quebra quando ele muda. Se o time do sistema puder publicar o próprio evento, com o nome certo, é melhor. A técnica para isso, a caixa de saída, está em <a href="../../sistemas-distribuidos/transacoes-distribuidas/">Transações distribuídas</a>.</p>
+<div class="nota"><b>Serviço gerenciado faz mais diferença aqui que em qualquer outro tipo de carga.</b> O programa é a parte fácil. O difícil é alguém acordar quando ele para, e isso quase nenhuma equipe pequena tem. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: a loja sim, o ERP ainda não</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora fictícia dos exemplos, tem dois bancos candidatos. O do ERP, um SQL Server cuidado por Nelson, e o da <a href="../../../aurora/#loja">loja online</a>, um PostgreSQL mantido por uma agência.</p>
+<p>No ERP, o ganho seria ver cancelamentos no mesmo dia. Mas o painel é lido às 8h, com o dado da véspera, e a janela de 30&nbsp;dias já traz os cancelamentos. O risco cairia sobre o sistema que não pode parar. Fica para depois, com uma condição escrita: se alguém precisar da nota no mesmo dia, para uma decisão que tenha nome, a conversa reabre.</p>
+<p>Na loja, o caso parece melhor. Um pedido novo poderia chegar ao ERP em segundos, sem alguém digitar de novo. Só que a captura de mudanças entrega linhas de tabela, e o ERP precisa de um <strong>pedido</strong>: cliente, itens, valores, tudo junto e uma vez só. Montar isso a partir de linhas soltas, no banco de outra empresa, é trabalho que a agência faz em uma tarde do lado dela, com um evento <code>pedido.criado</code>.</p>
+<p>A decisão é não usar CDC em nenhum dos dois agora. O que ela custa é continuar sem o histórico das situações de cada pedido, que o diário daria. Parte disso volta com a <a href="../../geracao/apis/">consulta diária à loja</a>, e o resto a empresa aceita não saber.</p>
+<p>Saber recusar uma técnica boa é parte do ofício. O dia em que a Aurora precisar dela, os sinais serão claros: uma pergunta sobre o passado que a cópia diária não responde ou uma decisão que não pode esperar a madrugada.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O banco já anota toda mudança. CDC lê essas anotações e as transforma em eventos.</li>
+<li>Só ela mostra exclusões e estados que duraram entre duas cargas.</li>
+<li>Cada mudança traz a operação, o antes, o depois e a posição no registro.</li>
+<li>Mudanças podem repetir depois de uma falha. Descarte pela posição, e lembre das chaves apagadas.</li>
+<li>Leitor parado prende o diário e pode encher o disco da origem. Ponha limite e alerta.</li>
+<li>Se ninguém precisa de exclusão, história ou segundos, a carga incremental é mais barata.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um pedido foi criado às 9h, alterado às 11h e cancelado às 16h. A carga incremental roda à meia-noite. O que ela traz, e o que o CDC traria?</legend>
+<label><input type="radio" name="e1"><span>As duas trazem as três mudanças.</span><small>A consulta só enxerga a linha como está à meia-noite.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A carga traz uma linha cancelada, e o CDC, as três mudanças com hora.</span><small>Para saber quanto tempo o pedido ficou aberto, só a segunda serve.</small></label>
+<label><input type="radio" name="e1"><span>A carga não traz nada, porque o pedido foi cancelado.</span><small>Cancelado é uma situação. A linha continua lá, com a data de alteração de hoje.</small></label>
+<label><input type="radio" name="e1"><span>O CDC traz só o cancelamento, por ser o mais recente.</span><small>Ele entrega cada mudança confirmada, em ordem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A ferramenta de CDC ficou parada no feriado, e o banco de vendas saiu do ar na segunda por falta de disco. Qual medida teria evitado a queda?</legend>
+<label><input type="radio" name="e2"><span>Um disco maior na máquina da ferramenta.</span><small>O que encheu foi o disco do banco.</small></label>
+<label><input type="radio" name="e2"><span>Capturar menos tabelas.</span><small>O diário é do banco inteiro. Um leitor parado segura tudo, mesmo que lhe interesse uma tabela.</small></label>
+<label><input type="radio" name="e2"><span>Fazer a cópia inicial com mais frequência.</span><small>Ela não libera o que o leitor parado está segurando.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Um limite para o registro guardado por leitor, com alerta antes dele.</span><small>O leitor perderia o lugar e teria de recopiar, e as vendas continuariam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Depois de uma falha, a cópia mostra notas que tinham sido apagadas. Qual é o erro?</legend>
+<label><input type="radio" name="e3"><span>A origem desfez as exclusões.</span><small>O banco só entrega mudanças confirmadas. Não há exclusão desfeita no caminho.</small></label>
+<label><input type="radio" name="e3"><span>O <code>after</code> veio nulo.</span><small>É o esperado numa exclusão.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Mudanças antigas chegaram de novo e foram aplicadas sem olhar a posição.</span><small>Guarde a última posição de cada chave, inclusive das apagadas, e ignore o que for menor.</small></label>
+<label><input type="radio" name="e3"><span>Faltou <code>REPLICA IDENTITY FULL</code>.</span><small>Ela controla quanto do <code>before</code> vem. Não faz ressurgir linha.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual pedido justifica melhor a adoção de CDC?</legend>
+<label><input type="radio" name="e4"><span>"O painel das 8h precisa das vendas de ontem."</span><small>A carga da madrugada atende.</small></label>
+<label><input type="radio" name="e4"><span>"A tabela tem 3&nbsp;mil linhas e muda pouco."</span><small>Copiar inteira leva menos de um segundo.</small></label>
+<label><input type="radio" name="e4"><span>"Queremos parar de usar a planilha de devoluções."</span><small>Planilha não tem registro de mudanças.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>"A auditoria quer cada alteração de preço, com hora, inclusive as desfeitas no mesmo dia."</span><small>Só o registro guarda os estados que duraram pouco. A alternativa seria o próprio sistema gravar esse histórico.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quanto tempo até encher?</strong> O banco de uma loja gera 2&nbsp;GB de registro por hora em dia útil e 0,5&nbsp;GB por hora à noite e no fim de semana. O disco tem 90&nbsp;GB livres. O leitor para numa sexta às 18h. O horário comercial é das 8h às 18h. Quando o disco enche? Que limite você poria por leitor?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">sexta 18h a segunda 8h = 62 h
+62 x 0,5 GB            = 31 GB
+restam 90 - 31         = 59 GB
+59 / 2 GB por hora     = 29,5 h úteis</pre>
+
+<p>Segunda tem 10&nbsp;horas úteis (20&nbsp;GB) e 14&nbsp;horas de noite (7&nbsp;GB): sobram 32. Terça consome mais 27 e deixa 5. Na quarta, os 5&nbsp;GB acabam às 10h30.</p>
+<p>Parece muito tempo, e é exatamente o tipo de coisa que ninguém nota. Um limite de 45&nbsp;GB, metade do disco, cobre o fim de semana e o começo da semana. O alerta em 10&nbsp;GB dispara em 20&nbsp;horas, ainda no sábado, e deixa margem para resolver com calma.</p>
+<p>Repare que 90&nbsp;GB livres hoje podem ser 40 no mês que vem. O alerta de disco comum continua necessário.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Aplique com exclusão marcada.</strong> Mude o código da aula para guardar as notas apagadas com uma marca, em vez de tirá-las. Depois responda: por que isso ajuda quem faz relatórios?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">MUDANCAS = [
+    (10, "c", 90001, "emitida"),
+    (31, "d", 90001, None),
+    (20, "u", 90001, "cancelada"),
+]
+copia = {}
+
+for lsn, op, nota, situacao in MUDANCAS:
+    antes = copia.get(nota, {"lsn": 0})
+    if lsn &lt;= antes["lsn"]:
+        continue
+    if op == "d":
+        situacao = antes["situacao"]
+    copia[nota] = {
+        "lsn": lsn,
+        "situacao": situacao,
+        "apagada": op == "d",
+    }
+
+print(copia[90001]["apagada"])  <span class="c"># True</span></pre>
+
+<p>A posição fica junto da linha, e a segunda estrutura deixa de ser necessária. Para quem faz relatório, a nota apagada continua visível: dá para responder quantas foram apagadas no mês e qual o valor delas. O preço é que toda consulta precisa filtrar <code>apagada</code>, e alguém vai esquecer. Uma view com o filtro pronto evita isso.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que mudança rápida, que começa e termina no mesmo dia, a sua cópia diária nunca mostrou?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: descontos lançados de manhã e retirados à tarde. O relatório mostra o preço normal e uma margem estranha, e ninguém entende.</p></details></li>
+<li>Quem seria acordado se um leitor parado começasse a encher o disco do sistema principal?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: hoje, ninguém. O alerta existe para 95% do disco, e a essa altura restam minutos.</p></details></li>
+<li>Que dado as pessoas pedem "em tempo real" e usam uma vez por dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o estoque. O comprador olha às 9h e decide para a semana. A cópia da madrugada serviria igual.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Debezium, <a href="https://debezium.io/documentation/reference/stable/connectors/postgresql.html">conector para PostgreSQL</a>, com o formato dos eventos, a cópia inicial, a repetição depois de falhas e a <code>REPLICA IDENTITY</code>.</li>
+<li><span class="tp">Documentação</span>PostgreSQL, <a href="https://www.postgresql.org/docs/current/runtime-config-replication.html">Replication</a>, sobre <code>max_slot_wal_keep_size</code>, e <a href="https://www.postgresql.org/docs/current/logicaldecoding-explanation.html">Logical Decoding Concepts</a>, com o aviso sobre leitores abandonados.</li>
+<li><span class="tp">Documentação</span>Microsoft, <a href="https://learn.microsoft.com/en-us/sql/relational-databases/track-changes/about-change-data-capture-sql-server?view=sql-server-ver17">What is change data capture?</a>, para a versão do SQL Server e o que acontece quando a tabela muda.</li>
+<li><span class="tp">Livro</span>James Densmore, <a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch04.html"><em>Data Pipelines Pocket Reference</em></a> (O'Reilly, 2021), capítulo 4, com a leitura do <em>binlog</em> do MySQL.</li>
+<li><span class="tp">Livro</span>Bartosz Konieczny, <a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch02.html"><em>Data Engineering Design Patterns</em></a> (O'Reilly, 2025), capítulo 2, padrão <em>Change Data Capture</em>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As saídas e medições são de um PostgreSQL 16 montado por este site em dezembro de 2026. O código foi executado. Links conferidos na mesma época.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ingestão</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

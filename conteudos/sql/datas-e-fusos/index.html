@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Datas e fusos horários</title>
+<meta name="description" content="A diferença entre um dia e um instante, como recortar um mês sem perder a última noite, como converter UTC para a hora local e o que muda ao somar meses e contar semanas.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#instante">Dia, instante e hora local</a></li>
+    <li><a href="#periodo">Recortar um período</a></li>
+    <li><a href="#fuso">De UTC para a hora local</a></li>
+    <li><a href="#verao">Horário de verão</a></li>
+    <li><a href="#contar">Meses e semanas</a></li>
+    <li><a href="#aurora">Na Aurora: em que dia a venda aconteceu?</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL · datas e fusos horários</div>
+<h1>Datas e fusos horários</h1>
+<p class="lead">Às 21h25 de 31 de março, um cliente comprou R$&nbsp;698 na loja online da Aurora. No banco da loja, a compra está com a data de 1º de abril. Ninguém errou: o sistema grava a hora em UTC, três horas à frente de Brasília. Mas quem soma as vendas por mês sem converter entrega um março menor e um abril maior. Esta aula mostra quando uma data muda de significado e como recortar o tempo sem mudar uma venda de lugar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="instante">Dia, instante e hora local</h2>
+<p>A mesma palavra, "data", cobre três coisas diferentes:</p>
+
+<div class="areas">
+<div><b>Dia</b>Um quadradinho do calendário: 31/03/2025. Não tem hora nem fuso. Serve para vencimento, feriado e nascimento.</div>
+<div><b>Instante</b>Um ponto único no tempo, igual para o mundo todo: o momento em que a compra foi confirmada. Costuma ser guardado em <strong>UTC</strong>, a hora de referência mundial.</div>
+<div><b>Hora local</b>O que o relógio da parede mostra num lugar. A loja abre às 8h em São Paulo e às 8h em Manaus, em instantes diferentes.</div>
+</div>
+
+<p>O instante vira hora local quando se escolhe um fuso, e vira dia quando se corta a hora. <strong>O dia de um instante depende do fuso.</strong> É essa a origem da maioria dos erros.</p>
+<p>Os bancos têm um tipo para cada coisa, e os nomes confundem. <code>TIMESTAMP</code>, por exemplo, significa coisas opostas em dois dos bancos mais usados:</p>
+<div class="tw"><table>
+<tr><th>Banco</th><th>Instante</th><th>Hora local, sem fuso</th></tr>
+<tr><td><strong>PostgreSQL</strong></td><td><code>timestamptz</code></td><td><code>timestamp</code></td></tr>
+<tr><td><strong>BigQuery</strong></td><td><code>TIMESTAMP</code></td><td><code>DATETIME</code></td></tr>
+<tr><td><strong>Snowflake</strong></td><td><code>TIMESTAMP_<wbr>LTZ</code> ou <code>_TZ</code></td><td><code>TIMESTAMP_<wbr>NTZ</code>, o padrão de <code>TIMESTAMP</code></td></tr>
+<tr><td><strong>SQLite</strong></td><td>Não tem tipo de data: guarda texto ou número</td><td>Idem</td></tr>
+</table></div>
+<p>O <code>timestamptz</code> do PostgreSQL parece guardar o fuso, e não guarda. Ele converte a entrada para UTC, grava só isso e mostra a hora no fuso de quem consulta. Se você precisa saber em que fuso a pessoa estava, crie outra coluna.</p>
+<p>APIs e logs costumam mandar o instante como um número, a contagem de segundos desde 1º de janeiro de 1970 em UTC, chamada de <strong>Unix time</strong> ou <em>epoch</em>. A compra das 21h25 é 1743467155. O engano comum é a unidade, porque muitos sistemas contam em milissegundos. Se todas as datas aparecem em janeiro de 1970, você leu segundos como se fossem milissegundos. Se aparecem depois do ano 50&nbsp;mil, foi o contrário.</p>
+<h2 id="periodo">Recortar um período</h2>
+<p>"As vendas de março" parece pedir <code>BETWEEN '2025-03-01' AND '2025-03-31'</code>. Com uma coluna de dia, funciona. Com data e hora, perde quase todo o último dia, porque <code>'2025-03-31'</code> vale como meia-noite, o primeiro instante do dia 31:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> loja_pedidos
+<span class="k">WHERE</span> criado_em
+  <span class="k">BETWEEN</span> '2025-03-01' <span class="k">AND</span> '2025-03-31';
+<span class="c">-- 48</span>
+
+<span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> loja_pedidos
+<span class="k">WHERE</span> criado_em &gt;= '2025-03-01'
+  <span class="k">AND</span> criado_em &lt; '2025-04-01';
+<span class="c">-- 50</span></pre>
+
+<p>A segunda forma se chama <strong>intervalo semiaberto</strong>: inclui o começo e exclui o fim. Ela serve para dia, mês ou hora, não depende de saber se o mês tem 30 ou 31&nbsp;dias, e dois períodos seguidos se encaixam sem buraco nem repetição. A comunidade do PostgreSQL lista o <code>BETWEEN</code> com data e hora entre os erros a evitar.</p>
+<p>Outro tropeço acontece quando a data é <strong>texto</strong>. Na planilha de devoluções da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes, as datas estão no formato brasileiro. O filtro de março devolve a planilha inteira:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> planilha_devolucoes
+<span class="k">WHERE</span> data
+  <span class="k">BETWEEN</span> '01/03/2025' <span class="k">AND</span> '31/03/2025';
+<span class="c">-- 87 de 87</span></pre>
+
+<p>Texto se compara letra por letra, e todos os dias de 01 a 31 cabem entre <code>01</code> e <code>31</code>, em qualquer mês. O formato <strong>ISO 8601</strong>, <code>2025-03-31</code>, resolve isso: do ano para o dia, a ordem do texto é a ordem do tempo. Por isso ele é o formato certo para nome de arquivo, para troca entre sistemas e para bancos como o SQLite.</p>
+<h2 id="fuso">De UTC para a hora local</h2>
+<p>Guardar instantes em UTC evita ambiguidade, e converter é tarefa de quem vai mostrar ou agrupar. No PostgreSQL e no DuckDB, se a coluna for do tipo <code>timestamptz</code>, basta pedir a hora de um lugar:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  date_trunc('month',
+    criado_em AT TIME ZONE
+      'America/Sao_Paulo'
+  ) <span class="k">AS</span> mes,
+  sum(total) <span class="k">AS</span> vendas
+<span class="k">FROM</span> loja_pedidos
+<span class="k">GROUP</span> <span class="k">BY</span> 1;</pre>
+
+<p>Se a coluna for <code>timestamp</code>, sem fuso, a mesma expressão faz o contrário: entende que o valor já é a hora de São Paulo. Nesse caso são dois passos, dizer que o valor está em UTC e só então pedir a hora local: <code>criado_em AT TIME ZONE 'UTC' AT TIME ZONE 'America/<wbr>Sao_Paulo'</code>.</p>
+<p>O nome do fuso, <code>America/Sao_Paulo</code>, vem de um banco de dados público mantido pela IANA, que guarda a história das mudanças de hora de cada região. No SQLite, que não conhece esses nomes, a saída para 2025 é <code>datetime(criado_<wbr>em, '-3 hours')</code>.</p>
+<p>Para <strong>agrupar</strong>, converta a coluna, como acima. Para <strong>filtrar</strong> uma tabela grande, converta o limite e deixe a coluna em paz:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*), sum(total)
+<span class="k">FROM</span> loja_pedidos
+<span class="k">WHERE</span> criado_em
+    &gt;= '2025-03-01T03:00:00Z'
+  <span class="k">AND</span> criado_em
+    &lt; '2025-04-01T03:00:00Z';
+<span class="c">-- 50 e 45302.50</span></pre>
+
+<p>Três da manhã em UTC é meia-noite em Brasília. Com a coluna intacta, o banco consegue usar o índice ou pular as <a href="../../armazenamento/particoes-e-ordenacao/">partições</a> de outros meses. Uma função em volta dela obriga o banco a calcular a hora local de cada linha antes de saber se ela interessa.</p>
+<figure class="fig quadros" aria-label="Passo a passo de uma compra feita às 21h25 de 31 de março em Brasília">
+<div class="palco">
+<div><p class="raia">1. O instante da compra</p>
+<div class="fluxo"><div class="caixa verde"><b>Em Brasília</b>31/03, 21h25</div><div class="caixa" data-passo="+3 h"><b>Em UTC</b>01/04, 00h25</div></div>
+
+<p>São dois jeitos de escrever o mesmo momento.</p></div>
+<div><p class="raia">2. O que a loja grava</p>
+<div class="fluxo"><div class="caixa"><b>Banco da loja</b>2025-04-01T00:25:55Z</div><div class="caixa" data-passo="corta a hora"><b>Dia cortado</b>2025-04-01</div></div>
+
+<p>O <code>Z</code> no fim quer dizer UTC. Cortando a hora agora, a venda cai em abril.</p></div>
+<div><p class="raia">3. Converter antes de cortar</p>
+<div class="fluxo"><div class="caixa"><b>Banco da loja</b>2025-04-01T00:25:55Z</div><div class="caixa verde" data-passo="−3 h"><b>Hora local</b>2025-03-31 21:25</div><div class="caixa verde" data-passo="corta a hora"><b>Dia</b>2025-03-31</div></div>
+
+<p>A ordem importa: primeiro o fuso, depois o dia.</p></div>
+<div><p class="raia">4. O efeito no mês</p>
+<div class="tw"><table>
+<tr><th>Março da loja</th><th>Total</th></tr>
+<tr><td><strong>Cortando em UTC</strong></td><td>44.964,50</td></tr>
+<tr><td><strong>Convertendo antes</strong></td><td>45.302,50</td></tr>
+</table></div>
+<p>Entrou a compra de R$&nbsp;698 e saiu uma de R$&nbsp;360, feita às 23h28 de 28 de fevereiro.</p></div>
+</div>
+<figcaption>O pedido é o W2153 do banco para baixar.</figcaption>
+</figure>
+
+<p>Das 686 compras da loja em 2025, 124 mudam de dia com a conversão e 6 mudam de mês. É pouco no total do ano e muito num gráfico por hora: sem converter, o pico da noite aparece de madrugada.</p>
+<p>O Brasil tem quatro fusos. Manaus está uma hora atrás de Brasília, o Acre, duas, e Fernando de Noronha, uma à frente. Numa empresa com lojas em mais de um, falta uma decisão de negócio: o "dia de venda" é o do cliente, o da loja ou o da matriz? As três respostas são válidas, e o relatório precisa dizer qual usou.</p>
+<h2 id="verao">Horário de verão e regras que mudam</h2>
+<p>Descontar três horas funciona para o Brasil de hoje. O horário de verão terminou por decreto em abril de 2019, e antes disso a diferença mudava duas vezes por ano:</p>
+<div class="tw"><table>
+<tr><th>Em UTC</th><th>Em São Paulo</th><th>O que houve</th></tr>
+<tr><td><strong>04/11/2018, 03h00</strong></td><td>04/11, 01h00</td><td>A meia-noite não existiu: de 23h59 o relógio foi para 1h</td></tr>
+<tr><td><strong>17/02/2019, 01h30</strong></td><td>16/02, 23h30</td><td>Primeira vez</td></tr>
+<tr><td><strong>17/02/2019, 02h30</strong></td><td>16/02, 23h30</td><td>Segunda vez: a mesma hora local, uma hora depois</td></tr>
+</table></div>
+<p>Um dia teve 23&nbsp;horas, e outro, 25. Um sistema que gravou só a hora local de 16 de fevereiro não consegue mais dizer qual das duas 23h30 veio antes. Quem grava o instante em UTC não tem esse problema.</p>
+<p>A consequência para consultas é usar o <strong>nome</strong> do fuso, nunca um número fixo. <code>AT TIME ZONE 'America/<wbr>Sao_<wbr>Paulo'</code> aplica duas horas em janeiro de 2019 e três em janeiro de 2025. Países mudam essas regras com pouca antecedência, e os servidores precisam do banco de fusos atualizado para acompanhar.</p>
+<div class="nota">"Guarde tudo em UTC" é um bom padrão para o que <b>já aconteceu</b>. Para compromissos futuros, ele falha. Se uma entrega foi marcada para as 9h de uma data daqui a um ano e o governo mudar o fuso, a entrega continua às 9h no relógio do cliente, e o UTC gravado passa a apontar para 8h ou 10h. Jon Skeet, autor de uma biblioteca de datas para .NET, recomenda guardar a hora local e o nome do fuso nesses casos.</div>
+
+<h2 id="contar">Somar meses e contar semanas</h2>
+<p>Dia tem tamanho fixo quase sempre. Mês e semana dependem de convenção:</p>
+<p><strong>Um mês depois de 31 de janeiro.</strong> Fevereiro não tem dia 31. O PostgreSQL e o DuckDB devolvem 28 de fevereiro. O SQLite devolve 3 de março, porque soma os dias que sobram. Para vencimentos e parcelas, confira o que o seu banco faz e escreva um teste.</p>
+<p><strong>Diferença em meses.</strong> De 31 de janeiro a 1º de fevereiro passou um dia, e algumas funções respondem "um mês", porque contam quantas viradas de mês houve. Para idade, tempo de casa ou meses de contrato, veja na documentação se a função conta viradas ou períodos completos.</p>
+<p><strong>A semana do fim do ano.</strong> Pela ISO 8601, a semana começa na segunda-feira e pertence ao ano em que cai a quinta-feira dela. O dia 29 de dezembro de 2025 é da <strong>primeira semana de 2026</strong>. Um agrupamento que combina o ano da data com o número da semana cria uma "semana 1 de 2025" com dias de dezembro misturados aos de janeiro. Agrupe pelo primeiro dia da semana, com <code>date_trunc('week', dia)</code>, e o problema some.</p>
+<p><strong>Dias úteis.</strong> Nenhum banco sabe os feriados da sua cidade. Isso vem de uma <a href="../ctes/#recursiva">tabela de calendário</a>.</p>
+<h2 id="aurora">Na Aurora: em que dia a venda aconteceu?</h2>
+<p>O pedido W2038 é uma venda só. Ela tem cinco datas:</p>
+<div class="tw"><table>
+<tr><th>Sistema</th><th>O que registra</th><th>Data</th></tr>
+<tr><td><strong>Loja online</strong></td><td>O cliente comprou, em UTC</td><td>24/01/2025</td></tr>
+<tr><td><strong>ERP, pedidos</strong></td><td>Alguém digitou o pedido</td><td>27/01/2025</td></tr>
+<tr><td><strong>ERP, notas</strong></td><td>A nota foi emitida</td><td>28/01/2025</td></tr>
+<tr><td><strong>Devoluções</strong></td><td>O produto voltou</td><td>30/01/2025</td></tr>
+<tr><td><strong>Planilha</strong></td><td>Sônia, do financeiro, lançou a devolução</td><td>03/02/2025</td></tr>
+</table></div>
+<p><a href="../../../aurora/#loja">Os pedidos da loja são digitados de novo no ERP</a>, e isso raramente acontece na hora: só 225 dos 688 entram no mesmo dia da compra. Quem compra na sexta à noite aparece na segunda. Por isso, "vendas da loja por dia" dá um gráfico no sistema da loja e outro no ERP, e os dois estão certos.</p>
+<p>As datas da planilha são um problema à parte. Há <a href="../../../aurora/#planilha">três formatos</a> nas 87&nbsp;linhas: 68 com <code>16/01/2025</code>, 10 com <code>2025-02-21</code> e 9 com <code>03/11/25</code>. A linha 44 diz 16/07/<strong>2015</strong>, um ano em que a planilha não existia. Uma conversão com o formato errado ainda aceita <code>03/11/25</code> como 11 de março, à moda americana, sem erro nenhum.</p>
+<p>As decisões para a carga nova:</p>
+<ul>
+<li><strong>Guardar todas as datas, com nomes que digam o que são.</strong> <code>comprado_em</code>, <code>digitado_em</code>, <code>emitida_em</code> e <code>devolvida_em</code> no lugar de quatro colunas chamadas <code>data</code>.</li>
+<li><strong>Guardar o instante em UTC e o dia local já calculado</strong>, na coluna <code>dia_da_compra</code>. A conversão é feita uma vez, na carga, e ninguém mais precisa lembrar do fuso. O custo é uma coluna derivada: se a regra mudar, é preciso refazer a tabela.</li>
+<li><strong>Recusar data fora do período esperado.</strong> A linha com 2015 vai para conferência. A regra "entre um ano atrás e hoje" pega esse erro, e não pega um dia trocado pelo mês dentro do mesmo ano.</li>
+<li><strong>Escrever no painel qual data ele usa.</strong> A meta do comercial segue a data do pedido, e o fechamento, a da nota. Essa escolha é de Renato e de Otávio, e a engenharia só garante que ela seja aplicada do mesmo jeito em todo lugar.</li>
+</ul>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Dia, instante e hora local são coisas diferentes. O dia de um instante depende do fuso.</li>
+<li>Confira o tipo: <code>TIMESTAMP</code> é um instante no BigQuery e uma hora sem fuso no PostgreSQL e, por padrão, no Snowflake.</li>
+<li>Recorte períodos com <code>&gt;=</code> no começo e <code>&lt;</code> no fim. Guarde datas em texto só no formato ISO.</li>
+<li>Converta para a hora local <strong>antes</strong> de cortar o dia, usando o nome do fuso e não um número de horas. No filtro, converta o limite.</li>
+<li>O que já aconteceu fica em UTC. Compromisso futuro fica em hora local, com o nome do fuso.</li>
+<li>Meses e semanas têm convenções. Agrupe a semana pelo primeiro dia dela.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela guarda <code>lida_em</code> com data e hora. Qual filtro traz o dia 13 de novembro inteiro, sem trazer nada do dia 14?</legend>
+<label><input type="radio" name="e1"><span><code>BETWEEN '2025-11-13' AND '2025-11-14'</code></span><small>Inclui também uma leitura feita exatamente à meia-noite do dia 14.</small></label>
+<label><input type="radio" name="e1"><span><code>BETWEEN '2025-11-13' AND '2025-11-13 23:59:59'</code></span><small>Perde o que aconteceu no último segundo, quando há frações de segundo. E ninguém lembra de escrever sempre igual.</small></label>
+<label class="certa"><input type="radio" name="e1"><span><code>&gt;= '2025-11-13' AND &lt; '2025-11-14'</code></span><small>Inclui o começo, exclui o fim e não depende da precisão da coluna.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O painel mostra as vendas da loja por hora, e o pico aparece às 2h da manhã. O que verificar primeiro?</legend>
+<label><input type="radio" name="e2"><span>Se há um robô comprando de madrugada</span><small>Possível, mas raro. Uma causa mais comum explica o mesmo gráfico.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Se a coluna está em UTC e o painel não converteu</span><small>O pico das 23h em Brasília aparece às 2h em UTC. Compare um pedido com o comprovante de um cliente.</small></label>
+<label><input type="radio" name="e2"><span>Se o servidor do painel está com o relógio atrasado</span><small>O relógio do servidor não muda uma hora que já está gravada na tabela.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma clínica agenda consultas com um ano de antecedência em vários estados. Como guardar o horário?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Data e hora local da clínica, mais o nome do fuso</span><small>A consulta é às 9h no relógio de lá, mesmo que a regra do fuso mude até a data.</small></label>
+<label><input type="radio" name="e3"><span>Só em UTC</span><small>Se a regra mudar, o UTC gravado hoje vai corresponder a outra hora no relógio do paciente.</small></label>
+<label><input type="radio" name="e3"><span>Data e hora local, sem fuso, porque a clínica sabe onde fica</span><small>Funciona até alguém precisar comparar agendas de estados diferentes ou mandar um lembrete no instante certo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um relatório agrupa por <code>ano</code> e <code>semana ISO</code>. A semana 1 de 2025 aparece com o dobro das vendas. Por quê?</legend>
+<label><input type="radio" name="e4"><span>Janeiro costuma vender mais</span><small>Nem o dobro nem só na primeira semana.</small></label>
+<label><input type="radio" name="e4"><span>O banco contou o feriado de 1º de janeiro duas vezes</span><small>Um feriado não muda a contagem de linhas.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Os últimos dias de dezembro de 2025 são da semana 1 de 2026, mas foram agrupados com o ano 2025</span><small>O ano da data e o ano da semana não são o mesmo nessa virada. Use o ano ISO ou o primeiro dia da semana.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. O mês da loja.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, some <code>loja_pedidos.total</code> por mês em UTC e na hora de Brasília. Em qual mês a diferença é maior? Ache os pedidos que explicam.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  numero,
+  criado_em,
+  datetime(criado_em, '-3 hours')
+    <span class="k">AS</span> hora_local,
+  total
+<span class="k">FROM</span> loja_pedidos
+<span class="k">WHERE</span> substr(criado_em, 1, 7) &lt;&gt;
+  substr(
+    datetime(criado_em, '-3 hours'),
+    1, 7
+  );</pre>
+
+<p>São seis pedidos. A maior diferença está em setembro e outubro: R$&nbsp;1.910,86 saem de outubro e voltam para setembro. São o W2509 e o W2510, feitos às 22h03 e às 22h25 de 30 de setembro.</p>
+<p>No ano inteiro a soma é igual nos dois jeitos, porque nenhuma compra caiu na virada de 31 de dezembro. Conferir só o total do ano não acharia o erro.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. As datas da planilha.</strong> Escreva uma expressão que transforme os três formatos da coluna <code>data</code> em ISO. Quantas devoluções são de março? Compare com a tabela <code>devolucoes</code>, que já foi conferida.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> datas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    linha,
+    nota,
+    <span class="k">CASE</span>
+      <span class="k">WHEN</span> data <span class="k">LIKE</span> '____-__-__'
+        <span class="k">THEN</span> data
+      <span class="k">WHEN</span> data <span class="k">LIKE</span> '__/__/____'
+        <span class="k">THEN</span> substr(data, 7, 4)
+          || '-' || substr(data, 4, 2)
+          || '-' || substr(data, 1, 2)
+      <span class="k">WHEN</span> data <span class="k">LIKE</span> '__/__/__'
+        <span class="k">THEN</span> '20' || substr(data, 7, 2)
+          || '-' || substr(data, 4, 2)
+          || '-' || substr(data, 1, 2)
+    <span class="k">END</span> <span class="k">AS</span> dia
+  <span class="k">FROM</span> planilha_devolucoes
+)
+<span class="k">SELECT</span> count(*), count(<span class="k">DISTINCT</span> nota)
+<span class="k">FROM</span> datas
+<span class="k">WHERE</span> dia &gt;= '2025-03-01'
+  <span class="k">AND</span> dia &lt; '2025-04-01';
+<span class="c">-- 6 e 5</span></pre>
+
+<p>São seis linhas e cinco notas: a 50546 foi digitada duas vezes. A tabela conferida tem cinco devoluções em março, somando R$&nbsp;6.069,80.</p>
+<p>O <code>CASE</code> sem <code>ELSE</code> devolve nulo para um formato desconhecido. Uma contagem de <code>dia IS NULL</code> no fim da carga avisa quando aparecer o quarto formato.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No seu trabalho, a virada do dia acontece à meia-noite de onde?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Muitos sistemas usam UTC sem que ninguém tenha decidido, porque é o padrão do servidor. Procure um registro feito às 22h e veja em que dia ele aparece no relatório. Se for no dia seguinte, os números diários estão deslocados há tempos.</p></details></li>
+<li>Uma coluna chamada <code>data</code> tem quantos significados possíveis no sistema que você usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Criação, alteração, competência, pagamento e carga são os mais comuns. Renomear é barato na camada de análise e evita que alguém some a coisa errada durante anos.</p></details></li>
+<li>Um relatório pronto passa a converter o fuso corretamente, e o passado muda. O que fazer?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Avise antes, mostre a diferença mês a mês e guarde a versão antiga por um tempo. O número novo é melhor, mas quem recebeu bônus ou fechou contrato com o antigo precisa de uma explicação.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-sql-3rd/9781492057604/"><em>Learning SQL</em></a>, de Alan Beaulieu (3ª ed., O'Reilly, 2020). O capítulo 7 trata de datas, fusos e conversão.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/datatype-datetime.html">tipos de data e hora</a>, com a conversão para UTC e os nomes de fuso, e a página <a href="https://wiki.postgresql.org/wiki/Don't_Do_This">Don't Do This</a>, sobre <code>BETWEEN</code> e <code>timestamp</code> sem fuso.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/data-types">Tipos de dados do BigQuery</a> e <a href="https://docs.snowflake.com/en/sql-reference/data-types-datetime">tipos de data do Snowflake</a>.</li>
+<li><span class="tp">Artigo</span>Jon Skeet: <a href="https://codeblog.jonskeet.uk/2019/03/27/storing-utc-is-not-a-silver-bullet">guardar em UTC não resolve tudo</a> (2019), sobre eventos futuros.</li>
+<li><span class="tp">Lei</span><a href="https://planalto.gov.br/ccivil_03/_ato2019-2022/2019/decreto/d9772.htm">Decreto 9.772, de 2019</a>, que encerrou o horário de verão, e <a href="https://www.planalto.gov.br/ccivil_03/_ato2011-2014/2013/lei/l12876.htm">Lei 12.876, de 2013</a>, que define os quatro fusos.</li>
+<li><span class="tp">Dados</span>IANA: <a href="https://www.iana.org/time-zones">banco de fusos horários</a>, usado pela maioria dos sistemas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas foram rodadas por este site no banco da Aurora, com SQLite 3.55 e DuckDB 2.0. Os horários de 2018 e 2019 foram conferidos no banco de fusos da IANA. Os exercícios e as decisões da última seção também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">SQL para análise</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

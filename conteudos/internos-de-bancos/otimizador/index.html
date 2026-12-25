@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Otimizador</title>
+<meta name="description" content="Como o banco escolhe o caminho de uma consulta, de onde vem o palpite sobre quantas linhas virão, os quatro jeitos mais comuns de ele errar e como achar o erro no plano, com um caso medido nos pedidos da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#como">Quem decide o caminho</a></li>
+    <li><a href="#custo">A conta do custo</a></li>
+    <li><a href="#estatisticas">As estatísticas</a></li>
+    <li><a href="#erros">Quatro jeitos de errar</a></li>
+    <li><a href="#caso">Um palpite ruim, medido</a></li>
+    <li><a href="#ler">Ler o plano</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · a escolha do caminho</div>
+<h1>Otimizador</h1>
+<p class="lead">A mesma consulta levou 2&nbsp;segundos e, um minuto depois, 24 milésimos. As linhas eram as mesmas, e o texto também. Mudou o caminho que o banco escolheu, porque na primeira vez ele achou que viria 1&nbsp;linha e vieram 12.070. Esta aula mostra de onde sai esse palpite, onde ele costuma falhar e o que fazer.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="como">Você diz o quê, o banco decide como</h2>
+<p>Uma consulta em SQL descreve o resultado. Ela não diz por qual tabela começar, se usa um índice nem com que algoritmo juntar. Essas decisões formam o <strong>plano de execução</strong> (<em>execution plan</em>), e quem as toma é o <strong>otimizador</strong> (<em>query optimizer</em>).</p>
+<p>As escolhas são de três tipos:</p>
+<ul>
+<li><strong>Como ler cada tabela:</strong> inteira, do começo ao fim, ou por um <a href="../indexacao/">índice</a>.</li>
+<li><strong>Em que ordem juntar:</strong> pedidos com clientes e depois itens, ou itens primeiro.</li>
+<li><strong>Com que algoritmo juntar:</strong> laço aninhado, ordenação ou tabela de hash, explicados em <a href="../consultas/">Processamento de consultas</a>.</li>
+</ul>
+<p>Elas se multiplicam. Com três tabelas, há 6 ordens possíveis de juntar uma depois da outra. Com cinco, 120. Com dez, 3,6&nbsp;milhões, antes de escolher algoritmo e índice. O resultado é sempre o mesmo, e o tempo varia de milésimos a horas.</p>
+<p>O desenho usado até hoje é de 1979, do System R, um projeto da IBM descrito por Patricia Selinger e colegas. O banco calcula quanto custaria cada plano e fica com o mais barato. Para não refazer contas, ele acha primeiro o melhor jeito de juntar cada par, usa esses resultados para os trios e segue assim.</p>
+<figure class="fig" aria-label="Da consulta ao plano escolhido">
+<div class="fluxo em-pe"><div class="caixa"><b>SQL</b>o que você quer</div><div class="caixa" data-passo="lista"><b>Planos possíveis</b>ordens, índices, algoritmos</div><div class="caixa ambar" data-passo="estima"><b>Linhas de cada passo</b>palpite, a partir de estatísticas</div><div class="caixa" data-passo="calcula"><b>Custo de cada plano</b>soma de leituras e contas</div><div class="caixa verde" data-passo="escolhe"><b>Plano mais barato</b>é o que roda</div></div>
+<figcaption>A etapa em amarelo é um palpite. Todas as contas seguintes dependem dela.</figcaption>
+</figure>
+
+<h2 id="custo">A conta do custo</h2>
+<p>O custo é um número sem unidade. No PostgreSQL, ler uma página em sequência vale 1, ler uma página avulsa vale 4, e passar os olhos numa linha vale 0,01. Cada comparação do filtro vale 0,0025. São os valores de fábrica, e dá para mudá-los.</p>
+<p>Com isso, qualquer pessoa refaz a conta do banco. A tabela de pedidos da Aurora, com 2.822&nbsp;linhas, ocupa 40 páginas:</p>
+<pre class="trace">ler 40 páginas     × 1      40,00
+ver 2.822 linhas   × 0,01   28,22
+comparar cada uma  × 0,0025  7,06
+                            -----
+tabela inteira              75,28</pre>
+
+<p>O comando <code>EXPLAIN</code> mostra a mesma soma:</p>
+<pre class="trace">Seq Scan on pedidos
+  (cost=0.00..75.28 rows=50)
+  Filter: (cliente_id = 1027)</pre>
+
+<p>Com um índice em <code>cliente_id</code>, o plano muda, porque o banco calcula 47,42 para buscar só as páginas daquele cliente. A diferença é pequena porque a tabela é pequena.</p>
+<p>O peso maior da página avulsa vem do tempo dos discos giratórios, em que cada leitura fora de ordem fazia a agulha se mover. Num SSD, a distância é bem menor, e muita gente baixa esse 4 para perto de 1. O próprio manual sugere isso quando quase tudo está na memória.</p>
+<p>Repare no <code>rows=50</code>. É a peça que falta explicar. Todo o custo depende de quantas linhas saem de cada passo, e o banco precisa saber isso <strong>antes</strong> de rodar.</p>
+<h2 id="estatisticas">De onde vem o palpite</h2>
+<p>O banco guarda um resumo de cada coluna, as <strong>estatísticas</strong>. No PostgreSQL, o comando <code>ANALYZE</code> sorteia 30&nbsp;mil linhas da tabela e anota quantos valores diferentes existem, quais são os mais frequentes e como os demais se distribuem. Para a coluna <code>canal</code> dos pedidos, o resumo diz: "representante" em 75,6% das linhas, "loja online" em 24,4%.</p>
+<p>Para um valor frequente, a estimativa é a fração anotada vezes o total. Para um intervalo, como as datas de março, o banco usa um <strong>histograma</strong>: faixas com a mesma quantidade de linhas, em que ele conta quantas faixas o filtro cobre. Quando os dados cabem nesse modelo, o acerto impressiona. Quando não cabem, o erro também:</p>
+<div class="tw"><table>
+<tr><th>Filtro nos pedidos</th><th>O banco esperava</th><th>Vieram</th></tr>
+<tr><td><strong>Cliente 1027</strong></td><td>50</td><td>50</td></tr>
+<tr><td><strong>Data entre 1º e 31 de março</strong></td><td>241</td><td>229</td></tr>
+<tr><td><strong>Mês da data igual a 3</strong></td><td>14</td><td>229</td></tr>
+<tr><td><strong>Canal "loja online" e sem representante</strong></td><td>168</td><td>688</td></tr>
+<tr><td><strong>Canal "representante" e sem representante</strong></td><td>520</td><td>0</td></tr>
+</table></div>
+<p>As duas primeiras linhas são o funcionamento normal. As outras três erram por causa do método, e o mesmo acontece em qualquer banco que estime assim.</p>
+<h2 id="erros">Quatro jeitos de errar</h2>
+<p><strong>Função em cima da coluna.</strong> O resumo é sobre <code>feito_em</code>, e o filtro pergunta por <code>extract(month from feito_<wbr>em)</code>. O banco não tem estatística do resultado da função e chuta meio por cento da tabela: 14&nbsp;linhas. Escrever o filtro como intervalo de datas resolve, e ainda permite usar o índice.</p>
+<p><strong>Colunas que andam juntas.</strong> Sem outra informação, o banco supõe que os filtros são independentes e multiplica as frações. Pedido da loja é 24,4% da tabela. Pedido sem representante também é 24,4%. Multiplicando, sobram 6%, ou 168&nbsp;linhas. Acontece que são os mesmos pedidos: a loja nunca tem representante. Cidade e estado, produto e categoria, situação e data de pagamento fazem a mesma coisa.</p>
+<p><strong>Dado que chegou depois do resumo.</strong> A estatística é uma foto. Se a última foi tirada em novembro, dezembro não existe para ela. Tabelas que crescem por data sofrem disso todos os dias, e o filtro mais usado é justamente "este mês".</p>
+<p><strong>Junção em cima de junção.</strong> O erro de um passo entra na conta do próximo. Um estudo de 2015, liderado por Viktor Leis, mediu isso em vários bancos com dados reais. No PostgreSQL, 16% das estimativas erravam por dez vezes ou mais com uma junção. Com três, já eram 52%. Quanto mais junções, mais os bancos subestimavam o resultado.</p>
+<p>O mesmo estudo comparou o peso das peças. Trocar a fórmula de custo por outra bem mais simples quase não mudou os tempos. Dar ao banco o número certo de linhas mudou bastante. Quando um plano sai ruim, o suspeito é o palpite.</p>
+<h2 id="caso">Um palpite ruim, medido</h2>
+<p>Para ver o estrago, copiamos os pedidos da Serra até chegar ao tamanho da empresa inteira: 479.740 pedidos num ano, com 5.040 clientes. Tiramos a estatística em 30 de novembro, carregamos dezembro e pedimos as vendas da loja por cidade:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  c.cidade,
+  sum(p.valor)
+<span class="k">FROM</span> pedidos <span class="k">AS</span> p
+<span class="k">JOIN</span> clientes <span class="k">AS</span> c
+  <span class="k">ON</span> c.cliente_id = p.cliente_id
+<span class="k">WHERE</span> p.feito_em &gt;= '2025-12-01'
+  <span class="k">AND</span> p.canal = 'loja online'
+  <span class="k">AND</span> p.representante_id <span class="k">IS</span> <span class="k">NULL</span>
+<span class="k">GROUP</span> <span class="k">BY</span> c.cidade;</pre>
+
+<p>O último filtro é redundante. Alguém o pôs por garantia, e ele junta dois dos erros da seção anterior. O banco esperava 1 pedido:</p>
+<figure class="fig quadros" aria-label="O mesmo pedido com dois planos">
+<div class="palco">
+<div><p class="raia">1. Com a estatística de novembro</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>Pedidos de dezembro da loja</b>esperava 1, vieram 12.070</div><div class="caixa ambar" data-passo="laço"><b>Para cada um, lê a tabela de clientes</b>5.040&nbsp;linhas, sem índice</div><div class="caixa" data-passo="soma"><b>Resultado</b>60,8&nbsp;milhões de comparações, 2&nbsp;segundos</div></div>
+
+<p>Para uma linha só, percorrer os clientes uma vez é o mais barato que existe. O banco faria isso 12.070 vezes.</p></div>
+<div><p class="raia">2. Depois de atualizar a estatística</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>Clientes</b>monta uma tabela de hash na memória</div><div class="caixa verde" data-passo="consulta"><b>Pedidos de dezembro da loja</b>esperava 3.224, vieram 12.070</div><div class="caixa" data-passo="soma"><b>Resultado</b>uma passada em cada tabela, 24 milésimos</div></div>
+
+<p>A estimativa continua errada por quase quatro vezes, por causa das colunas que andam juntas. Já basta para mudar de algoritmo.</p></div>
+</div>
+<figcaption>O <code>ANALYZE</code> levou 65 milésimos. A consulta ficou 80 vezes mais rápida.</figcaption>
+</figure>
+
+<p>O experimento teve um resultado que não esperávamos. Tirando só o filtro redundante, ainda com a estatística velha, o banco esperava 4&nbsp;linhas, errou por três mil vezes e escolheu o plano bom, com 26 milésimos. Estimativa errada só dói quando atravessa o ponto em que outro plano parece mais barato. É por isso que consultas quase iguais têm tempos tão diferentes, e que uma consulta estável há meses piora de um dia para o outro.</p>
+<h2 id="ler">Achar o erro no plano</h2>
+<p><code>EXPLAIN</code> mostra o plano sem rodar. <code>EXPLAIN ANALYZE</code> roda e põe o real ao lado do estimado:</p>
+<pre class="trace">Nested Loop
+  (rows=1) (actual rows=12070)
+  Rows Removed by Join Filter: 60820730
+  -&gt; Seq Scan on pedidos
+     (rows=1) (actual rows=12070)
+  -&gt; Seq Scan on clientes
+     (rows=5040) (actual rows=5040
+      loops=12070)</pre>
+
+<p>O plano é uma árvore. Os passos mais recuados rodam primeiro e entregam linhas para os de cima. Para achar a causa, siga esta ordem:</p>
+<ol>
+<li><strong>Comece pelos recuados</strong> e compare o estimado com o real de cada passo.</li>
+<li><strong>Pare no primeiro que errar por dez vezes ou mais.</strong> Os erros acima dele são consequência.</li>
+<li><strong>Olhe o filtro desse passo.</strong> Ele diz qual dos quatro jeitos de errar aconteceu.</li>
+<li><strong>Multiplique pelas voltas</strong> (<em>loops</em>). Um passo de 5.040&nbsp;linhas repetido 12&nbsp;mil vezes é um passo de 60&nbsp;milhões.</li>
+</ol>
+<p>O conserto depende da causa. Os primeiros são baratos:</p>
+<div class="tw"><table>
+<tr><th>Causa</th><th>O que fazer</th></tr>
+<tr><td><strong>Dado novo depois do resumo</strong></td><td>Rodar <code>ANALYZE</code> no fim de cada carga</td></tr>
+<tr><td><strong>Função na coluna</strong></td><td>Reescrever o filtro como intervalo</td></tr>
+<tr><td><strong>Colunas que andam juntas</strong></td><td><code>CREATE STATISTICS</code>, ou tirar o filtro repetido</td></tr>
+<tr><td><strong>Muitas junções</strong></td><td>Gravar um passo intermediário numa tabela e analisá-la</td></tr>
+</table></div>
+<p>Com <code>CREATE STATISTICS</code> sobre <code>canal</code> e <code>representante_id</code>, a estimativa do nosso exemplo foi de 168 para 688, o número exato. O manual avisa que o tipo mais simples desse recurso, o de dependências, só vale para igualdades com valores fixos, e não para intervalos.</p>
+<p>Existe também o remédio forte: obrigar o banco a usar certo plano, com uma dica (<em>hint</em>) no texto da consulta. Funciona no dia, e congela uma decisão que deveria mudar quando os dados mudarem. Deixe por último, com um comentário e uma data para rever.</p>
+<p>Alguns motores passaram a corrigir o rumo no meio da viagem. O Spark, desde a versão 3.2, compara o previsto com o que cada etapa produziu e troca o algoritmo da junção seguinte se precisar. Warehouses gerenciados costumam manter as estatísticas sozinhos. Isso diminui os sustos, e quem lê o plano continua achando a causa antes.</p>
+<div class="nota"><b>Compare estimado e real antes de criar um índice.</b> O índice novo às vezes conserta o tempo por acaso, porque mudou os custos. O palpite errado continua lá, pronto para estragar a próxima consulta. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o relatório que piora no fim do mês</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, <a href="../../../aurora/#erp-travado">o ERP travou num fechamento de mês</a> com os relatórios pesados rodando no banco dos pedidos. A reação natural é pedir uma máquina maior. Antes, vale perguntar se os planos estavam certos.</p>
+<p>O PostgreSQL refaz a estatística sozinho quando 10% da tabela mudou. Com 430&nbsp;mil pedidos acumulados, são 43&nbsp;mil linhas, cerca de um mês de vendas da empresa. Ou seja: durante quase todo dezembro, a estatística desconhece dezembro. O SQL Server, que é o banco do ERP, usa outra regra para tabelas grandes desde a versão 2016: a raiz quadrada de mil vezes o número de linhas. Para 430&nbsp;mil, dá uns 21&nbsp;mil pedidos, meio mês.</p>
+<p>A decisão tem duas partes, uma para cada banco. No warehouse que a Aurora vai montar, cada carga termina atualizando a estatística das tabelas que tocou. Se o serviço contratado já fizer isso, a linha sai do código. No ERP, onde ninguém deve mexer sem Nelson, que cuida do sistema, o combinado é uma atualização das duas maiores tabelas na madrugada do dia 1º, antes de os relatórios começarem.</p>
+<p>O custo é de minutos por mês, mais uma conversa. O ganho é incerto, e o plano deve dizer isso: se os relatórios já estiverem com bons planos, nada muda, e a <a href="../../sistemas-distribuidos/replicacao/">réplica de leitura</a> continua sendo o que resolve o travamento. Ela separa quem vende de quem consulta, com plano bom ou ruim. A estatística em dia só evita que ela herde o mesmo problema.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>SQL diz o que você quer. O otimizador compara planos e escolhe o de menor custo estimado.</li>
+<li>O custo depende de quantas linhas saem de cada passo, e isso é um palpite tirado de estatísticas.</li>
+<li>O palpite falha com função na coluna, colunas que andam juntas, dado novo e muitas junções.</li>
+<li><code>EXPLAIN ANALYZE</code> mostra estimado e real. O primeiro passo que erra por dez vezes é a causa.</li>
+<li>Atualizar a estatística no fim da carga custa pouco e evita os piores casos.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela tem 1&nbsp;milhão de clientes. Recife aparece em 2% das linhas, e Pernambuco em 5%. Sem estatística conjunta, quantas linhas o banco espera para "cidade = Recife e estado = PE"? E quantas devem vir?</legend>
+<label><input type="radio" name="e1"><span>Espera 20&nbsp;mil e vêm 20&nbsp;mil.</span><small>Seria o caso se ele soubesse que toda pessoa de Recife está em Pernambuco. A estatística de cada coluna não conta isso.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Espera mil, e devem vir cerca de 20&nbsp;mil.</span><small>Ele multiplica 2% por 5% e chega a 0,1%. O filtro de estado não tira ninguém, então o real é o número de Recife. O erro é de vinte vezes.</small></label>
+<label><input type="radio" name="e1"><span>Espera 70&nbsp;mil, somando as duas.</span><small>Somar as frações seria para "ou". Com "e", ele multiplica.</small></label>
+<label><input type="radio" name="e1"><span>Espera 50&nbsp;mil, a maior das duas.</span><small>O resultado nunca pode passar do filtro mais restritivo, que é o da cidade.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Neste plano, qual passo merece atenção primeiro?</legend>
+<label><input type="radio" name="e2"><span>A junção final, estimada em 40&nbsp;linhas, com 900&nbsp;mil reais.</span><small>Ela erra muito, e é consequência. O erro nasceu abaixo dela.</small></label>
+<label><input type="radio" name="e2"><span>A leitura de <code>produtos</code>, estimada em 22&nbsp;linhas, com 22 reais.</span><small>Esta acertou.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A leitura de <code>pedidos</code> com filtro de data, estimada em 30&nbsp;linhas, com 250&nbsp;mil reais.</span><small>É o passo mais recuado com erro grande. Consertando este, a junção recebe um número melhor e pode mudar sozinha.</small></label>
+<label><input type="radio" name="e2"><span>A leitura de <code>clientes</code>, estimada em 5.000&nbsp;linhas, com 4.800 reais.</span><small>A diferença de 4% é normal numa amostra.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma carga acrescentou 3% de linhas a uma tabela, e um relatório passou de 5&nbsp;segundos para 6&nbsp;minutos. O que verificar primeiro?</legend>
+<label><input type="radio" name="e3"><span>Se o disco está com defeito.</span><small>Um disco lento atrasaria tudo. Aqui foi uma consulta.</small></label>
+<label><input type="radio" name="e3"><span>Se falta memória no servidor.</span><small>Com 3% a mais de dado, é improvável. O salto de setenta vezes aponta para outra coisa.</small></label>
+<label><input type="radio" name="e3"><span>Se é hora de trocar o banco por um distribuído.</span><small>O volume quase não mudou. A máquina também não.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Se o plano mudou, comparando o estimado com o real.</span><small>Tempo que salta com dado que quase não cresce é o sinal clássico de troca de plano. Rodar <code>ANALYZE</code> e medir de novo leva um minuto.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual filtro permite ao banco estimar bem as vendas de 2025?</legend>
+<label class="certa"><input type="radio" name="e4"><span><code>data &gt;= '2025-01-01' AND data &lt; '2026-01-01'</code></span><small>O histograma da coluna <code>data</code> responde quantas faixas esse intervalo cobre. O índice também pode ser usado.</small></label>
+<label><input type="radio" name="e4"><span><code>extract(year FROM data) = 2025</code></span><small>Não há estatística do ano extraído. O banco usa um valor fixo, que não tem relação com os seus dados.</small></label>
+<label><input type="radio" name="e4"><span><code>to_<wbr>char(data, 'YYYY') = '2025'</code></span><small>É o mesmo problema, com uma conversão a mais em cada linha.</small></label>
+<label><input type="radio" name="e4"><span><code>cast(data AS text) LIKE '2025%'</code></span><small>A coluna vira texto, e a estatística das datas deixa de servir.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Veja o SQLite trocar de plano.</strong> Faça uma cópia do <a href="../../../aurora/#banco">banco da Aurora</a> e peça o plano da consulta abaixo com <code>EXPLAIN QUERY PLAN</code>. Depois crie um índice em <code>erp_<wbr>pedidos (cliente_<wbr>id)</code>, rode <code>ANALYZE</code> e peça de novo. O que mudou, e por quê?</p>
+<pre class="trace"><span class="k">SELECT</span>
+  c.cidade,
+  sum(p.valor)
+<span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+<span class="k">JOIN</span> erp_clientes <span class="k">AS</span> c
+  <span class="k">ON</span> c.cliente_id = p.cliente_id
+<span class="k">GROUP</span> <span class="k">BY</span> c.cidade;</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import shutil, sqlite3
+
+shutil.copy("aurora.db", "teste.db")
+b = sqlite3.connect("teste.db")
+
+def plano():
+    for linha in b.execute(
+        "EXPLAIN QUERY PLAN " + consulta
+    ):
+        print(linha[3])</pre>
+
+<p>A variável <code>consulta</code> guarda o texto do enunciado. Na primeira vez, o plano é:</p>
+<pre class="trace">SCAN p
+SEARCH c USING INTEGER PRIMARY KEY
+USE TEMP B-TREE FOR GROUP BY</pre>
+
+<p>O banco lê todos os pedidos e, para cada um, busca o cliente pela chave. Depois do índice e do <code>ANALYZE</code>:</p>
+<pre class="trace">SCAN c
+SEARCH p USING INDEX pedidos_cliente
+USE TEMP B-TREE FOR GROUP BY</pre>
+
+<p>A ordem se inverteu. Agora ele lê os 120 clientes e busca os pedidos de cada um pelo índice. A tabela <code>sqlite_stat1</code> mostra o que ele aprendeu: <code>2822 24</code>, ou seja, 2.822&nbsp;linhas, com 24 por cliente em média. O resultado da consulta é o mesmo nos dois casos.</p>
+<p>Neste tamanho, a diferença de tempo é invisível. O exercício serve para ver que a decisão vem dos números, e que ela muda quando eles mudam.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Índice ou tabela inteira?</strong> Uma tabela tem 1&nbsp;milhão de linhas em 10&nbsp;mil páginas. Um filtro traz 1% das linhas, espalhadas, cada uma numa página diferente. Com os pesos do PostgreSQL (1 para página em sequência, 4 para página avulsa e 0,01 por linha), compare o custo dos dois caminhos, ignorando o do próprio índice. Refaça a conta com 1,1 no lugar do 4, para um SSD.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Tabela inteira: 10.000 páginas × 1, mais 1.000.000 de linhas × 0,01. Dá 10.000 + 10.000, ou <strong>20.000</strong>.</p>
+<p>Pelo índice: 1% de 1&nbsp;milhão são 10&nbsp;mil linhas, em 10&nbsp;mil páginas avulsas. São 10.000 × 4, mais 10.000 × 0,01, ou <strong>40.100</strong>. O banco lê a tabela inteira, mesmo havendo índice.</p>
+<p>Com 1,1: 10.000 × 1,1 + 100, ou <strong>11.100</strong>. Agora o índice ganha.</p>
+<p>Um parâmetro mudou a decisão, sem mexer na consulta nem no dado. Isso explica duas reclamações comuns. "O banco ignora meu índice" costuma ser uma conta em que o índice perde. E "em desenvolvimento funciona, em produção não" pode ser só uma configuração diferente entre os dois.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>As suas cargas atualizam a estatística no final? Quem faria isso hoje, se ninguém pedisse?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: não, e ninguém sabe. A tabela de vendas recebe os dados às 3h, e a atualização automática só roda quando 10% da tabela muda, o que leva cinco semanas. Uma linha no fim da carga resolve, e a consulta das 8h deixa de ser uma loteria.</p></details></li>
+<li>Que colunas do seu banco andam juntas sem que ele saiba?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: loja e cidade, porque cada loja está em uma cidade só. Todo relatório filtra as duas, já que a tela obriga a escolher a cidade antes. O banco estima um décimo do que vem.</p></details></li>
+<li>Alguma consulta sua tem uma dica fixa escrita por alguém que já saiu?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: sim, de 2019, forçando um índice que hoje cobre 40% da tabela. Vale medir com e sem a dica. Se a diferença for a favor de tirar, o comentário do commit deve dizer com que volume o teste foi feito.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Abraham Silberschatz, Henry Korth e S. Sudarshan, <a href="https://db-book.com/"><em>Database System Concepts</em></a>, 7ª edição (2019), capítulo 16, "Query Optimization", com as regras de equivalência, a estimativa de tamanhos e a busca da melhor ordem.</li>
+<li><span class="tp">Artigo</span>Viktor Leis e outros, <a href="https://www.vldb.org/pvldb/vol9/p204-leis.pdf"><em>How Good Are Query Optimizers, Really?</em></a> (VLDB, 2015), com a medição dos erros por número de junções, e a <a href="http://www.vldb.org/pvldb/vol18/p5531-viktor.pdf">releitura dos autores dez anos depois</a>.</li>
+<li><span class="tp">Artigo</span>Patricia Selinger e outros, <a href="https://courses.cs.washington.edu/courses/cse444/25wi/papers/selinger79.pdf"><em>Access Path Selection in a Relational Database Management System</em></a> (SIGMOD, 1979), a origem do desenho.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/using-explain.html">como usar o EXPLAIN</a>, <a href="https://www.postgresql.org/docs/current/planner-stats.html">as estatísticas do planejador</a> e <a href="https://www.postgresql.org/docs/current/routine-vacuuming.html">a atualização automática</a>.</li>
+<li><span class="tp">Documentação</span>Microsoft, <a href="https://learn.microsoft.com/en-us/sql/relational-databases/statistics/statistics?view=sql-server-ver17">estatísticas no SQL Server</a>, com a regra da raiz quadrada, e Spark, <a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">execução adaptativa</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os planos e tempos são do PostgreSQL 16, com os dados da Aurora, medidos em dezembro de 2026. Links conferidos na mesma época. As decisões e opiniões são deste site.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Internos de bancos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

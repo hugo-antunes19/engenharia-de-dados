@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquivo, bloco e objeto</title>
+<meta name="description" content="Os três jeitos de guardar bytes, o que cada um deixa fazer, quanto custa e por que a análise na nuvem foi para o armazenamento de objetos.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tres-contratos">Três contratos para os mesmos bytes</a></li>
+    <li><a href="#bloco">Bloco: o disco que o banco quer</a></li>
+    <li><a href="#arquivo">Arquivo: a pasta que todo mundo abre</a></li>
+    <li><a href="#objeto">Objeto: a chave e o pacote</a></li>
+    <li><a href="#analise">Por que a análise foi para os objetos</a></li>
+    <li><a href="#preco">Quanto custa guardar um terabyte</a></li>
+    <li><a href="#aurora">Na Aurora: três lugares para três usos</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · arquivo, bloco e objeto</div>
+<h1>Arquivo, bloco e objeto</h1>
+<p class="lead">O banco do ERP grava num disco, os contratos ficam numa pasta da rede e a cópia dos dados para análise mora na nuvem. São bytes nos três casos, com <strong>três contratos diferentes</strong> sobre como gravar, achar e mudar esses bytes. Quem escolhe o contrato errado descobre quando mover uma pasta leva dez minutos ou quando a conta vem quatorze vezes maior.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tres-contratos">Três contratos para os mesmos bytes</h2>
+<p>No fundo, todo byte acaba em <a href="../disco-e-memoria/">um disco ou um SSD</a>. O que muda é o jeito de pedir.</p>
+<p>O armazenamento em <strong>bloco</strong> (<em>block storage</em>) é um armário de gavetas numeradas. O programa pede "me dê a gaveta 4.812" ou "troque o que há na 4.812". O armário não sabe o que guarda, e quem usa precisa manter o próprio mapa.</p>
+<p>O armazenamento em <strong>arquivo</strong> (<em>file storage</em>) é o arquivo de aço do escritório: pastas dentro de pastas, etiquetas com nomes, permissão por gaveta. Dá para abrir um documento, riscar uma linha no meio e devolver.</p>
+<p>O armazenamento de <strong>objetos</strong> (<em>object storage</em>) é um guarda-volumes. Você entrega um pacote fechado com uma etiqueta, a <strong>chave</strong>, e depois pede o pacote por ela. Para mudar uma folha lá dentro, é preciso entregar outro pacote com a mesma etiqueta.</p>
+<div class="tw"><table>
+<tr><th></th><th>Bloco</th><th>Arquivo</th><th>Objeto</th></tr>
+<tr><td><strong>O que se pede</strong></td><td>O bloco 4.812</td><td><code>/contratos/<wbr>acme.<wbr>pdf</code></td><td>A chave <code>contratos/<wbr>acme.<wbr>pdf</code></td></tr>
+<tr><td><strong>Mudar um pedaço no meio</strong></td><td>Sim</td><td>Sim</td><td>Não. Grava-se outro inteiro</td></tr>
+<tr><td><strong>Quem usa ao mesmo tempo</strong></td><td>Quase sempre uma máquina</td><td>Várias, com travas</td><td>Quantas quiserem, por HTTP</td></tr>
+<tr><td><strong>Exemplo na AWS</strong></td><td>EBS</td><td>EFS</td><td>S3</td></tr>
+<tr><td><strong>Exemplo fora da nuvem</strong></td><td>O SSD do notebook</td><td>A pasta da rede</td><td>MinIO, Ceph</td></tr>
+</table></div>
+<p>Um contrato costuma ficar em cima do outro. O sistema de arquivos do seu computador é um programa que traduz nomes em blocos:</p>
+<figure class="fig" aria-label="A planilha pede um arquivo pelo nome, o sistema de arquivos traduz o nome em números de blocos e o disco devolve os blocos">
+<div class="fluxo"><div class="caixa verde"><b>Planilha</b>abre vendas.xlsx</div><div class="caixa"><b>Sistema de arquivos</b>sabe que ele está nos blocos 88 a 95</div><div class="caixa"><b>Disco</b>devolve os blocos 88 a 95</div></div>
+<figcaption>Cada camada só conhece a linguagem da camada de baixo. O disco nunca ouviu falar de <code>vendas.xlsx</code>.</figcaption>
+</figure>
+
+<h2 id="bloco">Bloco: o disco que o banco quer</h2>
+<p>Um banco transacional muda pedaços pequenos o dia inteiro. O PostgreSQL altera uma página de 8&nbsp;KB no meio de um arquivo de 1&nbsp;GB sem tocar no resto, e precisa que isso leve menos de um milissegundo. O bloco atende a esse uso, diretamente ou com um sistema de arquivos local por cima.</p>
+<p>Na nuvem, o volume de blocos é um disco alugado que se liga a um servidor pela rede. O contrato dele traz três consequências:</p>
+<ul>
+<li><strong>Ele pertence a uma máquina.</strong> Há exceções, mas a regra é um volume para um servidor. Outro programa, em outra máquina, não consegue ler os mesmos bytes.</li>
+<li><strong>Ele mora numa zona.</strong> O EBS copia o volume entre servidores da mesma zona de disponibilidade (<em>availability zone</em>, um grupo de datacenters). Para levá-lo a outra, tira-se uma cópia do volume, o <em>snapshot</em>.</li>
+<li><strong>Paga-se o tamanho reservado.</strong> Um volume gp3 de 1&nbsp;TB com 200&nbsp;GB ocupados custa o preço de 1&nbsp;TB. A AWS já vende tipos que cobram só o que está gravado, e vale conferir o tipo antes de fazer a conta.</li>
+</ul>
+<p>O bloco serve para o banco, para o disco do servidor e para cache local. Serve mal para dez anos de histórico que cinco programas vão ler.</p>
+<h2 id="arquivo">Arquivo: a pasta que todo mundo abre</h2>
+<p>Um servidor de arquivos põe uma árvore de pastas na rede. O programa abre <code>\\servidor\contratos\acme.<wbr>pdf</code> como se fosse local, e por isso o Excel, o leitor de PDF e o sistema de 2009 funcionam sem mudança. O contrato inclui permissão por pasta, travas para duas pessoas não gravarem ao mesmo tempo e um renomear que acontece de uma vez.</p>
+<p>Essa comodidade tem um custo de coordenação. Alguém precisa guardar a árvore, as travas e as permissões, e esse alguém vira o gargalo quando há milhões de arquivos ou centenas de máquinas. O preço acompanha: na AWS de São Paulo, o EFS padrão custa 0,57 dólar por GB ao mês, mais 0,06 por GB lido e 0,11 por GB gravado.</p>
+<p>O <strong>HDFS</strong>, o sistema de arquivos do Hadoop, abriu mão de parte do contrato para crescer. Ele corta arquivos grandes em blocos de 128&nbsp;MB, espalha esses blocos pelas máquinas do cluster e costuma guardar três cópias de cada um. Em troca, um arquivo pode crescer no fim, mas ninguém muda o meio. A documentação do projeto diz a que veio: ler conjuntos enormes com vazão alta, em lote, sem compromisso com latência.</p>
+<h2 id="objeto">Objeto: a chave e o pacote</h2>
+<p>São quatro operações, todas por HTTP: gravar (<code>PUT</code>), ler (<code>GET</code>), apagar (<code>DELETE</code>) e listar (<code>LIST</code>). Quatro fatos sobre elas evitam a maior parte dos sustos.</p>
+<p><strong>Não existem pastas.</strong> <code>bruto/<wbr>frete/<wbr>2025/<wbr>07/<wbr>frete.<wbr>csv</code> é uma chave só, com barras no meio. O console desenha pastas porque lista as chaves que começam com <code>bruto/</code>. Esse começo se chama <strong>prefixo</strong>.</p>
+<p><strong>O pacote não muda.</strong> Corrigir uma linha de um CSV de 5&nbsp;GB significa gravar outros 5&nbsp;GB. Com o versionamento ligado, o pacote antigo continua guardado. Também dá para ler só um trecho do pacote, um intervalo de bytes, e os <a href="../formatos-de-arquivo/">formatos por coluna</a> dependem disso.</p>
+<p><strong>Cada chave é tudo ou nada.</strong> Quem lê encontra o pacote antigo inteiro ou o novo inteiro. No S3, desde dezembro de 2020, a leitura logo depois da gravação já devolve o novo. Textos mais velhos recomendam esperar alguns segundos, e esse conselho venceu. Entre chaves diferentes não há garantia nenhuma: gravar dez objetos são dez operações soltas.</p>
+<p><strong>Guardar é barato e durável.</strong> O S3 mantém cópias em pelo menos três zonas e foi projetado para uma durabilidade de 99,999999999% ao ano. Com 10&nbsp;milhões de objetos, isso equivale a perder um a cada 10&nbsp;mil anos, em média. Durabilidade protege contra disco que quebra. Contra a pessoa que apaga o prefixo errado, só versionamento e <a href="../../seguranca/#copias-de-seguranca">cópia de segurança</a>.</p>
+<h3>Renomear uma pasta que não existe</h3>
+<p>O programa de carga grava num lugar provisório e, no fim, renomeia para o definitivo. Numa pasta de verdade, funciona. Veja o que acontece com objetos:</p>
+<figure class="fig quadros" aria-label="Passo a passo de uma carga de oito arquivos que é renomeada da pasta provisória para a definitiva">
+<div class="palco">
+<div><p class="raia">1. A carga terminou no lugar provisório</p>
+<div class="blocos" style="--n:4"><span>tmp/1</span><span>tmp/2</span><span>tmp/3</span><span>tmp/4</span><span>tmp/5</span><span>tmp/6</span><span>tmp/7</span><span>tmp/8</span></div>
+
+<p>Oito arquivos prontos em <code>tmp/</code>. Falta publicá-los em <code>final/</code>.</p></div>
+<div><p class="raia">2. Num sistema de arquivos: uma operação</p>
+<div class="blocos" style="--n:4"><span class="lido">final/1</span><span class="lido">final/2</span><span class="lido">final/3</span><span class="lido">final/4</span><span class="lido">final/5</span><span class="lido">final/6</span><span class="lido">final/7</span><span class="lido">final/8</span></div>
+
+<p>O sistema troca o nome da pasta num lugar só. Quem olha vê os oito em <code>tmp/</code> ou os oito em <code>final/</code>, nunca a mistura.</p></div>
+<div><p class="raia">3. Com objetos: copiar e apagar, um por um</p>
+<div class="blocos" style="--n:4"><span class="lido">final/1</span><span class="lido">final/2</span><span class="lido">final/3</span><span>tmp/4</span><span>tmp/5</span><span>tmp/6</span><span>tmp/7</span><span>tmp/8</span></div>
+
+<p>Cada objeto é copiado com a chave nova, e o antigo é apagado. São 16 pedidos, mais a listagem.</p></div>
+<div><p class="raia">4. O relatório lê no meio do caminho</p>
+<div class="blocos" style="--n:4"><span class="lido">final/1</span><span class="lido">final/2</span><span class="lido">final/3</span><span>...</span><span>...</span><span>...</span><span>...</span><span>...</span></div>
+
+<p>Alguém lista <code>final/</code> nesse instante e soma três arquivos de oito. Não aparece erro nenhum, só um total menor.</p></div>
+<div><p class="raia">5. A saída: publicar uma lista</p>
+<div class="blocos" style="--n:3"><span>final/1</span><span>final/2</span><span>final/3</span><span>final/4</span><span>final/5</span><span>final/6</span><span>final/7</span><span>final/8</span><span class="lido">lista</span></div>
+
+<p>A carga grava os oito já com o nome final e, por último, um objeto pequeno que diz quais arquivos valem. Quem lê começa pela lista, e ela é tudo ou nada.</p></div>
+</div>
+<figcaption>O último quadro é a ideia por trás de Iceberg, Delta e Hudi. A aula <a href="../../formatos-de-tabela/tabela-sobre-arquivos/">Tabela sobre arquivos</a> continua daqui.</figcaption>
+</figure>
+
+<p>A regra varia entre fornecedores. No Azure e no Google, um armazenamento criado com namespace hierárquico renomeia pastas de uma vez só. No S3 comum, renomear continua sendo copiar e apagar. Antes de levar uma carga de uma nuvem para outra, confira como ela publica o resultado.</p>
+<h2 id="analise">Por que a análise foi para os objetos</h2>
+<p>No tempo do Hadoop, os discos ficavam dentro das máquinas que calculavam. A documentação do HDFS defendia a escolha: levar o cálculo até o dado sai mais barato que levar o dado até o cálculo. O arranjo cobrava em outro lugar. Para ganhar disco, era preciso comprar processador junto, e desligar o cluster à noite desligava os dados.</p>
+<p>Com objetos, o dado fica parado e as máquinas vão e vêm:</p>
+<figure class="fig" aria-label="Um mesmo conjunto de arquivos no armazenamento de objetos é lido por um cluster à noite, por um warehouse de dia e por um notebook quando preciso">
+<div class="leque" style="--n:3"><div class="caixa destaque"><b>Objetos</b>os mesmos arquivos, sempre no ar</div><div class="caixa"><b>Spark, à noite</b>liga, transforma e desliga</div><div class="caixa"><b>Warehouse, de dia</b>responde aos painéis</div><div class="caixa"><b>DuckDB no notebook</b>uma pergunta avulsa</div></div>
+<figcaption>Nenhum dos três é dono dos arquivos. Trocar um deles não obriga a migrar os dados.</figcaption>
+</figure>
+
+<p>Três ganhos vêm daí. Guardar e processar crescem <a href="../../motores-analiticos/#computacao-separada">cada um no seu ritmo</a>. Vários motores leem os mesmos bytes sem cópias. E cem máquinas podem ler cem pedaços ao mesmo tempo: o S3 aceita pelo menos 5.500 leituras por segundo em cada prefixo.</p>
+<p>O preço é a rede. Cada leitura espera perto de 100&nbsp;ms e atravessa o datacenter. Em 2017, a própria Databricks estimava que uma máquina lia do HDFS local seis vezes mais rápido que do S3, e ainda assim recomendava o S3, porque o custo por TB era dez vezes menor. Os números envelheceram, e o raciocínio continua: os motores compensam a distância lendo menos bytes e guardando no SSD da máquina o que já leram.</p>
+<p>As fronteiras também andam. Em abril de 2026, a AWS lançou o S3 Files, que mostra um balde de objetos como pasta de rede. Por baixo, uma camada de arquivos sincroniza com os objetos, e uma mudança feita de um lado pode levar mais de um minuto para aparecer do outro. O nome do produto diz pouco. Pergunte sempre pelo contrato: o que acontece se dois gravarem ao mesmo tempo, e quando o outro lado vê?</p>
+<h2 id="preco">Quanto custa guardar um terabyte</h2>
+<p>Preço de lista da AWS em São Paulo, em dólares por mês, para 1&nbsp;TB:</p>
+<figure class="fig" aria-label="Um terabyte por mês custa 41 dólares em objeto, 156 em bloco e 584 em arquivo">
+<dl class="barras"><dt>Objeto (S3 Standard)</dt><dd style="--p:0.070">41 dólares</dd><dt>Bloco (EBS gp3)</dt><dd style="--p:0.267">156 dólares</dd><dt>Arquivo (EFS padrão)</dt><dd style="--p:1.000">584 dólares</dd></dl>
+<figcaption>Só o armazenamento. Objeto e arquivo cobram também por uso, e o bloco cobra por IOPS e vazão acima do incluído.</figcaption>
+</figure>
+
+<p>Duas ressalvas mudam a conta. A região pesa: o mesmo S3 custa 0,0405 dólar por GB em São Paulo e 0,023 na Virgínia, 43% menos. E o preço por GB esconde o uso. Muitos arquivos pequenos multiplicam os pedidos, e tirar dados da nuvem pela internet é cobrado à parte. A aula <a href="../quente-e-frio/">Dado quente e frio</a> entra nas classes mais baratas do objeto e no que elas cobram de volta.</p>
+<h2 id="aurora">Na Aurora: três lugares para três usos</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. O banco do ERP está no disco do servidor. <a href="../../../aurora/#documentos">Regras de troca, fichas de produto e contratos</a> são PDFs numa pasta da rede. O <a href="../../../aurora/#frete">CSV de frete</a> chega por e-mail toda semana. Uma divisão possível:</p>
+<div class="tw"><table>
+<tr><th>O quê</th><th>Onde</th><th>Motivo</th></tr>
+<tr><td><strong>Banco do ERP</strong></td><td>Bloco</td><td>Muda páginas pequenas o dia todo</td></tr>
+<tr><td><strong>PDFs que as pessoas abrem</strong></td><td>Pasta da rede, com cópia em objetos</td><td>O time abre pelo Windows. A busca que virá depois precisa de endereço estável e versões</td></tr>
+<tr><td><strong>CSV do frete, como chegou</strong></td><td>Objeto</td><td>Nunca muda depois de recebido e permite refazer a carga</td></tr>
+<tr><td><strong>Tabelas para relatórios</strong></td><td>Objeto</td><td>Mais de um programa vai ler</td></tr>
+</table></div>
+<p>O trabalho está em desenhar as chaves, porque depois ninguém renomeia:</p>
+<pre class="trace">frete/recebido=2025-07-07/frete.csv
+frete/recebido=2025-07-14/frete.csv
+documentos/trocas/regra-de-troca.pdf</pre>
+
+<p>A origem vem primeiro, depois a data em que o arquivo chegou. Nada de <code>frete_final_v2.csv</code>. E nenhum dado pessoal na chave, porque ela aparece em logs e endereços.</p>
+<p>Suponha 200&nbsp;GB entre PDFs e arquivos recebidos. São 8 dólares por mês. O dinheiro não decide nada aqui. Pesam mais a permissão de acesso, já que um balde aberto por engano expõe tudo de uma vez, e o hábito de quem abre a pasta todo dia.</p>
+<div class="nota"><b>Uma empresa pequena precisa disso?</b> Se um servidor só atende todo mundo, a pasta da rede com cópia de segurança resolve os documentos por muito tempo. O armazenamento de objetos começa a valer a pena quando um segundo programa precisa ler os mesmos dados. <em>(opinião deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li><strong>Bloco</strong> é um disco numerado, ligado a uma máquina. É o lugar do banco transacional.</li>
+<li><strong>Arquivo</strong> é uma árvore de pastas compartilhada. Serve a pessoas e a programas que já esperam pastas, e custa mais.</li>
+<li><strong>Objeto</strong> é uma chave e um pacote que entra e sai inteiro. É barato, durável e lido por muitos ao mesmo tempo.</li>
+<li>Objetos não têm pastas de verdade. Renomear costuma ser copiar e apagar um por um, e quem lê no meio vê metade.</li>
+<li>A análise foi para os objetos porque eles separam o dado da máquina que calcula.</li>
+<li>Durabilidade protege contra disco quebrado. Contra exclusão por engano, só versão e cópia.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um PostgreSQL na nuvem precisa de um lugar para os arquivos de dados. Qual armazenamento combina com ele?</legend>
+<label><input type="radio" name="e1"><span>Objeto, porque é o mais barato</span><small>Cada página alterada obrigaria a regravar um objeto inteiro, com perto de 100&nbsp;ms por operação. O banco pararia.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Bloco, ligado ao servidor do banco</span><small>O banco muda páginas de 8&nbsp;KB no meio dos arquivos e precisa de latência baixa. Só uma máquina usa o volume, então o limite do bloco não atrapalha.</small></label>
+<label><input type="radio" name="e1"><span>Arquivo, para outros programas lerem as tabelas direto</span><small>Ler os arquivos de um banco em uso por fora dele dá resultado errado. Quem precisa dos dados pede ao banco ou lê uma cópia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O console do S3 mostra a pasta <code>notas/2025/</code> com 300 arquivos. O que existe de fato?</legend>
+<label><input type="radio" name="e2"><span>Uma pasta com permissões próprias e 300 arquivos dentro</span><small>Permissão por prefixo existe, mas é uma regra sobre o texto da chave. Não há um objeto "pasta" que contenha os outros.</small></label>
+<label><input type="radio" name="e2"><span>Um índice que o S3 cria quando a pasta passa de um certo tamanho</span><small>O S3 divide a carga por prefixo sozinho, por desempenho. Isso não cria pastas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Trezentos objetos cujas chaves começam com <code>notas/2025/</code></span><small>O desenho de pastas é só uma listagem por prefixo. Por isso não dá para renomear a pasta de uma vez.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O S3 foi projetado para onze noves de durabilidade. Um script com defeito apaga o prefixo <code>bruto/</code>. O que acontece?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Os objetos somem, a menos que o versionamento ou uma cópia tenha guardado os antigos</span><small>O pedido de exclusão era válido, e o serviço obedeceu em todas as zonas. Durabilidade cobre falha de equipamento.</small></label>
+<label><input type="radio" name="e3"><span>O serviço recupera os objetos das outras zonas</span><small>As outras zonas guardam o mesmo conteúdo e recebem a mesma exclusão.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque objetos são imutáveis</span><small>Imutável quer dizer que o conteúdo não muda no lugar. O objeto pode ser apagado ou substituído inteiro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma tabela é recalculada toda noite em 400 objetos. De vez em quando, o painel das 7h mostra um total menor, sem erro. Qual correção ataca a causa?</legend>
+<label><input type="radio" name="e4"><span>Atrasar o painel para as 8h</span><small>Diminui a chance e não elimina o problema. Basta a carga atrasar uma vez para ele voltar.</small></label>
+<label><input type="radio" name="e4"><span>Gravar arquivos menores, para a cópia terminar antes</span><small>Com mais arquivos há mais pedidos, e a janela em que o painel vê metade aumenta.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Gravar tudo com o nome final e publicar por último uma lista dos arquivos válidos</span><small>Quem lê começa pela lista. Como a gravação de um objeto é tudo ou nada, o painel vê a versão antiga ou a nova.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um balde de brinquedo.</strong> A classe abaixo imita um armazenamento de objetos e conta os pedidos. A listagem devolve até mil chaves por pedido, como no S3. Escreva a função <code>renomeia(balde, de, para)</code>, que muda o prefixo de todos os objetos. Quantos pedidos ela faz para renomear 2.000 arquivos de <code>tmp/</code> para <code>final/</code>? Com 100&nbsp;ms por pedido, quanto tempo leva?</p>
+<pre class="trace">class Balde:
+    def __init__(self):
+        self.objetos = {}
+        self.pedidos = 0
+
+    def grava(self, chave, corpo):
+        self.pedidos += 1
+        self.objetos[chave] = corpo
+
+    def copia(self, de, para):
+        self.pedidos += 1
+        corpo = self.objetos[de]
+        self.objetos[para] = corpo
+
+    def apaga(self, chave):
+        self.pedidos += 1
+        del self.objetos[chave]
+
+    def lista(self, prefixo):
+        chaves = [
+            c for c in self.objetos
+            if c.startswith(prefixo)]
+        self.pedidos += max(
+            1, -(-len(chaves) // 1000))
+        return chaves
+
+balde = Balde()
+for n in range(2000):
+    balde.grava(f"tmp/{n}.csv", "...")
+balde.pedidos = 0</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def renomeia(balde, de, para):
+    for chave in balde.lista(de):
+        nome = chave[len(de):]
+        balde.copia(chave, para + nome)
+        balde.apaga(chave)
+
+renomeia(balde, "tmp/", "final/")
+print(balde.pedidos)   <span class="c"># 4002</span></pre>
+
+<p>São 2 listagens, 2.000 cópias e 2.000 exclusões. Um pedido depois do outro, a 100&nbsp;ms, leva quase 7&nbsp;minutos. Com 100 pedidos ao mesmo tempo, perto de 4&nbsp;segundos. O paralelismo encurta a janela, mas ela continua existindo: se o programa cair no meio, sobram arquivos dos dois lados.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O arquivo corrigido.</strong> A transportadora mandou o CSV da semana de 14/07 e, dois dias depois, uma versão corrigida. A regra da casa é nunca sobrescrever o que chegou. Desenhe as chaves dos dois arquivos e diga como a carga sabe qual usar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma saída é pôr na chave a data de chegada e a semana a que o arquivo se refere:</p>
+<pre class="trace">frete/referencia=2025-07-14/
+  recebido=2025-07-14/frete.csv
+  recebido=2025-07-16/frete.csv</pre>
+
+<p>A carga lista o prefixo da semana e usa o recebido mais recente. O primeiro arquivo continua lá, e dá para responder o que se sabia no dia 15. Sobrescrever a mesma chave também "funciona", só que apaga a prova de que o número mudou e o motivo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que pasta da rede, na sua empresa, já virou banco de dados sem ninguém decidir?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure por planilhas que um programa lê, arquivos com data ou versão no nome e avisos do tipo "não abra entre 8h e 9h". Uma pasta assim precisa de dono, formato combinado e um lugar onde o que chegou não muda. Trocar a pasta por objetos ajuda no último item e não resolve os outros dois.</p></details></li>
+<li>Os discos por baixo deixam mudar um pedaço. Por que o armazenamento de objetos não deixa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Porque proibir a mudança simplifica o resto. Se um pacote nunca muda, as cópias em três zonas não se contradizem, qualquer máquina pode guardar uma cópia local e ninguém precisa de trava. A conta fica com quem altera pouco e com frequência, que passa a regravar muito.</p></details></li>
+<li>Um colega propõe montar o balde como pasta e pôr o banco do ERP lá, porque é mais barato. O que você pergunta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quanto demora cada gravação de 8&nbsp;KB e se o fabricante do banco aceita esse arranjo. Depois, o que acontece quando a sincronização atrasa e se mais alguém grava no mesmo balde. Se as respostas forem vagas, a economia vai aparecer como parada do ERP.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch06.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O capítulo 6 compara arquivo, bloco e objeto e discute o papel do objeto em data lakes.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (2ª edição, 2026). O capítulo 11 põe lado a lado sistemas de arquivos distribuídos e armazenamento de objetos.</li>
+<li><span class="tp">Documentação</span>S3: <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/DataDurability.html">durabilidade</a>, <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html">consistência e limites</a>, <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/copy-object.html">copiar e renomear</a> e <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/s3-files.html">S3 Files</a>.</li>
+<li><span class="tp">Documentação</span>EBS: <a href="https://aws.amazon.com/ebs/features/">características</a> e <a href="https://aws.amazon.com/ebs/pricing/">preços</a>. EFS: <a href="https://aws.amazon.com/efs/faq/">perguntas frequentes</a>.</li>
+<li><span class="tp">Documentação</span>Renomear pastas de uma vez: <a href="https://learn.microsoft.com/en-us/azure/storage/blobs/data-lake-storage-namespace">Azure Data Lake Storage</a> e <a href="https://docs.cloud.google.com/storage/docs/rename-hns-folders">Google Cloud Storage</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://hadoop.apache.org/docs/current/hadoop-project-dist/hadoop-hdfs/HdfsDesign.html">Arquitetura do HDFS</a>, Apache Hadoop. As premissas do projeto estão no começo da página.</li>
+<li><span class="tp">Artigo</span><a href="https://www.databricks.com/blog/2017/05/31/top-5-reasons-for-choosing-s3-over-hdfs.html">Top 5 Reasons for Choosing S3 over HDFS</a>, Databricks, 2017. É um texto de fornecedor e antigo: use pelo raciocínio, não pelos números.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas de preço, o exemplo da Aurora, o balde de brinquedo em Python e os exercícios são deste site. Preços da lista oficial da AWS para São Paulo e links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Armazenamento</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

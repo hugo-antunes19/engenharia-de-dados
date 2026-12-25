@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Junções e granularidade</title>
+<meta name="description" content="O que uma linha representa em cada tabela, por que uma junção multiplica ou some com linhas sem dar erro e as contagens que mostram isso antes de o número chegar ao relatório.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#grao">O grão da tabela</a></li>
+    <li><a href="#junta">Quantas linhas saem</a></li>
+    <li><a href="#a-mais">Linhas a mais</a></li>
+    <li><a href="#a-menos">Linhas a menos</a></li>
+    <li><a href="#chave">Chaves que não casam</a></li>
+    <li><a href="#conferir">Três contagens</a></li>
+    <li><a href="#aurora">Na Aurora: ligar o ERP ao CRM</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL · junções e granularidade</div>
+<h1>Junções e granularidade</h1>
+<p class="lead">Os pedidos faturados de uma região somaram R$&nbsp;2.315.636,98 em 2025. Alguém juntou a tabela de itens na mesma consulta, para usar depois, e a soma virou R$&nbsp;9.621.110,08. O banco não deu erro nem aviso. Esta aula mostra de onde saíram os R$&nbsp;7,3&nbsp;milhões a mais, como uma junção também faz linhas sumirem e como perceber as duas coisas antes de entregar o número.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="grao">O grão: o que uma linha representa</h2>
+<p>Antes de juntar duas tabelas, descubra o que é uma linha em cada uma. A resposta se chama <strong>grão</strong>, ou granularidade (<em>grain</em>). A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. No <a href="../../../aurora/#banco">banco para baixar</a>, com a região Serra em 2025, quatro tabelas falam da mesma venda, cada uma no seu grão:</p>
+<div class="tw"><table>
+<tr><th>Tabela</th><th>Uma linha é</th><th>Linhas</th><th>O que identifica a linha</th></tr>
+<tr><td><code>erp_clientes</code></td><td>Um cadastro de cliente</td><td>120</td><td><code>cliente_id</code></td></tr>
+<tr><td><code>erp_pedidos</code></td><td>Um pedido</td><td>2.822</td><td><code>pedido_id</code></td></tr>
+<tr><td><code>erp_<wbr>itens_<wbr>pedido</code></td><td>Um produto dentro de um pedido</td><td>10.530</td><td><code>pedido_id</code> e <code>item</code></td></tr>
+<tr><td><code>erp_<wbr>notas_<wbr>fiscais</code></td><td>Uma nota emitida</td><td>2.900</td><td><code>nota_id</code></td></tr>
+</table></div>
+<p>O nome da tabela não basta. <code>erp_clientes</code> parece ter um cliente por linha, e seis empresas estão lá duas vezes, com códigos diferentes. Ralph Kimball, autor do método de modelagem mais usado em relatórios, recomenda escrever o grão como uma frase do negócio, "uma linha por nota emitida", antes de escolher qualquer coluna. Ele conta que pular esse passo era o erro mais comum nos projetos dos alunos dele.</p>
+<p>A frase é uma hipótese, e dá para testar:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> linhas,
+  count(<span class="k">DISTINCT</span> pedido_id) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> erp_itens_pedido;
+<span class="c">-- 10530 e 2822</span></pre>
+
+<p>Quando os dois números são iguais, a coluna identifica a linha. Aqui eles são diferentes, então o mesmo pedido aparece em várias linhas. Guarde essa informação: é ela que vai causar o estrago na próxima junção.</p>
+<h2 id="junta">O que a junção faz com as linhas</h2>
+<p>Uma junção (<em>join</em>) compara as linhas de um lado com as do outro e devolve <strong>os pares que atendem à condição</strong>. Cada par vira uma linha. O total de linhas depende de quantas vezes a chave aparece de cada lado:</p>
+<div class="tw"><table>
+<tr><th>Quantas vezes a chave aparece</th><th>Linhas que saem</th></tr>
+<tr><td><strong>1 à esquerda, 1 à direita</strong></td><td>1</td></tr>
+<tr><td><strong>1 à esquerda, 3 à direita</strong></td><td>3</td></tr>
+<tr><td><strong>2 à esquerda, 3 à direita</strong></td><td>6</td></tr>
+<tr><td><strong>1 à esquerda, nenhuma à direita</strong></td><td>0 no <code>INNER JOIN</code>, 1 no <code>LEFT JOIN</code></td></tr>
+</table></div>
+<p>Os tipos de junção só mudam o destino de quem <strong>não</strong> achou par:</p>
+<div class="tw"><table>
+<tr><th>Tipo</th><th>Fica com</th></tr>
+<tr><td><code>INNER JOIN</code></td><td>Só os pares</td></tr>
+<tr><td><code>LEFT JOIN</code></td><td>Os pares, mais as linhas da esquerda sem par, com <code>NULL</code> nas colunas da direita</td></tr>
+<tr><td><code>FULL JOIN</code></td><td>Os pares, mais quem ficou sozinho dos dois lados</td></tr>
+<tr><td><code>CROSS JOIN</code></td><td>Todas as combinações, sem condição. Serve para montar grades, como todo produto em todo mês</td></tr>
+</table></div>
+<p>Nenhum deles impede a multiplicação da tabela de cima. Trocar <code>INNER</code> por <code>LEFT</code> não conserta uma soma inflada, porque a chave repetida continua repetida.</p>
+<h2 id="a-mais">Linhas a mais: o valor somado várias vezes</h2>
+<p>O pedido 10028 custou R$&nbsp;888,00 e tem três produtos. Veja o que acontece com ele:</p>
+<figure class="fig quadros" aria-label="Passo a passo da junção do pedido 10028 com os três itens dele, até a soma sair três vezes maior">
+<div class="palco">
+<div><p class="raia">1. Duas tabelas, dois grãos</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Valor do pedido</th></tr>
+<tr><td><strong>10028</strong></td><td>888,00</td></tr>
+</table></div>
+<div class="tw"><table>
+<tr><th>Produto</th><th>Pedido</th><th>Valor do item</th></tr>
+<tr><td><strong>Peito de frango</strong></td><td>10028</td><td>336,00</td></tr>
+<tr><td><strong>Óleo de soja</strong></td><td>10028</td><td>304,00</td></tr>
+<tr><td><strong>Batata congelada</strong></td><td>10028</td><td>248,00</td></tr>
+</table></div>
+<p>Uma linha de pedido, três linhas de item.</p></div>
+<div><p class="raia">2. A junção forma três pares</p>
+<div class="tw"><table>
+<tr><th>Produto</th><th>Pedido</th><th>Valor do item</th><th>Valor do pedido</th></tr>
+<tr><td><strong>Peito de frango</strong></td><td>10028</td><td>336,00</td><td>888,00</td></tr>
+<tr><td><strong>Óleo de soja</strong></td><td>10028</td><td>304,00</td><td>888,00</td></tr>
+<tr><td><strong>Batata congelada</strong></td><td>10028</td><td>248,00</td><td>888,00</td></tr>
+</table></div>
+<p>O grão agora é o item. O valor do pedido foi copiado para cada linha.</p></div>
+<div><p class="raia">3. A soma conta o pedido três vezes</p>
+<div class="tw"><table>
+<tr><th>Coluna somada</th><th>Resultado</th></tr>
+<tr><td><strong>Valor do pedido</strong></td><td>2.664,00</td></tr>
+<tr><td><strong>Valor do item</strong></td><td>888,00</td></tr>
+</table></div>
+<p>As duas colunas estão na mesma tabela, e só uma pode ser somada.</p></div>
+</div>
+<figcaption>Depois da junção, só some colunas que pertencem ao grão do resultado.</figcaption>
+</figure>
+
+<p>No ano inteiro, o efeito é este:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  sum(p.valor) <span class="k">AS</span> errado,
+  sum(i.quantidade * i.preco_unitario)
+    <span class="k">AS</span> certo
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> erp_itens_pedido i
+  <span class="k">USING</span> (pedido_id)
+<span class="k">WHERE</span> p.situacao = 'faturado';
+<span class="c">-- 9621110.08 e 2315636.98</span></pre>
+
+<p>Um pedido tem 3,74 itens em média, e a soma errada ficou 4,15 vezes maior. Os números não coincidem porque pedidos grandes têm mais itens, e pesam mais. Por isso não adianta dividir o total errado por alguma média.</p>
+<p>O nome usado em inglês é <strong><em>fan-out</em></strong>, porque a linha se abre em leque. Há dois consertos:</p>
+<ul>
+<li><strong>Some a coluna do grão mais fino.</strong> O valor do item pertence à linha do item, e a soma sai certa.</li>
+<li><strong>Agregue antes de juntar.</strong> Reduza a tabela de muitas linhas ao grão da outra, e só então junte.</li>
+</ul>
+<pre class="trace"><span class="k">WITH</span> itens <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    pedido_id,
+    count(*) <span class="k">AS</span> produtos
+  <span class="k">FROM</span> erp_itens_pedido
+  <span class="k">GROUP</span> <span class="k">BY</span> pedido_id
+)
+<span class="k">SELECT</span>
+  sum(p.valor) <span class="k">AS</span> total,
+  avg(i.produtos) <span class="k">AS</span> por_pedido
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> itens i <span class="k">USING</span> (pedido_id)
+<span class="k">WHERE</span> p.situacao = 'faturado';
+<span class="c">-- 2315636.98 e 3.74</span></pre>
+
+<p>Muita gente tenta um terceiro caminho, <code>sum(DISTINCT p.valor)</code>. Ele devolve R$&nbsp;2.232.679,02. A conta junta todos os pedidos que custaram o mesmo valor e perde R$&nbsp;83&nbsp;mil. É pior que o erro grande, porque ninguém desconfia dele.</p>
+<p>O caso mais traiçoeiro tem <strong>dois lados com muitas linhas</strong>. O pedido 10117 tem três itens e duas notas fiscais, porque parte da mercadoria saiu depois. Juntar pedido, itens e notas gera 3 × 2 = 6&nbsp;linhas, e agora nem o valor do item nem o da nota podem ser somados. A documentação da SAP para o BusinessObjects chama o primeiro caso de <em>fan trap</em> e este de <em>chasm trap</em>. O conserto é o mesmo: agregue cada tabela até o grão do pedido e junte os resultados.</p>
+<h2 id="a-menos">Linhas a menos: quem ficou sem par</h2>
+<p>A loja online da Aurora não conversa com o ERP. <a href="../../../aurora/#loja">Cada pedido é digitado outra vez</a>, e <code>pedido_loja</code> guarda o número original. A loja registrou 686 pedidos. Quantos chegaram ao ERP?</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> loja_pedidos l
+<span class="k">JOIN</span> erp_pedidos p
+  <span class="k">ON</span> p.pedido_loja = l.numero;
+<span class="c">-- 688</span></pre>
+
+<p>688 de 686 parece quase certo. Só que 14 pedidos nunca foram digitados e sumiram na junção, e 16 foram digitados duas vezes e saíram em dobro: 686 − 14 + 16 = 688. Dois erros opostos se esconderam numa contagem que ninguém questionaria.</p>
+<p>O <code>LEFT JOIN</code> guarda quem não achou par, e o filtro <code>IS NULL</code> mostra quem é:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> sumidos,
+  sum(l.total) <span class="k">AS</span> valor
+<span class="k">FROM</span> loja_pedidos l
+<span class="k">LEFT</span> <span class="k">JOIN</span> erp_pedidos p
+  <span class="k">ON</span> p.pedido_loja = l.numero
+<span class="k">WHERE</span> p.pedido_id <span class="k">IS</span> <span class="k">NULL</span>;
+<span class="c">-- 14 e 14475.74</span></pre>
+
+<p>São R$&nbsp;14.475,74 em pedidos que a Aurora recebeu e não entregou. Essa busca por quem não tem par se chama <strong>anti-junção</strong> (<em>anti-join</em>). <code>NOT EXISTS</code> faz o mesmo. <code>NOT IN</code> também, até aparecer um nulo na lista, como mostra a aula <a href="../nulos-e-tipos/">Nulos e tipos</a>.</p>
+<h3>O filtro que desfaz o LEFT JOIN</h3>
+<p>Suponha que você queira os pedidos da loja e, quando houver, o pedido do ERP que não foi cancelado. As duas versões abaixo parecem iguais:</p>
+<div class="tw"><table>
+<tr><th>Onde está o filtro</th><th>Linhas</th></tr>
+<tr><td><code>WHERE p.<wbr>situacao &lt;&gt; 'cancelado'</code></td><td>669</td></tr>
+<tr><td><code>ON p.<wbr>pedido_<wbr>loja = l.<wbr>numero AND p.<wbr>situacao &lt;&gt; 'cancelado'</code></td><td>702</td></tr>
+</table></div>
+<p>O <code>WHERE</code> roda depois da junção. Nas 14&nbsp;linhas sem par, <code>p.situacao</code> é <code>NULL</code>, a comparação não dá verdadeiro, e elas são jogadas fora. O <code>LEFT JOIN</code> virou <code>INNER JOIN</code> sem ninguém pedir. No <code>ON</code>, o filtro escolhe os pares antes, e quem não achou par continua na lista.</p>
+<p>As duas formas existem porque respondem a perguntas diferentes. Condição sobre a tabela da direita vai no <code>ON</code> quando a pergunta é "quem tem ou não tem". Vai no <code>WHERE</code> quando a pergunta é "só os que têm", e nesse caso escreva <code>INNER JOIN</code>, que diz a mesma coisa sem enganar o próximo leitor.</p>
+<h2 id="chave">Quando a chave não casa</h2>
+<p>O ERP e o CRM da Aurora guardam o CNPJ dos clientes. Juntar os dois devolve zero linhas:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> erp_clientes e
+<span class="k">JOIN</span> crm_clientes c
+  <span class="k">ON</span> e.cnpj = c.cnpj;
+<span class="c">-- 0</span></pre>
+
+<p>Um sistema grava <code>03741875000133</code> e o outro, <code>03.741.875/0001-33</code>. Para o banco, são textos diferentes. Tirar a pontuação de um lado resolve, e o resultado passa a 104&nbsp;linhas:</p>
+<pre class="trace">  <span class="k">ON</span> e.cnpj = replace(replace(replace(
+       c.cnpj, '.', ''), '/', ''),
+       '-', '')</pre>
+
+<p>Zero linhas é o caso bom, porque chama atenção. O perigoso é a chave que casa em 90% das vezes. As causas mais comuns:</p>
+<ul>
+<li><strong>O zero da frente sumiu.</strong> Alguém abriu o arquivo numa planilha, e o CNPJ virou número.</li>
+<li><strong>Maiúscula, acento ou espaço no fim.</strong> <code>Empório</code> e <code>EMPORIO</code> não são iguais.</li>
+<li><strong>Tipos diferentes.</strong> Texto de um lado e número do outro. Alguns bancos dão erro, outros convertem sozinhos e às vezes erram.</li>
+<li><strong>O mesmo nome para códigos diferentes.</strong> O <code>cliente_id</code> de um sistema não tem relação com o do outro.</li>
+<li><strong>Nome usado como chave.</strong> Na planilha de devoluções, a cliente é "Boa Vista". No ERP há quatro: um supermercado, um empório, um mercado e um minimercado.</li>
+</ul>
+<p>Pelo mesmo motivo, fuja do <code>NATURAL JOIN</code>, que junta por todas as colunas de mesmo nome. Entre pedidos e notas, elas são três: <code>pedido_id</code>, <code>situacao</code> e <code>valor</code>. Como um pedido é "faturado" e uma nota é "emitida", o resultado tem zero linhas. No dia em que alguém criar mais uma coluna com nome repetido, uma consulta que funcionava muda de resultado.</p>
+<h2 id="conferir">Três contagens antes de entregar</h2>
+<p>Cada junção de uma consulta grande merece três perguntas. Elas custam um minuto:</p>
+
+<div class="etapa"><h3><ol>
+<li>A chave é única do lado que deveria ser "um"?</li>
+</ol></h3>
+<p><code>SELECT count(*), count(DISTINCT chave)</code> nessa tabela. Se forem diferentes, a junção vai multiplicar.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Quantas linhas entraram e quantas saíram?</li>
+</ol></h3>
+<p>Conte antes e depois. Saíram mais: houve multiplicação. Saíram menos: houve perda. Saiu o mesmo tanto: ainda pode ter havido as duas, como nos 688 pedidos. Conte também os valores distintos da chave.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>O total bate com o da tabela original?</li>
+</ol></h3>
+<p>Some a medida principal antes da primeira junção e no fim da consulta. É a conferência que pega o que as outras deixaram passar.</p></div>
+
+<p>Num pipeline que roda sozinho, ninguém está olhando. As três viram testes automáticos, que param a carga quando a chave se repete ou quando sobra gente sem par. A aula <a href="../../qualidade/#testes-de-dados">Testes de dados</a> mostra como.</p>
+<div class="nota"><b>Usar <code>LEFT JOIN</code> em tudo é mais seguro?</b> É um conselho comum, e ele troca um problema por outro. As linhas ficam, com <code>NULL</code> nas colunas da direita, e o buraco aparece lá na frente como categoria vazia ou média estranha. Prefira <code>INNER</code> quando o par é obrigatório e meça a perda. Use <code>LEFT</code> quando a ausência faz parte da resposta. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: ligar o ERP ao CRM</h2>
+<p>Bruna, do marketing, quer mandar e-mail para quem compra. Os e-mails estão no CRM, e as compras, no ERP. <a href="../../../aurora/#cliente-repetido">Alguns clientes têm dois códigos no ERP</a>, e o CNPJ às vezes está vazio no CRM. Depois de tirar a pontuação, as contagens da região Serra são estas:</p>
+<div class="tw"><table>
+<tr><th>O que se conta</th><th>Quantos</th></tr>
+<tr><td><strong>Cadastros no ERP</strong></td><td>120</td></tr>
+<tr><td><strong>Contatos no CRM</strong></td><td>121</td></tr>
+<tr><td><strong>Linhas na junção pelo CNPJ</strong></td><td>104</td></tr>
+<tr><td><strong>Contatos diferentes nessas linhas</strong></td><td>99</td></tr>
+<tr><td><strong>Cadastros do ERP sem contato</strong></td><td>16</td></tr>
+<tr><td><strong>Contatos do CRM sem cadastro</strong></td><td>22</td></tr>
+</table></div>
+<p>Cinco contatos aparecem duas vezes, e essas pessoas receberiam o e-mail em dobro. Os 16 cadastros sem contato compraram R$&nbsp;307.517,00 no ano, 13% do total, e ficariam de fora da campanha sem ninguém saber. Dos 22 contatos sem cadastro, 10 são empresas que ainda não compraram. Os outros 12 estão com o CNPJ vazio, e parte deles deve ser justamente quem faltou do outro lado.</p>
+<p>A decisão é sobre grão: <strong>uma linha por CNPJ</strong>. A tabela nova tem 114 empresas, e uma tabela de ligação guarda quais códigos do ERP e quais contatos do CRM pertencem a cada uma:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  cnpj,
+  min(cliente_id) <span class="k">AS</span> codigo_antigo,
+  max(cliente_id) <span class="k">AS</span> codigo_novo,
+  count(*) <span class="k">AS</span> cadastros
+<span class="k">FROM</span> erp_clientes
+<span class="k">GROUP</span> <span class="k">BY</span> cnpj;
+<span class="c">-- 114 linhas</span></pre>
+
+<p>O que essa escolha custa:</p>
+<ul>
+<li>Os 12 contatos sem CNPJ continuam fora até alguém preencher. Casar por nome resolveria uns oito, e erraria quando houver outro "Boa Vista". Melhor mostrar a lista para Renato, gerente comercial, do que adivinhar.</li>
+<li>Um CNPJ digitado errado junta duas empresas diferentes, e o erro fica escondido na tabela nova.</li>
+<li>Uma rede com várias lojas tem um CNPJ por loja. Se um dia a pergunta for por rede, este grão não responde.</li>
+</ul>
+<p>Quem decide o cadastro que vale quando os dois discordam é assunto de <a href="../../governanca/#dados-mestres">Dados mestres</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O <strong>grão</strong> é o que uma linha representa. Escreva em uma frase e teste com <code>count(*)</code> e <code>count(DISTINCT chave)</code>.</li>
+<li>A junção devolve pares. Chave repetida de um lado repete as colunas do outro, e o tipo de junção não muda isso.</li>
+<li>Só some colunas que pertencem ao grão do resultado. Se precisar de outra, <strong>agregue antes de juntar</strong>.</li>
+<li><code>INNER JOIN</code> some com quem não tem par. <code>LEFT JOIN</code> com filtro no <code>WHERE</code> sobre a tabela da direita faz o mesmo.</li>
+<li>Chaves de sistemas diferentes raramente casam do jeito que vieram. Padronize antes e meça quantas ficaram de fora.</li>
+<li>Conte antes, conte depois e compare o total. Dois erros opostos podem dar uma contagem quase certa.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma consulta junta pedidos (um por linha) com itens (vários por pedido) e mostra a média do valor do pedido. O que esperar dessa média?</legend>
+<label><input type="radio" name="e1"><span>Sai certa, porque a média divide pelo número de linhas</span><small>Dividir por mais linhas não corrige nada. Cada pedido entra na média uma vez por item, e os pedidos com muitos itens pesam mais.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Sai puxada para o valor dos pedidos com mais itens</span><small>Na região Serra, a média certa é R$&nbsp;848,84. Depois da junção, ela sobe para R$&nbsp;944,08.</small></label>
+<label><input type="radio" name="e1"><span>Sai maior na proporção exata de itens por pedido</span><small>Isso aconteceria com a soma, e só se todos os pedidos tivessem o mesmo número de itens.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A tabela A tem 1.000&nbsp;linhas, a B tem 1.000, e a junção das duas pela chave também devolveu 1.000. O que dá para concluir?</legend>
+<label><input type="radio" name="e2"><span>Que toda linha de A achou exatamente uma em B</span><small>É a conclusão mais comum, e os 688 pedidos da loja mostram por que ela falha.</small></label>
+<label><input type="radio" name="e2"><span>Que as chaves são únicas dos dois lados</span><small>Chaves repetidas de um lado e ausentes do outro também podem dar 1.000.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Pouca coisa, até contar as chaves distintas que saíram</span><small>Perdas e repetições podem se cancelar. Se saíram 1.000 chaves distintas, aí sim cada uma apareceu uma vez.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A consulta usa <code>LEFT JOIN</code> com a tabela de devoluções e termina com <code>WHERE d.<wbr>motivo = 'avaria'</code>. O autor quer todas as notas, com o motivo quando for avaria. O que corrigir?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Levar a condição para o <code>ON</code></span><small>Assim o par só se forma quando o motivo é avaria, e as notas sem devolução continuam na lista.</small></label>
+<label><input type="radio" name="e3"><span>Trocar <code>LEFT JOIN</code> por <code>FULL JOIN</code></span><small>O <code>WHERE</code> continuaria eliminando as linhas com <code>NULL</code> em <code>motivo</code>.</small></label>
+<label><input type="radio" name="e3"><span>Acrescentar <code>OR d.motivo IS NULL</code> ao <code>WHERE</code></span><small>As notas sem devolução voltam. As que foram devolvidas por outro motivo somem, e elas também deveriam estar na lista.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O pedido tem 4 itens e 2 notas. Você precisa do total em produtos e do total em notas na mesma linha. Qual é o caminho?</legend>
+<label><input type="radio" name="e4"><span>Juntar as três tabelas e usar <code>sum(DISTINCT ...)</code> nas duas colunas</span><small>O <code>DISTINCT</code> compara valores. Dois itens que custam o mesmo contariam uma vez só.</small></label>
+<label><input type="radio" name="e4"><span>Juntar as três tabelas e dividir cada soma pelo número de linhas do outro lado</span><small>Dá certo na teoria e quebra quando um pedido não tem nota ou quando alguém junta uma quarta tabela.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Somar os itens por pedido, somar as notas por pedido e juntar os dois resultados</span><small>Cada soma acontece no próprio grão, e a junção final é de um para um.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Conserte o total de devoluções.</strong> Um relatório junta notas, itens e devoluções para mostrar o que foi devolvido em 2025. O total mostrado é R$&nbsp;189.602,99. No <a href="../../../aurora/#banco">banco da Aurora</a>, some a tabela <code>devolucoes</code> sozinha, explique a diferença e escreva uma consulta que traga, por nota devolvida, a quantidade de itens e o valor da devolução sem erro.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> sum(d.valor)
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">JOIN</span> erp_itens_pedido i <span class="k">USING</span> (nota_id)
+<span class="k">JOIN</span> devolucoes d <span class="k">USING</span> (nota_id);
+<span class="c">-- 189602.99</span>
+
+<span class="k">SELECT</span> sum(valor) <span class="k">FROM</span> devolucoes;
+<span class="c">-- 48028.42</span></pre>
+
+<p>Uma nota tem vários itens, e a devolução foi repetida em cada um. O total certo é R$&nbsp;48.028,42. Agregando os itens antes, cada nota volta a ter uma linha:</p>
+<pre class="trace"><span class="k">WITH</span> itens <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    nota_id,
+    count(*) <span class="k">AS</span> produtos
+  <span class="k">FROM</span> erp_itens_pedido
+  <span class="k">WHERE</span> nota_id <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+  <span class="k">GROUP</span> <span class="k">BY</span> nota_id
+)
+<span class="k">SELECT</span>
+  d.nota_id,
+  i.produtos,
+  d.valor
+<span class="k">FROM</span> devolucoes d
+<span class="k">JOIN</span> itens i <span class="k">USING</span> (nota_id);
+<span class="c">-- 84 linhas</span></pre>
+
+<p>São 84&nbsp;linhas, o mesmo tanto da tabela de devoluções, e a soma da coluna <code>valor</code> dá R$&nbsp;48.028,42. As duas conferências passaram.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Decida o grão.</strong> O gerente comercial pede uma tabela "de vendas" que sirva para tudo: total por cliente, produto mais vendido, comissão por representante e prazo entre o pedido e a nota. Que grão você escolhe, e o que fica de fora?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma linha por item de pedido atende quase tudo. Dela saem o total por produto, por cliente e por representante, sempre somando o valor do item.</p>
+<p>O prazo entre pedido e nota não pertence ao item. Se a data da nota for copiada em cada linha, a média do prazo pesará mais os pedidos com muitos itens. As saídas são calcular o prazo numa tabela à parte, com uma linha por nota, ou marcar qual coluna não pode ser usada em média direto.</p>
+<p>Guardar no grão mais fino e agregar depois é a orientação de Kimball: do detalhe se chega ao resumo, e do resumo não se volta ao detalhe. O tema <a href="../../modelagem-dimensional/">Modelagem dimensional</a> parte daí.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha uma tabela que você usa toda semana. Consegue escrever o grão dela em uma frase, e a frase passa no teste do <code>count(DISTINCT)</code>?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Muita gente descobre que a tabela tem uma linha por cliente "quase sempre", com exceções que alguém conhece de cabeça. Escreva a frase na descrição da tabela e as exceções junto. O teste vira um alerta para o dia em que surgir uma nova.</p></details></li>
+<li>Quando o total de um relatório muda depois que alguém acrescentou uma coluna, qual é o primeiro lugar para olhar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A junção que trouxe a coluna. Compare a contagem de linhas antes e depois dela. Se a tabela nova tiver mais de uma linha por chave, a mudança está explicada.</p></details></li>
+<li>Por que ferramentas de painel às vezes mostram um total diferente do SQL para os mesmos dados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Muitas geram as junções sozinhas, a partir de relações desenhadas entre as tabelas. Se a relação foi marcada como um para um e na verdade é de um para muitos, a ferramenta soma repetido. Peça para ver a consulta que ela gerou e aplique as três contagens.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-sql-3rd/9781492057604/"><em>Learning SQL</em></a>, de Alan Beaulieu (3ª ed., O'Reilly, 2020). O capítulo 5 apresenta as junções, e o 10 trata das externas, cruzadas e naturais.</li>
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, de Silberschatz, Korth e Sudarshan (7ª ed., 2019). O capítulo 4 define cada tipo de junção com mais rigor.</li>
+<li><span class="tp">Artigo</span>Kimball Group: <a href="https://www.kimballgroup.com/2003/03/declaring-the-grain/">Declaring the Grain</a> e <a href="https://www.kimballgroup.com/2007/07/keep-to-the-grain-in-dimensional-modeling/">Keep to the Grain in Dimensional Modeling</a>. Por que escrever o grão primeiro e o que acontece ao misturar dois na mesma tabela.</li>
+<li><span class="tp">Documentação</span>SAP: <a href="https://learning.sap.com/courses/sap-businessobjects-information-design-tool">as armadilhas <em>fan</em> e <em>chasm</em></a> em ferramentas de relatório.</li>
+<li><span class="tp">Prática</span><a href="https://sqlbolt.com/">SQLBolt</a> e <a href="https://pgexercises.com/">PostgreSQL Exercises</a>, com exercícios de junção que rodam no navegador.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas foram rodadas por este site no banco da Aurora, com SQLite 3.55. A proposta de tabela para a Aurora e os exercícios também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">SQL para análise</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

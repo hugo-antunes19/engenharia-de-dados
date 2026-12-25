@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Migração de plataforma</title>
+<meta name="description" content="Virar tudo num dia ou aos poucos, o que levar e o que deixar, como rodar os dois sistemas em paralelo e explicar cada diferença, o caminho de volta e o desligamento, com a comparação feita nos dados da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#jeitos">De uma vez ou aos poucos</a></li>
+    <li><a href="#inventario">O inventário de quem usa</a></li>
+    <li><a href="#historico">Levar o passado</a></li>
+    <li><a href="#paralelo">Rodar os dois e comparar</a></li>
+    <li><a href="#virada">A virada e o caminho de volta</a></li>
+    <li><a href="#desligar">Desligar o antigo</a></li>
+    <li><a href="#aurora">Na Aurora: dois fechamentos lado a lado</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Arquitetura · trocar sem parar</div>
+<h1>Migração de plataforma</h1>
+<p class="lead">O sistema novo está pronto há dois meses. O antigo continua ligado, porque três relatórios ainda dependem dele, e a empresa paga pelos dois. A parte difícil de trocar uma plataforma é tirar a velha do lugar com as pessoas trabalhando em cima dela. Esta aula mostra como.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="jeitos">De uma vez ou aos poucos</h2>
+<p>Há dois jeitos de trocar. Na <strong>virada única</strong> (<em>big bang</em>), o antigo é desligado na sexta e o novo assume na segunda. Na <strong>migração gradual</strong>, as partes mudam uma a uma, e os dois convivem por um tempo.</p>
+<div class="tw"><table>
+<tr><th></th><th>Virada única</th><th>Gradual</th></tr>
+<tr><td><strong>Tempo com dois sistemas</strong></td><td>Quase nenhum</td><td>Semanas ou meses</td></tr>
+<tr><td><strong>Se der errado</strong></td><td>Tudo para no mesmo dia</td><td>Uma parte volta atrás</td></tr>
+<tr><td><strong>Trabalho a mais</strong></td><td>Um fim de semana longo</td><td>Ligações temporárias entre os dois</td></tr>
+<tr><td><strong>Serve quando</strong></td><td>O sistema é pequeno e dá para ensaiar</td><td>Muita gente depende dele</td></tr>
+</table></div>
+<p>Martin Fowler deu ao segundo jeito o nome de uma planta. A figueira estranguladora nasce no alto de uma árvore, desce as raízes em volta do tronco e, depois de anos, ocupa o lugar dela. O sistema novo cresce do mesmo modo em volta do antigo: cada função que passa para o novo é uma a menos no velho. O motivo principal, segundo ele, é o risco menor. As partes são pequenas, e o erro também.</p>
+<figure class="fig quadros" aria-label="Migração gradual em quatro momentos: cada relatório passa para o novo, e o antigo encolhe até poder ser desligado">
+<div class="palco">
+<div><p class="raia">1. Tudo no antigo</p>
+<div class="blocos" style="--n:2"><span class="lido">Painel de vendas</span><span class="lido">Fechamento</span><span class="lido">Comissão</span><span class="lido">Lista de clientes</span></div>
+
+<p>Os quatro usos leem a base antiga. A nova já recebe os mesmos dados, sem ninguém olhando.</p></div>
+<div><p class="raia">2. O primeiro muda</p>
+<div class="blocos" style="--n:2"><span>Painel de vendas</span><span class="lido">Fechamento</span><span class="lido">Comissão</span><span class="lido">Lista de clientes</span></div>
+
+<p>O painel passa a ler a base nova. Foi escolhido por ser visto todo dia: um erro aparece logo.</p></div>
+<div><p class="raia">3. O mais delicado</p>
+<div class="blocos" style="--n:2"><span>Painel de vendas</span><span>Fechamento</span><span class="lido">Comissão</span><span class="lido">Lista de clientes</span></div>
+
+<p>O fechamento só muda depois de um mês com os dois números lado a lado.</p></div>
+<div><p class="raia">4. O que não vai</p>
+<div class="blocos" style="--n:2"><span>Painel de vendas</span><span>Fechamento</span><span>Comissão</span><span>Lista de clientes</span></div>
+
+<p>A comissão mudou, e a lista de clientes não tinha mais leitor. A base antiga pode ser desligada.</p></div>
+</div>
+<figcaption>Em verde, o que ainda depende do sistema antigo.</figcaption>
+</figure>
+
+<h3>A ponte entre os dois</h3>
+<p>Enquanto os dois convivem, alguém precisa mandar cada leitor para o lugar certo. O jeito mais barato é manter o nome antigo e trocar o que está por trás. O painel lê uma view chamada <code>vendas_consolidadas</code>. No primeiro dia, ela aponta para a tabela velha. Na data combinada, passa a apontar para a nova. O painel não muda, e voltar atrás é editar a mesma linha. É a proteção da aula <a href="../acoplamento/">Acoplamento</a> usada como chave de desvio.</p>
+<p>A ponte é provisória e precisa de data para sair, como qualquer remendo. Se ela ficar, a plataforma nova carrega para sempre os nomes e as manias da antiga.</p>
+<p>A virada única também tem lugar. Se o banco tem 5&nbsp;GB, três pessoas usam e o ensaio leva uma tarde, manter dois sistemas por meses é desperdício.</p>
+<h2 id="inventario">O inventário de quem usa</h2>
+<p>Migrar começa por uma lista: cada tabela, relatório, planilha ligada ao banco e arquivo enviado por e-mail, com quem usa e quando usou pela última vez. A <a href="../diagnostico/">página de diagnóstico</a> mostra como levantar isso conversando. Complete com o que o sistema registra, porque as pessoas esquecem: a data da última abertura de cada relatório e os usuários que consultaram cada tabela.</p>
+<p>Com a lista, separe em quatro montes:</p>
+<div class="tw"><table>
+<tr><th>Destino</th><th>Quando</th><th>Exemplo</th></tr>
+<tr><td><strong>Levar igual</strong></td><td>É usado e está certo</td><td>O painel que a diretoria abre toda manhã</td></tr>
+<tr><td><strong>Levar corrigido</strong></td><td>É usado, e todos sabem que está errado</td><td>O faturamento com três versões</td></tr>
+<tr><td><strong>Juntar</strong></td><td>Dois relatórios respondem à mesma pergunta</td><td>Vendas por mês, feito por dois setores</td></tr>
+<tr><td><strong>Deixar para trás</strong></td><td>Ninguém abre há seis meses</td><td>O relatório de uma campanha antiga</td></tr>
+</table></div>
+<p>O último monte costuma ser grande, e é o melhor resultado do inventário: o que não vai não dá trabalho. Antes de descartar, pergunte ao dono e confira se não é algo anual, como o relatório do imposto de renda.</p>
+<p>O segundo monte é perigoso. Corrigir e migrar ao mesmo tempo mistura duas mudanças. Quando o número sair diferente, ninguém saberá se foi a correção ou um erro da migração. Sempre que der, leve igual primeiro, confira, e corrija depois.</p>
+<h2 id="historico">Levar o passado</h2>
+<p>O sistema novo precisa de quanto histórico? A resposta "tudo" tem custo: dados antigos trazem formatos que mudaram, códigos que ninguém lembra e linhas que violam as regras novas. Três caminhos:</p>
+<ul>
+<li><strong>Tudo</strong>, quando a comparação com anos anteriores é parte do uso.</li>
+<li><strong>Os últimos dois ou três anos</strong> no sistema novo, e o resto guardado em arquivos, para uma consulta rara.</li>
+<li><strong>Nada</strong>, com o antigo aberto só para leitura até um prazo.</li>
+</ul>
+<p>Em qualquer caso, tire uma cópia inteira do banco antigo antes de começar, em <a href="../../armazenamento/formatos-de-arquivo/">formato aberto</a>, e guarde. Ela responde às perguntas que só vão aparecer depois que ele for desligado.</p>
+<p>A cópia do passado leva horas, e o antigo continua recebendo dados enquanto isso. A ordem que evita perder algum: anote a hora de início, copie tudo, e depois copie de novo só o que mudou desde aquela hora. Repita até que a diferença seja de minutos. Para bancos grandes, existe a <a href="../../ingestao/cdc/">captura de mudanças</a>, que faz a segunda parte sozinha.</p>
+<p>Confira a cópia antes de olhar qualquer relatório. Por tabela e por mês, compare a quantidade de linhas, a soma dos valores e a menor e a maior data. As três contas são rápidas e pegam quase tudo: linha perdida, casa decimal trocada, fuso horário diferente.</p>
+<h2 id="paralelo">Rodar os dois e comparar</h2>
+<p>Na <strong>execução em paralelo</strong> (<em>parallel run</em>), os dois sistemas calculam o mesmo resultado por um tempo. As pessoas usam um, e o outro é só comparado. É a etapa que dá coragem para desligar o antigo.</p>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. Hoje, Sônia confere a <a href="../../../aurora/#planilha">planilha de devoluções</a> linha por linha antes de fechar o mês. Uma carga nova faria isso sozinha. No <a href="../../../aurora/#banco">banco para baixar</a>, da região Serra em 2025, os dois cálculos ficam assim nos meses em que diferem:</p>
+<div class="tw"><table>
+<tr><th>Mês</th><th>Conferido por Sônia</th><th>Carga nova</th><th>Diferença</th><th>Causa</th></tr>
+<tr><td><strong>Março</strong></td><td>R$&nbsp;6.069,80</td><td>R$&nbsp;8.202,80</td><td>R$&nbsp;2.133,00</td><td>Nota 50546 digitada duas vezes</td></tr>
+<tr><td><strong>Junho</strong></td><td>R$&nbsp;8.876,31</td><td>R$&nbsp;9.195,51</td><td>R$&nbsp;319,20</td><td>Nota 51322 digitada duas vezes</td></tr>
+<tr><td><strong>Julho</strong></td><td>R$&nbsp;5.220,92</td><td>R$&nbsp;5.122,91</td><td>−R$&nbsp;98,01</td><td>Data digitada como 2015</td></tr>
+<tr><td><strong>Outubro</strong></td><td>R$&nbsp;567,37</td><td>R$&nbsp;658,94</td><td>R$&nbsp;91,57</td><td>Nota 52234 digitada duas vezes</td></tr>
+</table></div>
+<p>Nos outros oito meses, os totais batem no centavo. A carga nova converteu os três formatos de data e os valores em texto, e errou onde Sônia usava a cabeça: ela reconhece uma linha repetida e sabe que 2015 é 2025 mal digitado. A comparação transformou esse conhecimento em duas regras que a carga precisa ganhar.</p>
+<p>Três combinados fazem a comparação funcionar:</p>
+<ol>
+<li><strong>Defina antes o que é "igual".</strong> Ao centavo, no dinheiro. Com tolerância, no que é estimado. Combinar depois de ver a diferença vira negociação.</li>
+<li><strong>Explique toda diferença, até a linha.</strong> "Deu 0,3%, é pequeno" esconde dois erros grandes que se compensaram.</li>
+<li><strong>Não suponha que o antigo está certo.</strong> Às vezes é o novo que acerta, e a empresa descobre que publicou um número errado por anos. Combine cedo com quem isso será conversado.</li>
+</ol>
+<p>Rode pelo menos um ciclo completo do negócio. Um painel diário pede umas duas semanas. Um fechamento pede dois meses, porque o primeiro mostra os erros e o segundo mostra se foram corrigidos.</p>
+<h2 id="virada">A virada e o caminho de volta</h2>
+<p>A <strong>virada</strong> (<em>cutover</em>) é o momento em que as pessoas passam a usar o novo. Antes dela, cinco itens escritos:</p>
+<ul>
+<li>quem decide se vai ou não vai, e com que critério;</li>
+<li>o dia, longe de fechamento e de feriado, de manhã, com o time presente;</li>
+<li>o que cada pessoa vai ver de diferente na tela;</li>
+<li>como voltar atrás, em passos, e quanto tempo leva;</li>
+<li>até quando dá para voltar.</li>
+</ul>
+<p>O último item é o que mais se esquece. Enquanto os dois recebem os mesmos dados, voltar é trocar um endereço. No dia em que algo passa a ser gravado só no novo, a volta perde esses registros, e o caminho some um pouco a cada hora. Sam Newman trata disso nos padrões de migração do livro <em>Monolith to Microservices</em>: manter o antigo sincronizado por um tempo custa trabalho e compra a chance de desistir.</p>
+<p>Se o sistema só lê dados, como a maioria dos relatórios, o problema quase não existe. Aproveite, e comece por eles.</p>
+<h2 id="desligar">Desligar o antigo</h2>
+<p>Muita migração para em 90%. Os usos fáceis mudaram, sobraram três relatórios de alguém ocupado, e a empresa paga dois sistemas por mais um ano. O livro <em>Software Engineering at Google</em> separa dois tipos de aposentadoria. Na consultiva, há um aviso de que o sistema é antigo, sem prazo. Na obrigatória, há data, e alguém com poder de cumpri-la. A experiência contada ali é que o aviso sem prazo reduz os usos novos e quase não move os que já existem.</p>
+<p>O que ajuda a terminar:</p>
+<ul>
+<li><strong>Uma data combinada com quem manda</strong>, e uma pessoa que ajuda cada setor a sair.</li>
+<li><strong>Desligamentos de ensaio.</strong> O antigo sai do ar por algumas horas, em dia avisado, e volta. Quem ainda dependia dele aparece no mesmo dia. O GitHub fez isso em 2021 com um modo antigo de autenticação: 12&nbsp;horas, depois 24, depois 48, e só então o fim.</li>
+<li><strong>O encerramento de verdade</strong>: a cópia final guardada, o contrato cancelado, as senhas e os agendamentos apagados, o endereço antigo mostrando para onde ir.</li>
+</ul>
+<div class="nota"><b>Ponha na conta os dois sistemas.</b> Some a assinatura do antigo, as horas de manutenção dele e as da comparação. Esse número por mês é o argumento para terminar, e costuma convencer mais que qualquer diagrama do sistema novo. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: dois fechamentos lado a lado</h2>
+<p>A tabela de faturamento da Aurora é apagada e refeita toda noite por uma rotina que lê o ERP em uso. O plano dos <a href="../../ciclo-de-vida/papel/#aurora">primeiros 90&nbsp;dias</a> deixa pronta a peça que vai substituí-la: uma tabela em SQL, com a regra que Otávio e Renato combinaram, alimentada pela cópia noturna. Falta trocar uma pela outra.</p>
+<div class="tw"><table>
+<tr><th>Etapa</th><th>O que roda</th><th>Só avança se</th></tr>
+<tr><td><strong>Preparar, duas semanas</strong></td><td>As duas, com o ano de 2025 inteiro</td><td>Os doze meses batem no centavo, ou cada diferença tem causa escrita</td></tr>
+<tr><td><strong>Primeiro fechamento</strong></td><td>O antigo vale, o novo é comparado</td><td>Sônia assina a lista de diferenças</td></tr>
+<tr><td><strong>Segundo fechamento</strong></td><td>O novo vale, o antigo é comparado</td><td>Nenhuma diferença sem explicação</td></tr>
+<tr><td><strong>Encerrar, 30&nbsp;dias</strong></td><td>Só o novo. O antigo fica desligado, com a cópia guardada</td><td>Ninguém pediu nada ao antigo</td></tr>
+</table></div>
+<p>A decisão foi não fazer a troca num fim de semana, embora coubesse. O volume é pequeno, e a virada única levaria um dia. O que pesa contra ela é a confiança: Otávio já não acredita nos números, e um erro na primeira semana do sistema novo confirmaria o que ele pensa. Dois fechamentos comparados na frente dele valem mais que a velocidade.</p>
+<p>O preço é um trimestre com dois cálculos ligados. Suponha seis horas por mês de comparação e as <a href="../../../aurora/#madrugada">falhas da carga antiga</a>, que continuam acontecendo até o último dia. Sônia trabalha dobrado em dois fechamentos, e isso precisa ser combinado com Otávio antes.</p>
+<p>A planilha de comissões do Renato fica de fora. Ela tem exceções digitadas à mão, e ninguém listou quais. Levar isso agora atrasaria o faturamento em semanas. Ela entra na próxima leva, com data marcada, para não virar o relatório que segura o sistema velho no ar.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li><strong>Virada única</strong> serve para o que é pequeno e ensaiado. Quando muita gente depende, a troca <strong>gradual</strong> deixa os erros pequenos.</li>
+<li>Comece pelo inventário. O que ninguém abre não vai. O que está errado vai igual primeiro e é corrigido depois.</li>
+<li>Copie o passado, depois o que mudou durante a cópia, e confira linhas, somas e datas.</li>
+<li>Na <strong>execução em paralelo</strong>, toda diferença precisa de causa. O antigo também erra.</li>
+<li>Escreva como voltar e até quando. A volta some quando o novo passa a ser o único a gravar.</li>
+<li>A migração termina quando o antigo é desligado. Isso pede data, dono e desligamentos de ensaio.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma empresa tem 80 relatórios na plataforma antiga. O registro mostra que 45 não são abertos há mais de seis meses. O que fazer com eles?</legend>
+<label><input type="radio" name="e1"><span>Migrar todos, por segurança</span><small>É mais da metade do trabalho gasta no que ninguém usa. E cada um precisará de manutenção no sistema novo.</small></label>
+<label><input type="radio" name="e1"><span>Apagar os 45 agora</span><small>Alguns podem ser anuais, como o do imposto de renda, e o dono pode não saber que o relatório sumiu.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Perguntar aos donos, guardar uma cópia e não migrar os que ninguém defender</span><small>O inventário serve para isso. A cópia resolve o arrependimento.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Na execução em paralelo, o sistema novo soma R$&nbsp;2.133,00 a mais que o antigo em março. Qual é o primeiro passo?</legend>
+<label><input type="radio" name="e2"><span>Ajustar o novo para dar o mesmo resultado</span><small>Forçar o número esconde a causa. Se ela aparecer de novo com outro valor, o ajuste erra.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Achar as linhas que explicam a diferença</span><small>Com as linhas na mão, dá para saber qual dos dois errou. No caso da aula, uma nota repetida na planilha.</small></label>
+<label><input type="radio" name="e2"><span>Aceitar, porque representa menos de 2% do total</span><small>O valor é pequeno por acaso. O mesmo defeito pode somar uma linha repetida de R$&nbsp;50&nbsp;mil no mês que vem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O novo sistema de pedidos entrou no ar na segunda. Na quinta, aparece um defeito grave, e alguém propõe voltar para o antigo. Qual é a dificuldade?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Os pedidos de segunda a quinta só existem no novo</span><small>Voltar exige levar esses pedidos para o antigo, ou perdê-los. Por isso se combina antes até quando a volta é possível.</small></label>
+<label><input type="radio" name="e3"><span>O antigo já foi desligado, e religar leva semanas</span><small>Pode acontecer se alguém tiver pressa. Mesmo ligado, ele não tem os pedidos novos.</small></label>
+<label><input type="radio" name="e3"><span>Nenhuma, porque os dois leem o mesmo banco</span><small>Se lessem o mesmo banco, a troca teria sido só da tela. Aqui, cada um tem o seu.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Faz oito meses que os setores foram avisados de que a base antiga vai acabar. Seis relatórios ainda leem dela. O que tem mais chance de resolver?</legend>
+<label><input type="radio" name="e4"><span>Mandar o aviso de novo, em letras maiores</span><small>Oito meses mostram que aviso sem data não muda a fila de ninguém.</small></label>
+<label><input type="radio" name="e4"><span>Esperar, porque o uso vai diminuir sozinho</span><small>Os usos que sobram são os mais difíceis, e a empresa paga os dois sistemas enquanto espera.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Marcar a data, fazer desligamentos curtos avisados e ajudar os seis donos a mudar</span><small>A data dá prioridade, o ensaio revela quem ainda depende, e a ajuda tira o peso de quem não pediu a mudança.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Compare os dois cálculos.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, a tabela <code>planilha_devolucoes</code> é o que Sônia digitou, e <code>devolucoes</code> é o resultado conferido. Some as duas por mês e mostre só os meses em que diferem. As datas da planilha têm três formatos, e os valores estão em texto. Depois ache as linhas que explicam cada diferença.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> nova <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    <span class="k">CASE</span>
+      <span class="k">WHEN</span> data <span class="k">LIKE</span> '____-%'
+        <span class="k">THEN</span> substr(data, 1, 7)
+      <span class="k">WHEN</span> length(data) = 10
+        <span class="k">THEN</span> substr(data, 7) || '-'
+          || substr(data, 4, 2)
+      <span class="k">ELSE</span> '20' || substr(data, 7)
+          || '-' || substr(data, 4, 2)
+    <span class="k">END</span> <span class="k">AS</span> mes,
+    <span class="k">CASE</span>
+      <span class="k">WHEN</span> valor <span class="k">LIKE</span> '%,%' <span class="k">THEN</span>
+        replace(replace(replace(valor,
+          'R$', ''), '.', ''), ',', '.')
+      <span class="k">ELSE</span> valor
+    <span class="k">END</span> + 0.0 <span class="k">AS</span> valor
+  <span class="k">FROM</span> planilha_devolucoes
+), a <span class="k">AS</span> (
+  <span class="k">SELECT</span> mes, sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> nova <span class="k">GROUP</span> <span class="k">BY</span> mes
+), b <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(devolvida_em, 1, 7) <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> devolucoes <span class="k">GROUP</span> <span class="k">BY</span> mes
+)
+<span class="k">SELECT</span>
+  mes,
+  round(b.total, 2) <span class="k">AS</span> sonia,
+  round(a.total, 2) <span class="k">AS</span> carga
+<span class="k">FROM</span> a <span class="k">FULL</span> <span class="k">JOIN</span> b <span class="k">USING</span> (mes)
+<span class="k">WHERE</span> abs(coalesce(a.total, 0)
+  - coalesce(b.total, 0)) &gt; 0.005;</pre>
+
+<p>Saem cinco linhas: os quatro meses da tabela da aula e um mês que não deveria existir, julho de 2015, com R$&nbsp;98,01. O FULL JOIN é que o revela. Com INNER JOIN, a linha sumiria, e julho de 2025 ficaria sem explicação.</p>
+<p>Para achar as repetidas, agrupe por nota, data, valor e motivo, e peça <code>HAVING count(*) &gt; 1</code>. Aparecem as linhas 11 e 12, 39 e 40, 67 e 68 da planilha. A data errada está na linha 44.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Monte o plano de um caso pequeno.</strong> Uma escola guarda matrículas e notas num banco que a secretaria usa o dia todo. Ela contratou um sistema pronto, que começa a valer em fevereiro. São 900 alunos, dez anos de histórico e quatro pessoas na secretaria. As matrículas acontecem em janeiro. Virada única ou gradual? O que levar? Quando? Como voltar?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Virada única, em dezembro, entre o fim das provas e o começo das matrículas. O sistema é pequeno, as quatro pessoas podem aprender juntas, e dois sistemas de matrícula ao mesmo tempo gerariam aluno em dobro.</p>
+<p>O que levar: os alunos ativos e as notas do ano. Os dez anos vão para arquivos, com uma tela simples de consulta, porque a escola precisa emitir histórico escolar de ex-alunos. Esse é o uso raro que alguém esqueceria.</p>
+<p>Ensaio: uma cópia completa em novembro, com a secretaria conferindo 20 alunos escolhidos, incluindo um transferido e um que repetiu de ano. A volta é possível até a primeira matrícula feita no sistema novo. Depois dela, os problemas se resolvem dali para a frente, e o antigo fica aberto só para leitura até março.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que sistema da sua empresa continua ligado porque "alguém ainda usa"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Descubra quem, e some o que ele custa por ano, com as horas de quem o mantém. Muitas vezes são uma ou duas pessoas, e a mudança delas custa menos que mais um ano de contrato.</p></details></li>
+<li>Se o sistema novo mostrasse que o número do ano passado estava errado, o que aconteceria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Vale combinar antes: quem é avisado, se os relatórios antigos são refeitos e como se explica. Sem isso, a tentação é ajustar o novo para repetir o erro, e ele passa a ter dois lugares.</p></details></li>
+<li>Por que tantas migrações começam com festa e terminam em silêncio?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O começo tem orçamento, prazo e novidade. O fim é uma lista de casos estranhos de gente ocupada. Reservar uma parte das horas para a última etapa, desde o plano, muda esse final. O engenheiro Will Larson, que conduziu várias, defende que a migração é o único jeito de reduzir dívida técnica em escala, desde que chegue ao fim.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://abseil.io/resources/swe-book/html/ch15.html"><em>Software Engineering at Google</em></a>, de Titus Winters, Tom Manshreck e Hyrum Wright (O'Reilly, 2020). O capítulo 15 trata de aposentar sistemas, com a diferença entre a consultiva e a obrigatória.</li>
+<li><span class="tp">Livro</span><a href="https://samnewman.io/books/monolith-to-microservices/"><em>Monolith to Microservices</em></a>, de Sam Newman (O'Reilly, 2019). O capítulo 3 reúne os padrões de migração, entre eles a execução em paralelo.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O capítulo 3 traz o princípio das decisões reversíveis, que sustenta a troca aos poucos.</li>
+<li><span class="tp">Livro</span><a href="https://nostarch.com/kill-it-fire"><em>Kill It with Fire</em></a>, de Marianne Bellotti (No Starch, 2021). Sobre modernizar sistemas antigos e quando não vale a pena.</li>
+<li><span class="tp">Texto</span><a href="https://martinfowler.com/bliki/StranglerFigApplication.html">Strangler Fig</a>, de Martin Fowler.</li>
+<li><span class="tp">Anúncio</span><a href="https://github.blog/changelog/2021-08-10-brownout-notice-api-authentication-via-query-parameters-for-48-hours/">O desligamento de ensaio de 48&nbsp;horas</a> do GitHub (2021).</li>
+<li><span class="tp">Texto</span><a href="https://lethain.com/migration-isnt-failing-due-to-lack-of-staffing/">Will Larson sobre migrações</a> que não terminam.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A comparação entre os dois cálculos foi feita no banco da Aurora. O plano em etapas e as horas são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

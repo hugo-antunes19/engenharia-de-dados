@@ -140,6 +140,7 @@
   /* ---------- painel ---------- */
 
   const irPara = id => `<button type="button" data-ir="${id}">${escapa(itens[id].nome)}</button>`;
+  const secao = (titulo, ids, classe = '') => ids.length ? `<h3>${titulo}</h3><div class="fichas ${classe}">${ids.map(irPara).join('')}</div>` : '';
 
   function arvore(id) {
     const vistos = new Set(), linhas = [];
@@ -158,7 +159,6 @@
 
   function mostraPainel(id) {
     const i = itens[id], tema = itens[i.tema];
-    const secao = (titulo, ids, classe = '') => ids.length ? `<h3>${titulo}</h3><div class="fichas ${classe}">${ids.map(irPara).join('')}</div>` : '';
     painel.innerHTML = `<button type="button" class="fecha">Fechar</button>
       <h2>${escapa(i.nome)}</h2>
       <p class="situacao">${i.assunto ? `Assunto de ${escapa(tema.nome)}. ` : ''}${i.pub ? 'Já publicado.' : 'Em breve.'}</p>
@@ -169,6 +169,17 @@
       ${secao('Também ajuda a entender', ajudadosPor(id))}
       <a class="abrir" href="${i.url}">${i.assunto && !i.pub ? `Ver em ${escapa(tema.nome)}` : 'Abrir a página'}</a>`;
     painel.scrollTop = 0;
+  }
+
+  // Na tela do celular cabem poucos temas de cada vez: a lista mostra todos, na ordem do mapa.
+  function mostraLista() {
+    const ordem = [...TEMAS].sort((a, b) => a.x - b.x || a.y - b.y), temPagina = t => t.pub || t.assuntos.some(a => a.pub);
+    painel.innerHTML = `<button type="button" class="fecha">Fechar</button>
+      <h2 class="todos">Todos os temas</h2>
+      ${secao('Com páginas publicadas', ordem.filter(temPagina).map(t => t.id))}
+      ${secao('Em breve', ordem.filter(t => !temPagina(t)).map(t => t.id))}`;
+    painel.scrollTop = 0;
+    corpo.classList.add('com-painel');
   }
 
   /* ---------- desenho ---------- */
@@ -470,15 +481,16 @@
   nos.addEventListener('focusout', () => { sobre = null; destaca(); });
 
   const vai = id => { location.hash = id; };
+  const fecha = () => { if (escolhido) vai(''); else escolhe(null); };
   mapa.addEventListener('click', e => {
     if (!foiClique) return;
     const id = e.target.closest('[data-id]')?.dataset.id;
-    if (id) vai(id); else if (escolhido) vai('');
+    if (id) vai(id); else if (comPainel()) fecha();
   });
   addEventListener('keydown', e => {
     if (e.key === 'Escape' && piloto) { pilota(null); return; }
     if (e.target === comando || e.ctrlKey || e.metaKey || e.altKey) return;
-    if (e.key === 'Escape' && escolhido) { const volta = botao[escolhido]; vai(''); volta.focus({ preventScroll: true }); }
+    if (e.key === 'Escape' && comPainel()) { const volta = botao[escolhido] || $('ver-tudo'); fecha(); volta.focus({ preventScroll: true }); }
     if (e.key === '+' || e.key === '=') zoom(1.35);
     if (e.key === '-') zoom(.74);
     const seta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -488,9 +500,10 @@
   $('ver-tudo').addEventListener('click', () => {
     if (escolhido) { history.replaceState(null, '', location.pathname + location.search); escolhe(null); }
     ancora = null; vx = vy = 0; destino = mapaInteiro(); dica.classList.remove('some');
+    if (estreito()) mostraLista();
   });
   painel.addEventListener('click', e => {
-    if (e.target.closest('.fecha')) vai('');
+    if (e.target.closest('.fecha')) fecha();
     const ir = e.target.dataset.ir; if (ir) vai(ir);
     const abrir = e.target.closest('.abrir');
     if (!abrir || semMovimento || e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
@@ -530,8 +543,8 @@
   }
   const rota = () => { const id = decodeURIComponent(location.hash.slice(1)); escolhe(Object.hasOwn(itens, id) ? id : null); };
 
-  if (matchMedia('(pointer: coarse)').matches) dica.textContent = 'Toque em um tema para ver o que saber antes dele. Arraste para andar e use dois dedos para dar zoom.';
   leCores(); mede(); rota();
+  if (matchMedia('(pointer: coarse)').matches) dica.textContent = `Toque em um tema para ver o que saber antes dele. Arraste para andar e use dois dedos para dar zoom.${estreito() ? ' A lista de temas está em "Ver tudo".' : ''}`;
   addEventListener('resize', mede);
   addEventListener('hashchange', rota);
   addEventListener('trocafundo', leCores);

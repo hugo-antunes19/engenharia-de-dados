@@ -23,6 +23,7 @@
     <li><a href="#exemplos">Três negócios, três arquiteturas</a></li>
     <li><a href="#aurora">Aplicando na Aurora</a></li>
     <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
     <li><a href="#pensar">Para pensar</a></li>
     <li><a href="#fontes">Fontes</a></li>
   </ol>
@@ -63,8 +64,8 @@
 <ul>
 <li><strong>Guarde o dado em formato aberto</strong> (Parquet, Iceberg, Delta), mesmo usando ferramentas proprietárias por cima.</li>
 <li><strong>Mantenha a lógica de negócio em código versionado</strong> (SQL e Python num repositório), não só dentro da ferramenta.</li>
-<li><strong>Isole o fornecedor numa camada</strong>, para que trocá-lo afete uma parte do sistema e não todas.</li>
-<li><strong>Registre a decisão</strong>: "aceitamos o lock-in em X porque Y", para que seja uma escolha, não um acidente.</li>
+<li><strong>Isole o fornecedor numa camada</strong>, para que trocá-lo afete uma parte do sistema e não todas. É o assunto da aula <a href="../acoplamento/">Acoplamento</a>.</li>
+<li><strong><a href="../registro-de-decisoes/">Registre a decisão</a></strong>: "aceitamos o lock-in em X porque Y", para que seja uma escolha, não um acidente.</li>
 </ul>
 
 <h2 id="conflitos">Onde os princípios conflitam</h2>
@@ -163,12 +164,60 @@
 <li>Equilibrar esses pesos é o papel do arquiteto. A boa arquitetura é a adequada ao contexto, não a mais sofisticada.</li>
 </ul></div>
 
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Para abrir em um segundo, um painel lê catorze tabelas pré-calculadas, refeitas de hora em hora. Ninguém o usa à noite nem no fim de semana. Qual conflito está em jogo?</legend>
+<label><input type="radio" name="e1"><span>Segurança × agilidade</span><small>Ninguém deixou de ter acesso. O que se gasta aqui é processamento.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Desempenho × custo</span><small>A rapidez é comprada com cópias refeitas o tempo todo. Refazer só no horário de trabalho já corta mais da metade da conta, e ninguém percebe.</small></label>
+<label><input type="radio" name="e1"><span>Automação × maturidade</span><small>As tabelas já são refeitas sozinhas. Falta decidir quantas vezes vale a pena.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma empresa guarda todos os dados em Parquet e escreve as transformações numa ferramenta visual, em que cada regra só existe como caixa desenhada na tela. Onde está o lock-in?</legend>
+<label><input type="radio" name="e2"><span>Nos dados, porque a ferramenta é proprietária</span><small>O Parquet é aberto. Outra ferramenta lê os mesmos arquivos amanhã.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Na lógica, porque as regras não saem da ferramenta</span><small>Para trocar, alguém teria de abrir cada fluxo e escrever a regra de novo. Regras em SQL num repositório reduzem esse risco.</small></label>
+<label><input type="radio" name="e2"><span>Em lugar nenhum, porque o formato é aberto</span><small>Formato aberto protege o dado. A regra que o transforma também precisa poder sair.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O acesso a uma tabela leva três semanas para ser aprovado, e os analistas passaram a pedir CSV por e-mail. O que mais melhora a segurança?</legend>
+<label><input type="radio" name="e3"><span>Proibir o envio de CSV</span><small>Quem precisa do dado acha outro caminho, talvez pior. A causa continua lá.</small></label>
+<label><input type="radio" name="e3"><span>Abrir a tabela para todos os analistas, sem registro</span><small>Acaba com o e-mail e com o controle. Se houver um vazamento, ninguém sabe por onde.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Aprovar em um dia os pedidos de rotina e registrar quem acessa o quê</span><small>O caminho oficial fica mais fácil que o atalho, e a empresa volta a enxergar o acesso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma clínica com quarenta médicos quer juntar prontuários e agendas numa base só. Não há equipe de TI. Quais dois princípios pesam mais?</legend>
+<label class="certa"><input type="radio" name="e4"><span>Segurança e serviços gerenciados</span><small>Dado de saúde é sensível pela LGPD, e o acesso indevido mais provável vem de dentro. Sem equipe, operar um servidor próprio aumentaria o risco.</small></label>
+<label><input type="radio" name="e4"><span>Desempenho e escala</span><small>Quarenta médicos cabem com folga em qualquer banco comum.</small></label>
+<label><input type="radio" name="e4"><span>Automação completa e arquitetura em revisão contínua</span><small>São bons hábitos para um time que existe. A clínica ainda não tem um.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Faça a conta do gerenciado.</strong> Uma empresa de eventos compara dois jeitos de ter um warehouse por 36 meses. O gerenciado custa R$&nbsp;1.200 por mês e pede 2&nbsp;horas mensais de cuidado. O próprio custa R$&nbsp;400 por mês de servidor, 80&nbsp;horas para montar e 10&nbsp;horas mensais de manutenção. A hora de trabalho vale R$&nbsp;90. Os números são inventados. Qual sai mais barato? E se o uso crescer cinco vezes, o gerenciado passar a R$&nbsp;6.000 e o próprio, a R$&nbsp;1.200, com 14&nbsp;horas mensais?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Por mês</th><th>Gerenciado hoje</th><th>Próprio hoje</th><th>Gerenciado, uso 5×</th><th>Próprio, uso 5×</th></tr>
+<tr><td><strong>Serviço ou servidor</strong></td><td>R$&nbsp;1.200</td><td>R$&nbsp;400</td><td>R$&nbsp;6.000</td><td>R$&nbsp;1.200</td></tr>
+<tr><td><strong>Horas mensais</strong></td><td>R$&nbsp;180</td><td>R$&nbsp;900</td><td>R$&nbsp;180</td><td>R$&nbsp;1.260</td></tr>
+<tr><td><strong>Montagem, dividida em 36</strong></td><td>R$&nbsp;0</td><td>R$&nbsp;200</td><td>R$&nbsp;0</td><td>R$&nbsp;200</td></tr>
+<tr><td><strong>Total</strong></td><td>R$&nbsp;1.380</td><td>R$&nbsp;1.500</td><td>R$&nbsp;6.180</td><td>R$&nbsp;2.660</td></tr>
+</table></div>
+<p>Hoje o gerenciado ganha por pouco. Com cinco vezes mais uso, o próprio custa menos da metade. O conflito entre serviço gerenciado e custo em escala é isto: a melhor resposta muda com o volume.</p>
+<p>A tabela esconde dois itens. O servidor próprio depende de uma pessoa, e uma semana de férias dela não aparece em linha nenhuma. E mudar do gerenciado para o próprio, daqui a dois anos, também custa. Dado em formato aberto e regras em SQL deixam essa mudança mais barata, e por isso valem o esforço desde o primeiro dia.</p>
+</details>
+</div>
+
 <h2 id="pensar">Para pensar</h2>
 <ol>
-<li>Pense numa empresa que você conhece. Qual princípio ela deveria priorizar, e qual pode sacrificar?</li>
-<li>A ameaça de segurança principal dessa empresa é externa ou interna? Que controles mudam com a resposta?</li>
-<li>Dê um exemplo de lock-in que valeria a pena aceitar, e de outro que não valeria.</li>
-<li>Por que montar CI/CD completo pode ser a decisão errada para um time em estágio inicial?</li>
+<li>Pense numa empresa que você conhece. Qual princípio ela deveria priorizar, e qual pode sacrificar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Comece pelo que já deu prejuízo: um número errado, uma parada, um vazamento ou uma conta alta. Esse é o que pesa mais. O que pode ceder costuma ser aquele de que ninguém reclama. Se a lista do que priorizar tiver mais de três itens, ela ainda não é uma escolha.</p></details></li>
+<li>A ameaça de segurança principal dessa empresa é externa ou interna? Que controles mudam com a resposta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Contra gente de fora pesam identidade forte, rede fechada, criptografia e atualização dos sistemas. Contra o acesso indevido de dentro pesam papéis bem definidos, mascaramento, registro de quem viu o quê e revisão de quem mudou de função. Empresas pequenas costumam investir no primeiro grupo e sofrer com o segundo.</p></details></li>
+<li>Dê um exemplo de lock-in que valeria a pena aceitar, e de outro que não valeria.
+<details class="resposta"><summary>Uma resposta possível</summary><p>Um warehouse proprietário com SQL quase padrão, que exporta para Parquet, costuma valer: o time ganha meses, e a saída existe. Já entregar o único histórico de vendas a um serviço que só o devolve por uma API lenta e paga não vale, mesmo que seja barato no começo.</p></details></li>
+<li>Por que montar CI/CD completo pode ser a decisão errada para um time em estágio inicial?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Porque o tempo sai de outro lugar. Se o SQL ainda está em arquivos soltos e a carga falha sem aviso, um repositório e um alerta resolvem mais em uma semana. A esteira passa a valer quando há mais de uma pessoa mudando o código e quando um erro publicado custa caro.</p></details></li>
 </ol>
 
 <h2 id="fontes">Fontes</h2>

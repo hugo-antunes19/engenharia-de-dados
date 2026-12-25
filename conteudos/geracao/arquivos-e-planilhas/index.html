@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquivos e planilhas</title>
+<meta name="description" content="O que o CSV deixa sem dizer, o que o Excel muda sozinho, os erros típicos de uma planilha preenchida por gente e como melhorar a origem sem tirar a planilha de quem a usa.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Por que o arquivo não some</a></li>
+    <li><a href="#csv">O que o CSV não diz</a></li>
+    <li><a href="#excel">O que o Excel muda sozinho</a></li>
+    <li><a href="#gente">Preenchida por gente</a></li>
+    <li><a href="#chegada">Como o arquivo chega</a></li>
+    <li><a href="#melhorar">Melhorar a planilha</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas de origem · o arquivo que alguém manda</div>
+<h1>Arquivos e planilhas</h1>
+<p class="lead">Em outubro de 2020, a Inglaterra descobriu que 15.841 pessoas com covid não tinham entrado no rastreamento de contatos. Os resultados chegavam em arquivos, eram abertos numa planilha, e a planilha tinha acabado as linhas. Esta aula trata dessa origem, a mais comum e a menos respeitada: o arquivo que uma pessoa ou empresa manda.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">Por que o arquivo não some</h2>
+<p>Todo plano de modernização começa prometendo acabar com as planilhas, e quase nenhum acaba. Elas resolvem três problemas que o sistema oficial costuma deixar aberto: qualquer pessoa sabe usar, mudam em um minuto e funcionam entre empresas que não têm nada em comum.</p>
+<p>Entre empresas, o arquivo é muitas vezes a única língua possível. A transportadora não vai abrir o banco dela, e um cliente pequeno não tem API. Os dois sabem mandar um CSV por e-mail.</p>
+<figure class="fig" aria-label="O caminho de um arquivo entre duas empresas">
+<div class="fluxo"><div class="caixa"><b>Sistema deles</b>exporta</div><div class="caixa" data-passo="1"><b>Uma pessoa</b>abre e salva</div><div class="caixa" data-passo="2"><b>E-mail</b>ou pasta</div><div class="caixa verde" data-passo="3"><b>Sua carga</b>lê</div></div>
+<figcaption>Entre a exportação e a sua carga, o arquivo passa pela mão de alguém.</figcaption>
+</figure>
+
+<p>O preço é que ninguém confere nada no caminho. Um banco recusa "trinta" numa coluna de número. A planilha aceita, e ainda pinta de amarelo. Quem recebe o arquivo faz o papel que o banco faria, então vale conhecer os erros antes que eles cheguem. Os formatos em si, e por que o CSV perde para o Parquet dentro da plataforma, estão em <a href="../../armazenamento/formatos-de-arquivo/">Formatos de arquivo</a>. Aqui o assunto é o que chega de fora.</p>
+<h2 id="csv">O que o CSV deixa sem dizer</h2>
+<p>CSV (<em>comma-separated values</em>, valores separados por vírgula) é texto puro, uma linha por registro. A mesma entrega pode chegar de três jeitos, todos chamados de CSV:</p>
+<pre class="trace">51500,Santa Lívia,2025-07-15,19.77
+51500;Santa Lívia;15/07/2025;19,77
+"51500";"Santa LÃ­via";"7/15/25";"19,77"</pre>
+
+<p>O arquivo não informa qual deles é. Quem lê precisa saber cinco coisas por fora:</p>
+<div class="tw"><table>
+<tr><th>O que falta dizer</th><th>O que dá errado quando se supõe</th></tr>
+<tr><td><strong>Separador</strong></td><td>O arquivo inteiro vira uma coluna só</td></tr>
+<tr><td><strong>Vírgula ou ponto decimal</strong></td><td><code>1.234</code> é mil duzentos e trinta e quatro, ou um e pouco</td></tr>
+<tr><td><strong>Formato da data</strong></td><td>03/04 é 3 de abril aqui e 4 de março nos Estados Unidos</td></tr>
+<tr><td><strong>Codificação das letras</strong></td><td>"Santa Lívia" aparece como "Santa LÃ­via"</td></tr>
+<tr><td><strong>Se há cabeçalho</strong></td><td>A primeira entrega é perdida, ou o título vira dado</td></tr>
+</table></div>
+<p>Existe uma norma, a RFC 4180, de 2005. Ela descreve o uso comum: campos com vírgula, aspas ou quebra de linha vão entre aspas, e o cabeçalho é opcional. Muita gente não a segue. No Brasil, o Excel separa com ponto e vírgula, porque a vírgula já é o decimal.</p>
+<p>A <strong>codificação</strong> (<em>encoding</em>) é a tabela que liga bytes a letras. As letras sem acento são iguais em quase todas, e por isso o erro só aparece no "ã":</p>
+<pre class="trace">nome = "Santa Lívia"
+bytes_utf8 = nome.encode("utf-8")
+
+errado = bytes_utf8.decode("cp1252")
+print(len(nome), len(bytes_utf8))
+<span class="c"># 11 12</span>
+print(errado == nome)
+<span class="c"># False</span>
+
+volta = errado.encode("cp1252")
+print(volta.decode("utf-8"))
+<span class="c"># Santa Lívia</span></pre>
+
+<p><code>cp1252</code> é a tabela antiga do Windows. O "í" ocupa dois bytes em UTF-8, e lido pela tabela errada vira dois caracteres. Dá para desfazer se você perceber antes de gravar por cima. Se alguém "arrumar" trocando as letras estranhas por espaço, não dá mais.</p>
+<p>A linha quebrada dentro de um campo é a armadilha seguinte. Um endereço com "Enter" no meio faz o programa que lê linha a linha enxergar dois registros tortos. Um leitor de CSV de verdade, como o módulo <code>csv</code> do Python, entende as aspas. Um <code>split(",")</code> não entende.</p>
+<h3>Nem todo arquivo é uma tabela</h3>
+<p>A nota fiscal eletrônica é um arquivo XML: um texto com marcações que dão nome a cada valor, com um item dentro do outro. Ela tem leiaute oficial, assinatura digital e um número de 44 posições que a identifica no país inteiro. De todos os arquivos que uma empresa brasileira recebe, é o mais confiável, e pouca gente de dados o usa. Quando o PDF da nota e o XML discordarem, fique com o XML.</p>
+<p>O PDF está na outra ponta. Ele descreve onde cada letra fica na página, e a tabela que você enxerga não existe lá dentro. Extrair dados de um PDF é adivinhação com boa taxa de acerto. Antes de tentar, pergunte se quem o gerou consegue mandar a planilha que veio antes dele. O caso em que só resta o PDF está em <a href="../../dados-para-ia/#dados-nao-estruturados">Dados não estruturados</a>.</p>
+<h2 id="excel">O que o Excel muda sozinho</h2>
+<p>O arquivo pode sair certo da origem e chegar errado, porque alguém o abriu no caminho. O Excel tenta adivinhar o tipo de cada célula e troca o valor pelo palpite. Basta abrir e salvar.</p>
+<div class="tw"><table>
+<tr><th>Valor original</th><th>Como fica</th><th>Por quê</th></tr>
+<tr><td><strong>CNPJ 08134275000109</strong></td><td>8134275000109</td><td>Parece número, e zero à esquerda não conta</td></tr>
+<tr><td><strong>Chave de nota com 44 dígitos</strong></td><td>3,52508E+43</td><td>O Excel guarda 15 dígitos e zera o resto</td></tr>
+<tr><td><strong>Código 3-4</strong></td><td>03/abr</td><td>Parece data</td></tr>
+<tr><td><strong>Lote 12E5</strong></td><td>1,20E+06</td><td>Parece notação científica</td></tr>
+</table></div>
+<p>A segunda linha não tem volta. A chave de acesso de uma nota fiscal eletrônica tem 44 posições, e as 29 últimas viram zero. Na região Serra da Aurora, 15 dos 120 CNPJs começam com zero e sofreriam com a primeira.</p>
+<p>O caso mais estudado vem da genética. O gene <em>MARCH1</em> virava "1-mar". Um levantamento publicado em 2021 examinou 11.117 artigos com listas de genes em Excel e achou nomes trocados em 3.436 deles, 30,9%. O problema já era conhecido e tinha sido divulgado cinco anos antes.</p>
+<p>Versões recentes do Excel deixam desligar parte disso em <em>Arquivo &gt; Opções &gt; Dados</em>: a retirada dos zeros, o arredondamento de números longos, a notação científica e a conversão em data de letras e números colados, como <em>MARCH1</em>. Com espaço ou hífen no meio, avisa a Microsoft, o texto ainda pode virar data, e é o caso do código 3-4. O remédio antigo continua valendo: formatar a coluna como <strong>Texto</strong> antes de digitar ou colar.</p>
+<h3>Quando as linhas acabam</h3>
+<p>Uma planilha atual tem 1.048.576&nbsp;linhas. O formato antigo, <code>.xls</code>, para em 65.536. No caso inglês, o arquivo passou do limite e o excedente foi cortado. Um estudo de dois economistas calcula que os 15.841 casos eram de 15% a 20% do total daqueles dias, e que o atraso durou até uma semana. Nenhum programa deu erro. Faltou alguém comparar o número de linhas que saiu com o que entrou.</p>
+<h2 id="gente">A planilha preenchida por gente</h2>
+<p>Quando a origem é uma planilha viva, em que alguém digita todo dia, os erros são outros. Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, Sônia, a analista financeira, registra as devoluções assim. São 87&nbsp;linhas em 2025, na região Serra:</p>
+<div class="tw"><table>
+<tr><th>O que se encontra</th><th>Quanto</th></tr>
+<tr><td><strong>Datas como 13/03/2025</strong></td><td>68&nbsp;linhas</td></tr>
+<tr><td><strong>Datas como 2025-03-13</strong></td><td>10&nbsp;linhas</td></tr>
+<tr><td><strong>Datas como 13/03/25</strong></td><td>9&nbsp;linhas</td></tr>
+<tr><td><strong>Devolução digitada duas vezes</strong></td><td>3&nbsp;linhas a mais</td></tr>
+<tr><td><strong>Ano errado, 2015 em vez de 2025</strong></td><td>1&nbsp;linha</td></tr>
+</table></div>
+<p>Os valores são texto, às vezes com "R$", às vezes sem. Somar a coluna do jeito que ela chega dá R$&nbsp;17.438,82. O total certo é R$&nbsp;48.028,42. Como tratar cada caso está em <a href="../../sql/nulos-e-tipos/">Nulos e tipos</a> e em <a href="../../transformacao/#limpeza">Limpeza</a>.</p>
+<p>Outros vícios não estragam número nenhum e param a carga:</p>
+<ul>
+<li><strong>Cor com significado.</strong> Linha vermelha é "não cobrar". A cor não vai para o CSV.</li>
+<li><strong>Célula mesclada.</strong> O mês aparece uma vez e vale para as 12&nbsp;linhas de baixo. No arquivo, 11 ficam vazias.</li>
+<li><strong>Linha de total no meio.</strong> Ela entra na soma, e o resultado dobra.</li>
+<li><strong>Fórmula que aponta para outra planilha.</strong> Se ela mudou de pasta, o valor é o da última vez que abriu.</li>
+</ul>
+<p>Não é descuido de uma pessoa. Ray Panko, que estuda o assunto desde os anos 1990, reuniu auditorias de planilhas em uso: as feitas com bom método acharam erro em pelo menos 86% delas. Em medições de célula por célula, de 1% a 5% traziam erro. Digitar cansa, e ninguém revisa.</p>
+<h2 id="chegada">Como o arquivo chega</h2>
+<p>O caminho traz a própria coleção de problemas, que não dependem do conteúdo:</p>
+<ul>
+<li><strong>Arquivo pela metade.</strong> A carga abriu o arquivo enquanto ele ainda estava sendo copiado. O combinado comum é enviar com outro nome e renomear no fim, ou mandar por último um arquivo vazio que diz "terminei".</li>
+<li><strong>O nome que mente.</strong> <code>vendas_final_v2 (1).csv</code> não diz de que dia é. Um nome com a data do dado, como <code>2025-07-18.csv</code>, permite achar buraco na sequência.</li>
+<li><strong>Correção silenciosa.</strong> O parceiro corrige e manda de novo com o mesmo nome. Se a carga só olha o nome, a correção é ignorada.</li>
+<li><strong>E-mail de uma pessoa.</strong> O arquivo chega para Tânia. Quando ela sai de férias, a semana não entra.</li>
+</ul>
+<p>Decidir quais arquivos são novos e não carregar duas vezes é o tema de <a href="../../ingestao/ingestao-de-arquivos/">Ingestão de arquivos</a>. Do lado da origem, o que se pode pedir é nome com data, um lugar compartilhado em vez de e-mail e um número de controle: quantas linhas e quanto soma. O número de controle teria evitado o caso inglês.</p>
+<h2 id="melhorar">Melhorar sem tirar a planilha</h2>
+<p>Trocar a planilha por um sistema custa meses e tem a resistência de quem a criou. Dá para resolver a maior parte dos erros em uma tarde, na própria planilha:</p>
+
+<div class="etapa"><h3><ol>
+<li>Uma tabela por aba, uma linha por registro</li>
+</ol></h3>
+<p>Cabeçalho na primeira linha, sem célula mesclada, sem total no meio. Totais e gráficos vão para outra aba, que lê desta.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Regras na célula</li>
+</ol></h3>
+<p>A validação de dados do Excel recusa o que não serve: data só entre 1º de janeiro e hoje, motivo só da lista, valor só número. O erro aparece para quem digita, que é quem sabe corrigir.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>Colunas de código como texto</li>
+</ol></h3>
+<p>CNPJ, número de nota e lote não são números para somar. Formatados como texto, chegam inteiros.</p></div>
+
+<div class="etapa"><h3><ol start="4">
+<li>Uma coluna para cada significado</li>
+</ol></h3>
+<p>A cor vermelha vira a coluna <code>cobrar</code>, com sim ou não.</p></div>
+
+<p>O sinal de que a planilha passou do ponto é outro: duas pessoas editando ao mesmo tempo, dado pessoal circulando por e-mail, ou um processo que para quando o arquivo corrompe. Aí vale um formulário simples ou um cadastro no sistema oficial.</p>
+<div class="nota"><b>Trate quem preenche como colega, e não como fonte de sujeira.</b> A pessoa conhece as exceções que o sistema não previu. Dez minutos ao lado dela explicam mais que uma semana olhando o arquivo. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: as devoluções da Sônia</h2>
+<p>A <a href="../../../aurora/#planilha">planilha de devoluções</a> fica na pasta da rede, e a carga das 2h a lê. Sônia digita às segundas, então o total do mês muda sozinho durante a semana. Há três caminhos:</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>O que resolve</th><th>O que custa</th></tr>
+<tr><td><strong>Limpar na carga</strong></td><td>O número do painel</td><td>Regras de limpeza que crescem a cada surpresa</td></tr>
+<tr><td><strong>Validar na planilha</strong></td><td>A causa dos três formatos e do ano errado</td><td>Uma tarde com Sônia, e refazer se a planilha for trocada</td></tr>
+<tr><td><strong>Registrar no ERP</strong></td><td>O atraso e a digitação dupla</td><td>Projeto com o fornecedor e mudança no recebimento</td></tr>
+</table></div>
+<p>A decisão é fazer os dois primeiros agora, juntos. A validação entra na planilha, com data limitada ao ano corrente e motivo escolhido de uma lista. A carga continua conferindo, porque alguém sempre cola um valor de fora, e colar passa por cima da validação. O que não passa vai para uma <a href="../../qualidade/#quarentena">quarentena</a>, com a linha original, e volta para Sônia numa lista curta.</p>
+<p>O que essa escolha não resolve é o atraso de até uma semana. Ele depende de registrar a devolução quando o caminhão volta, e isso é uma mudança no trabalho de quem recebe a mercadoria. O caso fica anotado para a conversa com Otávio, o diretor financeiro, com o número que o justifica: em junho, as devoluções somaram R$&nbsp;8.876,31.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Arquivos continuam existindo porque funcionam entre pessoas e empresas que não têm mais nada em comum.</li>
+<li>O CSV não diz o separador, o decimal, a data nem a codificação. Combine isso por escrito.</li>
+<li>Abrir e salvar no Excel pode tirar zeros, trocar códigos por datas e cortar números longos.</li>
+<li>Compare a contagem de linhas de quem mandou com a de quem recebeu.</li>
+<li>Validação na própria planilha corrige na hora, com quem sabe a resposta. Mantenha a conferência na carga.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A coluna de CNPJ chegou com 13 dígitos em algumas linhas e 14 em outras. Qual a explicação mais provável?</legend>
+<label><input type="radio" name="e1"><span>Os CNPJs de 13 dígitos são de empresas mais antigas.</span><small>Todo CNPJ tem 14 posições, desde sempre.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Alguém abriu o arquivo numa planilha, e os zeros à esquerda sumiram.</span><small>Basta completar com zero até 14. Peça também que a coluna saia da origem como texto.</small></label>
+<label><input type="radio" name="e1"><span>A codificação do arquivo está errada.</span><small>Codificação estraga letras acentuadas. Dígitos são iguais em todas as tabelas comuns.</small></label>
+<label><input type="radio" name="e1"><span>O separador cortou o primeiro dígito.</span><small>Um separador errado mudaria a coluna inteira, em todas as linhas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O nome "São Brás" aparece como "SÃ£o BrÃ¡s" no banco. O que aconteceu?</legend>
+<label><input type="radio" name="e2"><span>O arquivo foi cortado no meio.</span><small>Um corte faria faltar dados no fim, sem trocar letras.</small></label>
+<label><input type="radio" name="e2"><span>O banco não aceita acentos.</span><small>Se não aceitasse, daria erro ou poria um ponto de interrogação.</small></label>
+<label><input type="radio" name="e2"><span>Alguém digitou errado na origem.</span><small>O mesmo desenho se repete em todos os acentos. Erro de digitação não é tão regular.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O arquivo estava em UTF-8 e foi lido com a tabela antiga do Windows.</span><small>Cada letra acentuada virou duas. Leia de novo com a codificação certa, a partir do arquivo original.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual conferência teria mostrado o corte de linhas no caso inglês?</legend>
+<label><input type="radio" name="e3"><span>Verificar se cada data está no formato certo.</span><small>As linhas que chegaram estavam corretas. O problema eram as que faltavam.</small></label>
+<label><input type="radio" name="e3"><span>Procurar linhas repetidas.</span><small>Não havia repetição.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Comparar o número de linhas enviado pelo laboratório com o número recebido.</span><small>É barata e pega qualquer perda no caminho, por qualquer motivo.</small></label>
+<label><input type="radio" name="e3"><span>Validar as células na planilha de destino.</span><small>A validação só vê o que entrou.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A planilha do parceiro usa linhas vermelhas para "não cobrar". Qual é a melhor saída?</legend>
+<label><input type="radio" name="e4"><span>Ler o arquivo do Excel com um programa que enxerga a cor.</span><small>Funciona até alguém usar um vermelho diferente ou pintar por outro motivo.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Pedir uma coluna <code>cobrar</code>, com sim ou não.</span><small>O significado passa a ser dado. A cor pode continuar, por formatação automática a partir da coluna.</small></label>
+<label><input type="radio" name="e4"><span>Pedir a quem mandou que separe as vermelhas em outro arquivo.</span><small>Dá mais trabalho a cada envio e cria a chance de esquecer uma linha.</small></label>
+<label><input type="radio" name="e4"><span>Ignorar, porque cor não é informação.</span><small>Para quem preenche, é. A cobrança sairia para quem não devia.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Ache os três formatos.</strong> Com o <a href="../../../aurora/#banco">banco da Aurora</a>, conte quantas linhas da tabela <code>planilha_devolucoes</code> usam cada formato de data, sem converter nada. Depois descubra qual linha tem um ano impossível.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>A posição da barra ou do traço basta para separar os três:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  <span class="k">CASE</span>
+    <span class="k">WHEN</span> data <span class="k">LIKE</span> '____-__-__'
+      <span class="k">THEN</span> 'aaaa-mm-dd'
+    <span class="k">WHEN</span> data <span class="k">LIKE</span> '__/__/____'
+      <span class="k">THEN</span> 'dd/mm/aaaa'
+    <span class="k">WHEN</span> data <span class="k">LIKE</span> '__/__/__'
+      <span class="k">THEN</span> 'dd/mm/aa'
+    <span class="k">ELSE</span> 'outro'
+  <span class="k">END</span> <span class="k">AS</span> formato,
+  count(*) <span class="k">AS</span> linhas
+<span class="k">FROM</span> planilha_devolucoes
+<span class="k">GROUP</span> <span class="k">BY</span> formato;</pre>
+
+<p>O resultado é 68, 10 e 9, sem nenhum "outro". O <code>_</code> casa com exatamente uma letra, então o padrão mede também o tamanho. Conferir se existe um "outro" é o que protege a carga no dia em que aparecer um quarto formato.</p>
+<p>O ano impossível está na linha 44, com 16/07/2015. Ela passa no teste de formato. Só uma regra de intervalo, como "entre janeiro de 2025 e hoje", a pega.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O número de controle.</strong> Um parceiro manda um CSV por semana. Você pede que ele inclua um controle, e ele aceita uma linha só, no fim. O que você pede que ela traga? Que erros ela pega e quais não pega?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Três campos bastam: o número de linhas de dados, a soma dos valores e a data a que o arquivo se refere. Por exemplo, <code>FIM;<wbr>12;<wbr>301,<wbr>44;<wbr>2025-07-18</code>.</p>
+<p><strong>Pega:</strong> arquivo cortado (a linha <code>FIM</code> nem existe), linhas perdidas, valor lido com o decimal errado (a soma não bate) e arquivo da semana errada.</p>
+<p><strong>Não pega:</strong> duas notas com valores trocados entre si, a cidade errada, ou um erro que já estava no sistema do parceiro. A soma continua batendo.</p>
+<p>O custo é que a linha extra precisa ser tratada: um leitor distraído a carrega como se fosse uma entrega. Um segundo arquivo só com o controle evita isso, se o parceiro topar.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que planilha do seu trabalho pararia um processo se sumisse hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a escala de entregas, na máquina de uma pessoa, sem cópia. Movê-la para a pasta compartilhada, que tem versões anteriores, leva cinco minutos.</p></details></li>
+<li>Qual coluna do seu dia a dia é um código que alguém trata como número?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o código de barras do produto, com 13 dígitos. Ele cabe nos 15 do Excel, e por isso ninguém notou. O código da caixa, com 14 e zero à esquerda, já chegou errado duas vezes.</p></details></li>
+<li>Se você pudesse pôr uma única validação numa planilha que recebe, qual seria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a lista de motivos de devolução. Hoje há "avaria", "avariado", "quebrou" e "produto amassado", e o relatório por motivo mostra 14&nbsp;linhas para 5 causas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 5, que começa justamente pelos arquivos.</li>
+<li><span class="tp">Artigo</span>Mandhri Abeysooriya e outros, <a href="https://journals.plos.org/ploscompbiol/article?id=10.1371%2Fjournal.pcbi.1008984"><em>Gene name errors: Lessons not learned</em></a> (PLOS Computational Biology, 2021), o levantamento dos 30,9%.</li>
+<li><span class="tp">Artigo</span>Thiemo Fetzer e Thomas Graeber, <a href="https://repec.cepr.org/repec/cpr/ceprdp/DP15494.pdf">estudo sobre a falha no rastreamento de contatos</a> (CEPR, 2020), com o número de casos e a causa.</li>
+<li><span class="tp">Documentação</span>Microsoft, <a href="https://support.microsoft.com/en-us/excel/excel-specifications-and-limits">limites do Excel</a> e <a href="https://techcommunity.microsoft.com/blog/microsoft365insiderblog/control-data-conversions-in-excel-for-windows-and-mac/4215336">conversão automática de dados</a>, com a <a href="https://support.microsoft.com/en-gb/excel/set-automatic-data-conversions">lista de opções</a>.</li>
+<li><span class="tp">Norma</span><a href="https://www.rfc-editor.org/info/rfc4180/">RFC 4180</a>, o mais perto que o CSV chegou de um padrão.</li>
+<li><span class="tp">Artigo</span>Ray Panko, <a href="https://arxiv.org/pdf/0802.3457"><em>What We Know; What We Think</em></a>, um balanço das pesquisas sobre erros em planilhas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os exemplos usam a planilha de devoluções da Aurora (região Serra, 2025), que pode ser baixada. O código foi executado por este site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas de origem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

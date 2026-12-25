@@ -1,5 +1,6 @@
 """Testes do banco de dados da Aurora, a empresa dos exemplos: python -m unittest discover ferramentas"""
 import datetime
+import hashlib
 import html
 import io
 import json
@@ -18,7 +19,8 @@ import construir
 
 MARCO = "BETWEEN '2025-03-01' AND '2025-03-31'"
 PAGINA, YAML = "ferramentas/modelo-aurora.html", "aurora.yaml"
-PAPEL, MATURIDADE, ETL, STREAMING = (f"conteudos/ciclo-de-vida/{aula}/index.html" for aula in ("papel", "maturidade", "etl-e-elt", "batch-e-streaming"))
+AULA = "conteudos/{}/index.html".format
+PAPEL, MATURIDADE, ETL, STREAMING = (AULA(f"ciclo-de-vida/{aula}") for aula in ("papel", "maturidade", "etl-e-elt", "batch-e-streaming"))
 
 # Todo número tirado do banco e citado num texto entra aqui, com {} no lugar dele e a consulta que o calcula.
 # Se os dados mudarem, o teste diz que página precisa de correção.
@@ -46,12 +48,214 @@ NUMEROS_CITADOS = [
     (PAPEL, "R$ {} para o financeiro", f"SELECT financeiro FROM ({aurora.CONTA}) WHERE mes = '2025-03'"),
     (MATURIDADE, "o painel conta {} clientes ativos", f"SELECT painel FROM ({aurora.CLIENTES_ATIVOS})"),
     (MATURIDADE, "conta {}", f"SELECT crm FROM ({aurora.CLIENTES_ATIVOS})"),
+    (AULA("armazenamento"), "nota de R$ {}", "SELECT valor FROM erp_notas_fiscais WHERE nota_id = 51342"),
+    (AULA("armazenamento"), "num total de R$ {}", "SELECT total FROM loja_pedidos WHERE numero = 'W2320'"),
+    (AULA("armazenamento"), "18 caixas a mais, R$ {}", "SELECT 18 * preco_unitario FROM erp_itens_pedido WHERE nota_id = 51342 AND produto_id = 117"),
+    (AULA("armazenamento/disco-e-memoria"), "tem {} linhas para cada nota", "SELECT round(1.0 * (SELECT count(*) FROM erp_itens_pedido) / count(*), 2) FROM erp_notas_fiscais"),
+    (AULA("armazenamento/disco-e-memoria"), "São {} páginas de 4.096 bytes", "SELECT page_count FROM pragma_page_count"),
+    (AULA("armazenamento/disco-e-memoria"), "o resultado é {} bytes", "SELECT page_count * page_size FROM pragma_page_count, pragma_page_size"),
+    (AULA("armazenamento/linha-e-coluna"), "tem {} linhas e 6 colunas", "SELECT count(*) FROM erp_itens_pedido"),
+    (AULA("armazenamento/linha-e-coluna"), "-- {}", "SELECT CAST(sum(quantidade) AS TEXT) FROM erp_itens_pedido"),
+    (AULA("armazenamento/linha-e-coluna"), "só existem {} quantidades diferentes", "SELECT count(DISTINCT quantidade) FROM erp_itens_pedido"),
+    (AULA("armazenamento/formatos-de-arquivo"), "{} dos 120 clientes", "SELECT count(*) FROM erp_clientes WHERE cnpj LIKE '0%'"),
+    (AULA("armazenamento/formatos-de-arquivo"), "no lugar de {}", "SELECT count(*) FROM erp_notas_fiscais"),
+    (AULA("armazenamento/compressao"), "tem {} leituras de dois caminhões", "SELECT count(*) FROM caminhao_leituras"),
+    (AULA("armazenamento/compressao"), "C1 × {} e C2", "SELECT count(*) FROM caminhao_leituras WHERE caminhao = 'C1'"),
+    (AULA("armazenamento/compressao"), "e C2 × {}", "SELECT count(*) FROM caminhao_leituras WHERE caminhao = 'C2'"),
+    (AULA("armazenamento/compressao"), "{} temperaturas diferentes", "SELECT count(DISTINCT temperatura) FROM caminhao_leituras"),
+    (AULA("armazenamento/compressao"), "{} trazem -999", "SELECT count(*) FROM caminhao_leituras WHERE temperatura = -999"),
+    (AULA("armazenamento/particoes-e-ordenacao"), "as mesmas {} notas", f"SELECT count(*) FROM erp_notas_fiscais WHERE emitida_em {MARCO}"),
+    (AULA("armazenamento/particoes-e-ordenacao"), "devolvem R$ {}", f"SELECT round(sum(valor), 2) FROM erp_notas_fiscais WHERE emitida_em {MARCO}"),
+    (AULA("armazenamento/particoes-e-ordenacao"), "Gravamos os {} pedidos", "SELECT count(*) FROM erp_pedidos"),
+    (AULA("armazenamento/particoes-e-ordenacao"), "Só {} das 2.900 notas passam de R$ 4.000", "SELECT count(*) FROM erp_notas_fiscais WHERE valor > 4000"),
+    (AULA("armazenamento/quente-e-frio"), "as {} devoluções", "SELECT count(*) FROM devolucoes"),
+    (AULA("armazenamento/quente-e-frio"), "em até {} dias depois da nota", "SELECT CAST(max(julianday(devolvida_em) - julianday(emitida_em)) AS INTEGER) FROM devolucoes JOIN erp_notas_fiscais USING (nota_id)"),
+    (AULA("armazenamento/escolha-do-armazenamento"), "tem as {} notas", "SELECT count(*) FROM erp_notas_fiscais"),
+    (AULA("ciclo-de-vida"), "num pedido de R$ {}", "SELECT total FROM loja_pedidos WHERE numero = 'W2038'"),
+    (AULA("ciclo-de-vida"), "A nota sai com R$ {}", "SELECT valor FROM erp_notas_fiscais WHERE nota_id = 50172"),
+    (AULA("ciclo-de-vida"), "Voltam 27 caixas, no valor de R$ {}", "SELECT valor FROM devolucoes WHERE nota_id = 50172"),
+    (AULA("ciclo-de-vida/batch-e-streaming"), "Plataforma {} leituras no mesmo minuto", "SELECT count(*) FROM caminhao_leituras WHERE caminhao = 'C2' AND recebida_em LIKE '2025-11-13 14:38%'"),
+    (AULA("ciclo-de-vida/big-data"), "em 3 das {} leituras", "SELECT count(*) FROM caminhao_leituras WHERE caminhao = 'C1'"),
+    (AULA("ciclo-de-vida/big-data"), "caminhão C1 dá −{} °C", "SELECT -round(avg(temperatura), 2) FROM caminhao_leituras WHERE caminhao = 'C1'"),
+    (AULA("ciclo-de-vida/big-data"), "a média sobe para {} °C", "SELECT round(avg(temperatura), 2) FROM caminhao_leituras WHERE caminhao = 'C1' AND temperatura > -999"),
+    (AULA("ciclo-de-vida/etl-e-elt"), "Dos {} pedidos, 124 mudam de dia", "SELECT count(*) FROM loja_pedidos"),
+    (AULA("ciclo-de-vida/etl-e-elt"), "Dos 686 pedidos, {} mudam de dia", "SELECT count(*) FROM loja_pedidos WHERE date(criado_em) <> date(criado_em, '-3 hours')"),
+    (AULA("ciclo-de-vida/etl-e-elt"), "dos dois lados: são {}, entre eles", "SELECT count(*) FROM loja_pedidos WHERE strftime('%Y-%m', criado_em) <> strftime('%Y-%m', criado_em, '-3 hours')"),
+    (AULA("ciclo-de-vida/etl-e-elt"), "os {} pedidos de setembro a dezembro", "SELECT count(*) FROM loja_pedidos WHERE metadata LIKE '%aparelho%'"),
+    (AULA("ciclo-de-vida/maturidade"), "Foram {} falhas", "SELECT count(*) FROM cargas WHERE situacao = 'falhou'"),
+    (AULA("ciclo-de-vida/maturidade"), "Em {} delas", "SELECT count(*) FROM cargas WHERE situacao = 'falhou' AND percebida_por <> 'Nelson'"),
+    (AULA("ciclo-de-vida/maturidade"), "a média geral: {} horas", "SELECT replace(round(avg(julianday(percebida_em) - julianday(comecou_em)) * 24, 1), '.', ',') FROM cargas WHERE situacao = 'falhou'"),
+    (PAPEL, "A diferença é de R$ {}", f"SELECT round(comercial - financeiro, 2) FROM ({aurora.CONTA}) WHERE mes = '2025-03'"),
+    (PAPEL, "R$ {} vêm de pedidos cuja nota saiu em outro mês", f"SELECT round(nota_depois - nota_de_antes, 2) FROM ({aurora.CONTA}) WHERE mes = '2025-03'"),
+    (PAPEL, "R$ {} são devoluções", f"SELECT devolucoes FROM ({aurora.CONTA}) WHERE mes = '2025-03'"),
+    (AULA("arquitetura"), "São R$ {} sem resposta", "SELECT round(sum(p.valor), 2) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.representante_id <> c.representante_id AND p.situacao = 'faturado'"),
+    (AULA("arquitetura"), "Ivone Prado {} R$ 220.541,54", "SELECT count(*) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.representante_id <> c.representante_id AND p.situacao = 'faturado' AND c.representante_id = 21"),
+    (AULA("arquitetura/diagnostico"), "Divida os R$ {} em causas", f"SELECT round(comercial - financeiro, 2) FROM ({aurora.CONTA}) WHERE mes = '2025-06'"),
+    (AULA("arquitetura/diagnostico"), "Nota emitida só em julho − R$ {}", f"SELECT nota_depois FROM ({aurora.CONTA}) WHERE mes = '2025-06'"),
+    (AULA("arquitetura/diagnostico"), "Pedido de maio com nota em junho + R$ {}", f"SELECT nota_de_antes FROM ({aurora.CONTA}) WHERE mes = '2025-06'"),
+    (AULA("arquitetura/diagnostico"), "Devoluções de junho − R$ {}", f"SELECT devolucoes FROM ({aurora.CONTA}) WHERE mes = '2025-06'"),
+    (AULA("arquitetura/diagnostico"), "responde por R$ {}", "SELECT round(sum(valor), 2) FROM devolucoes WHERE devolvida_em LIKE '2025-06%' AND motivo = 'pedido errado'"),
+    (AULA("sql"), 'Faturados de março {} linhas', "SELECT count(*) FROM erp_pedidos WHERE situacao = 'faturado' AND feito_em BETWEEN '2025-03-01' AND '2025-03-31'"),
+    (AULA("sql"), 'Santa Lívia {} 72.860,62', "SELECT round(sum(valor), 2) FROM erp_pedidos JOIN erp_clientes USING (cliente_id) WHERE situacao = 'faturado' AND cidade = 'Santa Lívia' AND feito_em BETWEEN '2025-03-01' AND '2025-03-31'"),
+    (AULA("sql"), 'Total 187.946,16 {}', "SELECT round(sum(valor), 2) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em BETWEEN '2025-03-01' AND '2025-03-31'"),
+    (AULA("sql"), 'São {} linhas para 2.822 pedidos', 'SELECT count(*) FROM erp_pedidos LEFT JOIN erp_notas_fiscais USING (pedido_id)'),
+    (AULA("sql/juncoes"), 'somaram R$ {}', "SELECT round(sum(valor), 2) FROM erp_pedidos WHERE situacao = 'faturado'"),
+    (AULA("sql/juncoes"), 'a soma virou R$ {}', "SELECT round(sum(p.valor), 2) FROM erp_pedidos p JOIN erp_itens_pedido USING (pedido_id) WHERE situacao = 'faturado'"),
+    (AULA("sql/juncoes"), 'São R$ {} em pedidos', 'SELECT round(sum(total), 2) FROM loja_pedidos WHERE numero NOT IN (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL)'),
+    (AULA("sql/juncoes"), 'total mostrado é R$ {}', 'SELECT round(sum(d.valor), 2) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) JOIN erp_itens_pedido i ON i.pedido_id = n.pedido_id AND i.nota_id = n.nota_id'),
+    (AULA("sql/agregacoes"), 'obtém {} clientes', "SELECT sum(n) FROM (SELECT count(DISTINCT cliente_id) AS n FROM erp_pedidos WHERE situacao = 'faturado' GROUP BY substr(feito_em, 1, 7))"),
+    (AULA("sql/agregacoes"), 'a região emitiu {} notas', "SELECT count(*) FROM erp_notas_fiscais WHERE situacao = 'emitida'"),
+    (AULA("sql/agregacoes"), 'Subtotal Congelados NULL {}', "SELECT sum(quantidade * preco_unitario) FROM erp_itens_pedido JOIN erp_pedidos USING (pedido_id) JOIN erp_produtos USING (produto_id) WHERE situacao = 'faturado' AND categoria = 'Congelados'"),
+    (AULA("sql/funcoes-de-janela"), 'suco de uva (R$ {})', "SELECT round(sum(quantidade * preco_unitario), 2) FROM erp_itens_pedido JOIN erp_pedidos USING (pedido_id) JOIN erp_produtos USING (produto_id) WHERE situacao = 'faturado' AND nome LIKE 'Suco de uva%'"),
+    (AULA("sql/funcoes-de-janela"), 'digitadas em dobro, com R$ {}', 'SELECT round(sum(valor), 2) FROM (SELECT valor, row_number() OVER (PARTITION BY pedido_loja ORDER BY pedido_id) AS n FROM erp_pedidos WHERE pedido_loja IS NOT NULL) WHERE n > 1'),
+    (AULA("sql/funcoes-de-janela"), 'em 28 de abril, com R$ {}', "WITH dia AS (SELECT feito_em, sum(valor) AS v FROM erp_pedidos WHERE situacao = 'faturado' GROUP BY 1) SELECT round(sum(v), 2) FROM dia WHERE feito_em BETWEEN date('2025-04-28', '-6 days') AND '2025-04-28'"),
+    (AULA("sql/ctes"), '(R$ {} contra R$ 188', "SELECT round(sum(valor), 2) FROM erp_pedidos WHERE situacao = 'faturado' AND feito_em LIKE '2025-11%'"),
+    (AULA("sql/ctes"), 'o 10170, de R$ {}', 'SELECT valor FROM erp_pedidos WHERE pedido_id = 10170'),
+    (AULA("sql/nulos-e-tipos"), 'recebe R$ {}, sem nenhum aviso', 'SELECT round(sum(valor), 2) FROM planilha_devolucoes'),
+    (AULA("sql/nulos-e-tipos"), 'são R$ {}, que é o valor da tabela', 'SELECT round(sum(valor), 2) FROM devolucoes'),
+    (AULA("sql/nulos-e-tipos"), '688 de {}', 'SELECT count(*) FROM erp_pedidos'),
+    (AULA("sql/nulos-e-tipos"), '{} das 87 linhas acham par', 'SELECT count(*) FROM planilha_devolucoes JOIN erp_notas_fiscais ON nota = CAST(nota_id AS TEXT)'),
+    (AULA("sql/datas-e-fusos"), 'Das 686 compras da loja em 2025, {} mudam de dia', "SELECT sum(date(criado_em) <> date(criado_em, '-3 hours')) FROM loja_pedidos"),
+    (AULA("sql/datas-e-fusos"), 'Cortando em UTC {}', "SELECT round(sum(total), 2) FROM loja_pedidos WHERE criado_em LIKE '2025-03%'"),
+    (AULA("sql/datas-e-fusos"), 'Convertendo antes {}', "SELECT round(sum(total), 2) FROM loja_pedidos WHERE datetime(criado_em, '-3 hours') LIKE '2025-03%'"),
+    (AULA("sql/datas-e-fusos"), 'só {} dos 688 entram no mesmo dia', "SELECT count(*) FROM loja_pedidos JOIN erp_pedidos ON pedido_loja = numero WHERE feito_em = date(criado_em, '-3 hours')"),
+    (AULA("sql/merge"), 'isso aconteceu {} vezes no ano', "SELECT count(*) FROM erp_notas_fiscais WHERE situacao = 'cancelada'"),
+    (AULA("sql/merge"), 'soma R$ {} que não existem', "SELECT round(sum(valor), 2) FROM erp_notas_fiscais WHERE situacao = 'cancelada'"),
+    (AULA("sql/merge"), 'A diferença, de R$ {}', "SELECT round(sum(valor), 2) FROM erp_notas_fiscais WHERE situacao = 'cancelada' AND emitida_em BETWEEN '2025-03-01' AND '2025-03-31'"),
+    (AULA("sql/json"), 'dá R$ {}, quatro vezes o valor certo', 'SELECT round(sum(total), 2) FROM loja_pedidos, json_each(itens)'),
+    (AULA("sql/json"), 'que é R$ {}. Depois de abrir', 'SELECT round(sum(total), 2) FROM loja_pedidos'),
+    (AULA("sql/json"), '{} pedidos pelo celular', "SELECT count(*) FROM loja_pedidos WHERE coalesce(metadata ->> 'dispositivo', metadata ->> 'aparelho') = 'celular'"),
+    (AULA("sql/json"), 'A sobra soma R$ {}', "SELECT round(sum((i.quantidade - (e.value ->> 'quantidade')) * i.preco_unitario), 2) FROM loja_pedidos l, json_each(l.itens) e JOIN erp_pedidos p ON p.pedido_loja = l.numero JOIN erp_itens_pedido i ON i.pedido_id = p.pedido_id AND i.produto_id = e.value ->> 'produto_id'"),
+    (AULA("engenharia-de-software/versionamento"), 'Somava todas as notas R$ {}', "SELECT round(sum(valor), 2) FROM erp_notas_fiscais WHERE emitida_em BETWEEN '2025-03-01' AND '2025-03-31'"),
+    (AULA("engenharia-de-software/versionamento"), 'Tirava as notas canceladas R$ {}', "SELECT round(sum(valor), 2) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em BETWEEN '2025-03-01' AND '2025-03-31'"),
+    (AULA("engenharia-de-software/versionamento"), 'Descontava as devoluções do mês R$ {}', "SELECT round((SELECT sum(valor) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em BETWEEN '2025-03-01' AND '2025-03-31') - (SELECT sum(valor) FROM devolucoes WHERE devolvida_em BETWEEN '2025-03-01' AND '2025-03-31'), 2)"),
+    (AULA("engenharia-de-software/revisao-de-codigo"), 'Somando o ano, são {} dias assim', 'SELECT sum(d) FROM (SELECT CAST(substr(min(devolvida_em), 9, 2) AS INTEGER) - 1 AS d FROM devolucoes GROUP BY substr(devolvida_em, 1, 7))'),
+    (AULA("engenharia-de-software/revisao-de-codigo"), '2025-01 174.052,71 {}', "SELECT round((SELECT sum(valor) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em LIKE '2025-01%') - (SELECT sum(valor) FROM devolucoes WHERE devolvida_em LIKE '2025-01%'), 2)"),
+    (AULA("engenharia-de-software/revisao-de-codigo"), '2025-02 145.310,24 {}', "SELECT round((SELECT sum(valor) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em LIKE '2025-02%') - (SELECT sum(valor) FROM devolucoes WHERE devolvida_em LIKE '2025-02%'), 2)"),
+    (AULA("engenharia-de-software/revisao-de-codigo"), 'Pelo mês em que voltou R$ {}', "SELECT round(sum(valor), 2) FROM devolucoes WHERE devolvida_em LIKE '2025-03%'"),
+    (AULA("engenharia-de-software/revisao-de-codigo"), 'Pelo mês da nota R$ {}', "SELECT round(sum(d.valor), 2) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) WHERE n.emitida_em LIKE '2025-03%'"),
+    (AULA("engenharia-de-software/revisao-de-codigo"), 'Foram {} das 84 no ano', 'SELECT count(*) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) WHERE substr(d.devolvida_em, 1, 7) <> substr(n.emitida_em, 1, 7)'),
+    (AULA("engenharia-de-software/revisao-de-codigo"), 'a consulta devolve {}, e só 97', "SELECT count(cliente_id) FROM erp_pedidos WHERE feito_em LIKE '2025-01%'"),
+    (AULA("engenharia-de-software/revisao-de-codigo"), 'só {} cadastros diferentes fizeram pedido', "SELECT count(DISTINCT cliente_id) FROM erp_pedidos WHERE feito_em LIKE '2025-01%'"),
+    (AULA("engenharia-de-software/python-para-dados"), 'e {} deles perderam o zero da esquerda', "SELECT count(*) FROM erp_clientes WHERE cnpj LIKE '0%'"),
+    (AULA("engenharia-de-software/python-para-dados"), 'A coluna nota_id tem {} linhas sem valor', 'SELECT count(*) FROM erp_itens_pedido WHERE nota_id IS NULL'),
+    (AULA("engenharia-de-software/ambientes-e-dependencias"), '2.3.3 {} °C', "SELECT round(avg(temperatura), 2) FROM caminhao_leituras WHERE caminhao = 'C1' AND temperatura > -999"),
+    (AULA("engenharia-de-software/ambientes-e-dependencias"), 'São 3 de {}.', "SELECT count(*) FROM caminhao_leituras WHERE caminhao = 'C1'"),
+    (AULA("engenharia-de-software/testes"), '{} das 87 linhas foram digitadas no formato americano', "SELECT count(*) FROM planilha_devolucoes WHERE valor NOT LIKE '%,%'"),
+    (AULA("engenharia-de-software/testes"), 'A soma das {} devoluções do ano', 'SELECT count(*) FROM planilha_devolucoes'),
+    (AULA("engenharia-de-software/testes"), 'O certo é R$ {}.', "SELECT round(sum(CAST(CASE WHEN valor LIKE '%,%' THEN replace(replace(replace(replace(valor, 'R$', ''), ' ', ''), '.', ''), ',', '.') ELSE valor END AS REAL)), 2) FROM planilha_devolucoes"),
+    (AULA("engenharia-de-software/testes"), 'deu R$ {}. O certo', "SELECT round(sum(CAST(replace(replace(replace(replace(valor, 'R$', ''), ' ', ''), '.', ''), ',', '.') AS REAL)), 2) FROM planilha_devolucoes"),
+    (AULA("engenharia-de-software/codigo-de-pipeline"), 'A carga das 2h da Aurora falhou {} vezes em 2025', "SELECT count(*) FROM cargas WHERE situacao = 'falhou'"),
+    (AULA("engenharia-de-software/linha-de-comando"), '{} Otávio 13 Sônia', "SELECT count(*) FROM cargas WHERE situacao = 'falhou' AND percebida_por = 'Otávio'"),
+    (AULA("engenharia-de-software/linha-de-comando"), 'São {} pedidos. O cabeçalho', 'SELECT count(*) FROM erp_pedidos'),
+    (AULA("engenharia-de-software/linha-de-comando"), 'São {}. Em SQL, a mesma pergunta', "SELECT count(*) FROM erp_pedidos WHERE canal = 'loja online' AND feito_em LIKE '2025-03%'"),
+    (AULA("engenharia-de-software/linha-de-comando"), 'São {} linhas, com o cabeçalho', 'SELECT count(*) + 1 FROM erp_itens_pedido'),
+    (AULA("arquitetura/requisitos-nao-funcionais"), 'são {} itens em 2.900 notas', 'SELECT count(*) FROM erp_itens_pedido'),
+    (AULA("arquitetura/requisitos-nao-funcionais"), 'rodou bem em {} noites', "SELECT count(*) FROM cargas WHERE situacao = 'ok'"),
+    (AULA("arquitetura/requisitos-nao-funcionais"), 'falharia em {} dessas noites', 'SELECT count(*) FROM cargas WHERE (julianday(terminou_em) - julianday(comecou_em)) * 1440 > (SELECT avg((julianday(terminou_em) - julianday(comecou_em)) * 1440) FROM cargas)'),
+    (AULA("arquitetura/requisitos-nao-funcionais"), 'tem {} pedidos em média', 'SELECT CAST(count(*) / count(DISTINCT feito_em) AS INTEGER) FROM erp_pedidos'),
+    (AULA("arquitetura/requisitos-nao-funcionais"), 'movimentado de 2025 teve {}', 'SELECT max(n) FROM (SELECT count(*) AS n FROM erp_pedidos GROUP BY feito_em)'),
+    (AULA("arquitetura/requisitos-nao-funcionais"), 'falhou em {} dos 261 dias úteis', "SELECT count(*) FROM cargas WHERE situacao = 'falhou' AND strftime('%w', dia) BETWEEN '1' AND '5'"),
+    (AULA("arquitetura/requisitos-nao-funcionais"), 'foram {} de 261 dias úteis', "SELECT count(*) FROM cargas WHERE situacao = 'ok' AND strftime('%w', dia) BETWEEN '1' AND '5'"),
+    (AULA("arquitetura/requisitos-nao-funcionais"), 'de 261 dias úteis, ou {}%', "SELECT replace(printf('%.1f', 100.0 * sum(situacao = 'ok') / count(*)), '.', ',') FROM cargas WHERE strftime('%w', dia) BETWEEN '1' AND '5'"),
+    (AULA("arquitetura/acoplamento"), 'volta a dar {} sem', "SELECT round(sum(valor), 2) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em LIKE '2025-03%'"),
+    (AULA("arquitetura/registro-de-decisoes"), 'Pelo mês da volta R$ {}', "SELECT round(sum(valor), 2) FROM devolucoes WHERE devolvida_em LIKE '2025-03%'"),
+    (AULA("arquitetura/registro-de-decisoes"), 'Pelo mês da nota R$ {}', "SELECT round(sum(d.valor), 2) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) WHERE n.emitida_em LIKE '2025-03%'"),
+    (AULA("arquitetura/registro-de-decisoes"), '{} das 84 devoluções voltaram', 'SELECT count(*) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) WHERE substr(devolvida_em, 1, 7) <> substr(emitida_em, 1, 7)'),
+    (AULA("arquitetura/registro-de-decisoes"), 'Fevereiro Janeiro 1 R$ {}', "SELECT round(sum(d.valor), 2) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) WHERE devolvida_em LIKE '2025-02%' AND substr(emitida_em, 1, 7) < '2025-02'"),
+    (AULA("arquitetura/registro-de-decisoes"), 'Abril Março 1 R$ {}', "SELECT round(sum(d.valor), 2) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) WHERE devolvida_em LIKE '2025-04%' AND substr(emitida_em, 1, 7) < '2025-04'"),
+    (AULA("arquitetura/registro-de-decisoes"), 'Novembro Outubro 1 R$ {}', "SELECT round(sum(d.valor), 2) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) WHERE devolvida_em LIKE '2025-11%' AND substr(emitida_em, 1, 7) < '2025-11'"),
+    (AULA("arquitetura/registro-de-decisoes"), 'Dezembro Novembro 1 R$ {}', "SELECT round(sum(d.valor), 2) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) WHERE devolvida_em LIKE '2025-12%' AND substr(emitida_em, 1, 7) < '2025-12'"),
+    (AULA("arquitetura/migracoes"), 'Março R$ {}', "SELECT round(sum(valor), 2) FROM devolucoes WHERE devolvida_em LIKE '2025-03%'"),
+    (AULA("arquitetura/migracoes"), 'Junho R$ {}', "SELECT round(sum(valor), 2) FROM devolucoes WHERE devolvida_em LIKE '2025-06%'"),
+    (AULA("arquitetura/migracoes"), 'Julho R$ {}', "SELECT round(sum(valor), 2) FROM devolucoes WHERE devolvida_em LIKE '2025-07%'"),
+    (AULA("arquitetura/migracoes"), 'Outubro R$ {}', "SELECT round(sum(valor), 2) FROM devolucoes WHERE devolvida_em LIKE '2025-10%'"),
+    (AULA("arquitetura/migracoes"), 'Março R$ 6.069,80 R$ {}', "SELECT round(sum(CASE WHEN valor LIKE '%,%' THEN replace(replace(replace(valor, 'R$', ''), '.', ''), ',', '.') ELSE valor END + 0.0), 2) FROM planilha_devolucoes WHERE CASE WHEN data LIKE '____-%' THEN substr(data, 1, 7) WHEN length(data) = 10 THEN substr(data, 7) || '-' || substr(data, 4, 2) ELSE '20' || substr(data, 7) || '-' || substr(data, 4, 2) END = '2025-03'"),
+    (AULA("arquitetura/migracoes"), 'Junho R$ 8.876,31 R$ {}', "SELECT round(sum(CASE WHEN valor LIKE '%,%' THEN replace(replace(replace(valor, 'R$', ''), '.', ''), ',', '.') ELSE valor END + 0.0), 2) FROM planilha_devolucoes WHERE CASE WHEN data LIKE '____-%' THEN substr(data, 1, 7) WHEN length(data) = 10 THEN substr(data, 7) || '-' || substr(data, 4, 2) ELSE '20' || substr(data, 7) || '-' || substr(data, 4, 2) END = '2025-06'"),
+    (AULA("arquitetura/migracoes"), 'Julho R$ 5.220,92 R$ {}', "SELECT round(sum(CASE WHEN valor LIKE '%,%' THEN replace(replace(replace(valor, 'R$', ''), '.', ''), ',', '.') ELSE valor END + 0.0), 2) FROM planilha_devolucoes WHERE CASE WHEN data LIKE '____-%' THEN substr(data, 1, 7) WHEN length(data) = 10 THEN substr(data, 7) || '-' || substr(data, 4, 2) ELSE '20' || substr(data, 7) || '-' || substr(data, 4, 2) END = '2025-07'"),
+    (AULA("arquitetura/migracoes"), 'Outubro R$ 567,37 R$ {}', "SELECT round(sum(CASE WHEN valor LIKE '%,%' THEN replace(replace(replace(valor, 'R$', ''), '.', ''), ',', '.') ELSE valor END + 0.0), 2) FROM planilha_devolucoes WHERE CASE WHEN data LIKE '____-%' THEN substr(data, 1, 7) WHEN length(data) = 10 THEN substr(data, 7) || '-' || substr(data, 4, 2) ELSE '20' || substr(data, 7) || '-' || substr(data, 4, 2) END = '2025-10'"),
+    (AULA("sistemas-distribuidos/particionamento"), 'tem {} pedidos da região Serra em 2025', 'SELECT count(*) FROM erp_pedidos'),
+    (AULA("sistemas-distribuidos/particionamento"), 'Número do pedido, por hash {} pedidos', 'SELECT max(n) FROM (SELECT count(*) AS n FROM erp_pedidos GROUP BY maquina(pedido_id, 4))'),
+    (AULA("sistemas-distribuidos/particionamento"), 'Trimestre do pedido {} pedidos', 'SELECT max(n) FROM (SELECT count(*) AS n FROM erp_pedidos GROUP BY (substr(feito_em, 6, 2) - 1) / 3)'),
+    (AULA("sistemas-distribuidos/particionamento"), 'Código do cliente, por hash {} pedidos', 'SELECT max(n) FROM (SELECT count(*) AS n FROM erp_pedidos GROUP BY maquina(cliente_id, 4))'),
+    (AULA("sistemas-distribuidos/particionamento"), 'Cidade, com a maior sozinha numa máquina {} pedidos', 'SELECT max(n) FROM (SELECT count(*) AS n FROM erp_pedidos JOIN erp_clientes USING (cliente_id) GROUP BY cidade)'),
+    (AULA("sistemas-distribuidos/particionamento"), 'o que mais comprou fez {} dos', 'SELECT max(n) FROM (SELECT count(*) AS n FROM erp_pedidos GROUP BY cliente_id)'),
+    (AULA("sistemas-distribuidos/particionamento"), 'com {} pedidos na máquina mais cheia', 'SELECT max(n) FROM (SELECT count(*) AS n FROM erp_pedidos JOIN erp_clientes USING (cliente_id) GROUP BY maquina(cnpj, 4))'),
+    (AULA("sistemas-distribuidos/particionamento"), 'a divisão fica em {}', "SELECT sum(m = 0) || ', ' || sum(m = 1) || ', ' || sum(m = 2) || ' e ' || sum(m = 3) FROM (SELECT maquina(cliente_id, 4) AS m FROM erp_pedidos)"),
+    (AULA("sistemas-distribuidos/particionamento"), 'Por CNPJ, em {}', "SELECT sum(m = 0) || ', ' || sum(m = 1) || ', ' || sum(m = 2) || ' e ' || sum(m = 3) FROM (SELECT maquina(cnpj, 4) AS m FROM erp_pedidos JOIN erp_clientes USING (cliente_id))"),
+    (AULA("sistemas-distribuidos/particionamento"), '# {} 6', 'SELECT sum(maquina(a, 4) <> maquina(z, 4)) FROM (SELECT min(cliente_id) AS a, max(cliente_id) AS z FROM erp_clientes GROUP BY cnpj HAVING count(*) > 1)'),
+    (AULA("sistemas-distribuidos/consistencia"), 'Só a tabela de notas {}', "SELECT count(*) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em <= '2025-04-23'"),
+    (AULA("sistemas-distribuidos/consistencia"), 'Só a tabela de notas 838 R$ {}', "SELECT round(sum(valor), 2) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em <= '2025-04-23'"),
+    (AULA("sistemas-distribuidos/consistencia"), 'Juntando com os pedidos do dia 21 {}', "SELECT count(*) FROM erp_notas_fiscais n JOIN erp_pedidos p USING (pedido_id) WHERE n.situacao = 'emitida' AND n.emitida_em <= '2025-04-23' AND p.feito_em <= '2025-04-21'"),
+    (AULA("sistemas-distribuidos/consistencia"), 'Juntando com os pedidos do dia 21 811 R$ {}', "SELECT round(sum(n.valor), 2) FROM erp_notas_fiscais n JOIN erp_pedidos p USING (pedido_id) WHERE n.situacao = 'emitida' AND n.emitida_em <= '2025-04-23' AND p.feito_em <= '2025-04-21'"),
+    (AULA("sistemas-distribuidos/consistencia"), 'Diferença {}', "SELECT count(*) FROM erp_notas_fiscais n JOIN erp_pedidos p USING (pedido_id) WHERE n.situacao = 'emitida' AND n.emitida_em <= '2025-04-23' AND p.feito_em > '2025-04-21'"),
+    (AULA("sistemas-distribuidos/consistencia"), 'Diferença 27 R$ {}', "SELECT round(sum(n.valor), 2) FROM erp_notas_fiscais n JOIN erp_pedidos p USING (pedido_id) WHERE n.situacao = 'emitida' AND n.emitida_em <= '2025-04-23' AND p.feito_em > '2025-04-21'"),
+    (AULA("sistemas-distribuidos/falhas-e-relogios"), 'Das {} leituras do dia', 'SELECT count(*) FROM caminhao_leituras'),
+    (AULA("sistemas-distribuidos/falhas-e-relogios"), '{} são repetidas', 'SELECT count(*) - count(DISTINCT caminhao || lida_em) FROM caminhao_leituras'),
+    (AULA("sistemas-distribuidos/falhas-e-relogios"), '13:56:10 13:56:12 {} °C', "SELECT replace(printf('%.1f', temperatura), '.', ',') FROM caminhao_leituras WHERE caminhao = 'C2' AND lida_em = '2025-11-13 13:56:10' AND recebida_em = '2025-11-13 13:56:12'"),
+    (AULA("sistemas-distribuidos/falhas-e-relogios"), '13:58:10 14:38:00 {} °C', "SELECT replace(printf('%.1f', temperatura), '.', ',') FROM caminhao_leituras WHERE caminhao = 'C2' AND lida_em = '2025-11-13 13:58:10' AND recebida_em = '2025-11-13 14:38:00'"),
+    (AULA("sistemas-distribuidos/falhas-e-relogios"), '14:16:10 14:38:00 {} °C', "SELECT replace(printf('%.1f', temperatura), '.', ',') FROM caminhao_leituras WHERE caminhao = 'C2' AND lida_em = '2025-11-13 14:16:10' AND recebida_em = '2025-11-13 14:38:00'"),
+    (AULA("sistemas-distribuidos/transacoes-distribuidas"), 'Dos {} pedidos da loja', 'SELECT count(*) FROM loja_pedidos'),
+    (AULA("sistemas-distribuidos/transacoes-distribuidas"), '{} nunca entraram no ERP', 'SELECT count(*) FROM loja_pedidos WHERE numero NOT IN (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL)'),
+    (AULA("sistemas-distribuidos/transacoes-distribuidas"), 'nunca entraram no ERP: R$ {}', 'SELECT round(sum(total), 2) FROM loja_pedidos WHERE numero NOT IN (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL)'),
+    (AULA("sistemas-distribuidos/transacoes-distribuidas"), 'Outros {} entraram duas vezes', 'SELECT count(*) FROM (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL GROUP BY pedido_loja HAVING count(*) = 2)'),
+    (AULA("sistemas-distribuidos/transacoes-distribuidas"), 'as cópias somam R$ {}', 'SELECT round(sum(valor), 2) FROM erp_pedidos p WHERE pedido_loja IS NOT NULL AND pedido_id > (SELECT min(pedido_id) FROM erp_pedidos o WHERE o.pedido_loja = p.pedido_loja)'),
+    (AULA("sistemas-distribuidos/consenso"), 'falhou {} vezes em 2025', "SELECT count(*) FROM cargas WHERE situacao = 'falhou'"),
+    (AULA("sistemas-distribuidos"), '{} pedidos ficaram só na loja', 'SELECT count(*) FROM loja_pedidos WHERE numero NOT IN (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL)'),
+    (AULA("internos-de-bancos/otimizador"), 'com {} linhas, ocupa 40 páginas', 'SELECT count(*) FROM erp_pedidos'),
+    (AULA("internos-de-bancos/otimizador"), 'Cliente 1027 50 {}', 'SELECT count(*) FROM erp_pedidos WHERE cliente_id = 1027'),
+    (AULA("internos-de-bancos/otimizador"), 'Data entre 1º e 31 de março 241 {}', "SELECT count(*) FROM erp_pedidos WHERE feito_em BETWEEN '2025-03-01' AND '2025-03-31'"),
+    (AULA("internos-de-bancos/otimizador"), 'Canal "loja online" e sem representante 168 {}', "SELECT count(*) FROM erp_pedidos WHERE canal = 'loja online' AND representante_id IS NULL"),
+    (AULA("internos-de-bancos/otimizador"), 'Canal "representante" e sem representante 520 {}', "SELECT count(*) FROM erp_pedidos WHERE canal = 'representante' AND representante_id IS NULL"),
+    (AULA("internos-de-bancos/otimizador"), '"representante" em {}% das linhas', "SELECT replace(printf('%.1f', 100.0 * sum(canal = 'representante') / count(*)), '.', ',') FROM erp_pedidos"),
+    (AULA("internos-de-bancos/otimizador"), '"loja online" em {}%.', "SELECT replace(printf('%.1f', 100.0 * sum(canal = 'loja online') / count(*)), '.', ',') FROM erp_pedidos"),
+    (AULA("internos-de-bancos/otimizador"), 'lê os {} clientes e busca os pedidos', 'SELECT count(*) FROM erp_clientes'),
+    (AULA("internos-de-bancos/otimizador"), 'linhas, com {} por cliente em média', 'SELECT CAST(round(1.0 * count(*) / count(DISTINCT cliente_id)) AS INT) FROM erp_pedidos'),
+    (AULA("geracao/apis"), 'recebeu {} pedidos num ano', 'SELECT count(*) FROM loja_pedidos'),
+    (AULA("geracao/apis"), 'na região Serra, {} pedidos nunca foram digitados', 'SELECT count(*) FROM loja_pedidos l LEFT JOIN erp_pedidos e ON e.pedido_loja = l.numero WHERE e.pedido_id IS NULL'),
+    (AULA("geracao/apis"), 'nunca foram digitados e {} entraram duas vezes', 'SELECT count(*) FROM (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL GROUP BY pedido_loja HAVING count(*) > 1)'),
+    (AULA("geracao/bancos-transacionais"), 'leia os {} itens de pedido', 'SELECT count(*) FROM erp_itens_pedido'),
+    (AULA("geracao/arquivos-e-planilhas"), '{} dos 120 CNPJs começam com zero', "SELECT count(*) FROM erp_clientes WHERE cnpj LIKE '0%'"),
+    (AULA("geracao/arquivos-e-planilhas"), 'São {} linhas em 2025', 'SELECT count(*) FROM planilha_devolucoes'),
+    (AULA("geracao/arquivos-e-planilhas"), 'Datas como 13/03/2025 {} linhas', "SELECT count(*) FROM planilha_devolucoes WHERE data LIKE '__/__/____'"),
+    (AULA("geracao/arquivos-e-planilhas"), 'Datas como 2025-03-13 {} linhas', "SELECT count(*) FROM planilha_devolucoes WHERE data LIKE '____-__-__'"),
+    (AULA("geracao/arquivos-e-planilhas"), 'Datas como 13/03/25 {} linhas', "SELECT count(*) FROM planilha_devolucoes WHERE data LIKE '__/__/__'"),
+    (AULA("geracao/arquivos-e-planilhas"), 'do jeito que ela chega dá R$ {}', 'SELECT sum(valor) FROM planilha_devolucoes'),
+    (AULA("geracao/arquivos-e-planilhas"), 'O total certo é R$ {}', 'SELECT sum(valor) FROM devolucoes'),
+    (AULA("geracao/arquivos-e-planilhas"), 'em junho, as devoluções somaram R$ {}', "SELECT sum(valor) FROM devolucoes WHERE devolvida_em BETWEEN '2025-06-01' AND '2025-06-30'"),
+    (AULA("geracao/eventos-e-logs"), 'total de R$ {} Loja online', "SELECT total FROM loja_pedidos WHERE numero = 'W2038'"),
+    (AULA("geracao/eventos-e-logs"), 'A nota saiu, com R$ {}', "SELECT n.valor FROM erp_notas_fiscais n JOIN erp_pedidos p USING (pedido_id) WHERE p.pedido_loja = 'W2038'"),
+    (AULA("geracao/eventos-e-logs"), '27 caixas voltaram, R$ {}', "SELECT d.valor FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id) JOIN erp_pedidos p USING (pedido_id) WHERE p.pedido_loja = 'W2038'"),
+    (AULA("geracao/sistemas-de-terceiros"), 'o CRM tem {} cadastros', 'SELECT count(*) FROM crm_clientes'),
+    (AULA("geracao/sistemas-de-terceiros"), 'cadastros, e {} estão sem CNPJ', 'SELECT count(*) FROM crm_clientes WHERE cnpj IS NULL'),
+    (AULA("geracao/sistemas-de-terceiros"), 'O CRM diz {} clientes ativos', "SELECT count(*) FROM crm_clientes WHERE status = 'ativo'"),
+    (AULA("geracao/sensores"), 'das {} linhas do dia', 'SELECT count(*) FROM caminhao_leituras'),
+    (AULA("geracao/sensores"), 'linhas do dia, {} são cópias', 'SELECT count(*) - (SELECT count(*) FROM (SELECT DISTINCT caminhao, lida_em FROM caminhao_leituras)) FROM caminhao_leituras'),
+    (AULA("geracao/sensores"), 'naquele dia vai de {} para', "SELECT replace(printf('%.2f', avg(temperatura)), '.', ',') FROM caminhao_leituras WHERE caminhao = 'C1' AND temperatura > -90"),
+    (AULA("geracao/sensores"), 'chegou a {}.', "SELECT cast(max(temperatura) AS int) FROM caminhao_leituras WHERE caminhao = 'C2'"),
+    (AULA("geracao/sensores"), 'O dia inteiro {} graus', "SELECT replace(printf('%.2f', avg(t)), '.', ',') FROM (SELECT DISTINCT lida_em, temperatura AS t FROM caminhao_leituras WHERE caminhao = 'C2')"),
+    (AULA("geracao/sensores"), 'Das 14h às 15h {} graus', "SELECT replace(printf('%.2f', avg(t)), '.', ',') FROM (SELECT DISTINCT lida_em, temperatura AS t FROM caminhao_leituras WHERE caminhao = 'C2' AND lida_em >= '2025-11-13 14:00' AND lida_em < '2025-11-13 15:00')"),
+    (AULA("ingestao/completa-e-incremental"), 'na região Serra, {} das 2.900 notas foram canceladas', "SELECT count(*) FROM erp_notas_fiscais WHERE situacao = 'cancelada'"),
+    (AULA("ingestao/completa-e-incremental"), 'O maior intervalo é de {} dias, em 84 devoluções', 'SELECT CAST(max(julianday(d.devolvida_em) - julianday(n.emitida_em)) AS INTEGER) FROM devolucoes d JOIN erp_notas_fiscais n USING (nota_id)'),
+    (AULA("ingestao/extracao-de-apis"), 'As simulações usam os {} pedidos da loja', 'SELECT count(*) FROM loja_pedidos'),
+    (AULA("ingestao/extracao-de-apis"), 'na região Serra, {} nunca foram digitados', 'SELECT count(*) FROM loja_pedidos l LEFT JOIN erp_pedidos e ON e.pedido_loja = l.numero WHERE e.pedido_id IS NULL'),
+    (AULA("ingestao/ingestao-de-eventos"), 'há {} leituras recebidas', 'SELECT count(*) FROM caminhao_leituras'),
+    (AULA("ingestao/ingestao-de-eventos"), 'recebidas e {} diferentes', 'SELECT count(*) FROM (SELECT DISTINCT caminhao, lida_em FROM caminhao_leituras)'),
+    (AULA("ingestao"), 'Em 2025, falhou {} vezes', "SELECT count(*) FROM cargas WHERE situacao = 'falhou'"),
+    (AULA("formatos-de-tabela/tabela-sobre-arquivos"), 'São {} notas canceladas, espalhadas por dez meses', "SELECT count(*) FROM erp_notas_fiscais WHERE situacao = 'cancelada'"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'a versão 11 soma R$ {}, e a 12', "SELECT sum(valor) FROM erp_notas_fiscais"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'sem as canceladas, R$ {}. A diferença', "SELECT sum(valor) FROM erp_notas_fiscais WHERE situacao = 'emitida'"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'A diferença, R$ {}, é exatamente', "SELECT sum(valor) FROM erp_notas_fiscais WHERE situacao = 'cancelada'"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'R$ {} antes e R$ 179.317,24 agora', "SELECT sum(valor) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%'"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'com R$ {} em cancelamentos no meio', "SELECT sum(valor) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%' AND situacao = 'cancelada'"),
+    (AULA("formatos-de-tabela/evolucao-da-tabela"), 'mas é o do semestre inteiro, com {} notas', "SELECT replace(printf('%,d', count(*)), ',', '.') FROM erp_notas_fiscais WHERE emitida_em < '2025-07'"),
+    (AULA("formatos-de-tabela/evolucao-da-tabela"), 'notas para achar {}. A regra nova', "SELECT count(*) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%'"),
 ]
 
 
 def em_portugues(numero):
-    """1234 vira 1.234, e 1234.5 vira 1.234,50."""
-    return (f"{numero:_.2f}" if isinstance(numero, float) else f"{numero:_}").replace(".", ",").replace("_", ".")
+    """1234 vira 1.234, e 1234.5 vira 1.234,50. Texto fica como está."""
+    return numero if isinstance(numero, str) else (f"{numero:_.2f}" if isinstance(numero, float) else f"{numero:_}").replace(".", ",").replace("_", ".")
 
 
 def so_texto(arquivo):
@@ -81,6 +285,11 @@ def digitos_do_cnpj(base):
     return base[12:]
 
 
+def maquina(chave, quantas):
+    """A função da aula de particionamento. As consultas de NUMEROS_CITADOS podem usar maquina(chave, quantas)."""
+    return int(hashlib.md5(str(chave).encode()).hexdigest(), 16) % quantas
+
+
 class ComBanco(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -89,6 +298,7 @@ class ComBanco(unittest.TestCase):
         cls.arquivos = aurora.arquivos()
         (cls.pasta / "aurora.db").write_bytes(cls.arquivos["aurora.db"])
         cls.banco = sqlite3.connect(cls.pasta / "aurora.db")
+        cls.banco.create_function("maquina", 2, maquina)
         cls.addClassCleanup(cls.banco.close)
 
     def linhas(self, sql):
@@ -329,6 +539,34 @@ class Banco(ComBanco):
 
 class Textos(ComBanco):
     """O que a página e as aulas dizem sobre a Aurora precisa bater com o banco."""
+
+    def test_contas_do_frete_saem_dos_arquivos_da_transportadora(self):
+        entregas = {}
+        with zipfile.ZipFile(io.BytesIO(self.arquivos["aurora-csv.zip"])) as pacote:
+            nomes = [n for n in pacote.namelist() if n.startswith("frete/")]
+            for nome in nomes:
+                cabecalho, *linhas = pacote.read(nome).decode("utf-8").splitlines()
+                for linha in linhas:  # o valor é sempre a última coluna, com ponto na primeira versão e vírgula nas outras
+                    entregas.setdefault(cabecalho, []).append(linha.replace(";", ",", linha.count(";") - 1).split(";" if ";" in linha else ","))
+        versoes = [[float(e[-1].replace(",", ".")) for e in lista] for lista in entregas.values()]
+        primeira, *_ = versoes
+        com_barra = [e for lista in list(entregas.values())[1:] for e in lista]
+        dias = [next(p for campo in e[:-1] for p in campo.split(",") if "/" in p) for e in com_barra]
+        self.assertEqual([len(v) for v in versoes], [277, 168, 146])
+        self.assertEqual(sum(d[:2] != d[3:5] and int(d[:2]) <= 12 for d in dias), 98)
+        texto = so_texto(AULA("armazenamento/formatos-de-arquivo"))
+        for trecho in (f"São {sum(map(len, versoes))} entregas e R$ {em_portugues(round(sum(map(sum, versoes)), 2))}", f"soma R$ {em_portugues(round(sum(primeira), 2))}",
+                       f"aproveitou {len(primeira)} das 591 entregas", f"Das {len(dias)} entregas", "98 viram outro dia se lidas como mês/dia", f"Foram {len(nomes)} arquivos em 2025"):
+            self.assertIn(trecho, texto)
+        total, depois = sum(map(sum, versoes)), [v for versao in versoes[1:] for v in versao]
+        with zipfile.ZipFile(io.BytesIO(self.arquivos["aurora-csv.zip"])) as pacote:  # os quatro arquivos que chegaram em julho
+            julho = [float(l.split(";")[-1].replace(",", ".")) for n in nomes if n.startswith("frete/2025-07") for l in pacote.read(n).decode("utf-8").splitlines()[1:]]
+        for aula, trecho in (("erros-e-logs", f"Na tabela {len(primeira)} R$ {em_portugues(round(sum(primeira), 2))}"),
+                             ("erros-e-logs", f"Perdido sem aviso {len(depois)} R$ {em_portugues(round(sum(depois), 2))}"),
+                             ("erros-e-logs", f"{len(julho)} entregas e R$ {em_portugues(round(sum(julho), 2))}"),
+                             ("codigo-de-pipeline", f"São {len(nomes)} arquivos, {sum(map(len, versoes))} entregas e R$ {em_portugues(round(total, 2))}"),
+                             ("python-para-dados", f"R$ {em_portugues(round(total, 2))} em {sum(map(len, versoes))} entregas")):
+            self.assertIn(trecho, so_texto(AULA(f"engenharia-de-software/{aula}")))
 
     def test_numeros_citados_saem_do_banco(self):
         for arquivo, trecho, consulta in NUMEROS_CITADOS:

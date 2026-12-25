@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versionamento</title>
+<meta name="description" content="O que o Git guarda, como escrever um histórico útil, trabalhar em ramos, voltar atrás com segurança e o que nunca deve entrar no repositório.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tres-versoes">Três versões</a></li>
+    <li><a href="#commit">O que o Git guarda</a></li>
+    <li><a href="#historico">Histórico útil</a></li>
+    <li><a href="#ramos">Ramos</a></li>
+    <li><a href="#voltar">Voltar atrás</a></li>
+    <li><a href="#fora">O que fica de fora</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · versionamento</div>
+<h1>Versionamento</h1>
+<p class="lead">O faturamento de março apareceu como R$&nbsp;187.781,50 na segunda, R$&nbsp;179.317,24 na quinta e R$&nbsp;173.247,44 na semana seguinte. Os dados não mudaram. Mudou a consulta, três vezes, num arquivo que já se chamava <code>faturamento_<wbr>final_<wbr>v2_<wbr>novo.<wbr>sql</code>. Esta aula mostra como guardar o histórico do código para que a pergunta "o que mudou, quem mudou e por quê?" tenha resposta em um comando.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tres-versoes">Três versões da mesma consulta</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. A consulta que soma o faturamento passou por três versões, e cada uma dá um número para março de 2025 na região Serra:</p>
+<div class="tw"><table>
+<tr><th>Versão</th><th>O que ela fazia</th><th>Março</th></tr>
+<tr><td><strong>1</strong></td><td>Somava todas as notas</td><td>R$&nbsp;187.781,50</td></tr>
+<tr><td><strong>2</strong></td><td>Tirava as notas canceladas</td><td>R$&nbsp;179.317,24</td></tr>
+<tr><td><strong>3</strong></td><td>Descontava as devoluções do mês</td><td>R$&nbsp;173.247,44</td></tr>
+</table></div>
+<p>As três foram feitas de boa-fé, e a terceira é a que o financeiro usa. O problema aparece quando alguém abre um relatório antigo e pergunta por que ele não bate com o novo. Sem histórico, a resposta depende da memória de quem mexeu.</p>
+<p>Copiar o arquivo com outro nome guarda as versões, mas não guarda a ordem, o motivo nem o autor. Um <strong>sistema de controle de versão</strong> (version control) guarda tudo isso. O mais usado é o <strong>Git</strong>, e o resto da aula é sobre ele.</p>
+<p>Em dados, a necessidade é maior do que parece. O número de um painel depende do dado e do código. Para refazer um resultado de seis meses atrás, você precisa dos dois como eram naquele dia.</p>
+<h2 id="commit">O que o Git guarda</h2>
+<div class="def">Um <strong>commit</strong> é uma foto de todos os arquivos do projeto num momento, com autor, data, uma mensagem e o endereço do commit anterior.</div>
+
+<p>O endereço, ou <strong>hash</strong>, é calculado a partir do conteúdo. Se uma letra mudar, o hash muda. Por isso ninguém altera o passado sem que apareça.</p>
+<p>O <strong>repositório</strong> é a pasta do projeto com esse histórico dentro, numa subpasta <code>.git</code>. Ele fica inteiro na sua máquina. O GitHub e o GitLab guardam uma cópia para a equipe, e o Git funciona sem eles.</p>
+<p>Entre editar um arquivo e gravar um commit existe uma parada, que confunde quem está começando:</p>
+<figure class="fig" aria-label="Um arquivo passa da pasta de trabalho para a área de preparo com git add e para o repositório com git commit">
+<div class="fluxo"><div class="caixa"><b>Pasta de trabalho</b>você edita</div><div class="caixa ambar" data-passo="git add"><b>Área de preparo</b>o que vai no próximo commit</div><div class="caixa verde" data-passo="git commit"><b>Repositório</b>histórico gravado</div></div>
+<figcaption>A área de preparo (staging area) deixa escolher o que entra em cada commit.</figcaption>
+</figure>
+
+<p>Com ela, você separa a correção da consulta e a mudança no LEIAME em dois commits, mesmo tendo editado os dois arquivos na mesma tarde.</p>
+<p>Antes de gravar, <code>git diff</code> mostra o que mudou. Foi assim da versão 1 para a 2:</p>
+<pre class="trace">   sum(valor) AS faturado
+ FROM erp_notas_fiscais
++WHERE situacao = 'emitida'
+ GROUP BY mes;</pre>
+
+<p>A linha com <code>+</code> entrou. Uma linha retirada apareceria com <code>-</code>. Leia sempre o <code>diff</code> antes do commit: é a hora mais barata de achar um filtro apagado sem querer.</p>
+<h2 id="historico">Um histórico que responde perguntas</h2>
+<p>O Git guarda o que você der a ele. Um histórico com "ajustes", "ajustes 2" e "agora vai" tem todas as versões e nenhuma explicação. Este é o da consulta de faturamento:</p>
+<pre class="trace">$ git log --oneline faturamento.sql
+69f9353 Desconta as devoluções do mês
+        em que voltaram
+572b605 Tira as notas canceladas da soma
+81253ec Soma as notas por mês</pre>
+
+<p>Quem lê entende a história do número sem abrir o arquivo. Dois hábitos levam a isso:</p>
+<ul>
+<li><strong>Uma mudança por commit.</strong> Corrigir o filtro e renomear dez colunas são dois commits. Se a correção estiver errada, dá para desfazer só ela.</li>
+<li><strong>A mensagem diz o efeito e o motivo.</strong> O <code>diff</code> já mostra o que mudou no código. A mensagem conta o que ele não mostra: "Desconta as devoluções do mês em que voltaram, como o financeiro faz no fechamento".</li>
+</ul>
+<p>O livro <em>Pro Git</em> recomenda uma primeira linha curta, de até uns 50 caracteres, uma linha em branco e, se precisar, o texto maior abaixo.</p>
+<p>Três comandos tiram valor disso:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Comando</th></tr>
+<tr><td><strong>O que mudou neste arquivo, e quando?</strong></td><td><code>git log -p arquivo</code></td></tr>
+<tr><td><strong>Quem escreveu esta linha, e em que commit?</strong></td><td><code>git blame arquivo</code></td></tr>
+<tr><td><strong>Quando esta palavra entrou ou saiu?</strong></td><td><code>git log -S palavra</code></td></tr>
+</table></div>
+<h3>Refazer um número antigo</h3>
+<p>O histórico também serve para voltar no tempo sem mexer em nada. Alguém traz o relatório impresso em 10 de fevereiro e pergunta de onde saiu o número. Qual versão valia naquele dia?</p>
+<pre class="trace">$ git log --before=2026-02-10 \
+    --oneline -1 faturamento.sql
+572b605 Tira as notas canceladas da soma</pre>
+
+<p>Com o código do commit em mãos, <code>git show</code> mostra o arquivo como ele era, e dá para rodá-lo de novo:</p>
+<pre class="trace">git show 572b605:faturamento.sql</pre>
+
+<p>Se a conta não der o número impresso, o código já não é suspeito. Foi o dado que mudou depois, e a conversa segue por outro caminho. Para essa segunda metade, é preciso ter guardado o dado daquele dia, assunto de <a href="../../formatos-de-tabela/versoes-da-tabela/">Versões da tabela</a>.</p>
+<h2 id="ramos">Ramos: mexer sem atrapalhar</h2>
+<div class="def">Um <strong>ramo</strong> (branch) é uma linha de trabalho separada. Por dentro, é só um nome que aponta para um commit, por isso criar um é instantâneo.</div>
+
+<p>A equipe combina que o ramo principal, <code>main</code>, está sempre pronto para uso. Quem vai mudar alguma coisa cria um ramo, trabalha nele e depois <strong>junta</strong> (merge).</p>
+<figure class="fig quadros" aria-label="Um ramo é criado, recebe um commit e volta para o principal">
+<div class="palco">
+<div><p class="raia">1. O ponto de partida</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>main</b>572b605 Tira as canceladas</div></div>
+
+<p>O ramo principal aponta para o último commit.</p></div>
+<div><p class="raia">2. Um ramo novo</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>572b605</b>Tira as canceladas</div><div class="caixa verde"><b>main</b>aponta para 572b605</div><div class="caixa ambar"><b>devolucoes</b>aponta para 572b605</div></div>
+
+<p><code>git switch -c devolucoes</code> cria o ramo. Nada foi copiado: os dois nomes apontam para o mesmo commit.</p></div>
+<div><p class="raia">3. Cada um segue</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>572b605</b>Tira as canceladas</div><div class="caixa verde"><b>main</b>ff0c416 Explica como rodar</div><div class="caixa ambar"><b>devolucoes</b>69f9353 Desconta devoluções</div></div>
+
+<p>O painel continua usando a consulta de <code>main</code>. O trabalho no ramo não aparece para ninguém.</p></div>
+<div><p class="raia">4. A junção</p>
+<div class="leque junta" style="--n:2"><div class="caixa verde"><b>ff0c416</b>main</div><div class="caixa ambar"><b>69f9353</b>devolucoes</div><div class="caixa destaque"><b>fd8655e</b>Junta o desconto das devoluções</div></div>
+
+<p><code>git merge devolucoes</code> cria um commit com os dois lados. Agora <code>main</code> tem tudo.</p></div>
+</div>
+<figcaption>Os códigos e as datas são os do nosso repositório de teste. No seu, serão outros.</figcaption>
+</figure>
+
+<p>Se os dois lados mexerem no <strong>mesmo trecho</strong>, o Git para e avisa que há um <strong>conflito</strong>. Ele escreve as duas versões no arquivo e espera alguém decidir:</p>
+<pre class="trace">FROM erp_notas_fiscais
+&lt;&lt;&lt;&lt;&lt;&lt;&lt; HEAD
+WHERE situacao IN ('emitida', 'paga')
+=======
+WHERE situacao &lt;&gt; 'cancelada'
+&gt;&gt;&gt;&gt;&gt;&gt;&gt; canceladas
+GROUP BY mes;</pre>
+
+<p>A parte de cima é a do ramo em que você está, e a de baixo é a que está chegando. Resolver é deixar o texto certo, apagar as três linhas de marcação, <code>git add</code> e <code>git commit</code>. Leia os dois lados antes. Neste exemplo, as duas pessoas concordam sobre as canceladas e discordam sobre o que fazer com uma situação nova que aparecer no ERP. Escolher "o meu" sem olhar esconderia essa pergunta.</p>
+<h3>A cópia da equipe</h3>
+<p>O repositório da equipe, no GitHub ou em outro servidor, é só mais uma cópia. <code>git pull</code> traz o que os outros fizeram, e <code>git push</code> manda o que você fez. A rotina de uma mudança cabe em sete linhas:</p>
+<pre class="trace">git switch main
+git pull
+git switch -c ajusta-devolucoes
+<span class="c"># edite e confira com git diff</span>
+git add faturamento.sql
+git commit -m "Desconta devoluções"
+git push -u origin ajusta-devolucoes</pre>
+
+<p>O <code>git pull</code> no começo evita trabalhar sobre uma versão velha. Depois do <code>push</code>, o ramo aparece no site, e outra pessoa pode ler a proposta antes da junção.</p>
+<p>Quanto mais tempo um ramo vive, mais conflitos ele acumula. A pesquisa DORA, que acompanha equipes de software há mais de dez anos, associa bom desempenho a no máximo três ramos ativos e a juntar no principal pelo menos uma vez por dia. Para uma equipe de dados pequena, uma meta realista é o ramo durar dias, e não semanas. <em>(a segunda parte é opinião deste site)</em></p>
+<h2 id="voltar">Voltar atrás</h2>
+<p>O comando certo depende de onde a mudança está:</p>
+<div class="tw"><table>
+<tr><th>Onde está a mudança</th><th>Comando</th><th>O que acontece</th></tr>
+<tr><td><strong>Só na pasta</strong></td><td><code>git restore arquivo</code></td><td>Volta ao último commit. O que foi editado se perde</td></tr>
+<tr><td><strong>Preparada, sem commit</strong></td><td><code>git restore --staged arquivo</code></td><td>Sai da área de preparo, e a edição continua</td></tr>
+<tr><td><strong>Em commit já enviado</strong></td><td><code>git revert &lt;<wbr>hash&gt;</code></td><td>Cria um commit que desfaz o outro</td></tr>
+<tr><td><strong>Em commit só seu</strong></td><td><code>git reset</code></td><td>Move o ramo para trás. Reescreve o histórico</td></tr>
+</table></div>
+<p>A diferença entre os dois últimos é a que mais causa acidente. <code>revert</code> acrescenta: o erro e o conserto ficam no histórico, e ninguém precisa fazer nada. <code>reset</code> reescreve: quem já tinha baixado aqueles commits fica com um histórico diferente do seu. <strong>No que já foi enviado, use <code>revert</code>.</strong></p>
+<p>Desfazer o código não desfaz o dado. Se a consulta errada já gravou uma tabela, é preciso refazer a tabela, assunto de <a href="../../orquestracao/#reprocessamento">Reprocessamento</a>.</p>
+<h2 id="fora">O que não entra no repositório</h2>
+<p>O histórico guarda tudo, para sempre, e vai inteiro para a máquina de cada pessoa. Isso é ótimo para código e ruim para três coisas:</p>
+
+<div class="sinais">
+<div class="bom"><b>Entra</b>Consultas SQL, código, configuração sem segredo, testes, instruções e um arquivo pequeno de exemplo, com dados inventados.</div>
+<div class="ruim"><b>Fica de fora</b>Dados de verdade, senhas e chaves, arquivos gerados pela máquina, ambientes virtuais e resultados de execução.</div>
+</div>
+
+<p><strong>Dados.</strong> O Git foi feito para texto pequeno. O GitHub avisa acima de 50 MiB por arquivo e recusa acima de 100 MiB. Pior que o tamanho é o conteúdo: uma lista de clientes num commit continua no histórico mesmo depois de apagada do projeto.</p>
+<p><strong>Segredos.</strong> Senha de banco e chave de API ficam fora do código, assunto de <a href="../../seguranca/#identidade-e-segredos">Identidades e segredos</a>. Se uma entrar por engano, apagar num commit novo não resolve. A orientação do GitHub é <strong>trocar o segredo primeiro</strong>. Reescrever o histórico vem depois, se ainda fizer sentido, porque a cópia antiga pode estar em clones, bifurcações e páginas em cache.</p>
+<p><strong>O que é gerado.</strong> Um caderno (notebook) grava as saídas junto do código, e o <code>diff</code> vira uma parede de números. Limpe as saídas antes do commit.</p>
+<p>O arquivo <code>.gitignore</code> diz ao Git o que ignorar:</p>
+<pre class="trace">.env
+.venv/
+*.db
+*.parquet
+dados/</pre>
+
+<p>Ele só vale para arquivos que ainda não entraram. Crie-o no primeiro commit do projeto.</p>
+<h2 id="aurora">Na Aurora: as consultas do painel</h2>
+<p>Suponha que as consultas do painel de vendas e do fechamento estejam em três lugares: dentro do arquivo do painel, numa pasta do servidor de que Nelson cuida, junto com o ERP, e no computador de quem montou a última versão. Quando o <a href="../../../aurora/#faturamento">faturamento não bate</a>, a conversa começa por descobrir qual consulta cada um usou.</p>
+<p>O caminho escolhido para começar:</p>
+<ol>
+<li>Um repositório só, <code>aurora-dados</code>, com uma pasta por assunto. Dividir em vários é fácil depois e atrapalha agora.</li>
+<li>O primeiro commit leva as consultas <strong>como estão hoje</strong>, com os defeitos. Assim fica registrado de onde saiu cada número que já foi publicado.</li>
+<li>O painel passa a ler uma <em>view</em> do banco, e o texto da <em>view</em> mora no repositório. O arquivo do painel é binário, e o Git não consegue mostrar o que mudou dentro dele.</li>
+<li>Toda mudança na regra do faturamento leva na mensagem o valor de março antes e depois.</li>
+</ol>
+<p>O custo é de uns dois dias para reunir e conferir as consultas, mais o hábito. Quem conhece SQL e nunca usou Git precisa de companhia nas primeiras semanas. O ganho aparece na primeira vez em que Otávio, da diretoria financeira, perguntar por que março mudou. A resposta é a lista de três linhas que está lá em cima, com data e motivo.</p>
+<p>O que ainda falta: ninguém confere a mudança antes de ela valer. É o assunto da próxima aula, <a href="../revisao-de-codigo/">Revisão de código</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um commit é uma foto do projeto com autor, data e motivo. O histórico responde o que mudou e por quê.</li>
+<li>Faça uma mudança por commit e escreva o efeito dela na mensagem.</li>
+<li>Trabalhe em ramos curtos. Conflito é o Git pedindo uma decisão.</li>
+<li>No que já foi enviado, desfaça com <code>revert</code>.</li>
+<li>Dado de verdade, senha e arquivo gerado ficam fora. Segredo que vazou tem de ser trocado.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Você corrigiu uma consulta e, no mesmo dia, renomeou várias colunas. Como gravar isso?</legend>
+<label><input type="radio" name="e1"><span>Num commit só, porque foi tudo no mesmo dia</span><small>Se a correção precisar ser desfeita, a renomeação vai junto.</small></label>
+<label><input type="radio" name="e1"><span>Num commit por arquivo</span><small>O arquivo não é a unidade. Uma mudança pode tocar dois arquivos, e um arquivo pode ter duas mudanças.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Em dois commits, um para a correção e outro para os nomes</span><small>Cada um pode ser lido, revisado e desfeito sozinho. A área de preparo existe para isso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma senha do banco entrou num commit que já foi enviado ao GitHub. O que fazer primeiro?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Trocar a senha no banco</span><small>A cópia antiga pode estar em clones, bifurcações e cache. Com a senha trocada, ela não abre mais nada.</small></label>
+<label><input type="radio" name="e2"><span>Apagar a linha e fazer um commit novo</span><small>O commit anterior continua no histórico, com a senha legível.</small></label>
+<label><input type="radio" name="e2"><span>Reescrever o histórico com <code>git reset</code></span><small>Muda o seu histórico e não alcança as cópias dos outros. Pode ser feito depois, nunca no lugar da troca.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O commit <code>572b605</code> já foi enviado, a equipe já baixou, e ele estava errado. Qual comando usar?</legend>
+<label><input type="radio" name="e3"><span><code>git reset --hard</code> para o commit anterior</span><small>Reescreve o histórico que os outros já têm. O próximo envio deles vai trazer o erro de volta.</small></label>
+<label class="certa"><input type="radio" name="e3"><span><code>git revert 572b605</code></span><small>Cria um commit que desfaz aquele. O histórico continua igual para todo mundo.</small></label>
+<label><input type="radio" name="e3"><span><code>git restore faturamento.<wbr>sql</code></span><small>Desfaz só o que ainda não foi gravado num commit.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que o arquivo <code>clientes.csv</code>, com nome e telefone, não deve ir para o repositório nem por um dia?</legend>
+<label><input type="radio" name="e4"><span>Porque o Git não aceita arquivos CSV</span><small>Aceita qualquer arquivo. O problema está no conteúdo.</small></label>
+<label><input type="radio" name="e4"><span>Porque ele deixaria os comandos lentos</span><small>Só se for muito grande. Mesmo um arquivo pequeno seria um problema.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque ele continua no histórico depois de apagado</span><small>Quem clonar o projeto recebe o arquivo junto. Dado pessoal precisa poder ser apagado de verdade.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A versão que mudou o número.</strong> Crie um repositório e grave três commits com três versões de <code>faturamento.sql</code>: somando todas as notas de <code>erp_notas_fiscais</code>, só as emitidas, e as emitidas menos as devoluções. Rode cada versão no <a href="../../../aurora/#banco">banco da Aurora</a> para março. Depois, usando só o Git, volte à versão 2 sem apagar a 3 do histórico.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">git init aurora-dados
+cd aurora-dados
+<span class="c"># escreva a versão 1 e grave</span>
+git add faturamento.sql
+git commit -m "Soma as notas por mês"
+<span class="c"># repita para as versões 2 e 3</span>
+git log --oneline</pre>
+
+<p>Os valores de março são R$&nbsp;187.781,50, R$&nbsp;179.317,24 e R$&nbsp;173.247,44.</p>
+<p>Para voltar à versão 2 mantendo o registro da 3:</p>
+<pre class="trace">git revert &lt;hash da versão 3&gt;</pre>
+
+<p>O <code>git log</code> passa a ter quatro commits, e o arquivo volta a ser o da versão 2. Para <strong>olhar</strong> a versão antiga sem mudar nada, use <code>git show &lt;<wbr>hash&gt;:faturamento.<wbr>sql</code>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se alguém perguntar hoje por que um número do seu relatório mudou em setembro, quanto tempo você leva para responder?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta passa por procurar em e-mails e pastas, comece pondo as consultas desse relatório num repositório. Não precisa esperar um projeto maior. Meia hora hoje poupa a tarde em que a pergunta chegar.</p></details></li>
+<li>Que código da sua área só existe na máquina de uma pessoa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Costuma ser a macro, o caderno de análise ou a consulta agendada que ninguém lembra. O teste é imaginar que o computador dela não ligou hoje. O que parar de funcionar vai primeiro para o repositório.</p></details></li>
+<li>O que aconteceria se alguém clonasse agora todos os repositórios da sua equipe?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A pessoa levaria também tudo o que já passou por eles. Procure senhas com <code>git log -S senha</code> e arquivos de dados com <code>git log --stat</code>. Se achar algum segredo, troque-o hoje.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://git-scm.com/book/pt-br/v2"><em>Pro Git</em></a>, de Scott Chacon e Ben Straub (2ª ed.), grátis e em português. Capítulos 1 a 3: os três estados, gravar mudanças, desfazer e ramos. A sugestão de tamanho da mensagem está no capítulo 5.</li>
+<li><span class="tp">Livro</span><em>The Pragmatic Programmer</em>, de David Thomas e Andrew Hunt (2ª ed., 2019), tópico 19, <em>Version Control</em>. Defende versionar tudo o que o projeto precisa, não só o código.</li>
+<li><span class="tp">Curso</span>MIT, <em>Missing Semester</em>: <a href="https://missing.csail.mit.edu/2026/version-control/">Version Control and Git</a>, que explica o Git pelo modelo de dados.</li>
+<li><span class="tp">Pesquisa</span>DORA: <a href="https://dora.dev/capabilities/trunk-based-development/">desenvolvimento com ramos curtos</a>, com as metas de ramos ativos e de frequência de junção.</li>
+<li><span class="tp">Documentação</span>GitHub: <a href="https://docs.github.com/en/repositories/working-with-files/managing-large-files/about-large-files-on-github">arquivos grandes</a> e <a href="https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository">remover dado sensível de um repositório</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os comandos e as saídas foram executados por este site com Git 2.43, num repositório de teste. Os valores de faturamento foram calculados no banco da Aurora. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Engenharia de software</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

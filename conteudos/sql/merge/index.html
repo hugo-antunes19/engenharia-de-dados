@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inserir, atualizar e MERGE</title>
+<meta name="description" content="Quatro jeitos de gravar numa tabela que já existe, o que cada um faz quando a carga roda duas vezes e os cinco erros mais comuns do MERGE.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#exigencias">O que a carga aguenta</a></li>
+    <li><a href="#jeitos">Quatro jeitos de gravar</a></li>
+    <li><a href="#merge">Como o MERGE decide</a></li>
+    <li><a href="#armadilhas">Cinco armadilhas</a></li>
+    <li><a href="#custo">Quanto custa mudar uma linha</a></li>
+    <li><a href="#aurora">Na Aurora: quatro tabelas, três jeitos</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL · inserir, atualizar e MERGE</div>
+<h1>Inserir, atualizar e MERGE</h1>
+<p class="lead">Em 31 de março de 2025, a <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, emitiu a nota 50641, de R$&nbsp;540,35. A nota foi cancelada, e no dia seguinte saiu outra no lugar, a 50647, com o mesmo valor. Quem copia do ERP só as notas novas fica com as duas como venda. Na região Serra, isso aconteceu 38 vezes no ano e soma R$&nbsp;36.627,89 que não existem. Esta aula mostra como gravar numa tabela que já tem dados sem duplicar, sem perder e podendo rodar de novo.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="exigencias">O que a carga precisa aguentar</h2>
+<p>Na primeira noite, copiar uma tabela é fácil: basta <code>CREATE TABLE ... AS SELECT</code>. A partir da segunda, o destino já tem linhas, e quatro situações vão acontecer mais cedo ou mais tarde:</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Exemplo</th><th>O que um <code>INSERT</code> simples faz</th></tr>
+<tr><td><strong>A carga roda de novo</strong></td><td>Falhou às 2h, e alguém reiniciou às 9h</td><td>Grava as mesmas linhas outra vez</td></tr>
+<tr><td><strong>A linha muda depois</strong></td><td>A nota é cancelada no dia seguinte</td><td>Deixa a cópia com o valor antigo</td></tr>
+<tr><td><strong>A linha chega atrasada</strong></td><td>O pedido de sexta só aparece na segunda</td><td>Ignora, se o filtro pega só o dia de ontem</td></tr>
+<tr><td><strong>A linha some</strong></td><td>Alguém apaga um lançamento errado</td><td>Guarda para sempre o que foi apagado</td></tr>
+</table></div>
+<p>A primeira situação é rotina. <a href="../../../aurora/#madrugada">A carga das 2h da Aurora falhou 54 vezes em 2025</a>, e depois de cada falha alguém precisa decidir se pode rodar de novo. Uma carga que deixa o mesmo resultado rodando uma ou dez vezes é chamada de <a href="../../../glossario/#idempotencia">idempotente</a>. Com ela, a resposta é sempre sim.</p>
+<p>Antes de escrever na tabela definitiva, vale receber o que veio numa tabela à parte, a <a href="../../../glossario/#staging-area">área de preparação</a> (<em>staging</em>). Nesta aula ela se chama <code>chegou</code>. Ali dá para contar, conferir e tirar repetidas sem que ninguém esteja lendo, e repetir a gravação sem consultar a origem outra vez.</p>
+<h2 id="jeitos">Quatro jeitos de gravar</h2>
+<p><strong>Acrescentar</strong> (<em>append</em>). Um <code>INSERT</code> com o que chegou, e nada mais. É o mais rápido e serve para o que nunca muda, como as leituras de temperatura de um caminhão. Para poder rodar de novo, cada linha leva o número da carga, e a repetição começa apagando as linhas daquele número.</p>
+<p><strong>Trocar tudo</strong> (<em>truncate and reload</em>). Apaga a tabela e grava a lista completa. Toda mudança da origem aparece, inclusive a exclusão. Funciona enquanto a tabela é pequena e a origem ainda tem tudo.</p>
+<p><strong>Trocar um pedaço.</strong> Apaga um período e grava o mesmo período:</p>
+<pre class="trace"><span class="k">BEGIN</span>;
+
+<span class="k">DELETE</span> <span class="k">FROM</span> notas
+<span class="k">WHERE</span> emitida_em &gt;= '2025-03-01';
+
+<span class="k">INSERT</span> <span class="k">INTO</span> notas
+<span class="k">SELECT</span> *
+<span class="k">FROM</span> chegou
+<span class="k">WHERE</span> emitida_em &gt;= '2025-03-01';
+
+<span class="k">COMMIT</span>;</pre>
+
+<p>O <code>BEGIN</code> e o <code>COMMIT</code> formam uma <strong>transação</strong>: quem consulta no meio do caminho vê a tabela antiga ou espera, conforme o banco, e uma falha no segundo comando desfaz o primeiro. Sem eles, uma queda entre os dois deixa a tabela sem março. Os dois filtros também precisam ser iguais ao que foi buscado. Se <code>chegou</code> só tem dados a partir do dia 10, apagar desde o dia 1º joga nove dias fora.</p>
+<p><strong>Juntar linha a linha</strong> (<em>upsert</em>, de <em>update</em> com <em>insert</em>). Para cada linha que chegou, atualiza se a chave já existe e insere se não existe. É o trabalho do <code>MERGE</code>, assunto da próxima seção.</p>
+<div class="tw"><table>
+<tr><th>Jeito</th><th>Pode rodar de novo?</th><th>Vê o que mudou?</th><th>Vê o que sumiu?</th></tr>
+<tr><td><strong>Acrescentar</strong></td><td>Só com número de carga</td><td>Não</td><td>Não</td></tr>
+<tr><td><strong>Trocar tudo</strong></td><td>Sim</td><td>Sim</td><td>Sim</td></tr>
+<tr><td><strong>Trocar um pedaço</strong></td><td>Sim</td><td>No pedaço</td><td>No pedaço</td></tr>
+<tr><td><code>MERGE</code></td><td>Sim, com chave única</td><td>Se a origem mandar</td><td>Só com uma regra a mais</td></tr>
+</table></div>
+<p>O livro <em>Data Engineering Design Patterns</em> trata os dois do meio como sobrescrita (<em>overwrite</em>) e o último como <em>merger</em>, no capítulo sobre idempotência. Os três resolvem a repetição da carga. A diferença está no que precisam da origem: a lista inteira, um período inteiro ou uma chave confiável.</p>
+<h2 id="merge">Como o MERGE decide</h2>
+<p>O <code>MERGE</code> faz uma <a href="../juncoes/">junção</a> entre o destino e o que chegou, e diz o que fazer com cada caso:</p>
+<pre class="trace"><span class="k">MERGE</span> <span class="k">INTO</span> notas <span class="k">AS</span> d
+<span class="k">USING</span> chegou <span class="k">AS</span> c
+  <span class="k">ON</span> d.nota_id = c.nota_id
+<span class="k">WHEN</span> <span class="k">MATCHED</span> <span class="k">THEN</span> <span class="k">UPDATE</span> <span class="k">SET</span>
+  situacao = c.situacao,
+  valor = c.valor
+<span class="k">WHEN</span> <span class="k">NOT</span> <span class="k">MATCHED</span> <span class="k">THEN</span> <span class="k">INSERT</span>
+  (nota_id, situacao, valor)
+  <span class="k">VALUES</span>
+  (c.nota_id, c.situacao, c.valor);</pre>
+
+<figure class="fig quadros" aria-label="A carga de 1º de abril passo a passo, com as notas 50640, 50641 e 50647">
+<div class="palco">
+<div><p class="raia">1. O destino antes da carga</p>
+<div class="tw"><table>
+<tr><th>Nota</th><th>Situação</th><th>Valor</th></tr>
+<tr><td><strong>50640</strong></td><td>emitida</td><td>372,00</td></tr>
+<tr><td><strong>50641</strong></td><td>emitida</td><td>540,35</td></tr>
+</table></div>
+<p>Faturado: R$&nbsp;912,35.</p></div>
+<div><p class="raia">2. O que chegou</p>
+<div class="tw"><table>
+<tr><th>Nota</th><th>Situação</th><th>Valor</th></tr>
+<tr><td><strong>50641</strong></td><td>cancelada</td><td>540,35</td></tr>
+<tr><td><strong>50647</strong></td><td>emitida</td><td>540,35</td></tr>
+</table></div>
+<p>Uma nota que mudou e uma nota nova.</p></div>
+<div><p class="raia">3. 50641: a chave já existe</p>
+<div class="tw"><table>
+<tr><th>Nota</th><th>Situação</th><th>Valor</th></tr>
+<tr><td><strong>50640</strong></td><td>emitida</td><td>372,00</td></tr>
+<tr><td><strong>50641</strong></td><td><strong>cancelada</strong></td><td><strong>540,35</strong></td></tr>
+</table></div>
+<p><code>WHEN MATCHED</code>: atualiza a linha que estava lá.</p></div>
+<div><p class="raia">4. 50647: a chave é nova</p>
+<div class="tw"><table>
+<tr><th>Nota</th><th>Situação</th><th>Valor</th></tr>
+<tr><td><strong>50640</strong></td><td>emitida</td><td>372,00</td></tr>
+<tr><td><strong>50641</strong></td><td>cancelada</td><td>540,35</td></tr>
+<tr><td><strong>50647</strong></td><td><strong>emitida</strong></td><td><strong>540,35</strong></td></tr>
+</table></div>
+<p><code>WHEN NOT MATCHED</code>: insere. Faturado: R$&nbsp;912,35, porque a venda é a mesma.</p></div>
+<div><p class="raia">5. Rodando a mesma carga de novo</p>
+<div class="tw"><table>
+<tr><th>Nota</th><th>Situação</th><th>Valor</th></tr>
+<tr><td><strong>50640</strong></td><td>emitida</td><td>372,00</td></tr>
+<tr><td><strong>50641</strong></td><td>cancelada</td><td>540,35</td></tr>
+<tr><td><strong>50647</strong></td><td>emitida</td><td>540,35</td></tr>
+</table></div>
+<p>As duas chaves já existem, e a atualização grava os mesmos valores. Nada muda.</p></div>
+<div><p class="raia">6. Se a carga só acrescentasse</p>
+<div class="tw"><table>
+<tr><th>Nota</th><th>Situação</th><th>Valor</th></tr>
+<tr><td><strong>50640</strong></td><td>emitida</td><td>372,00</td></tr>
+<tr><td><strong>50641</strong></td><td>emitida</td><td>540,35</td></tr>
+<tr><td><strong>50647</strong></td><td>emitida</td><td>540,35</td></tr>
+</table></div>
+<p>Faturado: R$&nbsp;1.452,70. A mesma venda entrou duas vezes.</p></div>
+</div>
+<figcaption>Notas do banco para baixar. O destino mostra só três colunas.</figcaption>
+</figure>
+
+<p>O SQLite não tem <code>MERGE</code>. Nele e no PostgreSQL existe uma forma mais curta, presa ao <code>INSERT</code>:</p>
+<pre class="trace"><span class="k">INSERT</span> <span class="k">INTO</span> notas
+  (nota_id, situacao, valor)
+<span class="k">SELECT</span> nota_id, situacao, valor
+<span class="k">FROM</span> chegou
+<span class="k">WHERE</span> true
+<span class="k">ON</span> <span class="k">CONFLICT</span> (nota_id) <span class="k">DO</span> <span class="k">UPDATE</span> <span class="k">SET</span>
+  situacao = excluded.situacao,
+  valor = excluded.valor;</pre>
+
+<p><code>excluded</code> é a linha que tentou entrar. O <code>WHERE true</code> parece inútil, e a documentação do SQLite pede que ele esteja ali para o <code>ON</code> não ser lido como parte de uma junção. Esse comando exige que <code>nota_id</code> seja chave primária ou tenha um índice único.</p>
+<p>O PostgreSQL ganhou o <code>MERGE</code> na versão 15, de 2022, e manteve os dois. Num banco de aplicação, com muita gente gravando ao mesmo tempo, o <code>ON CONFLICT</code> é o mais seguro: se outra transação inserir a mesma chave naquele instante, ele atualiza, enquanto o <code>MERGE</code> para com erro de chave repetida.</p>
+<h2 id="armadilhas">Onde o MERGE erra</h2>
+<h3>A mesma chave duas vezes na origem</h3>
+<p>A nota 50641 pode chegar em duas linhas, uma dizendo "emitida" e outra dizendo "cancelada". Cada banco reage de um jeito:</p>
+<div class="tw"><table>
+<tr><th>Banco</th><th>O que faz</th></tr>
+<tr><td><strong>PostgreSQL e BigQuery</strong></td><td>Param com erro</td></tr>
+<tr><td><strong>Snowflake</strong></td><td>Para com erro, na configuração padrão</td></tr>
+<tr><td><strong>SQLite, com <code>ON CONFLICT</code></strong></td><td>Fica com a última linha que leu</td></tr>
+<tr><td><strong>DuckDB 2.0.1</strong></td><td>Aceita, e o valor final pode variar</td></tr>
+</table></div>
+<p>O erro é a melhor das respostas, porque obriga alguém a decidir. Escolha uma linha por chave antes do <code>MERGE</code>, com <a href="../funcoes-de-janela/#posicao"><code>row_number()</code></a> e uma regra escrita, como "vale a alteração mais recente".</p>
+<h3>A chave nula</h3>
+<p><code>NULL = NULL</code> <a href="../nulos-e-tipos/">não é verdadeiro</a>, então uma linha sem chave nunca encontra par e entra de novo a cada carga. No nosso teste, três execuções deixaram três cópias. Mande essas linhas para conferência antes de gravar.</p>
+<h3>A chave que só existe no papel</h3>
+<p>Snowflake e BigQuery deixam declarar <code>PRIMARY KEY</code> e avisam na documentação que não conferem. Se o destino já tem a chave repetida, o <code>MERGE</code> atualiza as duas linhas e a duplicata continua. Depois de cada carga, conte as chaves que aparecem mais de uma vez. O resultado esperado é zero.</p>
+<h3>O antigo por cima do novo</h3>
+<p>Alguém reprocessa na sexta o arquivo de segunda, e o <code>MERGE</code> obedece. Compare as datas antes de atualizar:</p>
+<pre class="trace"><span class="k">WHEN</span> <span class="k">MATCHED</span>
+  <span class="k">AND</span> c.alterado_em &gt; d.alterado_em
+<span class="k">THEN</span> <span class="k">UPDATE</span> <span class="k">SET</span>
+  situacao = c.situacao,
+  alterado_em = c.alterado_em</pre>
+
+<p>Isso exige que a origem informe quando a linha mudou. Muitos sistemas não informam, ou só registram algumas alterações.</p>
+<h3>O que sumiu da origem</h3>
+<p>O <code>MERGE</code> só enxerga o que chegou. Alguns bancos aceitam a cláusula <code>WHEN NOT MATCHED BY SOURCE THEN DELETE</code>, que apaga do destino o que não veio. Ela só está certa quando a origem mandou <strong>tudo</strong>. Com o lote de duas notas do passo a passo, a cláusula apagou a 50640, que não tinha nada de errado. Uma saída mais prudente é marcar a linha com uma data em <code>removida_em</code>, a chamada exclusão lógica (<em>soft delete</em>), e filtrar nas consultas.</p>
+<h2 id="custo">Quanto custa mudar uma linha</h2>
+<p>Num banco de aplicação, atualizar uma linha mexe numa página de poucos KB. Num warehouse ou num lakehouse, as linhas ficam em <a href="../../armazenamento/linha-e-coluna/">arquivos por coluna</a> que não são alterados depois de gravados. Mudar uma linha significa regravar o arquivo inteiro ou anotar, em outro lugar, que aquela linha não vale mais. O segundo jeito grava rápido e cobra na leitura. Esse é um assunto de <a href="../../formatos-de-tabela/">Formatos de tabela</a>.</p>
+<p>Daí saem três cuidados:</p>
+<ul>
+<li><strong>Gravar em lote.</strong> Mil <code>MERGE</code> de uma linha podem regravar mil arquivos. Um <code>MERGE</code> de mil linhas regrava os arquivos em que elas estão.</li>
+<li><strong>Limitar o destino.</strong> Sem ajuda, o banco procura a chave na tabela inteira. No BigQuery, repetir no <code>ON</code> o filtro da coluna de partição, para os dois lados, pode evitar a leitura do resto. Já a cláusula <code>WHEN NOT MATCHED BY SOURCE</code>, sem filtro, lê tudo.</li>
+<li><strong>Não atualizar o que não mudou.</strong> Compare os valores na condição. Reescrever uma linha com o mesmo conteúdo custa igual.</li>
+</ul>
+<div class="nota"><b>Vale começar pelo <code>MERGE</code>?</b> Raramente. Ele depende de chave única, de data de alteração e de uma origem que diga o que foi apagado. Trocar um pedaço depende de um filtro. Enquanto a troca couber no tempo disponível, ela dá menos trabalho e erra menos. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: quatro tabelas, três jeitos</h2>
+<p>A carga atual copia tudo do ERP e troca a tabela dos relatórios toda noite. Funciona, mas <a href="../../../aurora/#erp-travado">pesa no banco que grava os pedidos</a>. Na plataforma nova, cada tabela ganha um jeito conforme o que pode acontecer com ela:</p>
+<div class="tw"><table>
+<tr><th>Tabela</th><th>O que pode mudar</th><th>Escolha</th></tr>
+<tr><td><strong>Notas fiscais</strong></td><td>A nota é cancelada dias depois</td><td>Trocar os últimos 30&nbsp;dias, toda noite</td></tr>
+<tr><td><strong>Clientes e produtos</strong></td><td>Qualquer linha, a qualquer hora</td><td>Trocar tudo, guardando antes a cópia da noite</td></tr>
+<tr><td><strong>Pedidos da loja</strong></td><td>A agência manda só o que mudou</td><td><code>MERGE</code> pela coluna <code>numero</code></td></tr>
+<tr><td><strong>Planilha de devoluções</strong></td><td>Sônia corrige linhas antigas</td><td>Trocar tudo, uma vez por semana</td></tr>
+</table></div>
+<p><strong>Por que 30&nbsp;dias para as notas?</strong> Nos dados da Serra, a nota que substitui a cancelada saiu no máximo três dias depois. Só que a lei permite mais. A regra nacional dá 24&nbsp;horas para cancelar, e os estados aceitam pedidos fora do prazo: em São Paulo, até 480&nbsp;horas, ou 20&nbsp;dias. Trinta dias cobrem isso com folga e, na empresa inteira, são cerca de 40&nbsp;mil notas por noite, um volume pequeno. O que acontecer depois da janela fica de fora. Por isso, uma vez por mês, a carga troca o ano inteiro e compara os totais. Se algum mês fechado mudar, Nelson, que cuida do ERP, recebe a diferença.</p>
+<p><strong>Por que não um <code>MERGE</code> na planilha?</strong> Porque falta a chave. O número da linha parece servir, até alguém mexer na ordem. Suponha que Sônia, do financeiro, apague a linha 12, que está repetida. Todas as de baixo sobem uma posição, e um <code>MERGE</code> pela linha grava cada devolução por cima da vizinha. Na nossa simulação, 74&nbsp;linhas trocaram de conteúdo, e a última devolução, de R$&nbsp;280,32, ficou em dobro, porque a antiga linha 88 sobrou. A contagem continuou em 87, igual à de antes. <a href="../../../aurora/#planilha">A planilha inteira</a> tem dezenas de linhas, e trocar tudo leva um instante.</p>
+<p>O custo da decisão é ter três comportamentos para explicar. Cada carga leva no começo do código uma frase com o jeito escolhido e o motivo, para que ninguém "melhore" a da planilha com um <code>MERGE</code> daqui a um ano.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Toda carga vai rodar duas vezes algum dia. Escreva para que a segunda não mude o resultado.</li>
+<li>Acrescentar serve para o que nunca muda. Trocar tudo e trocar um pedaço são simples e pegam mudanças e exclusões.</li>
+<li>Apagar e inserir ficam na mesma transação, com o mesmo filtro.</li>
+<li>O <code>MERGE</code> precisa de uma chave única, preenchida e estável nos dois lados.</li>
+<li>Repetida na origem, chave nula, chave não conferida, versão antiga e linha apagada são os cinco erros a prever.</li>
+<li>Escolha o tamanho do pedaço pelo tempo em que a linha ainda pode mudar, que costuma vir de uma regra do negócio.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A carga da noite só faz <code>INSERT</code>, sem transação. Ela caiu depois de gravar metade das notas, e alguém rodou tudo de novo. Como fica a tabela?</legend>
+<label><input type="radio" name="e1"><span>Certa, porque a segunda execução completa o que faltava</span><small>A segunda execução não sabe o que a primeira gravou. Ela insere tudo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Com metade das notas em dobro</span><small>A primeira metade entrou nas duas vezes. Numa transação, a queda teria desfeito essa metade, e a nova tentativa começaria do zero.</small></label>
+<label><input type="radio" name="e1"><span>Vazia, porque a queda desfaz tudo</span><small>Só com transação. Sem ela, o que foi gravado continua gravado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um <code>MERGE</code> no BigQuery parou: mais de uma linha da origem corresponde à mesma linha do destino. O que fazer?</legend>
+<label><input type="radio" name="e2"><span>Pôr um <code>DISTINCT</code> na origem</span><small>Só resolve se as linhas forem idênticas. Se uma diz "emitida" e a outra, "cancelada", as duas continuam lá.</small></label>
+<label><input type="radio" name="e2"><span>Trocar o <code>MERGE</code> por um <code>INSERT</code></span><small>O erro desaparece, e as duas versões entram na tabela.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Escolher uma linha por chave antes do <code>MERGE</code>, com uma regra escrita</span><small>A alteração mais recente, por exemplo, com <code>row_number()</code>. O banco parou porque não tinha como escolher.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um cadastro tem 5&nbsp;mil clientes. A origem manda a lista completa toda noite, e clientes podem ser apagados nela. Qual é a carga mais simples que acerta?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Trocar tudo, dentro de uma transação</span><small>São poucas linhas, a lista vem completa, e a exclusão aparece sozinha.</small></label>
+<label><input type="radio" name="e3"><span><code>MERGE</code> com atualização e inserção</span><small>Os clientes apagados na origem continuariam na cópia.</small></label>
+<label><input type="radio" name="e3"><span>Acrescentar a lista com a data do dia</span><small>É um bom jeito de guardar história. Só que cada cliente passa a ter uma linha por noite, e toda consulta precisa escolher a mais recente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O arquivo de segunda foi reprocessado na sexta, e os preços voltaram ao que eram na segunda. Que mudança no <code>MERGE</code> evitaria isso?</legend>
+<label><input type="radio" name="e4"><span><code>WHEN NOT MATCHED BY SOURCE THEN DELETE</code></span><small>Essa cláusula apaga o que não veio. Ela não olha datas.</small></label>
+<label><input type="radio" name="e4"><span>Uma chave primária na tabela de preços</span><small>A chave impede duas linhas para o mesmo produto. Aqui há uma só, com o valor velho.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Atualizar só se a data de alteração da linha que chega for maior que a gravada</span><small>A versão de segunda perde a comparação e é ignorada.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Trocar o pedaço certo.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, crie uma cópia que nunca soube dos cancelamentos, como faria uma carga que só acrescenta. Depois troque o pedaço de março pelas notas de hoje do ERP. Quanto muda o total de março? E o de janeiro, ficou certo?</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> copia <span class="k">AS</span>
+<span class="k">SELECT</span>
+  nota_id,
+  emitida_em,
+  'emitida' <span class="k">AS</span> situacao,
+  valor
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> emitida_em &lt; '2025-04-01';</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">BEGIN</span>;
+
+<span class="k">DELETE</span> <span class="k">FROM</span> copia
+<span class="k">WHERE</span> emitida_em &gt;= '2025-03-01';
+
+<span class="k">INSERT</span> <span class="k">INTO</span> copia
+<span class="k">SELECT</span>
+  nota_id, emitida_em, situacao, valor
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> emitida_em &gt;= '2025-03-01'
+  <span class="k">AND</span> emitida_em &lt; '2025-04-01';
+
+<span class="k">COMMIT</span>;
+
+<span class="k">SELECT</span>
+  substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+  round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> copia
+<span class="k">WHERE</span> situacao = 'emitida'
+<span class="k">GROUP</span> <span class="k">BY</span> mes;</pre>
+
+<p>Março cai de R$&nbsp;187.781,50 para R$&nbsp;179.317,24. A diferença, de R$&nbsp;8.464,26, são as nove notas canceladas do mês.</p>
+<p>Janeiro continua errado. A nota 50210, de R$&nbsp;274, foi cancelada, mas é de 31 de janeiro e ficou fora do pedaço trocado: a cópia diz R$&nbsp;174.326,71, e o certo é R$&nbsp;174.052,71. A janela só corrige o que alcança.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A chave da planilha.</strong> Suponha que a troca completa da planilha de devoluções não seja mais possível e você precise de um <code>MERGE</code>. Que colunas formariam a chave? O que você perguntaria a Sônia antes?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Número da nota, já limpo, com a data da devolução é um bom começo. Em 2025, nenhuma nota teve mais de uma devolução na tabela conferida, então até o número sozinho serviria para esse ano.</p>
+<p>A pergunta para Sônia é se a mesma nota pode ter duas devoluções, no mesmo dia ou em dias diferentes. Se puder, a chave precisa do produto, e a planilha não tem essa coluna. As três linhas repetidas mostram o risco: elas têm nota, data, valor e motivo iguais, e só Sônia sabe se foram duas devoluções ou uma digitada duas vezes.</p>
+<p>A solução que dura é dar um número a cada devolução no momento em que ela é registrada. Isso muda o trabalho de quem digita, e por isso começa com uma conversa.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se a carga mais importante do seu trabalho rodar duas vezes hoje à noite, o que acontece?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se você não souber, teste numa cópia: rode duas vezes seguidas e compare a contagem e a soma. É um teste barato, e a resposta vale para todas as noites em que algo falhar.</p></details></li>
+<li>Alguma tabela que você consulta guarda linhas que já foram apagadas na origem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare as contagens por mês nos dois lados. Meses antigos com mais linhas na cópia do que na origem são o sinal. Muitas cargas incrementais nunca trataram exclusão, e ninguém notou.</p></details></li>
+<li>Quanto tempo uma linha ainda pode mudar no sistema que você usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A resposta costuma estar numa regra: prazo de cancelamento, de contestação de um cartão, de devolução. Pergunte a quem cuida do processo, e não só ao banco, que mostra o que já aconteceu e não o que é permitido.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch04.html"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 4, sobre idempotência, com os padrões de sobrescrita e de <em>merger</em>.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, que compara recarregar tudo, só inserir, apagar e juntar.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/sql-merge.html"><code>MERGE</code></a> e <a href="https://www.postgresql.org/docs/current/sql-insert.html"><code>INSERT ... ON CONFLICT</code></a>. SQLite: <a href="https://www.sqlite.org/lang_upsert.html"><code>UPSERT</code></a>.</li>
+<li><span class="tp">Documentação</span>BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/dml-syntax">comandos de alteração</a> e <a href="https://docs.cloud.google.com/bigquery/docs/using-dml-with-partitioned-tables">uso com partições</a>. Snowflake: <a href="https://docs.snowflake.com/en/sql-reference/sql/merge"><code>MERGE</code></a> e <a href="https://docs.snowflake.com/en/sql-reference/constraints-overview">chaves que não são conferidas</a>.</li>
+<li><span class="tp">Notas de versão</span><a href="https://duckdb.org/2026/11/20/announcing-duckdb-201">DuckDB 2.0.1</a>, sobre linhas repetidas na origem.</li>
+<li><span class="tp">Regra fiscal</span>Sefaz-SP: <a href="https://portal.fazenda.sp.gov.br/servicos/nfe/Paginas/cancelamentoextemp.aspx">cancelamento de nota fora do prazo</a>, com o limite de 480&nbsp;horas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As cargas foram simuladas por este site com as notas e a planilha do banco da Aurora, em SQLite 3.55 e DuckDB 2.0.1. Os exercícios e as escolhas da última seção também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">SQL para análise</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

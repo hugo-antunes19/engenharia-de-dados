@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erros e logs</title>
+<meta name="description" content="O que um programa deve fazer quando algo dá errado, quando parar e quando seguir, como escrever uma mensagem útil e o que registrar para quem vai investigar depois.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#silencio">O erro calado</a></li>
+    <li><a href="#parar">Parar ou continuar</a></li>
+    <li><a href="#excecao">Exceções</a></li>
+    <li><a href="#mensagem">Mensagens</a></li>
+    <li><a href="#log">O log</a></li>
+    <li><a href="#fora">Fora do log</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · erros e logs</div>
+<h1>Erros e logs</h1>
+<p class="lead">Dois programas leem os mesmos 52 arquivos de frete. O primeiro termina com "carga concluida" e grava 277 das 591 entregas. O segundo, diante de um arquivo que não entende, grita, diz qual é e por quê, e avisa que terminou mal. O primeiro parece melhor até alguém precisar do número. Esta aula é sobre escrever o segundo.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="silencio">O erro que ninguém viu</h2>
+<p>A transportadora da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, manda um CSV por semana. Em julho de 2025, <a href="../../../aurora/#frete">o formato mudou</a>: o separador virou ponto e vírgula, e a coluna <code>valor_frete</code> virou <code>vl_frete</code>. Esta é a parte central do primeiro programa:</p>
+<pre class="trace">for l in leitor:
+    try:
+        con.execute(SQL_INSERE, (
+            l["nota"],
+            l["cidade"],
+            l["entregue_em"],
+            float(l["valor_frete"]),
+        ))
+    except Exception:
+        pass
+con.commit()
+print("carga concluida")</pre>
+
+<p>As duas linhas do <code>except</code> dizem: "se der qualquer erro, faça de conta que não houve". Talvez alguém as tenha posto por causa de uma linha torta em janeiro. Em julho, todas as linhas passaram a dar erro, e todas foram ignoradas:</p>
+<div class="tw"><table>
+<tr><th></th><th>Entregas</th><th>Frete</th></tr>
+<tr><td><strong>Nos arquivos</strong></td><td>591</td><td>R$&nbsp;15.069,07</td></tr>
+<tr><td><strong>Na tabela</strong></td><td>277</td><td>R$&nbsp;7.022,23</td></tr>
+<tr><td><strong>Perdido sem aviso</strong></td><td>314</td><td>R$&nbsp;8.046,84</td></tr>
+</table></div>
+<p>O programa terminou com sucesso, segundo ele mesmo. O agendador ficou verde. A última entrega na tabela é de 27 de junho, e só olhando para ela alguém descobriria.</p>
+<p>Um programa que para com erro incomoda uma pessoa por alguns minutos. Um programa que esconde o erro entrega um número errado a todo mundo, por tempo indefinido. O livro <em>The Pragmatic Programmer</em> trata disso com a ideia de falhar cedo: um programa morto costuma causar bem menos dano que um doente.</p>
+<h2 id="parar">Parar ou continuar</h2>
+<p>Nem todo erro pede a mesma reação. Três perguntas ajudam a decidir: o problema passa sozinho, afeta tudo ou só uma parte, e o resto do resultado continua valendo?</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>O que fazer</th><th>Exemplo</th></tr>
+<tr><td><strong>Problema passageiro</strong></td><td>Tentar de novo, com espera e limite</td><td>A rede caiu, o banco reiniciou</td></tr>
+<tr><td><strong>Uma parte ruim, o resto vale sozinho</strong></td><td>Separar a parte, seguir e avisar</td><td>Um arquivo com cabeçalho novo</td></tr>
+<tr><td><strong>Parte ruim que estraga o total</strong></td><td>Parar</td><td>Faltou a tabela de clientes</td></tr>
+<tr><td><strong>Defeito no código ou na configuração</strong></td><td>Parar logo no começo</td><td>Senha errada, pasta que não existe</td></tr>
+</table></div>
+<p>A segunda e a terceira linhas são as difíceis, e dependem de quem usa o dado. O frete de uma semana pode faltar sem invalidar as outras. Já no faturamento do mês, uma cidade a menos deixa o total errado e com aparência de certo. Quando a parte fica de fora, quem consome precisa saber.</p>
+<p>Há também uma questão de quantidade. Recusar 3&nbsp;linhas em 10&nbsp;mil é rotina, e recusar 3&nbsp;mil quer dizer que a origem mudou. Um limite resolve: acima de 1% de recusas, por exemplo, o programa para, em vez de seguir com o que sobrou. O número certo sai do histórico. Veja quantas recusas acontecem num mês comum e ponha o limite um pouco acima.</p>
+<p>A tentativa automática tem regras próprias, em <a href="../../orquestracao/#falhas-e-tentativas">Falhas e novas tentativas</a>. E separar <strong>linhas</strong> ruins, em vez de arquivos, é assunto de <a href="../../qualidade/#quarentena">Quarentena</a>.</p>
+<h3>Nada pela metade</h3>
+<p>Parar no meio tem um risco: deixar para trás um resultado incompleto que parece pronto. Num banco, a transação resolve, porque ou grava tudo, ou nada. Em arquivo, o truque é escrever com outro nome e só renomear no fim:</p>
+<pre class="trace">def grava_arquivo(destino, texto):
+    parcial = destino + ".parcial"
+    with open(parcial, "w",
+              encoding="utf-8") as f:
+        f.write(texto)
+    os.replace(parcial, destino)</pre>
+
+<p>Se o programa cair durante a escrita, sobra um <code>.parcial</code>, que ninguém confunde com o arquivo bom. A documentação do Python informa que o <code>os.replace</code> é atômico: quem lê vê o arquivo antigo ou o novo, nunca uma mistura.</p>
+<h3>O recado para quem chamou</h3>
+<p>Todo programa devolve um número ao terminar, o <strong>código de saída</strong> (exit code). Zero quer dizer sucesso, e qualquer outro, falha. É o que o agendador olha. O programa da nossa história terminou com zero.</p>
+<p>Em Python, um erro que ninguém tratou já devolve 1. Se você tratou e seguiu, precisa dizer no fim que houve problema:</p>
+<pre class="trace">sys.exit(1 if recusados else 0)</pre>
+
+<figure class="fig" aria-label="O código de saída liga o programa ao agendador, que só então pode avisar alguém">
+<div class="fluxo"><div class="caixa"><b>Programa</b>um arquivo recusado</div><div class="caixa ambar" data-passo="devolve"><b>Saída 1</b>terminou mal</div><div class="caixa" data-passo="lê"><b>Agendador</b>marca a falha</div><div class="caixa destaque" data-passo="avisa"><b>Pessoa</b>recebe o aviso</div></div>
+<figcaption>Se o programa devolver zero, a corrente para no segundo quadro, e ninguém fica sabendo.</figcaption>
+</figure>
+
+<h2 id="excecao">Tratar só o que você sabe tratar</h2>
+<p>Em Python, um erro é uma <strong>exceção</strong> (exception), e o <code>except</code> escolhe quais capturar. <code>except Exception</code> captura quase todas, inclusive as causadas por um nome de variável digitado errado. O guia de Python do Google aceita essa forma em dois casos: para registrar e lançar de novo, ou no ponto mais externo do programa.</p>
+<p>O caminho é definir o erro que você espera e capturar só esse:</p>
+<pre class="trace">class LayoutDesconhecido(Exception):
+    pass
+
+def le(texto):
+    linhas = texto.splitlines()
+    topo = linhas[0]
+    if topo not in LAYOUTS:
+        raise LayoutDesconhecido(
+            f"cabeçalho novo: {topo}"
+        )
+    ...</pre>
+
+<p><code>LAYOUTS</code> é um dicionário com os cabeçalhos conhecidos. Quem chama decide o que fazer com esse erro, e só com ele:</p>
+<pre class="trace">try:
+    linhas = le(texto)
+except LayoutDesconhecido as erro:
+    log.error("arquivo=%s recusado: %s",
+              nome, erro)
+    recusados += 1
+    continue</pre>
+
+<p>Se aparecer outro erro, um que ninguém previu, o programa para. É o que você quer: ninguém pensou no que fazer nesse caso.</p>
+<p>Repare também no tamanho do <code>try</code>. Ele envolve uma chamada só. Com vinte linhas dentro, não dá para saber de qual veio o erro.</p>
+<h2 id="mensagem">A mensagem que ajuda</h2>
+<p>Sem tratamento nenhum, o arquivo de julho dá este erro:</p>
+<pre class="trace">KeyError: 'nota'</pre>
+
+<p>Está certo e não ajuda. Qual arquivo? O que veio no lugar? Compare com a mensagem do segundo programa, num teste em que trocamos o cabeçalho do último arquivo por um inventado:</p>
+<pre class="trace">ERROR arquivo=2026-01-02.csv recusado:
+cabeçalho novo: nf;cidade;peso;
+data_entrega;frete</pre>
+
+<p>Quem lê já sabe qual arquivo abrir e o que mudou. Uma boa mensagem diz <strong>o que</strong> o programa tentava fazer, <strong>com qual</strong> arquivo ou registro, <strong>o que esperava</strong> e <strong>o que encontrou</strong>.</p>
+<p>Às vezes o erro acontece bem no fundo, longe dessas informações. Converter "ver com Tânia" em número produz isto:</p>
+<pre class="trace">decimal.InvalidOperation:
+[&lt;class 'decimal.ConversionSyntax'&gt;]</pre>
+
+<p>A função que converte não sabe em que linha está. Quem a chamou sabe, e pode completar com <code>raise ... from</code>:</p>
+<pre class="trace">try:
+    valor = para_valor(texto)
+except ArithmeticError as erro:
+    raise ValorInvalido(
+        f"linha {n}: valor {texto!r}"
+    ) from erro</pre>
+
+<p>O resultado traz os dois erros, o original e o explicado:</p>
+<pre class="trace">ValorInvalido: linha 41:
+valor 'ver com Tânia'</pre>
+
+<p>O <code>!r</code> põe aspas em volta do valor. Parece detalhe, até o dia em que o problema for um espaço no fim.</p>
+<h2 id="log">O que registrar</h2>
+<div class="def"><strong>Log</strong> é o registro do que o programa fez, em ordem, com data e hora. É lido por alguém que não estava lá, geralmente com pressa.</div>
+
+<p>O <code>print</code> serve enquanto você está olhando a tela. Num programa que roda sozinho, use o módulo <code>logging</code>, que põe a hora e o nível de cada mensagem:</p>
+<pre class="trace">import logging
+
+logging.basicConfig(
+    level="INFO",
+    format="%(asctime)s %(levelname)s"
+           " %(message)s",
+)
+log = logging.getLogger("frete")
+log.info("arquivo=%s linhas=%d", nome, n)</pre>
+
+<p>A linha do <code>level</code> importa. Sem ela, o Python mostra só de <code>WARNING</code> para cima, e as mensagens de rotina somem.</p>
+<div class="tw"><table>
+<tr><th>Nível</th><th>Quando usar</th></tr>
+<tr><td><code>DEBUG</code></td><td>Detalhe para investigar. Desligado no dia a dia</td></tr>
+<tr><td><code>INFO</code></td><td>O que aconteceu como previsto: arquivo lido, linhas gravadas</td></tr>
+<tr><td><code>WARNING</code></td><td>Algo estranho que não impediu o trabalho</td></tr>
+<tr><td><code>ERROR</code></td><td>Uma parte do trabalho não foi feita</td></tr>
+<tr><td><code>CRITICAL</code></td><td>O programa não tem como continuar</td></tr>
+</table></div>
+<p>O teste para separar os dois do meio: alguém precisa fazer alguma coisa? Se precisa, é <code>ERROR</code>. Se todo dia aparecem trinta <code>WARNING</code> que ninguém lê, o trigésimo primeiro também não será lido.</p>
+<p>Para um programa de carga, quatro coisas resolvem a maioria das investigações: quando começou e terminou, o que leu, <strong>quantas linhas</strong> entraram e saíram, e o que recusou. Este é o fim daquele mesmo teste:</p>
+<pre class="trace">INFO arquivo=2025-12-26.csv linhas=13
+ERROR arquivo=2026-01-02.csv recusado: …
+INFO fim linhas=13 recusados=1</pre>
+
+<p>O formato <code>nome=valor</code> não é enfeite. Ele deixa procurar por <code>arquivo=2026-01-02.csv</code> e contar <code>recusado</code> com um comando, como na aula <a href="../linha-de-comando/">Terminal e scripts</a>. Empresas com muitos programas escrevem cada linha em JSON, para um sistema de busca ler.</p>
+<p>O manifesto dos 12 fatores recomenda que o programa escreva o log na saída padrão, sem cuidar de arquivo nem de rotação. Quem executa o programa decide onde guardar.</p>
+<h3>Do log à causa</h3>
+<p>Tânia, que cuida da logística, nota que o frete parou de crescer. Com o log guardado, a investigação cabe em duas perguntas:</p>
+<pre class="trace">grep recusado carga.log | head -n 1
+grep "fim linhas" carga.log | tail -n 5</pre>
+
+<p>A primeira devolve o dia em que começou e o cabeçalho que chegou. A segunda mostra se as execuções seguintes também recusaram, ou se foi um caso isolado. Sem o log, a mesma resposta exigiria comparar 52 arquivos com a tabela.</p>
+<p>Quando várias cargas escrevem no mesmo lugar, ponha em cada linha um identificador da execução, como <code>execucao=20260102-0800</code>. Ele junta as linhas de uma noite e separa da noite seguinte.</p>
+<div class="nota"><b>Log não avisa ninguém.</b> Ele espera ser lido. Mandar mensagem quando algo falha é outra peça, assunto de <a href="../../dataops/#alertas">Alertas</a>. <em>(a confusão entre os dois é comum, e a separação é escolha deste site)</em></div>
+
+<h2 id="fora">O que nunca vai para o log</h2>
+<p>O log costuma ter menos proteção que o banco. Mais gente lê, ele é copiado para outros sistemas e fica guardado por meses. O que entra nele vazou um pouco.</p>
+<p>A OWASP, organização que publica guias de segurança, lista o que deixar de fora: senhas, chaves de acesso, endereços de conexão com o banco e dados pessoais. O perigo está em linhas inocentes como estas:</p>
+<pre class="trace">log.info("conectando em %s", url_do_banco)
+log.error("linha ruim: %s", cliente)</pre>
+
+<p>A primeira grava a senha, se ela fizer parte do endereço. A segunda grava nome, e-mail e telefone de quem compra. Registre um identificador que só faça sentido para quem tem acesso ao banco:</p>
+<pre class="trace">log.info("conectando em %s", servidor)
+log.error("linha ruim: crm_id=%s", crm_id)</pre>
+
+<p>O que conta como dado pessoal está em <a href="../../privacidade/#dados-pessoais">Dados pessoais</a>.</p>
+<h2 id="aurora">Na Aurora: a sexta-feira do arquivo novo</h2>
+<p>O arquivo de 4 de julho de 2025, uma sexta-feira, foi o primeiro com o formato novo. Com o programa calado, o frete de julho seria zero. Se Tânia só olhasse o total no fim do mês, já faltariam 58 entregas e R$&nbsp;1.407,70, isso na região Serra do banco para baixar.</p>
+<p>Ao reescrever o programa, havia três caminhos para o arquivo de cabeçalho desconhecido:</p>
+<ul>
+<li><strong>Parar tudo.</strong> Simples e seguro. Mas uma semana estranha impediria a carga das outras, que estão certas.</li>
+<li><strong>Adivinhar.</strong> Procurar uma coluna parecida com "frete" e tentar. Funcionaria em julho. Em outubro entrou uma coluna <code>peso_kg</code>, e um palpite errado gravaria quilos no lugar de reais.</li>
+<li><strong>Recusar o arquivo, carregar o resto e terminar com erro.</strong></li>
+</ul>
+<p>A terceira foi a escolhida. Cada arquivo é uma semana independente, então as outras continuam valendo. O programa termina com 1, e o agendador avisa.</p>
+<p>O custo dessa escolha é ter alguém para agir. Enquanto o formato novo não for cadastrado, falta uma semana, e o painel de frete precisa dizer isso. A solução foi uma linha no topo do painel: "dados até 27/06/2025". Cadastrar um formato leva uns quinze minutos, e a aula <a href="../codigo-de-pipeline/">Código de pipeline</a> mostra onde.</p>
+<p>O melhor conserto seria a transportadora avisar antes de mudar. Isso depende de um combinado, e está em <a href="../../geracao/acordo-com-a-origem/">Acordo com a origem</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li><code>except Exception: pass</code> troca um erro visível por um número errado.</li>
+<li>Pare quando o total deixar de valer. Siga, e avise, quando a parte ruim puder ficar de fora.</li>
+<li>Capture só o erro que você sabe tratar, num <code>try</code> curto, e devolva código de saída diferente de zero se algo ficou por fazer.</li>
+<li>Mensagem útil diz o arquivo ou registro, o que era esperado e o que veio.</li>
+<li>Registre começo, fim, quantidade e recusas. Nunca senhas nem dados pessoais.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa carrega vendas de cinco cidades para um relatório com o total da empresa. O arquivo de uma cidade não chegou. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Carregar as quatro e registrar um <code>WARNING</code></span><small>O total sairia menor e com cara de certo. Ninguém lê o log antes de olhar o relatório.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Não publicar o total e terminar com erro</span><small>O resultado só vale completo. É melhor mostrar o relatório de ontem, com a data dele, do que um total de hoje faltando uma cidade.</small></label>
+<label><input type="radio" name="e1"><span>Usar os números da véspera para a cidade que faltou</span><small>Pode ser aceitável se todos souberem, mas é uma decisão de quem usa o relatório. O programa não deve tomá-la calado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O log mostra <code>ERROR falha ao processar</code>. O que mais falta nessa mensagem?</legend>
+<label><input type="radio" name="e2"><span>O nível correto, que deveria ser <code>CRITICAL</code></span><small>O nível pode até estar certo. A mensagem é que não diz nada.</small></label>
+<label><input type="radio" name="e2"><span>O nome de quem escreveu o programa</span><small>Isso está no histórico do Git.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O que estava sendo processado, o que se esperava e o que foi encontrado</span><small>Sem isso, quem investiga precisa reproduzir o problema para saber por onde começar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que um <code>try</code> com quarenta linhas dentro atrapalha?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Porque um erro inesperado em qualquer uma delas pode ser tratado como se fosse o previsto</span><small>Quanto mais linhas, mais causas diferentes caem no mesmo <code>except</code>. Deixe dentro só a chamada que pode falhar daquele jeito.</small></label>
+<label><input type="radio" name="e3"><span>Porque o Python roda mais devagar dentro de um <code>try</code></span><small>O custo de velocidade é desprezível. O problema é esconder a origem do erro.</small></label>
+<label><input type="radio" name="e3"><span>Porque só é permitido um <code>except</code> por <code>try</code></span><small>Pode haver vários. A questão é a clareza.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual destas linhas de log é aceitável?</legend>
+<label><input type="radio" name="e4"><span><code>log.<wbr>info("token=%s", token)</code></span><small>Uma chave de acesso no log pode ser usada por qualquer pessoa que o leia.</small></label>
+<label><input type="radio" name="e4"><span><code>log.<wbr>error("cliente inválido: %s", linha)</code></span><small>A linha inteira pode levar nome, e-mail e telefone.</small></label>
+<label class="certa"><input type="radio" name="e4"><span><code>log.<wbr>error("cliente inválido: cliente_<wbr>id=%s", id)</code></span><small>Quem tem acesso ao banco encontra o registro, e quem só tem o log não descobre quem é.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Encontre o que o programa calado perdeu.</strong> Baixe <a href="../../../aurora/#banco">aurora-csv.zip</a>. Escreva um programa que leia os 52 arquivos da pasta <code>frete/</code> usando <code>linha["nota"]</code> e <code>linha["valor_frete"]</code>, como o primeiro da aula. Em vez de <code>pass</code>, conte os erros <strong>por tipo e por arquivo</strong>. O que o relatório mostra?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import csv
+from collections import Counter
+from pathlib import Path
+
+erros, certos = Counter(), 0
+for arq in sorted(
+    Path("frete").glob("*.csv")
+):
+    with open(arq, newline="",
+              encoding="utf-8") as f:
+        for linha in csv.DictReader(f):
+            try:
+                linha["nota"]
+                float(linha["valor_frete"])
+                certos += 1
+            except (KeyError, ValueError) as e:
+                erros[arq.name, repr(e)] += 1
+
+print(certos, sum(erros.values()))
+for (nome, tipo), n in erros.items():
+    print(nome, tipo, n)</pre>
+
+<p>Saem <code>277 314</code> e uma lista com 27 arquivos, todos a partir de <code>2025-07-04.csv</code>, com <code>KeyError('nota')</code>. Um erro que atinge <strong>todas</strong> as linhas de um arquivo não é linha torta. É mudança de formato, e o contador deixa isso evidente.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Procure <code>except</code> no código da sua equipe. Quantos não registram nada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Cada um é um lugar em que algo pode estar sendo perdido agora. Antes de mudar, acrescente um log e observe por uma semana. O que aparecer vai dizer se o erro era raro ou diário.</p></details></li>
+<li>Se a carga desta noite falhar, o que a pessoa de plantão vai ler primeiro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pegue a última falha real e tente entender o que houve só pelo log. O que você precisar buscar em outro lugar é o que está faltando registrar.</p></details></li>
+<li>Que falha do seu pipeline termina hoje com código de saída zero?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Bons suspeitos são os que gravaram zero linhas, os que pularam arquivos e os scripts de terminal com vários comandos em sequência. Some uma conferência no fim: se não gravou nada, termine com erro.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><em>The Pragmatic Programmer</em>, de David Thomas e Andrew Hunt (2ª ed., 2019), <a href="https://www.informit.com/articles/article.aspx?p=2982114&amp;seqNum=2">tópico 24, <em>Dead Programs Tell No Lies</em></a>, aberto no site da editora.</li>
+<li><span class="tp">Guia</span>Google, <a href="https://google.github.io/styleguide/pyguide.html">guia de estilo de Python</a>, seção 2.4, sobre exceções.</li>
+<li><span class="tp">Documentação</span>Python: <a href="https://docs.python.org/3/howto/logging.html">guia de logging</a>, com os níveis e o padrão <code>WARNING</code>; <a href="https://docs.python.org/3/tutorial/errors.html">erros e exceções</a>, com <code>raise ... from</code>, e <a href="https://docs.python.org/3/library/os.html"><code>os.replace</code></a>.</li>
+<li><span class="tp">Guia</span>OWASP, <a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html"><em>Logging Cheat Sheet</em></a>, com a lista do que não registrar.</li>
+<li><span class="tp">Manifesto</span><a href="https://12factor.net/pt_br/logs">12 fatores: logs</a>, em português. Foi escrito para aplicações web, e a ideia vale para cargas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os dois programas de carga foram executados por este site com os 52 arquivos de frete da Aurora, e as mensagens são as que eles mostraram. As regras de parar ou seguir são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Engenharia de software</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

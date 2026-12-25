@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Extração de APIs</title>
+<meta name="description" content="Percorrer páginas sem pular nem repetir registros, respeitar o limite de uso, esperar do jeito certo depois de uma falha e retomar uma extração longa de onde ela parou.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#paginas">A lista que anda</a></li>
+    <li><a href="#codigo">Uma extração inteira</a></li>
+    <li><a href="#acesso">A chave de acesso</a></li>
+    <li><a href="#esperas">Limites e esperas</a></li>
+    <li><a href="#retomar">Cair e continuar</a></li>
+    <li><a href="#mudou">Só o que mudou</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ingestão · páginas, limites e recomeços</div>
+<h1>Extração de APIs</h1>
+<p class="lead">O programa pediu 14 páginas de pedidos, recebeu 14 respostas certas e terminou sem erro. Faltaram seis pedidos. Eles existiam antes de a extração começar e continuaram existindo depois. Esta aula mostra como isso acontece e como escrever uma extração que aguenta páginas que andam, limites de uso e uma queda no meio.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="paginas">A lista que anda enquanto você lê</h2>
+<p>Uma API não devolve um milhão de registros de uma vez. Ela devolve uma <strong>página</strong> e um jeito de pedir a próxima. O mais comum é o número: <code>?pagina=1</code>, <code>?pagina=2</code>. É também o que mais engana, porque a lista muda enquanto você a percorre.</p>
+<p>Simulamos a loja com 686 pedidos, em páginas de 50, do mais novo para o mais velho. Durante a leitura, algo acontece a cada duas páginas:</p>
+<div class="tw"><table>
+<tr><th>O que acontece durante a leitura</th><th>Lidos</th><th>Repetidos</th><th>Faltando</th></tr>
+<tr><td><strong>Entram pedidos novos</strong></td><td>692</td><td>6</td><td>0</td></tr>
+<tr><td><strong>Pedidos já lidos são apagados</strong></td><td>680</td><td>0</td><td>6</td></tr>
+</table></div>
+<p>Quando entra um pedido no topo, todos descem uma posição. O último da página 2 vira o primeiro da página 3, e você o lê outra vez. Repetição incomoda pouco: a chave resolve. Quando sai um pedido, todos sobem. O primeiro da página 3 vira o último da página 2, que você já leu. Esse <strong>falta</strong>, e nada no programa indica.</p>
+<figure class="fig quadros" aria-label="Um registro que escapa entre duas páginas de três">
+<div class="palco">
+<div><p class="raia">1. Página 1</p>
+<div class="fluxo"><div class="caixa verde"><b>Lidos</b>A, B, C</div><div class="caixa"><b>Próximos</b>D, E, F</div></div>
+
+<p>Você recebeu três. O próximo pedido será pela página 2.</p></div>
+<div><p class="raia">2. B é apagado</p>
+<div class="fluxo"><div class="caixa ambar"><b>Página 1 agora</b>A, C, D</div><div class="caixa"><b>Página 2 agora</b>E, F, G</div></div>
+
+<p>A lista subiu uma posição. O D passou para a página que você já leu.</p></div>
+<div><p class="raia">3. Página 2</p>
+<div class="fluxo"><div class="caixa verde"><b>Lidos</b>A, B, C, E, F, G</div><div class="caixa ambar"><b>Faltou</b>D</div></div>
+
+<p>As duas respostas estavam certas. O D ficou de fora.</p></div>
+</div>
+<figcaption>"Apagado" pode ser só um pedido que mudou de situação e saiu do filtro que você usou.</figcaption>
+</figure>
+
+<h3>O cursor</h3>
+<p>O jeito mais seguro é o <strong>cursor</strong>: a API devolve, com cada página, um marcador de onde parou. Você o devolve no pedido seguinte. Como ele aponta para um registro, e não para uma posição, a lista pode andar à vontade. É a <a href="../../geracao/bancos-transacionais/#fatias">paginação por chave</a> vista do lado de fora.</p>
+<p>O cursor não faz milagre. A documentação da Shopify avisa que a lista não é um retrato congelado: um item que muda durante a leitura pode ser pulado ou repetido. Para reduzir o problema, ordene por algo que não muda, como a data de criação ou o identificador, do mais antigo para o mais novo. Os novos entram no fim, onde você ainda vai passar.</p>
+<p>Trate o cursor como uma caixa fechada. Ele tem formato próprio, pode vencer e pode mudar sem aviso. Guarde, devolva e nunca tente montar um.</p>
+<h2 id="codigo">Uma extração inteira</h2>
+<p>O esqueleto cabe numa página. Aqui a API é uma função que lê o banco da Aurora e recusa um pedido em cada cinco, para o código poder rodar na sua máquina:</p>
+<pre class="trace">import random
+import sqlite3
+import time
+
+b = sqlite3.connect("aurora.db")
+sorte = random.Random(7)
+PAGINA = """
+SELECT numero, criado_em, total
+FROM loja_pedidos
+WHERE numero &gt; ?
+ORDER BY numero
+LIMIT 100
+"""
+
+def api(cursor):
+    if sorte.random() &lt; 0.2:
+        return 429, None, None
+    q = b.execute(PAGINA, (cursor,))
+    itens = q.fetchall()
+    fim = len(itens) &lt; 100
+    if fim:
+        return 200, itens, None
+    return 200, itens, itens[-1][0]
+
+def pede(cursor):
+    for vez in range(5):
+        cod, itens, prox = api(cursor)
+        if cod == 200:
+            return itens, prox
+        teto = 0.01 * 2 ** vez
+        dorme = sorte.uniform(0, teto)
+        time.sleep(dorme)
+    raise RuntimeError(cursor)
+
+todos, cursor = [], ""
+while cursor is not None:
+    itens, cursor = pede(cursor)
+    todos += itens
+print(len(todos))  <span class="c"># 686</span></pre>
+
+<p>São três decisões separadas. <code>api</code> faz um pedido. <code>pede</code> insiste quando a recusa é passageira e desiste depois de cinco vezes. O laço de fora segue o cursor até a API dizer que acabou. Manter as três separadas permite testar cada uma sem a rede.</p>
+<p>Observe o que o laço usa para parar: o cursor nulo. Parar quando uma página vem vazia parece igual, e algumas APIs devolvem página vazia no meio, quando todos os itens dela foram filtrados.</p>
+<h2 id="acesso">A chave de acesso</h2>
+<p>Quase toda API pede que você se identifique. Há três formas comuns, e cada uma falha de um jeito:</p>
+<div class="tw"><table>
+<tr><th>Forma</th><th>Como funciona</th><th>O que dá errado</th></tr>
+<tr><td><strong>Chave fixa</strong></td><td>Um código longo enviado em cada pedido</td><td>Vaza, ou é trocada sem avisar você</td></tr>
+<tr><td><strong>Token com prazo</strong></td><td>Você troca uma senha por um código que vale uma hora</td><td>Vence no meio da extração</td></tr>
+<tr><td><strong>Autorização de uma pessoa</strong></td><td>Alguém clica em "permitir", no modelo OAuth</td><td>A pessoa sai da empresa</td></tr>
+</table></div>
+<p>O <strong>token com prazo</strong> exige um cuidado no código. Uma extração de três horas atravessa dois vencimentos. O pedido 901 volta com 401, e insistir com o mesmo token nunca vai funcionar. A saída é renovar e repetir <strong>uma</strong> vez. Se o 401 continuar, o problema é a senha ou a permissão, e aí é parar e avisar.</p>
+<p>A <strong>autorização de uma pessoa</strong> é a causa clássica da carga que morre numa sexta. Quando a conta do funcionário é encerrada, a permissão vai junto. Peça uma conta de serviço, que não seja de ninguém, com acesso só de leitura.</p>
+<p>Nunca escreva a chave no programa. Ela vai para o repositório, e de lá não sai mais, porque o histórico guarda tudo. Leia de uma variável de ambiente ou de um cofre de senhas, como explica <a href="../../seguranca/#identidade-e-segredos">Identidade e segredos</a>. E cuide do registro de execução: um programa que anota o endereço completo de cada pedido pode anotar a chave também.</p>
+<h2 id="esperas">Limites e esperas</h2>
+<p>A API vai recusar pedidos, com o <a href="../../geracao/apis/#codigos">código 429</a>, ou falhar, com um 500. Quando ela diz quanto esperar, no cabeçalho <code>Retry-After</code>, obedeça. O GitHub documenta isso com clareza: com o cabeçalho, espere aquele tempo. Sem ele, espere ao menos um minuto, e aumente a cada nova recusa.</p>
+<p>Aumentar a espera é a <strong>espera exponencial</strong> (<em>exponential backoff</em>): 1, 2, 4, 8&nbsp;segundos. Falta uma peça. Se cem programas falharam no mesmo instante, todos esperam 1&nbsp;segundo e voltam juntos, depois 2 e voltam juntos. A fila se move em bloco. Sortear a espera desfaz o bloco, e o nome disso é <em>jitter</em>.</p>
+<p>Simulamos cem cargas que começam juntas numa API que atende dez pedidos por segundo:</p>
+<div class="tw"><table>
+<tr><th>Como cada carga espera</th><th>Pedidos feitos</th><th>Última atendida em</th></tr>
+<tr><td><strong>Sempre 5&nbsp;segundos</strong></td><td>550</td><td>45 s</td></tr>
+<tr><td><strong>Dobrando: 1, 2, 4, 8...</strong></td><td>550</td><td>243 s</td></tr>
+<tr><td><strong>Sorteando de zero até o dobro</strong></td><td>410</td><td>21 s</td></tr>
+</table></div>
+<p>Dobrar sem sortear foi o pior: os grupos ficaram parados juntos, com a API ociosa entre um e outro. A Amazon fez um experimento parecido em 2015 e chegou à mesma conclusão, com menos da metade das chamadas quando havia sorteio.</p>
+<p>A melhor recusa é a que não acontece. Se o limite é de 600 por hora, espace os pedidos: um a cada seis segundos nunca bate nele. E evite pedir em paralelo. O GitHub recomenda uma fila, um pedido depois do outro, e trata muitos pedidos simultâneos como abuso.</p>
+<h2 id="retomar">Cair no meio e continuar</h2>
+<p>Uma primeira carga de três anos de pedidos pode levar horas. Se ela cair na página 800 de 1.000, recomeçar do zero gasta de novo o limite do dia. Duas práticas evitam isso.</p>
+<p><strong>Gravar cada página assim que chega.</strong> Não acumule tudo na memória para gravar no fim. Cada resposta vai para um arquivo próprio, do jeito que veio, com o cursor no nome ou dentro. Se o seu código de leitura tiver um erro, você conserta e relê os arquivos, sem incomodar a API.</p>
+<p><strong>Anotar onde parou.</strong> Depois de gravar a página, guarde o próximo cursor:</p>
+<pre class="trace">import json
+from pathlib import Path
+
+PONTO = Path("ponto.json")
+
+def le_ponto():
+    if PONTO.exists():
+        t = PONTO.read_text()
+        p = json.loads(t)
+        return p["cursor"]
+    return ""
+
+def guarda_ponto(cursor):
+    novo = Path("ponto.novo")
+    novo.write_text(
+        json.dumps({"cursor": cursor}))
+    novo.replace(PONTO)
+
+guarda_ponto("W2299")
+print(le_ponto())  <span class="c"># W2299</span></pre>
+
+<p>A ordem importa: primeiro os dados, depois o ponto. Se cair entre os dois, a página é lida de novo, e a repetição se resolve pela chave. Na ordem contrária, ela se perde. O <code>replace</code> troca o arquivo de uma vez, então uma queda nunca deixa o ponto pela metade.</p>
+<p>Um cuidado com cursores guardados: eles podem vencer. Se a API recusar um cursor antigo, recomece da última data gravada, com folga.</p>
+<h2 id="mudou">Só o que mudou</h2>
+<p>Depois da primeira carga, o ideal é pedir só o que mudou: <code>?alterados_<wbr>desde=<wbr>2025-03-14</code>. É a <a href="../completa-e-incremental/">carga incremental</a>, com a mesma marca, a mesma folga e os mesmos pontos cegos. Três diferenças aparecem com APIs:</p>
+<ul>
+<li><strong>O filtro pode ser por criação.</strong> <code>desde</code> às vezes significa "criados desde". Os cancelamentos nunca chegam. Teste: altere um registro antigo e veja se ele vem.</li>
+<li><strong>A data pode ter só o dia.</strong> Se a carga roda às 14h com <code>desde=hoje</code>, ela pega o dia pela metade. Peça sempre desde ontem.</li>
+<li><strong>O fuso é o deles.</strong> Um filtro em UTC, com a sua data local, deixa três horas de fora todos os dias. Veja <a href="../../sql/datas-e-fusos/">Datas e fusos</a>.</li>
+</ul>
+<p>Quando não existe filtro nenhum, só resta percorrer tudo. Se forem poucas páginas, faça isso sem culpa. Se forem milhares, percorra tudo no domingo e, nos outros dias, leia do mais novo para trás até encontrar três páginas seguidas sem novidade.</p>
+<h3>Conferir o total</h3>
+<p>A extração terminou. Veio tudo? Muitas APIs informam um total, num campo ou num cabeçalho. Compare. Se não informam, compare com você mesmo: quantos registros vieram nas últimas dez terças? Uma carga que trouxe 40 quando costuma trazer 400 deve parar e chamar alguém, mesmo com todas as respostas em <code>200</code>.</p>
+<div class="nota"><b>Guarde a resposta bruta, mesmo que use um campo só.</b> Daqui a seis meses alguém vai querer outro. A API talvez não devolva mais um dado tão antigo, e o arquivo comprimido custa centavos. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: os pedidos da loja, toda noite</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos. A <a href="../../../aurora/#loja">loja online</a> dela não conversa com o ERP, e cada pedido é digitado de novo. Em 2025, na região Serra, 14 nunca foram digitados. O combinado com a agência, na aula de <a href="../../geracao/apis/">APIs e webhooks</a>, foi um endereço que lista os pedidos alterados desde uma data.</p>
+<p>Suponha que ele já existe. A carga fica assim:</p>
+<ol>
+<li>Às 5h, pede os pedidos alterados nos últimos <strong>três dias</strong>, em ordem de número, cem por página.</li>
+<li>Grava cada página num arquivo com a data no nome.</li>
+<li>Junta na tabela pelo <code>numero</code> do pedido.</li>
+<li>Compara com o ERP e manda a lista de diferenças a Renato, o gerente comercial, às 7h.</li>
+</ol>
+<p>A conta de pedidos é pequena. Na Serra, são cerca de dois por dia, e a empresa inteira cabe em poucas páginas. Por isso não há carga paralela nem ferramenta especial, e um programa de 60&nbsp;linhas dá conta. A folga de três dias existe por causa do fim de semana: se a carga de sábado falhar e ninguém olhar até segunda, nada se perde.</p>
+<p>A dúvida foi quanto tentar em caso de falha. A decisão é insistir por dez minutos, desistir e mandar a lista com um aviso no topo: "sem os pedidos de ontem". Insistir até conseguir atrasaria a lista para depois das 8h, quando a digitação começa. O custo é que, num dia ruim, Renato recebe uma lista incompleta e sabe disso, o que é melhor que receber uma completa às 11h.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Página por número pula e repete registros quando a lista muda. Prefira cursor, em ordem de criação.</li>
+<li>Separe o pedido, a insistência e o laço. Pare quando a API disser que acabou.</li>
+<li>Obedeça ao <code>Retry-After</code>. Sem ele, dobre a espera e sorteie.</li>
+<li>Grave cada página bruta ao chegar, e só depois avance o ponto de retomada.</li>
+<li>Confira se o filtro é por alteração, em que fuso e com que precisão.</li>
+<li>Compare a contagem com o total informado ou com o costume.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A extração percorre <code>?pagina=N</code>, ordenada do mais novo para o mais velho, durante o dia. Que efeito esperar quando entram registros novos?</legend>
+<label><input type="radio" name="e1"><span>Registros faltando no começo da lista.</span><small>Os que entram depois da leitura do topo ficam para a próxima carga. O que já existia não se perde.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Registros repetidos nas divisas entre páginas.</span><small>Cada entrada empurra a lista para baixo. Junte pela chave, ou use cursor.</small></label>
+<label><input type="radio" name="e1"><span>Erro 429 na página seguinte.</span><small>O limite depende da quantidade de pedidos, e não do conteúdo da lista.</small></label>
+<label><input type="radio" name="e1"><span>Páginas vazias no meio.</span><small>A lista só cresceu. As páginas continuam cheias.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Dezenas de cargas da empresa falham juntas quando uma API cai, e a derrubam de novo ao voltar. O que muda o quadro?</legend>
+<label><input type="radio" name="e2"><span>Aumentar o número de tentativas.</span><small>Mais tentativas no mesmo ritmo aumentam a pancada.</small></label>
+<label><input type="radio" name="e2"><span>Dobrar a espera a cada falha.</span><small>Todas dobram juntas e continuam voltando no mesmo segundo.</small></label>
+<label><input type="radio" name="e2"><span>Trocar a API por um arquivo.</span><small>Pode ser bom por outros motivos, e não está ao seu alcance hoje.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Dobrar a espera e sortear um valor até esse teto.</span><small>O sorteio espalha as voltas. Na simulação, a última carga terminou em 21&nbsp;segundos, contra 243.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O programa salva o próximo cursor e depois grava a página no banco. Ele cai entre as duas ações. O que acontece ao recomeçar?</legend>
+<label><input type="radio" name="e3"><span>A página é gravada duas vezes.</span><small>Seria assim na ordem contrária.</small></label>
+<label><input type="radio" name="e3"><span>O cursor é recusado por ser antigo.</span><small>Pode acontecer em outro caso. Aqui ele acabou de ser salvo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A página nunca é gravada.</span><small>O ponto já aponta para depois dela. Grave primeiro os dados e só então avance.</small></label>
+<label><input type="radio" name="e3"><span>A extração recomeça do zero.</span><small>O ponto existe, e está adiantado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A API aceita <code>desde=2025-06-10</code> e responde só com registros <strong>criados</strong> a partir dessa data. A sua cópia precisa das alterações. Qual a melhor saída entre estas?</legend>
+<label><input type="radio" name="e4"><span>Pedir <code>desde</code> com a data de hoje, várias vezes ao dia.</span><small>Continua trazendo só os criados.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Reler todo dia uma janela do tamanho em que as alterações acontecem, e uma leitura completa de vez em quando.</span><small>Se um pedido muda até 15&nbsp;dias depois, relendo 20 você pega quase tudo. A completa pega o resto.</small></label>
+<label><input type="radio" name="e4"><span>Usar a data de criação como data de alteração.</span><small>O nome muda, e a alteração continua sem aparecer.</small></label>
+<label><input type="radio" name="e4"><span>Assinar o plano mais caro da API.</span><small>Aumenta o limite de pedidos, e o filtro segue igual.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Planeje a primeira carga.</strong> Uma API limita a 1.000 pedidos por hora e devolve 50 registros por página. Você precisa de 3&nbsp;milhões de registros, e outros sistemas da empresa já usam 400 pedidos por hora. Quanto tempo leva? Como organizar para não atrapalhar ninguém e aguentar uma queda?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São 3.000.000 ÷ 50 = 60.000 páginas. Sobram 600 pedidos por hora, e usar todos deixaria os outros sistemas sem margem. Com 500 por hora, são 120&nbsp;horas, cinco dias seguidos.</p>
+<p>Para organizar: divida por mês de criação, com um ponto de retomada para cada mês. Um pedido a cada 7,2&nbsp;segundos mantém o ritmo sem bater no limite. Grave cada página num arquivo. Se cair, recomece do ponto do mês em curso.</p>
+<p>Antes de começar, vale uma pergunta ao fornecedor: existe exportação em lote? Um arquivo único com os 3&nbsp;milhões trocaria cinco dias por uma tarde. Outra pergunta, para dentro: o histórico inteiro é mesmo necessário, ou os dois últimos anos respondem?</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Teste a sua própria paginação.</strong> Usando o código da aula, mude a função <code>api</code> para que ela apague um pedido já entregue a cada duas páginas, e compare o resultado do cursor com o de <code>LIMIT 100 OFFSET n</code>. Trabalhe numa cópia do banco.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+def le(jeito):
+    b = sqlite3.connect(":memory:")
+    fonte = sqlite3.connect("aurora.db")
+    fonte.backup(b)
+    lidos, ultimo, n = [], "", 0
+    while True:
+        if jeito == "cursor":
+            q = b.execute(
+                "SELECT numero FROM "
+                "loja_pedidos WHERE "
+                "numero &gt; ? ORDER BY "
+                "numero LIMIT 100",
+                (ultimo,))
+        else:
+            q = b.execute(
+                "SELECT numero FROM "
+                "loja_pedidos ORDER BY "
+                "numero LIMIT 100 "
+                "OFFSET ?", (n * 100,))
+        p = [x[0] for x in q]
+        if not p:
+            return len(set(lidos))
+        lidos += p
+        ultimo, n = p[-1], n + 1
+        if n % 2 == 0:
+            b.execute(
+                "DELETE FROM "
+                "loja_pedidos "
+                "WHERE numero = ?",
+                (lidos[n],))
+
+print(le("cursor"), le("pagina"))</pre>
+
+<p>O cursor lê os 686. Por página, faltam três, um para cada exclusão. A quantidade é pequena, e é isso que torna o defeito difícil de achar: o total parece certo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Alguma carga sua percorre páginas por número numa lista que muda?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a de chamados do suporte, filtrada por "abertos". Cada chamado fechado durante a leitura empurra a lista. Trocar o filtro por "alterados desde ontem", em ordem de criação, resolveu.</p></details></li>
+<li>Se a sua extração mais longa caísse agora, quanto ela refaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: tudo, seis horas. Como nunca caiu, ninguém pensou nisso, e a janela de manutenção do fornecedor é justamente à noite.</p></details></li>
+<li>Que resposta de API você descarta depois de usar um campo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a de cotação do frete traz prazo e transportadora, e guardamos só o preço. Agora querem comparar prazos do ano passado.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>James Densmore, <a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch04.html"><em>Data Pipelines Pocket Reference</em></a> (O'Reilly, 2021), capítulo 4, com a extração de uma API REST em Python.</li>
+<li><span class="tp">Documentação</span>GitHub, <a href="https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api?apiVersion=2026-03-10">boas práticas da API REST</a>, sobre fila, espera e limites.</li>
+<li><span class="tp">Artigo</span>Marc Brooker, <a href="https://aws.amazon.com/blogs/architecture/exponential-backoff-and-jitter/"><em>Exponential Backoff and Jitter</em></a> (AWS, 2015), a simulação que mostrou o efeito do sorteio.</li>
+<li><span class="tp">Documentação</span>Shopify, <a href="https://shopify.dev/docs/api/usage/pagination-graphql">paginação por cursor</a>, com o aviso de que a lista pode mudar durante a leitura.</li>
+<li><span class="tp">Documentação</span>dlt, <a href="https://dlthub.com/docs/tutorial/rest-api">carga de uma API REST</a>, para ver as mesmas decisões resolvidas por uma biblioteca.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As simulações usam os 686 pedidos da loja da Aurora (região Serra, 2025) e foram executadas por este site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ingestão</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

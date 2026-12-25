@@ -8,6 +8,28 @@
 <link rel="stylesheet" href="../../../assets/base.css">
 <link rel="stylesheet" href="../../../assets/pagina.css">
 <script src="../../../assets/fundo.js"></script>
+<style>
+/* a mesma tabela guardada de dois jeitos: por linha, cada linha é um bloco. Por coluna, cada coluna é um bloco */
+.guarda { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+.guarda .caixa { padding: 14px 10px; align-content: start; }
+.guarda code { display: grid; place-items: center; min-height: 3.2em; padding: 0; background: none; font-size: 14px; }
+.guarda table { display: table; margin: 6px 0 10px; background: none; border-collapse: separate; font-size: 15px; line-height: 1.25; }
+.guarda :is(th, td) { min-width: 0; padding: 9px 0; border: 0 solid var(--linha); color: var(--suave); text-align: center; }
+.guarda th { padding: 0 0 5px; background: none; font: 400 14px/1.3 var(--mono); }
+.guarda td { background: var(--fundo); }
+.guarda .por-linha { border-spacing: 0 7px; }
+.por-linha td { border-block-width: 1.5px; }
+.por-linha td:first-child { border-left-width: 1.5px; border-radius: 6px 0 0 6px; }
+.por-linha td:last-child { border-right-width: 1.5px; border-radius: 0 6px 6px 0; }
+.guarda .por-coluna { border-spacing: 5px 0; }
+.por-coluna td { padding-block: 13px; border-inline-width: 1.5px; }
+.por-coluna tr:nth-child(2) td { border-top-width: 1.5px; border-radius: 6px 6px 0 0; }
+.por-coluna tr:last-child td { border-bottom-width: 1.5px; border-radius: 0 0 6px 6px; }
+.guarda :is(.lida td, .por-coluna :is(th, td):nth-child(3), .por-coluna :is(th, td):nth-child(5)) { border-color: var(--verde); color: var(--verde); font-weight: 600; }
+.guarda :is(.lida td, .por-coluna td:nth-child(3), .por-coluna td:nth-child(5)) { background: var(--realce); }
+.guarda strong { display: block; color: var(--verde); }
+@media screen and (max-width: 760px) { .guarda { grid-template-columns: minmax(0, 1fr); } .guarda .caixa { padding-inline: 6px; } .guarda code { min-height: 0; } }
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -21,7 +43,9 @@
     <li><a href="#armazenamento">Linha × coluna e tabela comparativa</a></li>
     <li><a href="#fronteira">Quando a fronteira borra</a></li>
     <li><a href="#pipelines">De onde nascem os pipelines</a></li>
+    <li><a href="#aurora">Caso: tirar o relatório do ERP</a></li>
     <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
     <li><a href="#pensar">Para pensar</a></li>
     <li><a href="#fontes">Fontes</a></li>
   </ol>
@@ -37,7 +61,7 @@
 <h2 id="conflito">Dois trabalhos opostos: por que o relatório trava o ERP</h2>
 <p>Imagine o último dia do mês na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes. O time inteiro digita pedidos e emite notas no ERP (o sistema de gestão) ao mesmo tempo. A cada pedido, o sistema executa uma sequência rápida no banco relacional de produção: confere o estoque, reserva a quantidade vendida, cria o pedido e grava os itens. A cada nota, faz outra parecida. Tudo precisa acontecer em poucos milissegundos.</p>
 <p>Enquanto isso, o financeiro abre uma ferramenta de BI conectada a esse mesmo banco e dispara um painel pesado: "faturamento líquido por categoria, cidade e representante, mês a mês, nos últimos 24 meses". Para responder, o banco varre quase um milhão de notas e 4 milhões de itens e cruza clientes, produtos e devoluções.</p>
-<p>O resultado é previsível. A consulta analítica traz o histórico inteiro do disco para a memória RAM e expulsa do cache os registros quentes que a emissão de notas estava usando segundos antes. O disco satura, a CPU dispara e, dependendo do nível de isolamento e dos bloqueios (<em>locks</em>), pedidos e notas passam a esperar por leituras longas. Em minutos, gravar um pedido, que levava 20 milissegundos, passa a levar 12 segundos, ou nem termina, por <em>timeout</em>. Na Aurora, <a href="../../../aurora/#erp-travado">isso já aconteceu num fechamento de mês</a>.</p>
+<p>O resultado é previsível. A consulta analítica traz o histórico inteiro do disco para a memória RAM e pode expulsar do cache os registros quentes que a emissão de notas estava usando segundos antes. O disco satura, a CPU dispara e, dependendo do nível de isolamento e dos bloqueios (<em>locks</em>), pedidos e notas passam a esperar por leituras longas. Em minutos, gravar um pedido, que levava 20 milissegundos, passa a levar 12 segundos, ou nem termina, por <em>timeout</em>. Na Aurora, <a href="../../../aurora/#erp-travado">isso já aconteceu num fechamento de mês</a>.</p>
 <p>Esse incidente não acontece porque o banco é "ruim", mas porque recebeu tarefas opostas. Ralph Kimball resume essa divisão no capítulo 1 de <em>The Data Warehouse Toolkit</em>: sistemas operacionais existem para <strong>colocar dados para dentro</strong> e girar a roda do negócio; sistemas analíticos existem para <strong>tirar dados para fora</strong> e avaliar como essa roda está girando.</p>
 
 <h2 id="oltp">O que define um sistema OLTP</h2>
@@ -81,98 +105,34 @@
 <li><strong>Uso melhor do cache do processador:</strong> a CPU traz blocos contíguos da memória para seu cache interno. No formato colunar, o cache fica cheio apenas de valores úteis da coluna analisada, sem desperdiçar espaço com campos irrelevantes.</li>
 <li><strong>Execução vetorizada:</strong> com os números alinhados em vetores homogêneos, o processador aplica filtros e somas em lotes de valores ao mesmo tempo, em vez de processar registro por registro.</li>
 </ul>
-<p>O preço dessa velocidade analítica aparece na ponta oposta: tentar buscar todos os 60 campos de um único cliente em um banco colunar exige ir a 60 lugares diferentes para remontar a linha. E tentar atualizar uma única célula no meio de um bloco comprimido pode obrigar o banco a reescrever o bloco inteiro. É exatamente por isso que bancos colunares são ruins para OLTP e bancos orientados a linhas sofrem em OLAP.</p>
+<p>O preço dessa velocidade analítica aparece na ponta oposta: tentar buscar todos os 60 campos de um único cliente em um banco colunar exige ir a 60 lugares diferentes para remontar a linha. E tentar atualizar uma única célula no meio de um bloco comprimido pode obrigar o banco a reescrever o bloco inteiro. É exatamente por isso que bancos colunares são ruins para OLTP e bancos orientados a linhas sofrem em OLAP. A aula <a href="../../armazenamento/linha-e-coluna/">Linha e coluna</a> mostra as duas organizações por dentro, com medidas.</p>
 
-<figure class="fig">
-<svg viewBox="0 0 720 340" role="img" aria-labelledby="linha-col-t">
-<title id="linha-col-t">Comparação visual entre armazenamento orientado a linhas para OLTP e orientado a colunas para OLAP</title>
-<g font-family="var(--letra)">
-  <!-- Lado esquerdo: OLTP por linha -->
-  <rect x="16" y="14" width="332" height="312" rx="10" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="182" y="40" text-anchor="middle" font-size="16" font-weight="700" fill="var(--texto)">Por linha (OLTP)</text>
-  <text x="182" y="60" text-anchor="middle" font-size="12" font-family="var(--mono)" fill="var(--suave)">SELECT * FROM vendas WHERE id = 102</text>
-
-  <!-- Cabeçalho colunas -->
-  <g font-size="11.5" font-family="var(--mono)" fill="var(--suave)" text-anchor="middle">
-    <text x="56" y="84">id</text>
-    <text x="107" y="84">data</text>
-    <text x="166" y="84">regiao</text>
-    <text x="232" y="84">produto</text>
-    <text x="299" y="84">valor</text>
-  </g>
-
-  <!-- Linha 101 -->
-  <rect x="34" y="92" width="296" height="36" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
-  <g font-size="12" fill="var(--suave)" text-anchor="middle">
-    <text x="56" y="114">101</text><text x="107" y="114">10/12</text><text x="166" y="114">Sul</text><text x="232" y="114">Teclado</text><text x="299" y="114">250</text>
-  </g>
-
-  <!-- Linha 102 destacada -->
-  <rect x="34" y="136" width="296" height="36" rx="6" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
-  <g font-size="12" font-weight="700" fill="var(--verde)" text-anchor="middle">
-    <text x="56" y="158">102</text><text x="107" y="158">10/12</text><text x="166" y="158">Norte</text><text x="232" y="158">Monitor</text><text x="299" y="158">980</text>
-  </g>
-
-  <!-- Linha 103 -->
-  <rect x="34" y="180" width="296" height="36" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
-  <g font-size="12" fill="var(--suave)" text-anchor="middle">
-    <text x="56" y="202">103</text><text x="107" y="202">11/12</text><text x="166" y="202">Sul</text><text x="232" y="202">Mouse</text><text x="299" y="202">120</text>
-  </g>
-
-  <!-- Linha 104 -->
-  <rect x="34" y="224" width="296" height="36" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
-  <g font-size="12" fill="var(--suave)" text-anchor="middle">
-    <text x="56" y="246">104</text><text x="107" y="246">11/12</text><text x="166" y="246">Leste</text><text x="232" y="246">Cabo</text><text x="299" y="246">45</text>
-  </g>
-
-  <text x="182" y="286" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--verde)">1 acesso traz o registro inteiro</text>
-  <text x="182" y="306" text-anchor="middle" font-size="12" fill="var(--suave)">Somar "valor" carrega colunas não usadas</text>
-
-  <!-- Lado direito: OLAP por coluna -->
-  <rect x="372" y="14" width="332" height="312" rx="10" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="538" y="40" text-anchor="middle" font-size="16" font-weight="700" fill="var(--texto)">Por coluna (OLAP)</text>
-  <text x="538" y="60" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--suave)">SELECT SUM(valor) FROM vendas WHERE regiao = 'Sul'</text>
-
-  <!-- Coluna id -->
-  <text x="407" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--suave)">id</text>
-  <rect x="386" y="92" width="42" height="168" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
-  <g font-size="12" fill="var(--suave)" text-anchor="middle">
-    <text x="407" y="120">101</text><text x="407" y="158">102</text><text x="407" y="196">103</text><text x="407" y="234">104</text>
-  </g>
-
-  <!-- Coluna data -->
-  <text x="463" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--suave)">data</text>
-  <rect x="436" y="92" width="54" height="168" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
-  <g font-size="12" fill="var(--suave)" text-anchor="middle">
-    <text x="463" y="120">10/12</text><text x="463" y="158">10/12</text><text x="463" y="196">11/12</text><text x="463" y="234">11/12</text>
-  </g>
-
-  <!-- Coluna regiao destacada -->
-  <text x="527" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" font-weight="700" fill="var(--verde)">regiao</text>
-  <rect x="498" y="92" width="58" height="168" rx="6" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
-  <g font-size="12" font-weight="700" fill="var(--verde)" text-anchor="middle">
-    <text x="527" y="120">Sul</text><text x="527" y="158">Norte</text><text x="527" y="196">Sul</text><text x="527" y="234">Leste</text>
-  </g>
-
-  <!-- Coluna produto -->
-  <text x="596" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" fill="var(--suave)">produto</text>
-  <rect x="564" y="92" width="64" height="168" rx="6" fill="var(--fundo)" stroke="var(--linha)"/>
-  <g font-size="12" fill="var(--suave)" text-anchor="middle">
-    <text x="596" y="120">Teclado</text><text x="596" y="158">Monitor</text><text x="596" y="196">Mouse</text><text x="596" y="234">Cabo</text>
-  </g>
-
-  <!-- Coluna valor destacada -->
-  <text x="663" y="84" text-anchor="middle" font-size="11.5" font-family="var(--mono)" font-weight="700" fill="var(--verde)">valor</text>
-  <rect x="636" y="92" width="54" height="168" rx="6" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
-  <g font-size="12" font-weight="700" fill="var(--verde)" text-anchor="middle">
-    <text x="663" y="120">250</text><text x="663" y="158">980</text><text x="663" y="196">120</text><text x="663" y="234">45</text>
-  </g>
-
-  <text x="538" y="286" text-anchor="middle" font-size="12.5" font-weight="600" fill="var(--verde)">Lê apenas 2 colunas (menos disco e RAM)</text>
-  <text x="538" y="306" text-anchor="middle" font-size="12" fill="var(--suave)">Remontar 1 linha inteira exige 5 buscas</text>
-</g>
-</svg>
-<figcaption>No armazenamento por linha (esquerda), buscar um pedido específico lê um bloco contíguo. No armazenamento por coluna (direita), uma agregação lê apenas as colunas envolvidas e ignora o restante da tabela.</figcaption>
+<figure class="fig" aria-label="A mesma tabela de vendas guardada por linha, para OLTP, e por coluna, para OLAP">
+<div class="guarda">
+  <div class="caixa"><b>Por linha (OLTP)</b>
+    <code>SELECT * FROM vendas WHERE id = 102</code>
+    <table class="por-linha">
+      <tr><th>id</th><th>data</th><th>regiao</th><th>produto</th><th>valor</th></tr>
+      <tr><td>101</td><td>10/12</td><td>Sul</td><td>Teclado</td><td>250</td></tr>
+      <tr class="lida"><td>102</td><td>10/12</td><td>Norte</td><td>Monitor</td><td>980</td></tr>
+      <tr><td>103</td><td>11/12</td><td>Sul</td><td>Mouse</td><td>120</td></tr>
+      <tr><td>104</td><td>11/12</td><td>Leste</td><td>Cabo</td><td>45</td></tr>
+    </table>
+    <strong>1 acesso traz o registro inteiro</strong>Somar "valor" carrega colunas não usadas
+  </div>
+  <div class="caixa"><b>Por coluna (OLAP)</b>
+    <code>SELECT SUM(valor) FROM vendas WHERE regiao = 'Sul'</code>
+    <table class="por-coluna">
+      <tr><th>id</th><th>data</th><th>regiao</th><th>produto</th><th>valor</th></tr>
+      <tr><td>101</td><td>10/12</td><td>Sul</td><td>Teclado</td><td>250</td></tr>
+      <tr><td>102</td><td>10/12</td><td>Norte</td><td>Monitor</td><td>980</td></tr>
+      <tr><td>103</td><td>11/12</td><td>Sul</td><td>Mouse</td><td>120</td></tr>
+      <tr><td>104</td><td>11/12</td><td>Leste</td><td>Cabo</td><td>45</td></tr>
+    </table>
+    <strong>Lê apenas 2 colunas (menos disco e RAM)</strong>Remontar 1 linha inteira exige 5 buscas
+  </div>
+</div>
+<figcaption>No armazenamento por linha, buscar um pedido específico lê um bloco contíguo. No armazenamento por coluna, uma agregação lê apenas as colunas envolvidas e ignora o restante da tabela.</figcaption>
 </figure>
 
 <p>A tabela abaixo reúne as diferenças práticas entre os dois mundos:</p>
@@ -212,6 +172,18 @@
 <p>É dessa separação que nascem os <strong>pipelines (fluxos de dados)</strong>. Um processo automatizado precisa extrair pedidos do banco transacional sem derrubar a produção (via consultas incrementais ou lendo o log de alterações por CDC, <em>Change Data Capture</em>), limpar formatos inconsistentes, cruzar com outras fontes, remodelar para análise e carregar no sistema OLAP.</p>
 <p>Aceita a separação, surge a primeira decisão de desenho: <em>quando e onde</em> transformar o dado entre a origem transacional e o destino analítico? É essa escolha que separa <a href="../etl-e-elt/">ETL e ELT</a>.</p>
 
+<h2 id="aurora">Na Aurora: tirar o relatório do ERP</h2>
+<p>Nelson, que cuida do ERP, quer resolver o <a href="../../../aurora/#erp-travado">travamento</a> antes do próximo fechamento de mês. Há três caminhos, e cada um resolve um pedaço do problema.</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>O que resolve</th><th>O que continua igual</th><th>Esforço</th></tr>
+<tr><td><strong>Passar os relatórios pesados para a noite</strong></td><td>A disputa durante o dia</td><td>O fechamento, que precisa do relatório às 15h</td><td>Horas</td></tr>
+<tr><td><strong>Ler de uma réplica do ERP</strong></td><td>Relatório e emissão de notas deixam de disputar disco, CPU e travas</td><td>O modelo com muitas junções, a falta de histórico e as fontes de fora</td><td>Dias</td></tr>
+<tr><td><strong>Copiar as origens para um warehouse gerenciado</strong></td><td>Histórico, várias fontes juntas e consultas rápidas em poucas colunas</td><td>O dado chega com um dia de atraso</td><td>Semanas</td></tr>
+</table></div>
+<p>A decisão é fazer os dois últimos, nesta ordem. A réplica entra antes do fechamento, porque o risco tem data marcada. O warehouse vem depois e passa a ler da réplica, de modo que a carga das 2h também sai de cima do ERP.</p>
+<p>O custo aparece em três lugares. A réplica precisa de outro servidor, e talvez de outra licença. Ela anda alguns segundos ou minutos atrás do banco principal, e quem fecha o mês precisa saber disso para não procurar uma nota recém-emitida. E todos os relatórios têm de ser apontados para o endereço novo, um por um. O que ficar esquecido no endereço antigo continua podendo travar o ERP.</p>
+<div class="nota">Muita empresa para na réplica, e às vezes está certo. O sinal para seguir adiante é o primeiro pedido que cruza duas fontes. Na Aurora ele já existe: a <a href="../../../aurora/#planilha">planilha de devoluções</a> não está no ERP, então nenhuma réplica dele responde quanto a empresa faturou de verdade. <em>(opinião deste site)</em></div>
+
 <h2 id="resumo">Em resumo</h2>
 <div class="resumo"><ul>
 <li><strong>OLTP</strong> atende a operação do sistema: muitas transações curtas, leituras e escritas concorrentes, baixa latência, modelo normalizado (3FN), estado atual e garantias <strong>ACID</strong>.</li>
@@ -221,12 +193,83 @@
 <li>Os <strong>pipelines de dados</strong> existem justamente para atravessar a fronteira entre esses dois mundos sem sacrificar nem o sistema de produção nem a qualidade da análise.</li>
 </ul></div>
 
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um aplicativo de entregas recebe 9&nbsp;mil pedidos por segundo e lê três linhas em cada um. Alguém propõe trocar o banco por um colunar, "que é mais rápido". O que tende a acontecer?</legend>
+<label><input type="radio" name="e1"><span>Fica mais rápido, porque dado em coluna comprime melhor</span><small>A compressão ajuda quem varre milhões de linhas. Aqui cada consulta quer poucas linhas inteiras.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Fica mais lento, porque ler ou gravar uma linha inteira exige ir a cada coluna</span><small>O padrão de acesso é de OLTP. O banco por linha, com índice, resolve cada pedido em poucas páginas. Veja <a href="../../armazenamento/linha-e-coluna/">Linha e coluna</a>.</small></label>
+<label><input type="radio" name="e1"><span>Não muda nada se os dados couberem na memória</span><small>O disco sai da conta, e o trabalho de remontar a linha e de regravar blocos comprimidos continua.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Resta uma caixa de queijo. Dois atendentes leem "estoque: 1" ao mesmo tempo, cada um grava "estoque: 0", e saem duas vendas. Qual garantia faltou?</legend>
+<label><input type="radio" name="e2"><span>Atomicidade</span><small>Cada venda foi gravada inteira. Nenhuma ficou pela metade.</small></label>
+<label><input type="radio" name="e2"><span>Durabilidade</span><small>Nada se perdeu depois de gravado. O problema é que as duas vendas ficaram.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Isolamento</span><small>Uma transação decidiu com base num valor que a outra estava mudando. Resolve travar a linha ao ler, ou gravar com a condição <code>WHERE estoque &gt;= 1</code> e conferir se alguma linha mudou.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A réplica de leitura acabou com o travamento. Qual pedido ela não atende?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Juntar as vendas do ERP com a planilha de devoluções e o CRM</span><small>A réplica é uma cópia idêntica do ERP, só para leitura. Outras fontes não entram nela.</small></label>
+<label><input type="radio" name="e3"><span>Rodar o relatório do mês sem disputar CPU com a emissão de notas</span><small>É para isso que ela serve. A leitura pesada acontece em outra máquina.</small></label>
+<label><input type="radio" name="e3"><span>Assumir a operação se o banco principal parar</span><small>Muitos bancos permitem promover a réplica a principal. É outro uso comum dela.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O ClickHouse responde a uma consulta em 50 milissegundos para milhares de usuários. Isso faz dele um banco OLTP?</legend>
+<label><input type="radio" name="e4"><span>Sim, porque a latência é baixa</span><small>Latência baixa também existe do lado analítico. O que separa os dois é o trabalho que cada consulta faz.</small></label>
+<label><input type="radio" name="e4"><span>Sim, desde que tenha muitos usuários ao mesmo tempo</span><small>Muitos usuários lendo painéis ainda é análise. Cada leitura soma milhares ou milhões de linhas.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Não, porque ele foi feito para somar muitas linhas e receber dados em lotes</span><small>Milhares de alterações por segundo, linha a linha e com transação, não são o forte dele.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Veja a trava com os próprios olhos.</strong> Baixe o <a href="../../../aurora/#banco">banco da Aurora</a> e trabalhe numa cópia do arquivo. Em Python, abra duas conexões: uma lê a tabela de itens e para no meio, como um relatório longo; a outra tenta mudar o preço da manteiga. Repita nos dois modos de gravação do SQLite, <code>delete</code> e <code>wal</code>. O que muda?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+def tenta(modo):
+    erp = sqlite3.connect(
+        "aurora.db", timeout=1)
+    erp.execute(
+        f"PRAGMA journal_mode={modo}")
+
+    bi = sqlite3.connect("aurora.db")
+    leitura = bi.execute("""
+        SELECT *
+        FROM erp_itens_pedido""")
+    leitura.fetchone()  <span class="c"># para no meio</span>
+
+    try:
+        erp.execute("""
+            UPDATE erp_produtos
+            SET preco_tabela = 121
+            WHERE produto_id = 113""")
+        erp.commit()
+        print(modo, "gravou")
+    except sqlite3.Error as erro:
+        print(modo, "não gravou:", erro)
+    bi.close()
+    erp.close()
+
+tenta("delete")
+tenta("wal")</pre>
+
+<p>O primeiro modo responde <code>não gravou: database is locked</code>. O segundo grava.</p>
+<p>No modo <code>delete</code>, quem lê segura uma trava no arquivo, e a gravação espera a leitura acabar. No modo <code>wal</code>, a alteração vai para um arquivo à parte, e o relatório continua vendo a versão antiga até terminar. É a ideia do controle por versões (MVCC), que PostgreSQL e Oracle usam há muito tempo. No SQL Server instalado na própria empresa, o padrão ainda é o primeiro comportamento: quem lê pode bloquear quem grava.</p>
+<p>Guardar versões acaba com a trava, e só com ela. O relatório continua lendo a tabela inteira do mesmo disco que grava os pedidos. Por isso a separação ainda faz sentido em bancos com MVCC.</p>
+</details>
+</div>
+
 <h2 id="pensar">Para pensar</h2>
 <ol>
-<li>Por que adicionar apenas mais memória RAM ou criar uma réplica de leitura do banco transacional acaba encontrando um limite quando o volume de histórico e o número de fontes crescem?</li>
-<li>Em uma tabela de vendas com 80 colunas, por que uma consulta como <code>SELECT canal, SUM(valor) FROM vendas GROUP BY canal</code> costuma ser ordens de grandeza mais rápida em um banco colunar do que em um banco orientado a linhas?</li>
-<li>Qual propriedade ACID (Atomicidade, Consistência, Isolamento ou Durabilidade) seria violada se um erro de rede interrompesse uma transferência bancária depois de debitar a conta de origem e antes de creditar a conta de destino?</li>
-<li>Dê um exemplo de caso de uso em que um sistema HTAP (ou uma réplica com atualização contínua) faz sentido, e outro em que um data warehouse separado continua indispensável.</li>
+<li>Por que adicionar apenas mais memória RAM ou criar uma réplica de leitura do banco transacional acaba encontrando um limite quando o volume de histórico e o número de fontes crescem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Porque nenhuma das duas muda o formato do dado nem o que ele contém. As consultas continuam lendo linhas inteiras e fazendo muitas junções, só que com mais folga. O histórico que o sistema sobrescreve continua perdido, e as outras fontes continuam do lado de fora.</p></details></li>
+<li>Em uma tabela de vendas com 80 colunas, por que uma consulta como <code>SELECT canal, SUM(valor) FROM vendas GROUP BY canal</code> costuma ser ordens de grandeza mais rápida em um banco colunar do que em um banco orientado a linhas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Ela usa 2 das 80 colunas. O banco colunar lê só essas duas, e ainda comprimidas: <code>canal</code> tem poucos valores que se repetem muito. O banco por linha carrega as 80 para aproveitar duas. A diferença encolhe em tabelas com poucas colunas ou quando a consulta pede a linha toda.</p></details></li>
+<li>Qual propriedade ACID (Atomicidade, Consistência, Isolamento ou Durabilidade) seria violada se um erro de rede interrompesse uma transferência bancária depois de debitar a conta de origem e antes de creditar a conta de destino?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Atomicidade, se o débito ficasse gravado sozinho. Com a propriedade garantida, o banco desfaz o débito, e a transferência inteira é tentada de novo. Repare que isso vale dentro de um banco. Entre bancos diferentes, o acerto precisa de outro mecanismo, como uma etapa que desfaz a primeira.</p></details></li>
+<li>Dê um exemplo de caso de uso em que um sistema HTAP (ou uma réplica com atualização contínua) faz sentido, e outro em que um data warehouse separado continua indispensável.
+<details class="resposta"><summary>Uma resposta possível</summary><p>HTAP combina com um painel dentro do próprio produto: o lojista abre o aplicativo e vê o total vendido até o último minuto, com dados de um só sistema. O warehouse continua necessário quando a pergunta junta ERP, CRM, planilhas e cinco anos de histórico, com regras de negócio que mudam no tempo.</p></details></li>
 </ol>
 
 <h2 id="fontes">Fontes</h2>
@@ -235,6 +278,7 @@
 <li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, Silberschatz, Korth e Sudarshan (McGraw-Hill, 7ª edição, 2019). Capítulos 11 (data warehousing e OLAP), 13 (seção 13.6 sobre armazenamento colunar), 17 (transações ACID) e 25 (benchmarks TPC-C e TPC-H).</li>
 <li><span class="tp">Livro</span><a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a>, Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013). Capítulo 1 ("Different Worlds of Data Capture and Data Analysis", normalização vs. modelagem dimensional).</li>
 <li><span class="tp">Livro</span><a href="https://dataintensive.net/"><em>Designing Data-Intensive Applications</em></a>, Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026). Discussão sobre motores de armazenamento transacionais versus analíticos e layout colunar.</li>
+<li><span class="tp">Docs</span>Isolamento e travas: <a href="https://www.postgresql.org/docs/current/transaction-iso.html">PostgreSQL</a>, <a href="https://learn.microsoft.com/en-us/sql/relational-databases/sql-server-transaction-locking-and-row-versioning-guide">SQL Server</a> e o <a href="https://www.sqlite.org/wal.html">modo WAL do SQLite</a>, usado no exercício.</li>
 </ul>
 <p style="font-size:16px;color:var(--suave)">A síntese comparativa, o cenário de conflito no ERP e a leitura crítica sobre réplicas e HTAP são deste site. Links conferidos em dezembro de 2026.</p>
 

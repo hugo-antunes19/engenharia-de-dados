@@ -9,6 +9,34 @@
   resumo: Quatro garantias de transações em bancos relacionais para que operações como pagamentos não fiquem pela metade nem se corrompam em acessos simultâneos ou quedas de energia.
   onde: [ciclo-de-vida/oltp-e-olap, internos-de-bancos/transacoes]
 
+- id: acoplamento
+  termo: Acoplamento
+  nome: coupling
+  categoria: Arquitetura
+  resumo: Quanto uma peça depende dos detalhes de outra. É forte quando uma mudança numa exige mudar a outra, e fraco quando cada uma muda no seu tempo.
+  onde: [arquitetura/acoplamento]
+
+- id: acumulador
+  termo: Acumulador
+  nome: buffer
+  categoria: Processamento
+  resumo: Lugar em que eventos esperam para serem gravados juntos, até completar uma quantidade ou um tempo.
+  onde: [ingestao/ingestao-de-eventos]
+
+- id: ambiente-virtual
+  termo: Ambiente virtual
+  nome: virtual environment
+  categoria: Conceito
+  resumo: "Pasta com um Python e os pacotes de um projeto só. É descartável: apaga-se e recria-se a partir do arquivo de trava."
+  onde: [engenharia-de-software/ambientes-e-dependencias]
+
+- id: amplificacao-de-escrita
+  termo: Amplificação de escrita
+  nome: write amplification
+  categoria: Armazenamento
+  resumo: Quantos bytes o disco grava para cada byte de dado útil.
+  onde: [internos-de-bancos/lsm]
+
 - id: analytics-engineer
   termo: Analytics engineer
   nome: engenheiro de analytics
@@ -23,12 +51,33 @@
   resumo: Contrato de comunicação que permite a um sistema pedir ou enviar dados a outro pela rede sem acessar o banco de dados diretamente.
   onde: [geracao/apis, ingestao/extracao-de-apis]
 
+- id: armazenamento-de-objetos
+  termo: Armazenamento de objetos
+  nome: object storage
+  categoria: Armazenamento
+  resumo: Serviço que guarda arquivos inteiros, cada um com um endereço (a chave), como S3, GCS e ADLS. É barato e quase sem limite de tamanho, e não deixa mudar um pedaço do arquivo.
+  onde: [armazenamento/arquivo-bloco-e-objeto, padroes-de-arquitetura/data-lake]
+
 - id: arquitetura-medalhoes
   termo: Arquitetura medalhão
   nome: bronze, prata e ouro
   categoria: Arquitetura
   resumo: Forma de organizar dados em camadas progressivas de qualidade — brutos (bronze), limpos e padronizados (prata) e prontos para consumo do negócio (ouro).
   onde: [ciclo-de-vida, transformacao/camadas]
+
+- id: arquivo-de-trava
+  termo: Arquivo de trava
+  nome: lockfile
+  categoria: Conceito
+  resumo: Lista gerada pela ferramenta com a versão exata de cada pacote instalado, inclusive os que vieram junto. Garante que outra máquina receba as mesmas peças.
+  onde: [engenharia-de-software/ambientes-e-dependencias]
+
+- id: arquivo-orfao
+  termo: Arquivo órfão
+  nome: orphan file
+  categoria: Armazenamento
+  resumo: Arquivo que está na pasta da tabela e não é citado por nenhum registro, em geral deixado por uma carga que caiu antes de publicar.
+  onde: [formatos-de-tabela/manutencao]
 
 - id: arvore-b-mais
   termo: Árvore B+
@@ -37,12 +86,31 @@
   resumo: Índice em forma de árvore larga e baixa, com tudo em ordem no último nível. Acha uma chave em poucas leituras e também atende buscas por faixa. É o índice padrão de quase todo banco relacional.
   onde: [internos-de-bancos/indexacao]
 
+- id: avro
+  termo: Avro
+  categoria: Armazenamento
+  resumo: Formato binário que grava por linha e leva o schema no próprio arquivo. Bom para gravar um registro de cada vez, como em mensagens.
+  onde: [armazenamento/formatos-de-arquivo, mensageria/esquemas-de-eventos]
+
 - id: backfill
   termo: Backfill
   nome: carga retroativa ou reprocessamento histórico
   categoria: Processamento
   resumo: Rodar um pipeline novamente sobre datas ou períodos passados para preencher dados que faltavam ou aplicar uma regra de negócio corrigida ao histórico.
-  onde: [orquestracao/reprocessamento, ciclo-de-vida/batch-e-streaming]
+  onde: [orquestracao/reprocessamento, ciclo-de-vida/batch-e-streaming, ingestao/mudanca-de-esquema]
+
+- id: backoff
+  termo: Backoff e jitter
+  categoria: Conceito
+  resumo: Esperar o dobro a cada nova tentativa (backoff) e sortear parte da espera (jitter), para não derrubar um sistema que está se recuperando.
+  onde: [sistemas-distribuidos/falhas-e-relogios]
+
+- id: banda-morta
+  termo: Banda morta
+  nome: deadband
+  categoria: Processamento
+  resumo: Faixa de variação em que um sensor não manda nada. Corta o envio de leituras quase iguais.
+  onde: [geracao/sensores]
 
 - id: batch
   termo: Batch
@@ -72,12 +140,47 @@
   resumo: Parte da memória em que o banco guarda as páginas usadas há pouco, para não ter de ler o disco outra vez.
   onde: [internos-de-bancos/paginas-e-memoria]
 
+- id: cache
+  termo: Cache
+  nome: cópia de uso rápido
+  categoria: Armazenamento
+  resumo: Cópia, em lugar rápido, do que foi lido há pouco. Explica por que a segunda execução de uma consulta costuma ser bem mais rápida que a primeira.
+  onde: [armazenamento/disco-e-memoria, internos-de-bancos/paginas-e-memoria]
+
+- id: caderno-de-controle
+  termo: Caderno de controle
+  nome: manifest
+  categoria: Processamento
+  resumo: Tabela com uma linha por arquivo já carregado e a impressão digital dele. Mostra o que é novo, o que é repetido e o que foi corrigido.
+  onde: [ingestao/ingestao-de-arquivos]
+
+- id: caixa-de-saida
+  termo: Caixa de saída
+  nome: outbox
+  categoria: Arquitetura
+  resumo: Tabela no mesmo banco, gravada na mesma transação do dado, de onde outro programa lê o que precisa ser entregue a outro sistema.
+  onde: [sistemas-distribuidos/transacoes-distribuidas]
+
 - id: camada-semantica
   termo: Camada semântica
   nome: semantic layer
   categoria: Arquitetura
   resumo: Camada central onde métricas e regras de negócio (como "receita líquida" ou "cliente ativo") são definidas uma única vez para que todos os painéis mostrem o mesmo número.
   onde: [disponibilizacao/camada-semantica, ciclo-de-vida/requisitos]
+
+- id: carga-incremental
+  termo: Carga incremental
+  nome: incremental load
+  categoria: Processamento
+  resumo: Copiar só o que mudou desde a última vez, em vez da tabela inteira. É rápida, e não percebe as linhas apagadas na origem.
+  onde: [ingestao/completa-e-incremental]
+
+- id: catalogo-de-tabelas
+  termo: Catálogo de tabelas
+  nome: table catalog
+  categoria: Armazenamento
+  resumo: Serviço que liga o nome de cada tabela ao endereço do seu registro atual e, no Iceberg, decide quem publica primeiro.
+  onde: [formatos-de-tabela/catalogo-de-tabelas]
 
 - id: cdc
   termo: CDC
@@ -86,6 +189,40 @@
   resumo: Captura as inserções, atualizações e exclusões feitas no banco de origem. A forma mais completa lê o log interno do banco, quase em tempo real e sem consultas pesadas. A mais simples consulta as linhas alteradas por uma coluna de data de atualização, mas perde exclusões e mudanças intermediárias.
   onde: [ingestao/cdc, geracao/bancos-transacionais]
 
+- id: cerebro-dividido
+  termo: Cérebro dividido
+  nome: split brain
+  categoria: Arquitetura
+  resumo: Situação em que duas máquinas se acham a principal e aceitam gravações ao mesmo tempo, criando dois históricos.
+  onde: [sistemas-distribuidos/replicacao, sistemas-distribuidos/consenso]
+
+- id: cluster
+  termo: Cluster
+  categoria: Arquitetura
+  resumo: Conjunto de máquinas que trabalham juntas e são tratadas como um sistema só. Cada máquina é um nó.
+  onde: [sistemas-distribuidos/por-que-distribuir]
+
+- id: codificacao
+  termo: Codificação
+  nome: encoding
+  categoria: Armazenamento
+  resumo: Jeito de escrever os valores que aproveita o padrão deles, como guardar "C1, 304 vezes" no lugar de 304 linhas iguais. Vem antes da compressão.
+  onde: [armazenamento/compressao]
+
+- id: codificacao-de-texto
+  termo: Codificação de texto
+  nome: character encoding
+  categoria: Armazenamento
+  resumo: Tabela que liga bytes a letras, como UTF-8. Quando quem lê usa uma diferente de quem gravou, os acentos saem trocados.
+  onde: [geracao/arquivos-e-planilhas]
+
+- id: codigo-de-saida
+  termo: Código de saída
+  nome: exit code
+  categoria: Conceito
+  resumo: Número que um programa devolve ao terminar. Zero é sucesso, e qualquer outro é falha. É o que o agendador olha para saber se deu certo.
+  onde: [engenharia-de-software/erros-e-logs, engenharia-de-software/linha-de-comando]
+
 - id: colunar
   termo: Armazenamento colunar
   nome: column-oriented storage
@@ -93,12 +230,115 @@
   resumo: Forma de gravar tabelas juntando os valores da mesma coluna no disco, o que acelera muito consultas analíticas que somam ou filtram poucas colunas em milhões de linhas.
   onde: [armazenamento/linha-e-coluna, ciclo-de-vida/oltp-e-olap]
 
+- id: commit
+  termo: Commit
+  categoria: Conceito
+  resumo: Foto de todos os arquivos de um projeto num momento, com autor, data e motivo. O histórico do Git é uma sequência deles.
+  onde: [engenharia-de-software/versionamento]
+
+- id: compactacao
+  termo: Compactação
+  nome: compaction
+  categoria: Armazenamento
+  resumo: Juntar arquivos pequenos ou antigos em arquivos maiores, descartando versões velhas. Acontece em bancos LSM e em tabelas sobre arquivos.
+  onde: [internos-de-bancos/lsm, formatos-de-tabela/manutencao, formatos-de-tabela/atualizar-e-apagar]
+
+- id: compressao
+  termo: Compressão
+  categoria: Armazenamento
+  resumo: Reescrever os bytes ocupando menos espaço, sem perder nada. Gasta processador e economiza leitura, como fazem gzip, Snappy e Zstandard.
+  onde: [armazenamento/compressao]
+
+- id: concessao
+  termo: Concessão
+  nome: lease
+  categoria: Conceito
+  resumo: Cadeado com prazo. Quem o tem precisa renovar enquanto trabalha, e quem para de renovar perde o direito.
+  onde: [sistemas-distribuidos/consenso]
+
+- id: conector
+  termo: Conector
+  nome: connector
+  categoria: Processamento
+  resumo: Programa pronto que sabe ler uma origem ou gravar num destino, cuidando de páginas, limites e tentativas.
+  onde: [ingestao/conectores]
+
+- id: consenso
+  termo: Consenso
+  nome: consensus
+  categoria: Conceito
+  resumo: Acordo entre várias máquinas sobre um valor, que não muda depois de tomado, mesmo que algumas parem. Exige o voto da maioria.
+  onde: [sistemas-distribuidos/consenso]
+
+- id: consistencia-eventual
+  termo: Consistência eventual
+  nome: eventual consistency
+  categoria: Conceito
+  resumo: Promessa de que as cópias acabam iguais se as gravações pararem. Não diz quando, nem o que as leituras mostram até lá.
+  onde: [sistemas-distribuidos/consistencia]
+
+- id: consistencia-forte
+  termo: Consistência forte
+  nome: linearizability
+  categoria: Conceito
+  resumo: Garantia de que o sistema se comporta como se houvesse uma cópia só. Depois de uma gravação, toda leitura mostra o valor novo.
+  onde: [sistemas-distribuidos/consistencia]
+
+- id: contrapressao
+  termo: Contrapressão
+  nome: backpressure
+  categoria: Processamento
+  resumo: Quando quem recebe pede que quem envia vá mais devagar, para não acumular até cair.
+  onde: [ingestao/ingestao-de-eventos]
+
 - id: contrato-de-dados
   termo: Contrato de dados
   nome: data contract
   categoria: Gestão
   resumo: Acordo formal entre o time que gera um dado e quem o consome, definindo formato, significado das colunas, frequência e avisos prévios antes de mudanças.
   onde: [qualidade/contratos-de-dados, ciclo-de-vida/requisitos]
+
+- id: controle-otimista
+  termo: Controle otimista
+  nome: optimistic concurrency control
+  categoria: Processamento
+  resumo: Deixar cada programa trabalhar como se estivesse sozinho e conferir, só na hora de publicar, se outro mudou o mesmo dado.
+  onde: [formatos-de-tabela/tabela-sobre-arquivos, formatos-de-tabela/catalogo-de-tabelas]
+
+- id: copy-on-write
+  termo: Reescrever ao gravar
+  nome: copy-on-write
+  categoria: Armazenamento
+  resumo: Alterar uma linha copiando o arquivo inteiro com a mudança. A gravação custa mais e a leitura não muda.
+  onde: [formatos-de-tabela/atualizar-e-apagar]
+
+- id: cte
+  termo: CTE
+  nome: common table expression
+  categoria: Processamento
+  resumo: Consulta com nome, escrita antes da principal com WITH. Divide uma consulta grande em etapas que dão para ler e conferir uma a uma.
+  onde: [sql/ctes]
+
+- id: custo-total
+  termo: Custo total de propriedade
+  nome: total cost of ownership, TCO
+  categoria: Gestão
+  resumo: Soma do preço com as horas para montar, manter e aprender, durante alguns anos. Serve para comparar comprar com construir.
+  onde: [arquitetura/escolha-de-tecnologias]
+
+- id: dado-derivado
+  termo: Dado derivado
+  nome: derived data
+  categoria: Conceito
+  resumo: Dado calculado a partir de outro, que pode ser apagado e refeito, como um relatório, um índice ou uma cópia para análise.
+  onde: [armazenamento/escolha-do-armazenamento]
+
+- id: dado-quente-e-frio
+  termo: Dado quente e frio
+  nome: hot e cold data
+  categoria: Armazenamento
+  resumo: Classificação do dado pela frequência com que é lido. O quente fica em lugar rápido, e o frio pode ir para um lugar mais barato de guardar e mais caro de ler.
+  onde: [armazenamento/quente-e-frio]
 
 - id: dag
   termo: DAG
@@ -113,6 +353,13 @@
   categoria: Arquitetura
   resumo: Repositório central barato (em geral sobre armazenamento de objetos na nuvem) que guarda dados brutos de qualquer tipo — estruturados, semiestruturados ou arquivos soltos.
   onde: [padroes-de-arquitetura/data-lake, armazenamento/arquivo-bloco-e-objeto]
+
+- id: data-skipping
+  termo: Data skipping
+  nome: pular dados
+  categoria: Processamento
+  resumo: Deixar de ler blocos inteiros porque o mínimo e o máximo guardados neles mostram que nada ali passa no filtro.
+  onde: [armazenamento/particoes-e-ordenacao, armazenamento/formatos-de-arquivo, formatos-de-tabela/tabela-sobre-arquivos]
 
 - id: data-warehouse
   termo: Data warehouse
@@ -149,6 +396,20 @@
   resumo: Papel clássico (muito comum antes da nuvem) focado em construir e manter rotinas que extraem dados de sistemas operacionais, aplicam limpeza e os carregam no data warehouse.
   onde: [ciclo-de-vida/papel, ciclo-de-vida/etl-e-elt]
 
+- id: duas-fases
+  termo: Confirmação em duas fases
+  nome: two-phase commit, 2PC
+  categoria: Arquitetura
+  resumo: Protocolo em que um coordenador pergunta a todos os bancos se podem gravar e só depois manda confirmar. Se o coordenador cai no meio, os bancos ficam esperando.
+  onde: [sistemas-distribuidos/transacoes-distribuidas]
+
+- id: efeito-leque
+  termo: Efeito leque
+  nome: fan-out
+  categoria: Processamento
+  resumo: "O que acontece quando uma linha encontra vários pares numa junção: ela se repete, e qualquer soma da coluna dela sai maior que a certa."
+  onde: [sql/juncoes]
+
 - id: elt
   termo: ELT
   nome: Extract, Load, Transform — extrair, carregar, transformar
@@ -163,12 +424,68 @@
   resumo: Profissional voltado a estruturar modelos analíticos, métricas e painéis corporativos para responder perguntas de negócio em ferramentas de visualização.
   onde: [ciclo-de-vida/papel, disponibilizacao/paineis]
 
+- id: escala-vertical-e-horizontal
+  termo: Escala vertical e horizontal
+  nome: scale up, scale out
+  categoria: Arquitetura
+  resumo: Vertical é trocar por uma máquina maior. Horizontal é acrescentar máquinas ao lado, o que vai mais longe e obriga a dividir o trabalho.
+  onde: [sistemas-distribuidos/por-que-distribuir]
+
 - id: etl
   termo: ETL
   nome: Extract, Transform, Load — extrair, transformar, carregar
   categoria: Processamento
   resumo: Padrão clássico em que os dados são extraídos da origem, limpos e modelados em um servidor intermediário e só então carregados prontos no data warehouse.
   onde: [ciclo-de-vida/etl-e-elt, ciclo-de-vida]
+
+- id: evento
+  termo: Evento
+  nome: event
+  categoria: Conceito
+  resumo: "Registro de algo que aconteceu, com quem, o quê e quando. Não se edita: uma correção é outro evento."
+  onde: [geracao/eventos-e-logs]
+
+- id: exclusao-logica
+  termo: Exclusão lógica
+  nome: soft delete
+  categoria: Conceito
+  resumo: Marcar a linha como cancelada ou inativa em vez de apagar. Quem consulta precisa filtrar, e quem copia a tabela consegue ver o que saiu.
+  onde: [sql/merge]
+
+- id: execucao-em-paralelo
+  termo: Execução em paralelo
+  nome: parallel run
+  categoria: Conceito
+  resumo: Deixar o sistema antigo e o novo calcularem o mesmo resultado por um tempo, para comparar e explicar cada diferença antes da troca.
+  onde: [arquitetura/migracoes]
+
+- id: expandir-e-contrair
+  termo: Expandir e contrair
+  nome: parallel change, expand and contract
+  categoria: Conceito
+  resumo: "Mudar uma tabela em três etapas: a forma nova entra ao lado da antiga, os leitores migram, e só então a antiga sai."
+  onde: [arquitetura/acoplamento]
+
+- id: failover
+  termo: Failover
+  nome: comutação por falha
+  categoria: Arquitetura
+  resumo: Troca da máquina principal por uma réplica quando a principal para. O que ainda não tinha sido copiado pode se perder.
+  onde: [sistemas-distribuidos/replicacao]
+
+- id: fila-de-erro
+  termo: Fila de mensagens com erro
+  nome: dead-letter queue
+  categoria: Processamento
+  resumo: Lugar separado para os eventos que não puderam ser lidos, com o motivo, para que os outros sigam.
+  onde: [ingestao/ingestao-de-eventos]
+
+- id: filtro-de-bloom
+  termo: Filtro de Bloom
+  nome: Bloom filter
+  categoria: Armazenamento
+  resumo: Resumo pequeno que responde "com certeza não está aqui" ou "talvez esteja". Evita abrir arquivos à toa.
+  onde: [internos-de-bancos/lsm]
 
 - id: finops
   termo: FinOps
@@ -177,12 +494,54 @@
   resumo: Disciplina que aproxima engenharia e finanças para medir, prever e otimizar gastos variáveis de computação e armazenamento na nuvem.
   onde: [desempenho-e-custo/custo-na-nuvem, arquitetura/principios]
 
+- id: fonte-oficial
+  termo: Fonte oficial
+  nome: system of record
+  categoria: Conceito
+  resumo: O lugar que vale quando duas cópias do mesmo dado discordam. Toda informação deveria ter uma só.
+  onde: [armazenamento/escolha-do-armazenamento]
+
+- id: formato-de-tabela
+  termo: Formato de tabela
+  nome: table format
+  categoria: Armazenamento
+  resumo: Conjunto de regras para manter um registro dos arquivos que formam uma tabela. Delta, Iceberg e Hudi são os mais usados.
+  onde: [formatos-de-tabela/tabela-sobre-arquivos, formatos-de-tabela/delta-iceberg-e-hudi]
+
+- id: funcao-de-janela
+  termo: Função de janela
+  nome: window function
+  categoria: Processamento
+  resumo: Cálculo que olha as linhas vizinhas sem juntar as linhas num grupo, como posição, acumulado e comparação com a anterior.
+  onde: [sql/funcoes-de-janela]
+
+- id: funcao-pura
+  termo: Função pura
+  nome: pure function
+  categoria: Conceito
+  resumo: Função que devolve sempre a mesma saída para a mesma entrada e não mexe em mais nada, como banco ou arquivo. É a mais fácil de testar.
+  onde: [engenharia-de-software/codigo-de-pipeline, engenharia-de-software/testes]
+
+- id: gerador
+  termo: Gerador
+  nome: generator
+  categoria: Processamento
+  resumo: Função que entrega um valor por vez e espera o próximo pedido. Permite percorrer um arquivo grande sem guardá-lo inteiro na memória.
+  onde: [engenharia-de-software/python-para-dados]
+
 - id: granularidade
   termo: Granularidade
   nome: grão da tabela
   categoria: Conceito
   resumo: Nível de detalhe que cada linha de uma tabela representa — por exemplo, um item de pedido, um pedido inteiro ou o total diário de uma loja.
-  onde: [modelagem-dimensional/grao, ciclo-de-vida/requisitos]
+  onde: [modelagem-dimensional/grao, ciclo-de-vida/requisitos, sql/juncoes, sql/agregacoes]
+
+- id: guardar-e-enviar
+  termo: Guardar e enviar
+  nome: store and forward
+  categoria: Processamento
+  resumo: O aparelho guarda as leituras enquanto está sem conexão e manda todas quando ela volta.
+  onde: [geracao/sensores]
 
 - id: hash-join
   termo: Hash join
@@ -190,6 +549,13 @@
   categoria: Processamento
   resumo: Junção que monta uma tabela hash com a tabela menor e procura nela cada linha da maior. Costuma ganhar entre tabelas grandes e só serve para condições de igualdade.
   onde: [internos-de-bancos/consultas]
+
+- id: heartbeat
+  termo: Heartbeat
+  nome: batimento
+  categoria: Conceito
+  resumo: Sinal de vida que uma máquina envia de tempos em tempos. A falta de alguns seguidos faz as outras a considerarem parada.
+  onde: [sistemas-distribuidos/falhas-e-relogios]
 
 - id: htap
   termo: HTAP
@@ -203,7 +569,7 @@
   nome: idempotency
   categoria: Conceito
   resumo: Propriedade de um pipeline que produz exatamente o mesmo resultado mesmo se rodar duas ou mais vezes sobre a mesma entrada — sem duplicar linhas nem corromper somas.
-  onde: [orquestracao/idempotencia, ciclo-de-vida/papel]
+  onde: [orquestracao/idempotencia, ciclo-de-vida/papel, sql/merge, engenharia-de-software/codigo-de-pipeline, sistemas-distribuidos/falhas-e-relogios]
 
 - id: indice-secundario
   termo: Índice secundário
@@ -212,12 +578,40 @@
   resumo: Estrutura separada da tabela que acha linhas por outra coluna. Ajuda quando o filtro devolve poucas linhas e deixa cada gravação um pouco mais cara.
   onde: [internos-de-bancos/indexacao]
 
+- id: iops
+  termo: IOPS
+  nome: operações de entrada e saída por segundo
+  categoria: Armazenamento
+  resumo: Quantas leituras e gravações um disco atende por segundo. Limita quem faz muitos pedidos pequenos e espalhados.
+  onde: [armazenamento/disco-e-memoria]
+
+- id: iot
+  termo: IoT
+  nome: internet of things, internet das coisas
+  categoria: Conceito
+  resumo: Equipamentos que medem algo e mandam pela rede, como o termômetro de um caminhão.
+  onde: [geracao/sensores]
+
 - id: lakehouse
   termo: Lakehouse
   nome: união de data lake e data warehouse
   categoria: Arquitetura
   resumo: Arquitetura que combina o armazenamento barato em arquivos abertos do data lake com recursos de warehouse, como transações ACID, versões e controle de esquema.
   onde: [padroes-de-arquitetura/lakehouse, formatos-de-tabela/tabela-sobre-arquivos]
+
+- id: lapide
+  termo: Lápide
+  nome: tombstone
+  categoria: Armazenamento
+  resumo: Marca que diz que uma linha foi apagada. O dado antigo só sai do disco quando os arquivos são juntados.
+  onde: [internos-de-bancos/lsm]
+
+- id: latencia
+  termo: Latência
+  nome: latency
+  categoria: Conceito
+  resumo: Tempo de espera até a primeira resposta chegar, seja o primeiro byte de um disco, seja o dado novo num painel.
+  onde: [armazenamento/disco-e-memoria, ciclo-de-vida/batch-e-streaming]
 
 - id: lock-in
   termo: Lock-in
@@ -226,12 +620,40 @@
   resumo: Situação em que migrar de uma ferramenta ou nuvem para outra fica tão caro ou trabalhoso (por formatos fechados ou lógica proprietária) que a empresa perde autonomia.
   onde: [arquitetura/principios, arquitetura/escolha-de-tecnologias]
 
+- id: log
+  termo: Log
+  nome: registro de execução
+  categoria: Conceito
+  resumo: O que o programa fez, em ordem, com data e hora. Serve para investigar depois, e não avisa ninguém sozinho.
+  onde: [engenharia-de-software/erros-e-logs, geracao/eventos-e-logs]
+
+- id: lsm
+  termo: Árvore LSM
+  nome: log-structured merge-tree
+  categoria: Armazenamento
+  resumo: Desenho de banco que grava primeiro na memória e despeja arquivos ordenados que nunca mudam. Aguenta muita gravação e deixa a arrumação para depois.
+  onde: [internos-de-bancos/lsm]
+
+- id: marca-de-carga
+  termo: Marca d'água da carga
+  nome: high-water mark
+  categoria: Processamento
+  resumo: Valor que diz até onde a última carga leu, como a maior data de alteração. A próxima pede o que vem depois dele, com uma folga.
+  onde: [ingestao/completa-e-incremental, ingestao/extracao-de-apis]
+
 - id: mdm
   termo: MDM
   nome: Master Data Management — gestão de dados mestres
   categoria: Gestão
   resumo: Conjunto de processos e regras para manter um cadastro único e confiável das entidades centrais da empresa — como clientes, produtos e fornecedores — entre vários sistemas.
   onde: [governanca/dados-mestres, arquitetura]
+
+- id: merge-on-read
+  termo: Juntar ao ler
+  nome: merge-on-read
+  categoria: Armazenamento
+  resumo: Alterar uma linha gravando só uma anotação ao lado do arquivo. A gravação é barata, e cada leitura desconta as anotações.
+  onde: [formatos-de-tabela/atualizar-e-apagar]
 
 - id: micro-batch
   termo: Micro-batch
@@ -261,6 +683,13 @@
   resumo: O banco guarda mais de uma versão da mesma linha. Assim, quem lê vê uma versão estável dos dados e não precisa esperar quem está gravando.
   onde: [internos-de-bancos/concorrencia]
 
+- id: nulo
+  termo: Nulo
+  nome: NULL
+  categoria: Conceito
+  resumo: Marca de que o valor não é conhecido ou não existe. Não é zero nem texto vazio, e qualquer comparação com ele dá "desconhecido".
+  onde: [sql/nulos-e-tipos]
+
 - id: olap
   termo: OLAP
   nome: Online Analytical Processing — processamento analítico on-line
@@ -275,6 +704,54 @@
   resumo: Bancos de dados usados pelas aplicações do dia a dia (e-commerce, ERP, banco digital), otimizados para muitas leituras e escritas curtas simultâneas com resposta em milissegundos.
   onde: [ciclo-de-vida/oltp-e-olap, geracao/bancos-transacionais]
 
+- id: otimizador
+  termo: Otimizador
+  nome: query optimizer
+  categoria: Processamento
+  resumo: Parte do banco que compara os planos possíveis de uma consulta e escolhe o de menor custo estimado.
+  onde: [internos-de-bancos/otimizador]
+
+- id: paginacao-por-chave
+  termo: Paginação por chave
+  nome: keyset pagination
+  categoria: Processamento
+  resumo: Ler uma tabela em partes, continuando sempre da última chave lida. Evita reler o começo a cada parte, como o OFFSET faz.
+  onde: [geracao/bancos-transacionais]
+
+- id: parquet
+  termo: Parquet
+  categoria: Armazenamento
+  resumo: Formato de arquivo que grava por coluna, com tipos, compressão e estatísticas de cada bloco. É o mais usado para guardar dados de análise em arquivos.
+  onde: [armazenamento/formatos-de-arquivo, armazenamento/compressao]
+
+- id: particao
+  termo: Partição
+  nome: partition
+  categoria: Armazenamento
+  resumo: Pedaço de uma tabela separado pelo valor de uma coluna, como o mês. A consulta que filtra por essa coluna abre só os pedaços de que precisa.
+  onde: [armazenamento/particoes-e-ordenacao]
+
+- id: particao-quente
+  termo: Partição quente
+  nome: hot spot
+  categoria: Arquitetura
+  resumo: Partição que recebe muito mais trabalho que as outras, porque uma chave ou uma data concentra o movimento.
+  onde: [sistemas-distribuidos/particionamento]
+
+- id: particionamento
+  termo: Particionamento
+  nome: sharding
+  categoria: Arquitetura
+  resumo: Repartir uma tabela entre máquinas, de modo que cada linha more em uma. A chave de partição decide para onde cada linha vai.
+  onde: [sistemas-distribuidos/particionamento]
+
+- id: percentil
+  termo: Percentil
+  nome: percentile, p95
+  categoria: Conceito
+  resumo: O valor que uma parte das medidas não ultrapassa. No percentil 95, 95 de cada 100 execuções demoraram até aquele tempo. Promete melhor que a média.
+  onde: [arquitetura/requisitos-nao-funcionais]
+
 - id: pipeline
   termo: Pipeline
   nome: fluxo de dados
@@ -284,10 +761,86 @@
 
 - id: plano-de-execucao
   termo: Plano de execução
-  nome: query plan
+  nome: execution plan
   categoria: Processamento
-  resumo: A árvore de operações que o banco escolheu para responder a uma consulta, com o jeito de ler, juntar e ordenar cada tabela. No PostgreSQL, aparece com o comando EXPLAIN.
-  onde: [internos-de-bancos/consultas]
+  resumo: "O caminho que o banco escolheu para responder uma consulta: como lê cada tabela, em que ordem junta e com que algoritmo. O comando EXPLAIN mostra."
+  onde: [internos-de-bancos/otimizador, internos-de-bancos/consultas]
+
+- id: polling
+  termo: Polling
+  nome: sondagem
+  categoria: Processamento
+  resumo: Perguntar de tempos em tempos se há novidade. Gasta pedidos à toa e se recupera sozinho depois de uma falha.
+  onde: [geracao/apis]
+
+- id: prova-de-conceito
+  termo: Prova de conceito
+  nome: proof of concept, PoC
+  categoria: Conceito
+  resumo: Teste curto de uma ferramenta com os próprios dados, com critério escrito antes e data para acabar.
+  onde: [arquitetura/escolha-de-tecnologias]
+
+- id: pull-request
+  termo: Pull request
+  nome: proposta de mudança
+  categoria: Gestão
+  resumo: Pedido para juntar uma mudança ao ramo principal, com a diferença e o motivo, para outra pessoa ler antes. No GitLab, chama-se merge request.
+  onde: [engenharia-de-software/revisao-de-codigo]
+
+- id: quorum
+  termo: Quórum
+  nome: quorum
+  categoria: Conceito
+  resumo: Número mínimo de máquinas que precisam responder para uma operação valer. Se gravações mais leituras passam do total de cópias, a leitura encontra a gravação mais nova.
+  onde: [sistemas-distribuidos/consistencia, sistemas-distribuidos/consenso]
+
+- id: raft
+  termo: Raft
+  categoria: Conceito
+  resumo: Algoritmo de consenso em que uma máquina é eleita líder por mandato e só confirma uma gravação depois que a maioria a recebeu.
+  onde: [sistemas-distribuidos/consenso]
+
+- id: ramo
+  termo: Ramo
+  nome: branch
+  categoria: Conceito
+  resumo: Linha de trabalho separada dentro do Git. O principal continua pronto para uso enquanto a mudança é feita ao lado.
+  onde: [engenharia-de-software/versionamento]
+
+- id: registro-de-decisao
+  termo: Registro de decisão
+  nome: architecture decision record, ADR
+  categoria: Arquitetura
+  resumo: "Texto de uma página com o que foi decidido, por quê, o que foi descartado e o que se aceitou perder. Depois de aceito, não se edita: outro o substitui."
+  onde: [arquitetura/registro-de-decisoes]
+
+- id: regra-de-ciclo-de-vida
+  termo: Regra de ciclo de vida
+  nome: lifecycle rule
+  categoria: Armazenamento
+  resumo: Instrução dada ao armazenamento de objetos para mudar arquivos de classe ou apagá-los depois de certa idade, sem ninguém precisar lembrar.
+  onde: [armazenamento/quente-e-frio]
+
+- id: replica
+  termo: Réplica
+  nome: replica
+  categoria: Arquitetura
+  resumo: Cópia de um banco que acompanha as mudanças do principal. Serve para continuar no ar e para dividir leituras, e não substitui a cópia de segurança.
+  onde: [sistemas-distribuidos/replicacao]
+
+- id: requisito-nao-funcional
+  termo: Requisito não funcional
+  nome: nonfunctional requirement
+  categoria: Arquitetura
+  resumo: "Em que condições o sistema precisa trabalhar: volume, atraso, disponibilidade, custo. Só ajuda a escolher um desenho quando vira número."
+  onde: [arquitetura/requisitos-nao-funcionais]
+
+- id: retencao
+  termo: Retenção
+  nome: retention
+  categoria: Gestão
+  resumo: Por quanto tempo um dado fica guardado, e o que acontece quando o prazo acaba.
+  onde: [armazenamento/quente-e-frio, privacidade/retencao-e-descarte]
 
 - id: reverse-etl
   termo: Reverse ETL
@@ -296,12 +849,60 @@
   resumo: Enviar dados já limpos e enriquecidos do data warehouse de volta para sistemas operacionais — por exemplo, levar uma pontuação de risco de cancelamento para o CRM de vendas.
   onde: [disponibilizacao/reverse-etl, ciclo-de-vida/etl-e-elt]
 
+- id: row-group
+  termo: Row group
+  nome: grupo de linhas
+  categoria: Armazenamento
+  resumo: Bloco de linhas dentro de um arquivo Parquet. Guarda as colunas separadas e o mínimo e o máximo de cada uma, o que permite pular o bloco inteiro.
+  onde: [armazenamento/formatos-de-arquivo, armazenamento/particoes-e-ordenacao]
+
+- id: rto-rpo
+  termo: RTO e RPO
+  nome: recovery time objective, recovery point objective
+  categoria: Conceito
+  resumo: RTO é em quanto tempo o serviço precisa voltar. RPO é quanto dado se aceita perder, medido em tempo desde a última cópia.
+  onde: [arquitetura/requisitos-nao-funcionais]
+
+- id: saas
+  termo: SaaS
+  nome: software as a service
+  categoria: Arquitetura
+  resumo: Sistema pronto, alugado por assinatura e mantido por outra empresa, como a maioria dos CRMs.
+  onde: [geracao/sistemas-de-terceiros]
+
+- id: saga
+  termo: Saga
+  categoria: Arquitetura
+  resumo: Sequência de transações em sistemas diferentes, em que cada etapa tem uma operação que a desfaz se uma etapa seguinte falhar.
+  onde: [sistemas-distribuidos/transacoes-distribuidas]
+
 - id: schema
   termo: Schema
   nome: esquema de dados
   categoria: Conceito
   resumo: Estrutura formal que define os nomes das colunas (ou campos), seus tipos de dado e restrições em uma tabela, arquivo ou mensagem.
   onde: [ingestao/mudanca-de-esquema, formatos-de-tabela/evolucao-da-tabela]
+
+- id: serializacao
+  termo: Serialização
+  nome: serialization
+  categoria: Conceito
+  resumo: Transformar um registro da memória em bytes para gravar ou mandar pela rede. Desserializar é o caminho de volta.
+  onde: [armazenamento/formatos-de-arquivo]
+
+- id: sistema-de-origem
+  termo: Sistema de origem
+  nome: source system
+  categoria: Conceito
+  resumo: Lugar onde um dado aparece pela primeira vez, como o banco de um sistema, uma planilha ou um sensor. Foi feito para outra finalidade, e quase sempre tem outro dono.
+  onde: [geracao/acordo-com-a-origem, geracao/bancos-transacionais]
+
+- id: sistema-distribuido
+  termo: Sistema distribuído
+  nome: distributed system
+  categoria: Arquitetura
+  resumo: Programas em máquinas diferentes que trocam mensagens pela rede para fazer um trabalho juntos. Uma parte pode falhar enquanto as outras seguem.
+  onde: [sistemas-distribuidos/por-que-distribuir]
 
 - id: sla-slo
   termo: SLA e SLO
@@ -324,9 +925,85 @@
   resumo: Tratar eventos continuamente assim que acontecem (em milissegundos ou segundos), sem esperar acumular um lote fechado — essencial em antifraude e monitoramento em tempo real.
   onde: [ciclo-de-vida/batch-e-streaming, streaming]
 
+- id: teorema-cap
+  termo: Teorema CAP
+  nome: Consistency, Availability, Partition tolerance
+  categoria: Conceito
+  resumo: Quando a rede divide as máquinas em dois grupos, cada um precisa escolher entre responder com o que tem e recusar. Sem divisão, dá para ter as duas coisas.
+  onde: [sistemas-distribuidos/consistencia]
+
+- id: teste-de-unidade
+  termo: Teste de unidade
+  nome: unit test
+  categoria: Conceito
+  resumo: Verificação automática de um pedaço pequeno do código, com entrada inventada e resultado conhecido. Roda em milésimos de segundo.
+  onde: [engenharia-de-software/testes]
+
+- id: timeout
+  termo: Timeout
+  nome: tempo limite
+  categoria: Conceito
+  resumo: Tempo máximo de espera por uma resposta. Passado o limite, quem pediu desiste, sem saber se o pedido foi atendido.
+  onde: [sistemas-distribuidos/falhas-e-relogios]
+
+- id: trava
+  termo: Trava
+  nome: lock
+  categoria: Armazenamento
+  resumo: Marca que o banco põe numa linha ou tabela em uso, para que ninguém a mude no meio. Quem quer gravar espera.
+  onde: [geracao/bancos-transacionais, internos-de-bancos/concorrencia]
+
+- id: upsert
+  termo: Upsert
+  nome: update + insert
+  categoria: Processamento
+  resumo: Gravar uma linha atualizando a que já existe com a mesma chave, ou inserindo quando não existe. Em muitos bancos, é o comando MERGE.
+  onde: [sql/merge]
+
+- id: utc
+  termo: UTC
+  nome: tempo universal coordenado
+  categoria: Conceito
+  resumo: Referência mundial de horário, sem horário de verão. Os sistemas guardam nela o instante, e o horário local é calculado na leitura.
+  onde: [sql/datas-e-fusos]
+
+- id: vazao
+  termo: Vazão
+  nome: throughput
+  categoria: Conceito
+  resumo: Quanto dado passa por segundo, depois que a transferência começou.
+  onde: [armazenamento/disco-e-memoria]
+
+- id: viagem-no-tempo
+  termo: Viagem no tempo
+  nome: time travel
+  categoria: Armazenamento
+  resumo: Consulta a uma versão antiga de uma tabela. Funciona enquanto os arquivos daquela versão não forem apagados pela limpeza.
+  onde: [formatos-de-tabela/versoes-da-tabela, formatos-de-tabela/manutencao]
+
+- id: view
+  termo: View
+  nome: visão
+  categoria: Processamento
+  resumo: Consulta guardada no banco com um nome. Lida como tabela, é recalculada a cada uso. A versão materializada guarda o resultado.
+  onde: [sql/ctes, arquitetura/acoplamento]
+
 - id: wal
   termo: WAL
-  nome: Write-Ahead Log — registro gravado antes
+  nome: write-ahead log
   categoria: Armazenamento
-  resumo: Registro em que o banco anota cada mudança antes de levá-la para as tabelas no disco. Serve para se recuperar de uma queda, e é dele que ferramentas de CDC leem as alterações.
-  onde: [internos-de-bancos/recuperacao, ingestao/cdc]
+  resumo: Registro em que o banco anota cada mudança antes de mexer nas tabelas. É o que permite voltar a um estado correto depois de uma queda, e é dele que ferramentas de CDC leem as alterações.
+  onde: [internos-de-bancos/recuperacao, internos-de-bancos/lsm, sistemas-distribuidos/replicacao, ingestao/cdc]
+
+- id: webhook
+  termo: Webhook
+  categoria: Processamento
+  resumo: Endereço seu que outro sistema chama quando algo acontece lá. É rápido, e pode repetir, trocar a ordem ou perder avisos.
+  onde: [geracao/apis]
+
+- id: z-order
+  termo: Z-order
+  nome: ordem em Z
+  categoria: Armazenamento
+  resumo: Jeito de ordenar uma tabela que mistura duas ou mais colunas, para que o filtro por qualquer uma delas pule parte dos arquivos.
+  onde: [armazenamento/particoes-e-ordenacao]

@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Internos de bancos</title>
+<meta name="description" content="O que acontece dentro do banco entre o comando e a resposta, da página lida no disco à transação confirmada, com o mapa dos oito assuntos do tema e os sintomas que cada um explica.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+<script src="../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#para-que">Para que serve</a></li>
+    <li><a href="#consulta">Uma leitura por dentro</a></li>
+    <li><a href="#gravacao">Uma gravação por dentro</a></li>
+    <li><a href="#precos">O que cada peça cobra</a></li>
+    <li><a href="#ordem">Por onde começar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · visão geral</div>
+<h1>Internos de bancos</h1>
+<p class="lead">Um banco de dados responde em milésimos de segundo a uma pergunta sobre milhões de linhas, aceita mil pessoas gravando ao mesmo tempo e não perde um pedido quando a energia cai. São quatro ou cinco ideias por trás disso, e elas cabem numa tarde de leitura. Este tema as apresenta, com o que cada uma explica sobre a lentidão e os erros que aparecem no trabalho.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="para-que">Para que serve saber isso</h2>
+<p>Quase ninguém que trabalha com dados vai escrever um banco. Mesmo assim, o assunto volta toda semana, disfarçado de outras coisas:</p>
+<div class="tw"><table>
+<tr><th>O que se ouve</th><th>O que está por trás</th></tr>
+<tr><td><strong>"A consulta era rápida e ficou lenta de ontem para hoje"</strong></td><td>O banco trocou de plano: <a href="otimizador/">Otimizador</a></td></tr>
+<tr><td><strong>"Criei o índice, e ele não usa"</strong></td><td>A conta diz que ler tudo é mais barato: <a href="indexacao/">Indexação</a></td></tr>
+<tr><td><strong>"A carga trava quem está vendendo"</strong></td><td>Leitura e gravação disputando as mesmas linhas: <a href="concorrencia/">Concorrência</a></td></tr>
+<tr><td><strong>"O servidor caiu. Perdemos alguma coisa?"</strong></td><td>O registro de mudanças responde: <a href="recuperacao/">Recuperação</a></td></tr>
+<tr><td><strong>"Gravar está cada vez mais devagar"</strong></td><td>Chaves fora de ordem espalhadas pelo disco: <a href="lsm/">Árvores LSM</a></td></tr>
+</table></div>
+<p>Conhecer o mecanismo encurta a procura. Quem sabe que o banco lê páginas, e não linhas, entende por que buscar uma coluna de uma tabela larga custa tanto quanto buscar todas. Quem sabe que ele estima antes de executar desconfia da estimativa antes de pedir um servidor novo.</p>
+<p>Há um segundo motivo. As ferramentas de dados mais novas são feitas das mesmas peças. O <a href="../formatos-de-tabela/">formato de tabela</a> de um lakehouse tem um registro de mudanças, versões e compactação. O Spark tem um otimizador e escolhe algoritmos de junção. O Kafka é, no fundo, o registro de um banco exposto como produto. Aprender aqui poupa esforço lá.</p>
+<h2 id="consulta">O caminho de uma consulta</h2>
+<p>Quando você pede os pedidos de um cliente, o comando passa por quatro etapas:</p>
+<figure class="fig quadros" aria-label="O que acontece entre o SELECT e a resposta">
+<div class="palco">
+<div><p class="raia">1. O banco entende o pedido</p>
+<div class="fluxo"><div class="caixa"><b>Texto SQL</b>SELECT…</div><div class="caixa verde" data-passo="lê"><b>Árvore</b>tabelas, filtros, colunas</div></div>
+
+<p>Ele confere a escrita, verifica se as tabelas existem e se você pode vê-las.</p></div>
+<div><p class="raia">2. O otimizador escolhe o caminho</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Pedidos do cliente 1027</b>50&nbsp;linhas, estima ele</div><div class="caixa verde"><b>Pelo índice</b>custo 47</div><div class="caixa"><b>Tabela inteira</b>custo 75</div></div>
+
+<p>Compara os caminhos possíveis e fica com o de menor custo estimado.</p></div>
+<div><p class="raia">3. O executor pede páginas</p>
+<div class="fluxo"><div class="caixa"><b>Plano</b>índice, depois tabela</div><div class="caixa verde" data-passo="página"><b>Memória</b>procura ali antes</div><div class="caixa ambar" data-passo="falta"><b>Disco</b>só se faltar</div></div>
+
+<p>A unidade é a página de 4 ou 8&nbsp;mil bytes. O banco nunca lê uma linha sozinha.</p></div>
+<div><p class="raia">4. As linhas voltam</p>
+<div class="fluxo"><div class="caixa"><b>Páginas</b>na memória</div><div class="caixa"><b>Filtro e soma</b>linha por linha</div><div class="caixa verde"><b>Resposta</b>50 pedidos</div></div>
+
+<p>As páginas continuam na memória, e a próxima consulta parecida já as encontra.</p></div>
+</div>
+<figcaption>Os custos são do PostgreSQL 16, com os pedidos da Aurora.</figcaption>
+</figure>
+
+<p>A maior parte do tempo costuma ir para a terceira etapa. Por isso os livros medem algoritmos em <strong>páginas lidas</strong>, e quase tudo neste tema é um jeito de ler menos páginas, ou de encontrá-las já na memória.</p>
+<h3>Contar páginas dá uma boa estimativa</h3>
+<p>Uma página que já está na memória custa cerca de 0,1 microssegundo. Num SSD, custa perto de 100 microssegundos, mil vezes mais, como mostra a aula de <a href="../armazenamento/disco-e-memoria/">disco e memória</a>. Com isso dá para prever a ordem de grandeza de uma consulta antes de rodá-la.</p>
+<p>Uma tabela de 40&nbsp;mil páginas, lida inteira num SSD que atende uma página por vez, levaria 4&nbsp;segundos. Se tudo estiver na memória, 4 milésimos. Se um índice reduzir as leituras a 50 páginas, são 5 milésimos mesmo com o disco. As contas reais ficam melhores que essas, porque o disco atende vários pedidos juntos e adianta as páginas seguintes. A proporção entre os três casos se mantém, e é ela que orienta a decisão.</p>
+<p>Isso também explica um engano comum em testes. A segunda execução de uma consulta costuma ser mais rápida, porque as páginas já estão na memória. Quem cria um índice entre a primeira e a segunda e compara os tempos atribui ao índice o que foi obra da memória. Rode três vezes de cada jeito e compare as últimas.</p>
+<p>Quatro aulas cobrem esse caminho. <a href="paginas-e-memoria/">Páginas e memória</a> mostra como o banco decide o que manter na memória e o que expulsar. <a href="indexacao/">Indexação</a> explica a árvore B+ e o hash, as estruturas que levam direto à página certa. <a href="consultas/">Processamento de consultas</a> trata de ordenar e juntar tabelas que não cabem na memória. <a href="otimizador/">Otimizador</a> mostra como o banco escolhe entre tudo isso, e quando escolhe mal.</p>
+<h2 id="gravacao">O caminho de uma gravação</h2>
+<p>Gravar tem um problema que ler não tem: a energia pode acabar no meio. O banco promete duas coisas que parecem se contradizer: responder rápido, sem esperar o disco arrumar tudo, e não perder nada depois do "confirmado".</p>
+<p>A solução está em separar duas gravações. A primeira é uma anotação no <strong>registro de mudanças</strong> (WAL), um arquivo que só cresce e por isso é rápido de escrever. O banco espera essa anotação chegar ao disco e responde "confirmado". A segunda, na página da tabela, acontece mais tarde, em lote. Se a máquina cair entre as duas, o banco relê o registro ao voltar e refaz o que faltava. É o assunto de <a href="recuperacao/">Recuperação e WAL</a>.</p>
+<p>O outro cuidado é com várias mudanças que precisam valer juntas, como baixar o estoque e criar o pedido. Agrupá-las é o papel da <strong>transação</strong>, e as garantias que ela dá estão em <a href="transacoes/">Transações e ACID</a>. Quando duas transações mexem nas mesmas linhas, entra <a href="concorrencia/">Concorrência e MVCC</a>: bancos atuais guardam mais de uma versão de cada linha, para que quem lê não precise esperar quem grava.</p>
+<p>O último passo é onde a linha fica. A árvore B+ a coloca no lugar definitivo, regravando uma página. A <a href="lsm/">árvore LSM</a> a põe na memória e despeja arquivos ordenados depois. Com chaves fora de ordem, medimos uma diferença de 27 vezes no volume gravado.</p>
+<h2 id="precos">O preço de cada peça</h2>
+<p>Nenhuma dessas ideias é de graça, e a maioria das discussões sobre desempenho é sobre qual preço pagar:</p>
+<div class="tw"><table>
+<tr><th>Peça</th><th>O que ela melhora</th><th>O que ela cobra</th></tr>
+<tr><td><strong>Memória maior</strong></td><td>Menos idas ao disco</td><td>Dinheiro, e uma partida lenta depois de reiniciar</td></tr>
+<tr><td><strong>Índice</strong></td><td>Achar poucas linhas</td><td>Espaço, e trabalho extra em cada gravação</td></tr>
+<tr><td><strong>Registro de mudanças</strong></td><td>Não perder o que foi confirmado</td><td>Gravar tudo duas vezes</td></tr>
+<tr><td><strong>Várias versões por linha</strong></td><td>Leitura não espera gravação</td><td>Faxina periódica das versões mortas</td></tr>
+<tr><td><strong>LSM</strong></td><td>Gravação intensa</td><td>Leitura mais cara e compactação</td></tr>
+<tr><td><strong>Estatísticas</strong></td><td>Planos bons</td><td>Atualizá-las depois de cada carga</td></tr>
+</table></div>
+<p>O índice é o exemplo que mais engana. Dez índices numa tabela aceleram dez consultas e obrigam cada linha nova a ser gravada em onze lugares. Numa tabela que recebe carga toda noite, isso aparece na duração da carga. É comum, em bancos analíticos, não haver índice nenhum: eles leem muitas linhas por vez, e a <a href="../armazenamento/linha-e-coluna/">organização por coluna</a> serve melhor.</p>
+<h3>O que muda num banco analítico</h3>
+<p>Este tema descreve principalmente os bancos de linha, como PostgreSQL, SQL Server e MySQL, que atendem aos <a href="../ciclo-de-vida/oltp-e-olap/">sistemas do dia a dia</a>. Num warehouse, as mesmas perguntas têm outras respostas. A página vira um bloco de coluna comprimido. O índice vira um resumo com o menor e o maior valor de cada bloco. O registro vira uma lista de arquivos. A gravação linha a linha, que aqui é o caso comum, lá é o pior caso.</p>
+<p>O que se mantém é o raciocínio: ler menos, estimar antes, anotar primeiro e arrumar depois. As diferenças estão em <a href="../motores-analiticos/">Motores analíticos</a> e <a href="../formatos-de-tabela/">Formatos de tabela</a>.</p>
+<h2 id="ordem">Por onde começar</h2>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>A pergunta que ele responde</th></tr>
+<tr><td><strong><a href="paginas-e-memoria/">Páginas e memória</a></strong></td><td>O que o banco lê de cada vez, e o que ele guarda?</td></tr>
+<tr><td><strong><a href="indexacao/">Indexação</a></strong></td><td>Como achar uma linha sem ler todas?</td></tr>
+<tr><td><strong><a href="consultas/">Processamento de consultas</a></strong></td><td>Como juntar tabelas maiores que a memória?</td></tr>
+<tr><td><strong><a href="otimizador/">Otimizador</a></strong></td><td>Quem escolhe o caminho, e por que erra?</td></tr>
+<tr><td><strong><a href="transacoes/">Transações e ACID</a></strong></td><td>O que "tudo ou nada" garante?</td></tr>
+<tr><td><strong><a href="concorrencia/">Concorrência e MVCC</a></strong></td><td>Como mil pessoas usam a mesma tabela?</td></tr>
+<tr><td><strong><a href="recuperacao/">Recuperação e WAL</a></strong></td><td>O que sobra depois de uma queda?</td></tr>
+<tr><td><strong><a href="lsm/">Árvores LSM</a></strong></td><td>Como aguentar muito mais gravação?</td></tr>
+</table></div>
+<p>Quem escreve consultas ganha mais com Indexação e Otimizador, nessa ordem. Quem escreve cargas deve incluir Transações e Concorrência, porque uma carga é uma gravação grande no meio do trabalho dos outros. Páginas e memória ajuda em todas, e LSM pode ficar para quando um banco desses aparecer.</p>
+<p>As aulas de páginas, indexação e consultas têm simuladores e usam os números de um experimento feito com o banco de uma universidade. As de transações, concorrência e recuperação voltam à Aurora.</p>
+<div class="nota"><b>Aprenda a ler um plano antes de aprender o décimo tipo de índice.</b> <code>EXPLAIN</code> mostra, no seu banco e com os seus dados, qual das ideias deste tema está em jogo. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: por que o ERP travou</h2>
+<p>Na <a href="../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, o ERP parou num fechamento de mês com todo mundo trabalhando. O sistema grava pedidos num SQL Server, e os relatórios pesados consultam o mesmo banco. O tema inteiro cabe nessa manhã:</p>
+<ul>
+<li><strong>Páginas e memória.</strong> O relatório lê o ano inteiro. As páginas dele expulsam da memória as que o balcão usa a cada minuto, e abrir a ficha de um cliente passa a ir ao disco.</li>
+<li><strong>Otimizador.</strong> Se a estatística não conhece o mês corrente, o banco pode escolher um plano feito para uma linha e rodá-lo para dezenas de milhares.</li>
+<li><strong>Concorrência.</strong> Conforme a configuração, quem lê muitas linhas pode segurar quem quer gravá-las. Um pedido novo espera o relatório acabar.</li>
+<li><strong>Recuperação.</strong> Quando alguém reinicia o servidor para "destravar", o banco ainda precisa refazer o que estava no registro antes de atender.</li>
+</ul>
+<p>Cada item sugere uma correção. As três primeiras melhoram a convivência, e nenhuma acaba com ela. A decisão da Aurora foi separar: uma <a href="../sistemas-distribuidos/replicacao/">cópia do banco só para leitura</a>, atualizada por esse mesmo registro de mudanças, onde os relatórios podem ler o que quiserem. Ela custa um segundo servidor e um atraso de alguns segundos. A empresa aceitou porque nenhum relatório de fechamento precisa do pedido que entrou agora.</p>
+<p>O que ficou de fora também conta. Ajustar índices e memória no banco do ERP daria algum alívio por menos dinheiro, mas mexeria num sistema de terceiros que só Nelson conhece, na semana em que ninguém pode errar. Quando há pouco conhecimento sobre um sistema, vale preferir a mudança que o deixa como está.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O banco lê e grava páginas inteiras. Quase toda técnica deste tema serve para lidar com menos páginas.</li>
+<li>Uma consulta passa por análise, escolha do plano, leitura das páginas e montagem da resposta.</li>
+<li>Uma gravação é anotada no registro antes de ir para a tabela, e é isso que a protege de uma queda.</li>
+<li>Cada peça cobra alguma coisa: espaço, trabalho na gravação ou faxina periódica.</li>
+<li>As mesmas ideias reaparecem em lakehouse, Spark e Kafka, com outros nomes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela recebe 2&nbsp;milhões de linhas por noite e quase não é consultada de dia. Ela tem 12 índices. O que provavelmente está acontecendo?</legend>
+<label><input type="radio" name="e1"><span>As consultas do dia estão lentas por excesso de índices.</span><small>Índice a mais raramente atrasa leitura. O custo aparece em outro lugar.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A carga demora bem mais do que precisaria.</span><small>Cada linha é gravada na tabela e em 12 índices. Se poucos são usados, vale tirar os outros ou recriá-los depois da carga.</small></label>
+<label><input type="radio" name="e1"><span>O banco ignora os índices, e eles não têm custo.</span><small>Mesmo sem uso em consultas, eles são atualizados a cada gravação e ocupam disco.</small></label>
+<label><input type="radio" name="e1"><span>O registro de mudanças deixou de proteger a tabela.</span><small>Ele protege do mesmo jeito. Só fica maior, porque anota também as mudanças nos índices.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O banco respondeu "confirmado" e a energia caiu um segundo depois, antes de a página da tabela ir para o disco. O que acontece com a linha?</legend>
+<label><input type="radio" name="e2"><span>Ela se perdeu, porque a tabela não foi gravada.</span><small>A tabela é gravada depois mesmo. A garantia vem de outro arquivo.</small></label>
+<label><input type="radio" name="e2"><span>Ela está na memória e volta quando a máquina ligar.</span><small>A memória se apaga sem energia.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Ela é refeita a partir do registro de mudanças quando o banco volta.</span><small>O registro foi para o disco antes do "confirmado". Na partida, o banco relê o que falta aplicar.</small></label>
+<label><input type="radio" name="e2"><span>Depende de haver uma cópia de segurança recente.</span><small>A cópia serve para perda do disco. Para uma queda de energia, o registro basta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que ler uma coluna de uma tabela de linhas costuma custar o mesmo que ler todas?</legend>
+<label><input type="radio" name="e3"><span>Porque o SQL sempre busca todas as colunas e descarta depois, por exigência do padrão.</span><small>O padrão define o resultado, e não como o dado é lido.</small></label>
+<label><input type="radio" name="e3"><span>Porque as colunas ficam embaralhadas dentro da página.</span><small>Elas ficam em ordem conhecida. O ponto é que chegam juntas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque o banco lê páginas inteiras, e cada página traz linhas completas.</span><small>Escolher uma coluna economiza rede e memória no resultado, e não a leitura do disco. Em formatos por coluna, a economia é real.</small></label>
+<label><input type="radio" name="e3"><span>Porque falta um índice na coluna.</span><small>Um índice que contenha a coluna até ajudaria, por ser menor. Ele não é a causa.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Diagnóstico em cinco frases.</strong> Um colega escreve: "o painel das 8h demora 9&nbsp;minutos às segundas e 20&nbsp;segundos nos outros dias. No domingo à noite roda uma carga que troca metade da tabela." Liste três explicações possíveis, dizendo em que aula deste tema cada uma está e como confirmar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Estatística velha</strong> (<a href="otimizador/">Otimizador</a>). Metade da tabela mudou, e o resumo ainda descreve a versão anterior. Para confirmar, compare o estimado e o real com <code>EXPLAIN ANALYZE</code> numa segunda. Se for isso, um <code>ANALYZE</code> no fim da carga resolve.</p>
+<p><strong>Memória fria</strong> (<a href="paginas-e-memoria/">Páginas e memória</a>). A carga trouxe páginas novas e expulsou as que o painel usa. Para confirmar, rode o painel duas vezes seguidas na segunda: se a segunda vez levar 20&nbsp;segundos, faltavam páginas na memória. Uma consulta de aquecimento depois da carga esconde o problema.</p>
+<p><strong>Versões mortas</strong> (<a href="concorrencia/">Concorrência e MVCC</a>). Trocar metade das linhas deixou as antigas ocupando espaço, e o painel passa por elas. Para confirmar, compare o tamanho da tabela antes e depois da carga. A faxina, chamada <code>VACUUM</code> no PostgreSQL, libera o espaço.</p>
+<p>As três podem acontecer juntas. A primeira é a mais barata de testar, e o salto de 27 vezes combina com troca de plano.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual foi a última lentidão que você viu, e em qual etapa do caminho da consulta ela estava?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: um relatório que buscava 30 colunas para mostrar 4. O tempo ia embora na leitura das páginas e na rede. Pedir só o necessário ajudou na rede, e a leitura só melhorou quando a tabela foi para o formato por coluna.</p></details></li>
+<li>Se o servidor do seu banco principal caísse agora, o que você teria perdido?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: nada do que foi confirmado, porque o registro vai para o disco. Já a tabela de cache, criada com a opção de não registrar, voltaria vazia. É aceitável, desde que alguém saiba recriá-la.</p></details></li>
+<li>Que peça deste tema você já usa em outra ferramenta, com outro nome?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: no lakehouse da empresa existe uma rotina que junta arquivos pequenos toda madrugada. É a compactação da LSM, com o mesmo risco: quando ela falha por uma semana, tudo fica lento e ninguém liga uma coisa à outra.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Abraham Silberschatz, Henry Korth e S. Sudarshan, <a href="https://db-book.com/"><em>Database System Concepts</em></a>, 7ª edição (2019), capítulos 12 a 19, a espinha da graduação para armazenamento, índices, consultas e transações.</li>
+<li><span class="tp">Livro</span>Alex Petrov, <a href="https://www.oreilly.com/library/view/database-internals/9781492040330/"><em>Database Internals</em></a> (O'Reilly, 2019), parte 1, sobre motores de armazenamento.</li>
+<li><span class="tp">Curso</span>Carnegie Mellon University, <a href="https://www.youtube.com/playlist?list=PLSE8ODhjZXjYMAgsGH-GtY5rJYZ6zjsd5">CMU 15-445</a> (2025), em vídeo e de graça. As aulas seguem quase a mesma ordem deste tema.</li>
+<li><span class="tp">Livro</span>Markus Winand, <a href="https://use-the-index-luke.com/"><em>Use The Index, Luke</em></a>, com a versão aberta de <em>SQL Performance Explained</em>, para quem quer começar pelos índices.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos e planos desta página foram medidos em dezembro de 2026, com o banco da Aurora. Links conferidos na mesma época. As decisões e opiniões são deste site.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

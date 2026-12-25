@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transações entre sistemas</title>
+<meta name="description" content="O que fazer quando um pedido precisa entrar em dois sistemas e só um deles gravou, com a confirmação em duas fases, a saga, a caixa de saída e os 14 pedidos da loja da Distribuidora Aurora que nunca chegaram ao ERP.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#duas-gravacoes">Duas gravações</a></li>
+    <li><a href="#duas-fases">Confirmação em duas fases</a></li>
+    <li><a href="#saga">Fazer e saber desfazer</a></li>
+    <li><a href="#outbox">A caixa de saída</a></li>
+    <li><a href="#exatamente">Exatamente uma vez</a></li>
+    <li><a href="#escolha">Como escolher</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas distribuídos · tudo ou nada, em dois lugares</div>
+<h1>Transações entre sistemas</h1>
+<p class="lead">Dentro de um banco, "ou grava tudo ou não grava nada" é um comando. Entre dois bancos, ninguém cumpre essa promessa sozinho. Se o primeiro gravou e o segundo falhou, sobra uma venda pela metade, e não há botão de desfazer que alcance os dois. Esta aula mostra as saídas que as empresas usam e o preço de cada uma.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="duas-gravacoes">Duas gravações, uma falha no meio</h2>
+<p>Uma <a href="../../internos-de-bancos/transacoes/">transação</a> garante que um conjunto de mudanças aconteça por inteiro. Ela vale dentro de um banco. Quando o programa precisa gravar em dois lugares, escreve algo assim:</p>
+<pre class="trace">loja.grava(pedido)
+erp.grava(pedido)</pre>
+
+<p>Entre as duas linhas pode acontecer qualquer coisa: a rede cai, a máquina reinicia, o ERP está em manutenção. O pedido fica na loja e não chega ao ERP. Inverter a ordem só troca o lado que fica com a sobra.</p>
+<p>Esse problema se chama <strong>gravação dupla</strong> (<em>dual write</em>), e aparece em lugares pouco óbvios: gravar no banco e avisar numa fila, gravar na tabela e no cache, salvar um arquivo e registrar que ele existe. Quase todo sistema tem alguns desses, e quase todos funcionam na maioria dos dias.</p>
+<p>Tentar de novo ajuda, com os cuidados da aula de <a href="../falhas-e-relogios/">falhas</a>. Mas quem tenta de novo é o programa, e se foi ele que caiu, ninguém se lembra do que faltava. A saída precisa sobreviver à queda de quem estava no meio.</p>
+<h2 id="duas-fases">Pedir confirmação aos dois</h2>
+<p>A resposta clássica é a <strong>confirmação em duas fases</strong> (<em>two-phase commit</em>, ou 2PC). Um coordenador conversa com os bancos em duas rodadas. Na primeira, pergunta a cada um se consegue gravar. Quem responde "sim" se compromete: guarda a mudança em disco e não pode mais desistir. Na segunda, se todos disseram sim, o coordenador manda confirmar. Se alguém disse não, manda todos desfazerem.</p>
+<figure class="fig quadros" aria-label="Confirmação em duas fases: os dois bancos se comprometem antes de confirmar">
+<div class="palco">
+<div><p class="raia">1. Primeira rodada: você consegue?</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Coordenador</b>pergunta</div><div class="caixa verde"><b>Banco da loja</b>sim, preparado</div><div class="caixa verde"><b>Banco do ERP</b>sim, preparado</div></div>
+
+<p>Cada banco guardou a mudança e segura as linhas envolvidas.</p></div>
+<div><p class="raia">2. Segunda rodada: confirmem</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Coordenador</b>manda gravar</div><div class="caixa verde"><b>Banco da loja</b>gravado</div><div class="caixa verde"><b>Banco do ERP</b>gravado</div></div>
+
+<p>Os dois gravam. O resultado é tudo ou nada, mesmo se um deles reiniciar no meio.</p></div>
+<div><p class="raia">3. O coordenador cai entre as duas</p>
+<div class="leque" style="--n:2"><div class="caixa ambar"><b>Coordenador</b>fora do ar</div><div class="caixa"><b>Banco da loja</b>espera, preparado</div><div class="caixa"><b>Banco do ERP</b>espera, preparado</div></div>
+
+<p>Os bancos não sabem se confirmam ou desfazem. Continuam segurando as linhas.</p></div>
+</div>
+<figcaption>Quem disse "sim" não pode decidir sozinho. Precisa esperar o coordenador voltar.</figcaption>
+</figure>
+
+<p>O terceiro quadro é o motivo de tanta gente evitar o 2PC. Fizemos o teste num PostgreSQL: preparamos a venda de uma unidade de um produto e não demos a segunda ordem. As leituras continuaram, com o estoque antigo. Outra venda do mesmo produto ficou parada, esperando as linhas, até desistir por tempo esgotado. A situação só se resolveu quando alguém entrou no banco e desfez a transação esquecida à mão.</p>
+<p>O próprio manual do PostgreSQL diz que o comando existe para gerenciadores externos de transação e o deixa desligado de fábrica. O 2PC é muito usado <strong>dentro</strong> de sistemas, como um banco dividido em várias máquinas, em que o fabricante cuida do coordenador. Entre produtos de empresas diferentes, é raro: os dois precisam oferecer o recurso, e APIs na internet não oferecem.</p>
+<h2 id="saga">Fazer e saber desfazer</h2>
+<p>Em 1987, Hector Garcia-Molina e Kenneth Salem propuseram abrir mão do "tudo ao mesmo tempo". Uma <strong>saga</strong> é uma sequência de transações comuns, uma em cada lugar. Cada etapa grava de verdade e tem um par que a desfaz, a <strong>compensação</strong>. Um dos exemplos deles é o de reservar vários voos, um de cada vez. A versão que se popularizou é a da viagem: reservar as passagens, o hotel e o carro. Se não houver carro, cancela-se o hotel e depois as passagens.</p>
+<figure class="fig" aria-label="Uma saga: se o pagamento falha, a etapa anterior é desfeita por outra operação">
+<div class="fluxo em-pe"><div class="caixa verde"><b>Reservar estoque</b>grava e confirma</div><div class="caixa ambar" data-passo="depois"><b>Cobrar o cartão</b>recusado</div><div class="caixa" data-passo="falhou"><b>Devolver ao estoque</b>desfaz a primeira etapa</div></div>
+<figcaption>A compensação é uma gravação nova. O histórico mostra a reserva e a devolução.</figcaption>
+</figure>
+
+<p>Compensar é diferente de voltar no tempo. Entre a reserva e a devolução, outras pessoas viram o estoque menor. E há coisas que não se desfazem: um e-mail enviado, uma caixa que saiu no caminhão. A compensação possível, nesses casos, é um pedido de desculpas ou uma nota de devolução.</p>
+<p>Daí uma regra de ordenação: primeiro as etapas fáceis de desfazer, por último a que não tem volta. Cobrar antes de separar a mercadoria dá trabalho. Despachar antes de cobrar dá prejuízo.</p>
+<p>A saga precisa de um registro de onde parou, gravado a cada etapa. É o que permite a outro programa continuar se o primeiro cair. Ferramentas de <a href="../../orquestracao/#dags">orquestração</a> fazem esse papel em cargas de dados, onde cada tarefa é uma etapa e "apagar o que foi carregado" é a compensação mais comum.</p>
+<h2 id="outbox">Gravar em um lugar só</h2>
+<p>A terceira saída muda a pergunta. Em vez de garantir duas gravações, faz uma, e deriva a segunda dela.</p>
+<p>Na mesma transação em que grava o pedido, o programa grava uma linha em outra tabela <strong>do mesmo banco</strong>, a <strong>caixa de saída</strong> (<em>outbox</em>). As duas entram juntas ou não entram. Um segundo programa lê essa tabela e entrega ao outro sistema:</p>
+<pre class="trace"><span class="k">BEGIN</span>;
+<span class="k">INSERT</span> <span class="k">INTO</span> pedidos
+<span class="k">VALUES</span> ('W2321', 114, 480.00);
+<span class="k">INSERT</span> <span class="k">INTO</span> saida (chave, conteudo)
+<span class="k">VALUES</span> ('W2321', '{"total": 480.00}');
+<span class="k">COMMIT</span>;</pre>
+
+<pre class="trace">pendentes = b.execute("""
+  SELECT id, chave, conteudo
+  FROM saida
+  WHERE enviado_em IS NULL
+  ORDER BY id
+""").fetchall()
+
+for id_, chave, conteudo in pendentes:
+    erp.grava(chave, conteudo)
+    b.execute("""
+      UPDATE saida
+      SET enviado_em = now()
+      WHERE id = %s
+    """, (id_,))
+    b.commit()</pre>
+
+<p>Se o ERP estiver fora do ar, a linha continua pendente e vai na próxima volta. Se o entregador cair depois de entregar e antes de marcar, a mesma linha irá de novo. Por isso o ERP precisa ignorar uma chave repetida, e a chave única no destino é parte da solução.</p>
+<p>O resultado é: o pedido chega ao menos uma vez, com algum atraso, e entra uma vez só. Quem está acostumado com transação estranha o atraso. Para a maior parte dos casos, um minuto de diferença entre os sistemas não incomoda, e saber que nada se perde vale mais.</p>
+<p>Falta cuidar da ordem. Com um entregador só, as linhas saem na sequência em que entraram. Com dois, para ir mais depressa, o cancelamento de um pedido pode chegar antes do próprio pedido. Ou se mantém um entregador por cliente, ou cada mensagem leva um número de versão, e o destino ignora a que for mais velha do que a que ele já tem.</p>
+<p>A tabela também cresce para sempre se ninguém limpar. Uma tarefa que apaga o que foi enviado há mais de trinta dias resolve.</p>
+<p>Uma variação dispensa a tabela e lê direto o registro de mudanças do banco. É o <a href="../../ingestao/cdc/">CDC</a>, e o projeto Debezium tem um modo pronto para ler caixas de saída.</p>
+<h2 id="exatamente">"Exatamente uma vez"</h2>
+<p>Muito produto anuncia entrega <em>exactly once</em>, exatamente uma vez. Ao pé da letra, entre duas máquinas, ela não é possível: quem envia nunca tem certeza de que a última confirmação chegou, e só pode escolher entre dois comportamentos.</p>
+
+<div class="duo">
+<div><b>No máximo uma vez</b>Envia e não repete. Se a mensagem se perder, perdeu. Serve para medidas que se renovam, como a posição de um caminhão a cada dois minutos.</div>
+<div><b>Ao menos uma vez</b>Repete até ter confirmação. Nada se perde, e algo pode chegar em dobro. Serve para pedidos e pagamentos.</div>
+</div>
+
+<p>O que os produtos entregam é o <strong>efeito</strong> de uma vez só: repetem no transporte e descartam a repetição na chegada, por meio de uma chave. Dentro do próprio produto isso funciona bem. O limite está na borda. Se o seu programa recebe a mensagem, manda um e-mail e cai antes de confirmar, o produto entrega de novo, e o cliente recebe dois e-mails.</p>
+<p>A pergunta útil ao ler essa promessa é até onde ela vai. A aula de <a href="../../mensageria/#garantias-de-entrega">garantias de entrega</a> continua daqui.</p>
+<h3>O que mostrar no intervalo</h3>
+<p>Com saga ou caixa de saída, existe um tempo em que os sistemas discordam. Esconder isso gera chamados. Dar um nome resolve: o pedido nasce "recebido" e passa a "confirmado" quando o segundo sistema responde. Quem compra pela internet já convive com "pagamento em análise". Nos dados, o equivalente é uma coluna de situação, para que o relatório possa contar só os confirmados e listar os que estão parados há mais de uma hora.</p>
+<h2 id="escolha">Escolher entre as saídas</h2>
+<div class="tw"><table>
+<tr><th>Saída</th><th>Garante</th><th>O que cobra</th></tr>
+<tr><td><strong>Um sistema só</strong></td><td>Tudo ou nada, na hora</td><td>Juntar os dados no mesmo banco</td></tr>
+<tr><td><strong>Duas fases</strong></td><td>Tudo ou nada, com espera</td><td>Linhas presas se o coordenador cair</td></tr>
+<tr><td><strong>Saga</strong></td><td>O fim certo, com desvios visíveis</td><td>Escrever o desfazer de cada etapa</td></tr>
+<tr><td><strong>Caixa de saída</strong></td><td>Nada se perde, com atraso</td><td>Destino que ignora repetição</td></tr>
+<tr><td><strong>Conferência diária</strong></td><td>O erro aparece no dia seguinte</td><td>Alguém para corrigir</td></tr>
+</table></div>
+<p>A primeira linha merece ser considerada antes das outras. Pat Helland, que trabalhou anos com transações distribuídas, defende num artigo conhecido que sistemas grandes desistem delas e organizam o dado para que cada operação caiba num lugar só. Se pedido e item estão sempre juntos, guarde os dois no mesmo banco, e metade do problema some.</p>
+<p>A última linha também é uma saída de verdade. Comparar os dois lados toda noite e listar as diferenças é barato, não exige mudar nenhum sistema e pega erros que as outras não pegam, como o valor digitado errado. A aula de <a href="../../qualidade/#reconciliacao">Reconciliação</a> trata disso.</p>
+<div class="nota"><b>Faça a conferência mesmo que use outra saída.</b> Ela é a única que descobre defeitos na própria solução. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: catorze pedidos que sumiram</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, a gravação dupla é feita por gente. A loja online grava o pedido no banco dela, e alguém do escritório <a href="../../../aurora/#loja">digita tudo outra vez no ERP</a>. Se a pessoa sai para almoçar no meio, um pedido fica de um lado só.</p>
+<p>O <a href="../../../aurora/#banco">banco para baixar</a> tem os dois lados, para a região Serra em 2025. Dos 686 pedidos da loja, 14 nunca entraram no ERP: R$&nbsp;14.475,74 em compras que o cliente fez e ninguém entregou. Outros 16 entraram duas vezes, e as cópias somam R$&nbsp;15.456,86, todas com situação "faturado". São os dois lados do mesmo defeito. No primeiro, quem digitava parou antes. No segundo, não sabia se já tinha digitado e, na dúvida, digitou.</p>
+<p><strong>A decisão é a caixa de saída, com a conferência diária começando já.</strong> As duas entram em momentos diferentes:</p>
+<ul>
+<li><strong>Na semana que vem, a conferência.</strong> Uma consulta compara os números da loja com os do ERP e manda a lista a Renato, o gerente comercial. Leva uma tarde para fazer e não depende de ninguém de fora. Pedidos perdidos passam a ser achados no dia seguinte.</li>
+<li><strong>Depois, a caixa de saída.</strong> A loja grava o pedido e a linha de saída na mesma transação, e um programa cria o pedido no ERP. O ERP ganha uma regra que recusa número de loja repetido.</li>
+</ul>
+<p>A segunda parte tem custos que a primeira não tem. A loja é mantida por uma agência, que vai cobrar pela mudança. O ERP tem fornecedor, e gravar nele por fora pode violar o suporte, então o caminho é a API oficial, se existir. E digitar, hoje, é também conferir: quem digita às vezes nota um pedido estranho. Sem essa pessoa no meio, o pedido de 30 caixas que devia ser de 3 passará direto. A checagem de quantidade precisa ir junto.</p>
+<p>O 2PC nem entra na lista: a loja e o ERP são de fornecedores diferentes, e nenhum dos dois vai aceitar um coordenador externo segurando linhas do banco de vendas.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma transação vale dentro de um banco. Gravar em dois lugares deixa sempre um intervalo em que só um gravou.</li>
+<li>Duas fases garantem tudo ou nada e travam linhas se o coordenador sumir. Funcionam bem dentro de um produto.</li>
+<li>A saga grava etapa por etapa e tem uma compensação para cada uma. O que não tem volta fica por último.</li>
+<li>A caixa de saída grava uma vez só e entrega depois, ao menos uma vez. O destino precisa ignorar repetições.</li>
+<li>Comparar os dois lados todo dia é barato e descobre o que as outras saídas deixam passar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa grava a venda no banco e, na linha seguinte, publica um aviso numa fila. O que pode dar errado?</legend>
+<label><input type="radio" name="e1"><span>Nada, porque as duas linhas rodam uma depois da outra.</span><small>Entre elas há tempo suficiente para o programa cair ou a fila recusar a conexão.</small></label>
+<label><input type="radio" name="e1"><span>A fila pode desfazer a venda.</span><small>A fila não tem acesso ao banco. Os dois não sabem um do outro.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A venda pode ficar gravada sem que o aviso exista.</span><small>É a gravação dupla. Quem depende do aviso, como o estoque, nunca saberá daquela venda.</small></label>
+<label><input type="radio" name="e1"><span>O banco trava até a fila responder.</span><small>Só travaria se a publicação estivesse dentro da transação, o que é outro problema: a fila lenta passa a segurar linhas do banco.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Na confirmação em duas fases, os dois bancos responderam "sim" e o coordenador caiu. O que cada banco faz?</legend>
+<label><input type="radio" name="e2"><span>Confirma sozinho depois de alguns segundos.</span><small>O outro pode ter recebido a ordem de desfazer. Decidir sozinho quebraria o tudo ou nada.</small></label>
+<label><input type="radio" name="e2"><span>Desfaz sozinho depois de alguns segundos.</span><small>Pelo mesmo motivo: o coordenador pode ter mandado o outro confirmar antes de cair.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Espera, com as linhas presas, até o coordenador voltar ou alguém intervir.</span><small>Quem disse "sim" abriu mão de decidir. É o ponto fraco do método.</small></label>
+<label><input type="radio" name="e2"><span>Pergunta ao outro banco e segue a maioria.</span><small>São dois, e nenhum sabe a decisão. Protocolos de consenso resolvem isso com mais máquinas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Numa saga de venda com as etapas "cobrar", "reservar estoque" e "enviar e-mail de confirmação", qual ordem é a melhor?</legend>
+<label><input type="radio" name="e3"><span>Enviar o e-mail, cobrar, reservar.</span><small>O e-mail não tem volta. Se a cobrança falhar, o cliente recebeu a confirmação de uma venda que não existe.</small></label>
+<label><input type="radio" name="e3"><span>Cobrar, enviar o e-mail, reservar.</span><small>Se faltar estoque, será preciso estornar e ainda escrever ao cliente explicando.</small></label>
+<label><input type="radio" name="e3"><span>As três ao mesmo tempo.</span><small>Se uma falhar, as outras já aconteceram, inclusive a que não se desfaz.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Reservar, cobrar, enviar o e-mail.</span><small>Devolver ao estoque é a compensação mais fácil. O e-mail só sai quando tudo deu certo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O entregador da caixa de saída caiu depois de entregar um pedido ao ERP e antes de marcar como enviado. O que acontece quando ele volta?</legend>
+<label><input type="radio" name="e4"><span>O pedido se perde.</span><small>Ele já está no ERP, e a linha continua na tabela como pendente.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Entrega o mesmo pedido outra vez, e a chave única do ERP recusa a repetição.</span><small>A caixa garante "ao menos uma vez". O destino transforma isso em uma vez só.</small></label>
+<label><input type="radio" name="e4"><span>Percebe sozinho que já entregou.</span><small>A marca de envio não foi gravada. Do ponto de vista dele, falta entregar.</small></label>
+<label><input type="radio" name="e4"><span>Apaga a linha para evitar repetição.</span><small>Apagar sem entregar perderia o pedido nos casos em que a queda veio antes da entrega.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escreva a conferência da loja.</strong> No <a href="../../../aurora/#banco">banco para baixar</a>, escreva uma consulta que liste cada número de pedido da loja com quantas vezes ele aparece no ERP, só quando não for exatamente uma. Quantas linhas aparecem de cada tipo?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> erp <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    pedido_loja, count(*) <span class="k">AS</span> vezes
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> pedido_loja <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+  <span class="k">GROUP</span> <span class="k">BY</span> pedido_loja
+)
+<span class="k">SELECT</span>
+  coalesce(e.vezes, 0) <span class="k">AS</span> vezes,
+  count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> loja_pedidos <span class="k">AS</span> l
+<span class="k">LEFT</span> <span class="k">JOIN</span> erp <span class="k">AS</span> e
+  <span class="k">ON</span> e.pedido_loja = l.numero
+<span class="k">WHERE</span> coalesce(e.vezes, 0) &lt;&gt; 1
+<span class="k">GROUP</span> <span class="k">BY</span> 1;
+<span class="c">-- 0 | 14</span>
+<span class="c">-- 2 | 16</span></pre>
+
+<p>Para a lista de Renato, troque o final por <code>SELECT l.<wbr>numero, l.<wbr>total</code> com o mesmo <code>WHERE</code>. O <code>LEFT JOIN</code> é o que mantém os 14 que não têm par: com <code>JOIN</code> comum eles sumiriam, justamente os que se procura.</p>
+<p>Falta uma terceira conferência, que esta consulta não faz: pedidos que entraram uma vez, com valor diferente. Ela compara <code>l.total</code> com o valor do ERP, e é onde aparecem os zeros a mais.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Qual saída para cada caso?</strong> Escolha uma das cinco saídas da tabela e justifique: a) transferir dinheiro entre duas contas do mesmo banco; b) fechar um pacote com hotel e passagem, de empresas diferentes; c) avisar o time de marketing quando alguém se cadastra; d) gravar o arquivo do dia e a linha que registra que ele foi carregado.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>a) Um sistema só.</strong> As duas contas podem estar no mesmo banco de dados, e uma transação comum resolve. Se forem bancos diferentes, vira outra história, com regras do sistema financeiro.</p>
+<p><strong>b) Saga.</strong> Ninguém vai segurar o hotel com 2PC. Reserva-se o que tem cancelamento gratuito primeiro, e a parte sem reembolso por último.</p>
+<p><strong>c) Caixa de saída.</strong> O aviso pode atrasar um minuto, e não pode faltar. A linha do aviso é gravada na mesma transação do cadastro.</p>
+<p><strong>d) Um sistema só, de certo modo.</strong> Grave o arquivo primeiro, com um nome provisório ou definitivo que não atrapalhe ninguém, e a linha de registro depois. O dado só "existe" quando a linha está lá. Se a queda vier entre os dois, sobra um arquivo sem registro, que a próxima carga sobrescreve. É a ideia dos <a href="../../formatos-de-tabela/tabela-sobre-arquivos/">formatos de tabela</a>, levada a um caso pequeno.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Em que pontos do seu trabalho alguém copia o mesmo dado de um sistema para outro à mão? O que acontece quando a pessoa é interrompida?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: as férias são lançadas no sistema do RH e depois na agenda do time. Quando falta a segunda, alguém marca reunião com quem está viajando. O dano é pequeno, e uma conferência por mês bastaria.</p></details></li>
+<li>Escolha uma operação que grava em dois lugares. Se a segunda gravação falhasse em um a cada mil casos, em quanto tempo alguém descobriria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o upload salva o arquivo e depois a linha no banco. Os arquivos sem linha nunca foram contados. Uma consulta que lista os dois lados levou dez minutos e achou centenas, todos do mesmo mês, quando o servidor reiniciava sozinho.</p></details></li>
+<li>Se você tivesse que desfazer a última carga que rodou, saberia como?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a carga acrescenta linhas sem marca de origem, então não dá para separar as de ontem. Acrescentar uma coluna com o número da execução torna o desfazer uma linha de SQL.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>, 2ª edição (O'Reilly, 2026), capítulo 8, "Transactions", sobre a confirmação em duas fases e as transações distribuídas.</li>
+<li><span class="tp">Artigo</span>Hector Garcia-Molina e Kenneth Salem, <a href="https://dl.acm.org/doi/10.1145/38713.38742"><em>Sagas</em></a> (SIGMOD, 1987), de onde vêm a ideia e o exemplo dos voos.</li>
+<li><span class="tp">Artigo</span>Pat Helland, <a href="https://queue.acm.org/detail.cfm?id=3025012"><em>Life Beyond Distributed Transactions</em></a> (ACM Queue, 2016).</li>
+<li><span class="tp">Documentação</span>PostgreSQL, <a href="https://www.postgresql.org/docs/current/sql-prepare-transaction.html"><code>PREPARE TRANSACTION</code></a>, com os avisos sobre transações esquecidas.</li>
+<li><span class="tp">Documentação</span>Debezium, <a href="https://debezium.io/documentation/reference/transformations/outbox-event-router.html">caixa de saída</a>, com a leitura pelo registro de mudanças.</li>
+<li><span class="tp">Artigo</span>Amazon Builders' Library, <a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/"><em>Making retries safe with idempotent APIs</em></a>, sobre a chave enviada por quem pede.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números da loja e do ERP saem do banco para baixar. O teste da transação esquecida foi feito em um PostgreSQL 16. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas distribuídos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

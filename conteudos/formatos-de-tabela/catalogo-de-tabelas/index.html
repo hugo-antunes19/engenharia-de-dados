@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Catálogo de tabelas</title>
+<meta name="description" content="O serviço que guarda o nome e o endereço de cada tabela, decide quem ganha quando dois gravam ao mesmo tempo e deixa vários motores usarem os mesmos arquivos.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#endereco">Do nome ao arquivo</a></li>
+    <li><a href="#troca">O juiz da gravação</a></li>
+    <li><a href="#rest">A língua comum</a></li>
+    <li><a href="#acesso">A chave da porta</a></li>
+    <li><a href="#dependencia">Quando o catálogo para</a></li>
+    <li><a href="#preciso">Preciso de um?</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Formatos de tabela · quem guarda o endereço</div>
+<h1>Catálogo de tabelas</h1>
+<p class="lead">Uma tabela Iceberg é um conjunto de arquivos com nomes como <code>00006-c691ef44-3847.<wbr>metadata.<wbr>json</code>. Ninguém quer digitar isso numa consulta, e o nome muda a cada gravação. Alguém precisa guardar que <code>erp.notas</code> é, neste momento, aquele arquivo. Esse alguém é o catálogo. Parece uma agenda de endereços, e acaba decidindo mais do que qualquer outra peça.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="endereco">Do nome ao arquivo</h2>
+<p>Quando você escreve <code>SELECT * FROM erp.notas</code>, a ferramenta precisa descobrir onde estão os dados. Num banco, isso é resolvido dentro dele. Numa tabela sobre arquivos, há uma pergunta a mais: a quem perguntar?</p>
+<div class="def"><strong>Catálogo de tabelas</strong> é o serviço que liga o nome de cada tabela ao endereço do seu registro atual.</div>
+
+<p>O mínimo que ele guarda é uma linha por tabela. Criamos um catálogo com o PyIceberg, usando um banco SQLite de apoio, e esta é a informação que ficou nele, encurtada:</p>
+<pre class="trace">grupo       erp
+tabela      notas
+atual       .../00006-c691.metadata.json
+anterior    .../00005-ca94.metadata.json</pre>
+
+<p>As colunas, as partições, a lista de arquivos e as versões ficam no arquivo de metadados, ao lado dos dados. O catálogo aponta para o começo do fio.</p>
+<figure class="fig" aria-label="O catálogo leva do nome da tabela até os arquivos">
+<div class="fluxo em-pe"><div class="caixa"><b>Consulta</b>erp.notas</div><div class="caixa verde" data-passo="pergunta"><b>Catálogo</b>arquivo de metadados 00006</div><div class="caixa" data-passo="abre"><b>Metadados</b>versão atual e lista de arquivos</div><div class="caixa" data-passo="abre"><b>Dados</b>só os arquivos necessários</div></div>
+<figcaption>O catálogo participa de uma pergunta rápida no começo. Os dados não passam por ele.</figcaption>
+</figure>
+
+<p>A palavra "catálogo" tem outro uso na área, e vale separar. O <strong>catálogo de dados</strong> é voltado para pessoas: descrição das tabelas, dono, busca. É assunto de <a href="../../governanca/#catalogo">Catálogo de dados</a>. O daqui é voltado para programas. Vários produtos fazem os dois papéis com o mesmo nome.</p>
+<h2 id="troca">O juiz da gravação</h2>
+<p>O segundo papel é menos óbvio e mais importante. Quando dois programas gravam na mesma tabela Iceberg, é o catálogo que decide quem publica primeiro.</p>
+<p>Cada programa grava os seus arquivos e prepara um arquivo de metadados novo. No fim, pede: "troque o endereço de 00006 para 00007, <strong>desde que ainda seja 00006</strong>". O catálogo confere e troca, numa operação que não pode ser interrompida. O nome disso é comparar e trocar (<em>compare-and-swap</em>).</p>
+<figure class="fig quadros" aria-label="Dois programas tentam publicar ao mesmo tempo">
+<div class="palco">
+<div><p class="raia">1. Os dois partem do mesmo ponto</p>
+<div class="fluxo"><div class="caixa"><b>Programa A</b>leu 00006</div><div class="caixa verde"><b>Catálogo</b>aponta para 00006</div><div class="caixa"><b>Programa B</b>leu 00006</div></div>
+
+<p>Cada um prepara a sua versão, sem saber do outro.</p></div>
+<div><p class="raia">2. A chega primeiro</p>
+<div class="fluxo"><div class="caixa verde"><b>Programa A</b>era 00006? passe a 00007</div><div class="caixa verde" data-passo="aceita"><b>Catálogo</b>aponta para 00007</div></div>
+
+<p>Ainda era 00006. O catálogo troca.</p></div>
+<div><p class="raia">3. B chega depois</p>
+<div class="fluxo"><div class="caixa ambar"><b>Programa B</b>era 00006?</div><div class="caixa" data-passo="recusa"><b>Catálogo</b>aponta para 00007</div></div>
+
+<p>Já não é 00006. O pedido é recusado, e nada do que A fez se perde.</p></div>
+<div><p class="raia">4. B refaz a publicação</p>
+<div class="fluxo"><div class="caixa verde"><b>Programa B</b>era 00007? passe a 00008</div><div class="caixa verde" data-passo="aceita"><b>Catálogo</b>aponta para 00008</div></div>
+
+<p>Se as mudanças não se atrapalham, B refaz só os metadados. Os dados que ele gravou são aproveitados.</p></div>
+</div>
+<figcaption>Sem o juiz, B gravaria por cima, e o trabalho de A sumiria sem erro.</figcaption>
+</figure>
+
+<p>No nosso teste, dois programas acrescentaram linhas a partir da mesma versão. O segundo recebeu o aviso "falhou por uma atualização simultânea, tentando de novo (1/4)" e publicou na tentativa seguinte, em cerca de um décimo de segundo. O padrão do Iceberg é tentar mais quatro vezes.</p>
+<p>Uma consequência prática: <strong>toda gravação precisa passar pelo mesmo catálogo</strong>. Se o time A registra a tabela num catálogo e o time B copia o endereço para outro, haverá dois juízes. Cada um aceitará a sua versão, e a tabela terá duas verdades.</p>
+<h3>E no Delta?</h3>
+<p>O Delta resolve a disputa sem catálogo, pela numeração dos arquivos em <code>_delta_log</code>: só um programa consegue criar o de número 17. Por isso dá para abrir uma tabela Delta pelo caminho da pasta. O catálogo entra para dar nome e controlar acesso. Essa independência diminuiu com o tempo, porque recursos novos, como transações que envolvem várias tabelas, precisam de alguém no centro.</p>
+<h2 id="rest">A língua comum</h2>
+<p>Durante anos, cada catálogo falava uma língua. O mais antigo é o <strong>Hive Metastore</strong>, herança do Hadoop, um serviço com um banco relacional atrás. A AWS tem o Glue. Cada motor precisava de um conector para cada catálogo, e os melhores recursos funcionavam só em algumas combinações.</p>
+<p>O projeto Iceberg propôs uma saída: uma especificação de como um catálogo deve responder por HTTP, o <strong>REST Catalog</strong>. Quem oferece catálogo implementa a especificação. Quem lê tabelas implementa a mesma, do outro lado. Qualquer par conversa.</p>
+<figure class="fig" aria-label="Vários motores, uma língua, um catálogo">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>Spark</b>carga pesada</div><div class="caixa"><b>Trino</b>consultas</div><div class="caixa"><b>Python</b>análise</div><div class="caixa verde"><b>Catálogo REST</b>um endereço, uma regra de acesso</div></div>
+<figcaption>Trocar de motor deixa de exigir uma migração de tabelas.</figcaption>
+</figure>
+
+<p>A lista de quem fala essa língua cresceu rápido:</p>
+<div class="tw"><table>
+<tr><th>Catálogo</th><th>Quem mantém</th><th>Observação</th></tr>
+<tr><td><strong>Apache Polaris</strong></td><td>Fundação Apache</td><td>Aberto, feito em torno da especificação</td></tr>
+<tr><td><strong>Project Nessie</strong></td><td>Comunidade</td><td>Acrescenta ramos, como no Git</td></tr>
+<tr><td><strong>AWS Glue e S3 Tables</strong></td><td>AWS</td><td>Atendem à especificação</td></tr>
+<tr><td><strong>Unity Catalog</strong></td><td>Databricks</td><td>Atende à especificação e também ao Delta</td></tr>
+<tr><td><strong>Horizon</strong></td><td>Snowflake</td><td>Outros motores leem e gravam por ele</td></tr>
+</table></div>
+<p>Falar a mesma língua não significa suportar tudo. O endpoint do Glue, por exemplo, não atende à parte de visões. A documentação da Databricks lista limites por versão de cliente. Antes de prometer que "qualquer ferramenta lê", teste a sua ferramenta, na sua versão, fazendo as três coisas: ler, gravar e mudar uma coluna.</p>
+<h2 id="acesso">A chave da porta</h2>
+<p>Há um problema de segurança escondido nesse desenho. O catálogo diz onde os arquivos estão, e o motor vai buscá-los direto no armazenamento. Então o motor precisa de acesso à pasta. Se cada motor tem uma chave que abre o bucket inteiro, a regra "Ana só vê vendas" vale no catálogo e não vale na prática.</p>
+<p>A resposta da especificação é a <strong>entrega de credenciais</strong> (<em>credential vending</em>). O motor se identifica no catálogo. O catálogo confere a permissão e devolve, junto com o endereço, uma chave temporária que só abre a pasta daquela tabela e vence em pouco tempo.</p>
+<figure class="fig" aria-label="A credencial temporária sai do catálogo">
+<div class="fluxo em-pe"><div class="caixa"><b>Motor</b>quer ler erp.notas em nome de Ana</div><div class="caixa verde" data-passo="pede"><b>Catálogo</b>Ana pode? entrega uma chave curta</div><div class="caixa" data-passo="usa"><b>Armazenamento</b>a chave abre só a pasta de notas</div></div>
+<figcaption>O motor nunca recebe uma chave permanente. Quem controla o acesso é um lugar só.</figcaption>
+</figure>
+
+<p>Com isso, a permissão é escrita uma vez e vale para todos os motores. Sem isso, cada ferramenta tem a sua, e a mais frouxa delas define a segurança real.</p>
+<p>O alcance tem limite. A chave abre arquivos, e um arquivo contém colunas inteiras. Para esconder o CPF ou mostrar só as linhas de uma filial, o motor precisa aplicar o filtro. Um catálogo pode exigir motores que saibam fazer isso, ou negar o acesso direto. É um ponto a perguntar ao fornecedor, e o tema continua em <a href="../../seguranca/#linhas-e-colunas">Linhas e colunas</a>.</p>
+<h2 id="dependencia">Quando o catálogo para</h2>
+<p>O catálogo é pequeno, e tudo depende dele. Se ficar fora do ar, nenhuma consulta nova começa, mesmo com os arquivos intactos. Se o banco dele for perdido, sobram milhares de arquivos sem ninguém que diga qual é o atual.</p>
+<p>Três cuidados valem para qualquer um deles:</p>
+<ul>
+<li><strong>Cópia de segurança do catálogo.</strong> São poucos megabytes. É a cópia mais barata e mais esquecida de um data lake.</li>
+<li><strong>Saber reconstruir.</strong> Uma tabela Iceberg pode ser registrada de novo a partir do seu último arquivo de metadados, com o procedimento <code>register_table</code>. É preciso achar qual é o último, e os números no começo do nome ajudam. Faça uma vez, como treino.</li>
+<li><strong>Saber sair.</strong> Trocar de catálogo é registrar as tabelas no novo e desligar o antigo, sem copiar dados. Só não deixe os dois aceitando gravação ao mesmo tempo.</li>
+</ul>
+<p>É aqui que a promessa de "formato aberto" merece uma pergunta a mais. Os arquivos são abertos. Mas as permissões, as descrições, os filtros por linha e o histórico de acesso ficam no catálogo, cada um do seu jeito, e não migram com os arquivos. A dependência que antes estava no banco se mudou para o catálogo. É menor, e existe. <em>(opinião deste site)</em></p>
+<p>Antes de fechar um contrato, peça a lista do que sai junto com as tabelas. Se a resposta for "os arquivos", some ao plano de saída o tempo de reescrever cada permissão. Com trinta tabelas, é uma tarde. Com três mil, é um projeto.</p>
+<h3>O caso das duas portas</h3>
+<p>Uma situação frequente: a empresa usa um data warehouse e um motor de processamento, e quer que os dois vejam a mesma tabela. Escolha <strong>um</strong> como dono. Ele cuida do catálogo, grava e faz a manutenção. O outro se conecta a esse catálogo e, de preferência, só lê. Funciona melhor que dividir a gravação entre os dois, porque os recursos novos de um demoram a ser entendidos pelo outro.</p>
+<h2 id="preciso">Preciso de um?</h2>
+<div class="tw"><table>
+<tr><th>Situação</th><th>O que usar</th></tr>
+<tr><td><strong>Tudo dentro de um data warehouse</strong></td><td>O catálogo dele, que você já usa sem perceber</td></tr>
+<tr><td><strong>Uma pessoa, com DuckDB ou Python</strong></td><td>Nenhum, ou um SQLite de apoio</td></tr>
+<tr><td><strong>Uma nuvem e um motor</strong></td><td>O catálogo da nuvem</td></tr>
+<tr><td><strong>Dois ou mais motores gravando</strong></td><td>Um catálogo que fale REST, com um dono</td></tr>
+</table></div>
+<p>Subir um catálogo próprio é manter um serviço que não pode cair, com banco, autenticação e atualização. Para a maioria das equipes pequenas, o que já vem no produto contratado basta. A pergunta a fazer ao escolher é "consigo ler e gravar com outro motor, por uma interface aberta?". A resposta "sim, por REST" preserva a saída sem que você precise usá-la agora.</p>
+<p>Também conta quem já sabe operar. Um catálogo que ninguém da equipe entende vira uma peça que só o fornecedor conserta, num sábado, com a carga parada.</p>
+<p>Há quem inverta a ideia. O <strong>DuckLake</strong>, dos autores do DuckDB, põe <strong>todos</strong> os metadados num banco SQL comum: colunas, versões, lista de arquivos. O argumento é que, se um banco já é necessário para guardar o endereço, ele pode guardar o resto e dispensar a árvore de arquivos. O projeto se declarou pronto para produção em 2026. É uma opção simples para equipes pequenas, com menos ferramentas compatíveis que o Iceberg.</p>
+<h2 id="aurora">Na Aurora: o catálogo que já vem junto</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos, planeja um data warehouse gerenciado e cópias em Parquet num armazenamento de objetos. A pergunta desta aula é se ela precisa de um catálogo à parte.</p>
+<p>Hoje os endereços estão na cabeça de Nelson, que cuida do ERP e da carga. Quem precisa de uma tabela pergunta a ele. A descrição do que cada uma contém não está escrita em lugar nenhum. É um problema real, e quem o resolve é um catálogo <em>de pessoas</em>: uma página com nome, dono e significado das vinte tabelas mais usadas.</p>
+<p>Para os programas, a conta é curta. Há um motor, o warehouse. Ele já guarda o endereço das próprias tabelas e as permissões de cada pessoa. As cópias em Parquet ficam em caminhos previsíveis, com a data no nome, e só a carga as lê. Um catálogo separado seria mais um serviço para uma equipe pequena manter, sem nenhuma pergunta nova respondida.</p>
+<p>A decisão é usar o catálogo do warehouse. Dela saem duas regras:</p>
+<ol>
+<li><strong>O acesso é dado no warehouse, e nunca na pasta.</strong> O problema de que <a href="../../../aurora/#acesso">todo mundo vê tudo</a> nasceu de permissões dadas no lugar errado. Só a carga tem chave para o armazenamento.</li>
+<li><strong>O warehouse escolhido precisa ler e gravar tabelas Iceberg.</strong> Não será usado no começo. É a porta de saída, e pedi-la agora não custa nada.</li>
+</ol>
+<p>O que se perde é a liberdade imediata de ligar outra ferramenta nos arquivos. Se Renato, o gerente comercial, contratar amanhã uma que só leia do data lake, ela terá de passar pelo warehouse ou esperar. A decisão se reabre no dia em que houver dois motores gravando.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O catálogo liga o nome da tabela ao endereço do registro atual. Os dados não passam por ele.</li>
+<li>No Iceberg, ele também decide quem publica primeiro, com uma troca que só vale se nada mudou.</li>
+<li>Toda gravação deve passar pelo mesmo catálogo. Dois juízes criam duas verdades.</li>
+<li>A especificação REST permite que motores diferentes usem o mesmo catálogo. Teste ler, gravar e alterar antes de confiar.</li>
+<li>Com credenciais temporárias, a permissão fica num lugar só.</li>
+<li>Os arquivos são abertos, mas permissões e descrições ficam presas ao catálogo. Faça cópia dele.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O que o catálogo de uma tabela Iceberg guarda, no mínimo?</legend>
+<label><input type="radio" name="e1"><span>A lista de todos os arquivos de dados.</span><small>Essa lista fica nos manifestos, ao lado dos dados.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O nome da tabela e o endereço do arquivo de metadados atual.</span><small>O resto se descobre a partir dele.</small></label>
+<label><input type="radio" name="e1"><span>Uma cópia dos dados mais usados.</span><small>Os dados não passam pelo catálogo.</small></label>
+<label><input type="radio" name="e1"><span>As consultas feitas sobre a tabela.</span><small>Alguns produtos registram isso, e não é o papel mínimo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Dois times gravam nos mesmos arquivos Iceberg, cada um com o seu catálogo. O que tende a acontecer?</legend>
+<label><input type="radio" name="e2"><span>Os catálogos se sincronizam pelos arquivos.</span><small>Nenhum catálogo vigia a pasta em busca de mudanças alheias.</small></label>
+<label><input type="radio" name="e2"><span>O segundo time recebe um erro de conflito.</span><small>O conflito só é percebido quando os dois passam pelo mesmo juiz.</small></label>
+<label><input type="radio" name="e2"><span>As gravações ficam mais lentas, e corretas.</span><small>Não há nada que as coordene.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Cada catálogo aponta para uma versão, e um não vê as gravações do outro.</span><small>E a limpeza de um pode apagar arquivos de que o outro precisa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que entregar uma credencial temporária é melhor que dar a cada motor uma chave do bucket?</legend>
+<label><input type="radio" name="e3"><span>Porque a leitura fica mais rápida.</span><small>Há até uma chamada a mais no começo.</small></label>
+<label><input type="radio" name="e3"><span>Porque a chave temporária esconde colunas sensíveis.</span><small>Ela abre arquivos inteiros. Colunas e linhas dependem do motor.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque o acesso é decidido num lugar e a chave só abre a pasta daquela tabela, por pouco tempo.</span><small>Se a chave vazar, o estrago é pequeno e termina sozinho.</small></label>
+<label><input type="radio" name="e3"><span>Porque dispensa identificar o usuário.</span><small>É o contrário: a identificação acontece no catálogo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma equipe de duas pessoas usa um único data warehouse. Alguém sugere instalar um catálogo REST "para não ficar preso". Qual é a resposta mais equilibrada?</legend>
+<label><input type="radio" name="e4"><span>Instalar já, porque migrar depois é impossível.</span><small>Registrar tabelas em outro catálogo não exige copiar dados.</small></label>
+<label><input type="radio" name="e4"><span>Recusar para sempre, porque o warehouse resolve tudo.</span><small>Um segundo motor pode aparecer.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Usar o do warehouse e conferir se ele oferece acesso aberto quando for preciso.</span><small>Preserva a saída sem acrescentar um serviço para manter.</small></label>
+<label><input type="radio" name="e4"><span>Guardar as tabelas em Parquet, sem catálogo nenhum.</span><small>Perde-se mais do que se ganha, inclusive o controle de acesso.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escreva um juiz.</strong> Faça um catálogo de brinquedo em SQLite, com uma função <code>troca(tabela, de, para)</code> que só funcione se o endereço atual ainda for <code>de</code>. Mostre a segunda gravação sendo recusada.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+b = sqlite3.connect(":memory:")
+b.execute("""
+    CREATE TABLE catalogo (
+      tabela TEXT PRIMARY KEY,
+      atual TEXT NOT NULL)""")
+b.execute("""
+    INSERT INTO catalogo
+    VALUES ('erp.notas', '00006')""")
+
+def atual(tabela):
+    return b.execute("""
+        SELECT atual FROM catalogo
+        WHERE tabela = ?""",
+        (tabela,)).fetchone()[0]
+
+def troca(tabela, de, para):
+    with b:
+        r = b.execute("""
+            UPDATE catalogo
+            SET atual = ?
+            WHERE tabela = ?
+              AND atual = ?""",
+            (para, tabela, de))
+    return r.rowcount == 1
+
+a = atual("erp.notas")
+c = atual("erp.notas")
+print(troca("erp.notas", a, "00007a"))
+print(troca("erp.notas", c, "00007b"))
+print(atual("erp.notas"))</pre>
+
+<p>Saem <code>True</code>, <code>False</code> e <code>00007a</code>. Todo o trabalho está em <code>AND atual = ?</code>. O banco garante que a comparação e a troca acontecem juntas, e o número de linhas alteradas diz se deu certo.</p>
+<p>Um erro comum seria ler o endereço, comparar em Python e só então atualizar. Entre a comparação e a atualização, o outro programa pode passar. Quem conta com isso funciona por meses e perde uma gravação num dia movimentado.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Avalie uma promessa.</strong> Um fornecedor diz: "nossa plataforma usa formato aberto, você pode sair quando quiser". Escreva quatro perguntas para testar a frase.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ol>
+<li>Outro motor consegue <strong>gravar</strong> nas nossas tabelas, ou só ler? Por qual interface?</li>
+<li>Se cancelarmos o contrato, como listamos as tabelas e seus endereços? Há como exportar o catálogo?</li>
+<li>As permissões, as descrições e os filtros por linha saem em que formato?</li>
+<li>Quais recursos da plataforma, se ligados, impedem a leitura por outras ferramentas?</li>
+</ol>
+<p>As duas primeiras testam os dados, e as duas últimas, o que fica em volta. Uma resposta honesta costuma ser "os dados saem fácil, as permissões você refaz". É aceitável, desde que a equipe saiba disso no dia da compra. Vale também pedir para ver: uma tarde lendo e gravando uma tabela com outro motor responde mais que a apresentação.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se o catálogo da sua empresa sumisse agora, quem saberia dizer onde estão as tabelas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: ninguém. Temos cópia diária dos dados e nunca pensamos em copiar o catálogo.</p></details></li>
+<li>Em quantos lugares diferentes a permissão de ver uma mesma tabela é configurada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: três. No banco, na ferramenta de painéis e na pasta. A pasta estava aberta para a empresa toda.</p></details></li>
+<li>Alguma ferramenta sua lê arquivos direto, por fora do catálogo? O que ela deixaria de respeitar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: um caderno de análise com uma chave antiga. Ele ignora a regra que esconde o salário.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/rest-catalog-spec/">REST Catalog Spec</a> e <a href="https://iceberg.apache.org/docs/latest/rest-protocol/">REST Catalog Protocol</a>, sobre a interface comum e a entrega de credenciais.</li>
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/docs/latest/reliability/">Reliability</a>, sobre a troca atômica do endereço.</li>
+<li><span class="tp">Livro</span>Shiran, Hughes e Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024), parte 1, no capítulo sobre catálogos.</li>
+<li><span class="tp">Documentação</span><a href="https://projectnessie.org/guides/iceberg-rest/">Project Nessie</a>, <a href="https://docs.databricks.com/aws/en/external-access/iceberg">Unity Catalog</a>, da Databricks, e <a href="https://docs.snowflake.com/en/user-guide/tables-iceberg-access-using-external-query-engine-snowflake-horizon">Horizon Catalog</a>, da Snowflake, sobre o acesso por outros motores.</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/apache-iceberg-on-aws/iceberg-pyiceberg.html">Working with Iceberg tables by using PyIceberg</a>, sobre o Glue e as suas limitações.</li>
+<li><span class="tp">Artigo</span>DuckLake, <a href="https://ducklake.select/manifesto/">The DuckLake Manifesto</a>. É o projeto defendendo o próprio desenho.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O catálogo do exemplo foi criado por este site com o PyIceberg. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Formatos de tabela</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

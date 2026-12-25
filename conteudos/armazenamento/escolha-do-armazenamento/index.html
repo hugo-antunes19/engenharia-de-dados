@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Escolher onde guardar</title>
+<meta name="description" content="Seis perguntas sobre como o dado é gravado e lido, os oito lugares mais comuns, um jeito de eliminar opções uma a uma e a decisão completa para os dados da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#perguntas">Seis perguntas antes de qualquer produto</a></li>
+    <li><a href="#lugares">Os oito lugares mais comuns</a></li>
+    <li><a href="#eliminar">Riscar opções, uma pergunta por vez</a></li>
+    <li><a href="#copias">O mesmo dado em mais de um lugar</a></li>
+    <li><a href="#frases">Frases que levam ao lugar errado</a></li>
+    <li><a href="#aurora">Na Aurora: onde mora cada dado</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · escolher onde guardar</div>
+<h1>Escolher onde guardar</h1>
+<p class="lead">Alguém pergunta "usamos Postgres, BigQuery ou MongoDB?", e a reunião vira torcida. A resposta depende de coisas que ninguém disse ainda: quem grava, quem lê, de que jeito, quanto e quando. Esta aula mostra o que perguntar primeiro e como usar as respostas para riscar opções da lista até sobrar uma.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="perguntas">Seis perguntas antes de qualquer produto</h2>
+<p>O livro <em>Fundamentals of Data Engineering</em> abre o capítulo de armazenamento com esta ideia: conhecer o uso do dado, e como ele será lido depois, é o primeiro passo da escolha. O conjunto dessas respostas se chama <strong>padrão de acesso</strong> (<em>access pattern</em>). Cabe numa ficha:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>O que a resposta decide</th></tr>
+<tr><td><strong>Como se grava: linha a linha, em lote, corrigindo o que já existe?</strong></td><td>Banco de sistema, arquivos ou log</td></tr>
+<tr><td><strong>Como se lê: uma linha pela chave, uma faixa, uma soma, uma palavra?</strong></td><td>A família inteira. É a pergunta que mais elimina</td></tr>
+<tr><td><strong>Em quanto tempo precisa responder, e para quantas pessoas?</strong></td><td>Se dá para consultar direto ou se o resultado precisa estar pronto</td></tr>
+<tr><td><strong>Quanto ocupa hoje, e daqui a três anos?</strong></td><td>Uma máquina, várias, ou tanto faz</td></tr>
+<tr><td><strong>O que acontece se o dado se perder, ou se tudo parar por um dia?</strong></td><td>Quantas cópias, e quanto vale pagar por elas</td></tr>
+<tr><td><strong>Quem cuida, e quem pode ver?</strong></td><td>Serviço gerenciado ou próprio, e o controle de acesso</td></tr>
+</table></div>
+<p>As respostas precisam de número. "Tem que ser rápido" não risca nada da lista. "Até 3&nbsp;segundos, para 15 pessoas, às 9h da segunda-feira" risca. A aula <a href="../../arquitetura/requisitos-nao-funcionais/">Requisitos não funcionais</a> mostra como chegar a esses números numa conversa.</p>
+<p>Repare no que ficou de fora: o nome do produto, o que a empresa vizinha usa e o que apareceu na última conferência.</p>
+<h2 id="lugares">Os oito lugares mais comuns</h2>
+<p>Quase todo dado de uma empresa acaba em um destes:</p>
+<div class="tw"><table>
+<tr><th>Lugar</th><th>Faz bem</th><th>Faz mal</th><th>Exemplos</th></tr>
+<tr><td><strong>Banco relacional</strong></td><td>Gravar e mudar poucas linhas com garantia, ligar tabelas</td><td>Somar bilhões de linhas</td><td>PostgreSQL, MySQL</td></tr>
+<tr><td><strong><a href="../../padroes-de-arquitetura/#data-warehouse">Data warehouse</a></strong></td><td>Somar colunas de tabelas enormes, em SQL</td><td>Gravar linha a linha, responder em milissegundos</td><td>BigQuery, Snowflake</td></tr>
+<tr><td><strong><a href="../../padroes-de-arquitetura/#data-lake">Data lake</a></strong></td><td>Guardar qualquer formato por pouco, servir vários motores</td><td>Andar sozinho: pede alguém para cuidar de arquivos, catálogo e acesso</td><td>S3 com Iceberg</td></tr>
+<tr><td><strong><a href="../../bancos-nosql/#chave-valor">Chave-valor</a></strong></td><td>Devolver um valor pela chave em um milissegundo</td><td>Qualquer outra pergunta</td><td>Redis, DynamoDB</td></tr>
+<tr><td><strong><a href="../../bancos-nosql/#documentos">Documentos</a></strong></td><td>Guardar o objeto inteiro, com campos que variam</td><td>Ligar e somar objetos diferentes</td><td>MongoDB</td></tr>
+<tr><td><strong><a href="../../mensageria/#filas-e-logs">Log de eventos</a></strong></td><td>Receber muitos eventos e entregá-los em ordem a vários leitores</td><td>Procurar um registro</td><td>Kafka</td></tr>
+<tr><td><strong><a href="../../bancos-nosql/#busca-textual">Índice de busca</a></strong></td><td>Achar palavras e textos parecidos</td><td>Ser a fonte oficial do dado</td><td>Elasticsearch</td></tr>
+<tr><td><strong><a href="../arquivo-bloco-e-objeto/">Pasta de arquivos</a></strong></td><td>Documentos que pessoas abrem</td><td>Consultas, muitos programas ao mesmo tempo</td><td>Pasta da rede</td></tr>
+</table></div>
+<p>As fronteiras são menos nítidas que a tabela. O PostgreSQL guarda documentos JSON e faz busca de texto. Alguns warehouses aceitam gravação linha a linha. A tabela diz onde cada um é bom sem esforço.</p>
+<p>Essa discussão tem vinte anos. Em 2005, Michael Stonebraker e Uğur Çetintemel defenderam que o banco único para tudo tinha acabado, porque um motor feito para análise ou para eventos ganhava com folga do banco geral. Em 2024, o mesmo Stonebraker, agora com Andrew Pavlo, revisou os concorrentes que surgiram desde então e concluiu quase o contrário sobre o modelo: os bancos relacionais com SQL absorveram as boas ideias de quase todos. As duas coisas convivem. O motor especializado ganha em velocidade, e o geral costuma alcançá-lo depois.</p>
+<h2 id="eliminar">Riscar opções, uma pergunta por vez</h2>
+<p>Uma rede com 40 lojas quer guardar o histórico de vendas para os analistas. A ficha dela, preenchida:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Resposta da rede de lojas</th></tr>
+<tr><td><strong>Como se grava</strong></td><td>Um arquivo por loja, de madrugada. Cupom emitido não muda</td></tr>
+<tr><td><strong>Como se lê</strong></td><td>Somas por loja, produto e mês, em SQL</td></tr>
+<tr><td><strong>Em quanto tempo</strong></td><td>Até 10&nbsp;segundos, para 15 analistas no horário comercial</td></tr>
+<tr><td><strong>Quanto ocupa</strong></td><td>40 lojas × 1.000 cupons × 10 itens por dia, ou 438&nbsp;milhões de linhas em três anos</td></tr>
+<tr><td><strong>Se perder ou parar</strong></td><td>Dá para refazer com os arquivos das lojas. Um dia parado atrasa a reposição</td></tr>
+<tr><td><strong>Quem cuida e quem vê</strong></td><td>Duas pessoas de dados. Os analistas veem todas as lojas</td></tr>
+</table></div>
+<p>Com ela na mão, a lista de lugares encolhe:</p>
+<figure class="fig quadros" aria-label="Passo a passo da eliminação: oito lugares possíveis, e quatro perguntas que deixam só o warehouse">
+<div class="palco">
+<div><p class="raia">1. Oito candidatos</p>
+<div class="blocos" style="--n:2"><span class="lido">Banco relacional</span><span class="lido">Warehouse</span><span class="lido">Data lake</span><span class="lido">Chave-valor</span><span class="lido">Documentos</span><span class="lido">Log de eventos</span><span class="lido">Índice de busca</span><span class="lido">Pasta de arquivos</span></div>
+
+<p>Nenhum foi descartado ainda.</p></div>
+<div><p class="raia">2. A leitura busca uma linha ou soma muitas?</p>
+<div class="blocos" style="--n:2"><span class="lido">Banco relacional</span><span class="lido">Warehouse</span><span class="lido">Data lake</span><span>Chave-valor</span><span>Documentos</span><span>Log de eventos</span><span>Índice de busca</span><span class="lido">Pasta de arquivos</span></div>
+
+<p>Soma milhões, por loja e por mês. Saem os quatro que não foram feitos para somar.</p></div>
+<div><p class="raia">3. Quem pergunta, e com que ferramenta?</p>
+<div class="blocos" style="--n:2"><span class="lido">Banco relacional</span><span class="lido">Warehouse</span><span class="lido">Data lake</span><span>Chave-valor</span><span>Documentos</span><span>Log de eventos</span><span>Índice de busca</span><span>Pasta de arquivos</span></div>
+
+<p>Quinze analistas e um painel, em SQL, ao mesmo tempo. Sai a pasta de arquivos.</p></div>
+<div><p class="raia">4. Quanto ocupa em três anos?</p>
+<div class="blocos" style="--n:2"><span>Banco relacional</span><span class="lido">Warehouse</span><span class="lido">Data lake</span><span>Chave-valor</span><span>Documentos</span><span>Log de eventos</span><span>Índice de busca</span><span>Pasta de arquivos</span></div>
+
+<p>São 438&nbsp;milhões de linhas. Com 500 bytes por linha, cada soma no banco relacional varre 219&nbsp;GB. Ele sai.</p></div>
+<div><p class="raia">5. Quem cuida?</p>
+<div class="blocos" style="--n:2"><span>Banco relacional</span><span class="lido">Warehouse</span><span>Data lake</span><span>Chave-valor</span><span>Documentos</span><span>Log de eventos</span><span>Índice de busca</span><span>Pasta de arquivos</span></div>
+
+<p>Duas pessoas, e tudo é tabela. O lake traria catálogo e manutenção de arquivos, sem nada que peça isso. Fica o warehouse.</p></div>
+</div>
+<figcaption>Cada resposta risca alguém. A ordem das perguntas pode mudar, e o resultado costuma ser o mesmo.</figcaption>
+</figure>
+
+<p>Troque uma resposta e sobra outro. Com 5&nbsp;milhões de linhas no lugar de 438, o banco relacional não sairia, e provavelmente ganharia, porque a empresa já tem um. Se junto das vendas viessem fotos das prateleiras e gravações do atendimento, o lake passaria à frente.</p>
+<p>Quando sobram dois, o desempate raramente está na velocidade. Está no que a equipe já sabe operar e em quanto custa voltar atrás. O engenheiro Dan McKinley resume bem a primeira parte num texto que virou referência: cada tecnologia nova gasta uma cota pequena de novidade que a equipe consegue absorver, e convém guardar essa cota para o que diferencia a empresa. O custo de sair é assunto da aula <a href="../../arquitetura/escolha-de-tecnologias/">Escolha de tecnologias</a>.</p>
+<h2 id="copias">O mesmo dado em mais de um lugar</h2>
+<p>Às vezes nenhum lugar passa em todas as perguntas, porque os usos são opostos. O pedido precisa ser gravado em milissegundos, somado aos milhões e encontrado por palavra. Nesse caso, guarde mais de uma vez:</p>
+<figure class="fig" aria-label="O pedido nasce no ERP, a fonte oficial, e é copiado para o warehouse, para um cache e para um índice de busca">
+<div class="leque" style="--n:3"><div class="caixa destaque"><b>ERP</b>fonte oficial do pedido</div><div class="caixa"><b>Warehouse</b>somar anos de vendas</div><div class="caixa"><b>Cache</b>responder ao site na hora</div><div class="caixa"><b>Índice de busca</b>achar por palavra</div></div>
+<figcaption>Uma fonte e três cópias, cada uma no formato que o uso pede.</figcaption>
+</figure>
+
+<p>O livro <em>Designing Data-Intensive Applications</em> dá nome aos dois papéis. A <strong>fonte oficial</strong> (<em>system of record</em>) guarda a versão que vale quando há dúvida. O <strong>dado derivado</strong> (<em>derived data</em>) é tudo o que se calcula ou se copia dela. O teste é simples: se você apagar este lugar hoje, consegue refazê-lo a partir da fonte? Se a resposta for não, a cópia virou fonte sem ninguém decidir. É o caso clássico da planilha que alguém corrigiu à mão.</p>
+<p>Cada cópia cobra três coisas: uma carga para mantê-la em dia, um atraso entre a mudança e a cópia, e o tempo de alguém no dia em que os números não batem. Por isso, crie uma cópia quando houver um uso que a justifique, com dono e horário de atualização. "Pode ser útil um dia" ainda não é um uso.</p>
+<p>Para manter a cópia em dia, basta quase sempre <a href="../../ingestao/completa-e-incremental/">uma carga por noite</a>. Quem precisa de minutos usa a <a href="../../ingestao/cdc/">captura de mudanças</a>, que dá mais trabalho para vigiar. Nos dois casos, uma <a href="../../qualidade/#reconciliacao">conferência diária</a> compara a contagem de linhas e a soma dos valores dos dois lados, e avisa antes que a diretoria perceba.</p>
+<p>Existem duas saídas que evitam a cópia. Uma <a href="../../sistemas-distribuidos/replicacao/">réplica de leitura</a> resolve quando o problema é só dividir o movimento, porque ela tem o mesmo formato do original. A <a href="../../motores-analiticos/#consulta-federada">consulta federada</a> lê direto na fonte e serve para perguntas raras.</p>
+<h2 id="frases">Frases que levam ao lugar errado</h2>
+<div class="tw"><table>
+<tr><th>O que se ouve na reunião</th><th>O que costuma acontecer</th></tr>
+<tr><td><strong>"Todo mundo está indo para lakehouse"</strong></td><td>Três pessoas passam a cuidar de catálogo, permissões e arquivos para servir 50&nbsp;GB</td></tr>
+<tr><td><strong>"Põe no banco do sistema, que já existe"</strong></td><td>O relatório disputa a máquina com a venda, e um dos dois para</td></tr>
+<tr><td><strong>"NoSQL é melhor porque não tem esquema"</strong></td><td>O esquema muda de lugar: vai para o código de cada leitor, e cada um entende o campo de um jeito</td></tr>
+<tr><td><strong>"Vai que a gente cresce"</strong></td><td>A empresa paga hoje por um volume que pode não vir</td></tr>
+<tr><td><strong>"O Kafka já guarda tudo"</strong></td><td>Ninguém consegue perguntar qual é o estado do pedido 123 sem reler o tópico</td></tr>
+</table></div>
+<p>A quarta frase merece uma conta. Com 50&nbsp;GB que dobram todo ano, leva mais de quatro anos para chegar a 1&nbsp;TB, que ainda cabe numa máquina. Dá tempo de mudar quando for preciso, desde que os dados estejam num <a href="../formatos-de-arquivo/">formato aberto</a>.</p>
+<div class="nota"><b>Existe o erro oposto.</b> Ficar anos num banco que não dá mais conta também custa: relatórios que rodam de madrugada, gente que copia dados para planilhas, índice em cima de índice. Marque um número que dispara a revisão, como "quando o relatório de vendas passar de 30&nbsp;segundos". Sem esse gatilho, a mudança só acontece depois de um acidente. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: onde mora cada dado</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. As aulas deste tema trataram pedaços dos dados dela. Junto, o plano fica assim:</p>
+<div class="tw"><table>
+<tr><th>Dado</th><th>Como se lê</th><th>Onde fica</th></tr>
+<tr><td><strong>Pedidos e notas em uso</strong></td><td>Uma nota por vez, o dia todo</td><td>No banco do ERP, como hoje</td></tr>
+<tr><td><strong>Arquivos recebidos, como o <a href="../../../aurora/#frete">CSV do frete</a></strong></td><td>Uma vez, e de novo quando há erro</td><td><a href="../arquivo-bloco-e-objeto/">Objetos</a>, como chegaram</td></tr>
+<tr><td><strong>Histórico de vendas, 8,7&nbsp;milhões de itens em cinco anos</strong></td><td>Somas por mês, produto e cliente</td><td><a href="../particoes-e-ordenacao/">Parquet por mês</a> em objetos, carregado num warehouse gerenciado</td></tr>
+<tr><td><strong>Leituras dos caminhões</strong></td><td>A última, no painel. Um dia inteiro, numa investigação</td><td>A última numa tabela pequena, todas em <a href="../compressao/">Parquet por dia</a></td></tr>
+<tr><td><strong>Contratos e fichas em PDF</strong></td><td>Pessoas abrem</td><td>Pasta da rede, com cópia em objetos</td></tr>
+</table></div>
+<p>O histórico em Parquet é a cópia que a empresa controla. O warehouse lê dela e serve os painéis. Se um dia ele for trocado, os arquivos continuam lá.</p>
+<p>Pelo tamanho, um PostgreSQL separado do ERP também daria conta. O warehouse gerenciado ganhou por causa da última pergunta da ficha: na Aurora, só Nelson entende de servidor, e ele já cuida do ERP.</p>
+<p>No custo, o espaço é o menor dos números. Uma varredura do histórico lê uns 280&nbsp;MB. A cota gratuita do BigQuery, para citar um caso, cobre 10&nbsp;GB guardados e 1&nbsp;TB lido por mês, o que daria quase 4&nbsp;mil varreduras. O que pesa é gente. Suponha 100&nbsp;horas para montar tudo e 6&nbsp;horas por mês para cuidar: em três anos, são 316&nbsp;horas. É esse número que Otávio, da diretoria, precisa comparar, porque <a href="../../../aurora/#custo">ninguém somou até hoje</a> as horas que a empresa gasta refazendo planilhas.</p>
+<p>Ficaram de fora o Kafka, o lakehouse e qualquer banco NoSQL. Três fatos fariam a empresa rever o plano: alerta de temperatura em segundos, mais de um time gravando nas mesmas tabelas, ou a busca por texto dentro dos PDFs, que pede um índice próprio.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A escolha começa pelo <strong>padrão de acesso</strong>: como se grava, como se lê, em quanto tempo, quanto ocupa, o que acontece se faltar e quem cuida.</li>
+<li>Cada tipo de armazenamento tem um uso em que é bom sem esforço. O jeito de ler elimina a maioria.</li>
+<li>Com dois empatados, pesam o que a equipe sabe operar e o custo de sair.</li>
+<li>Usos opostos pedem cópias. Uma é a <strong>fonte oficial</strong>, e as outras precisam poder ser refeitas a partir dela.</li>
+<li>Escolha para o tamanho de hoje, em formato aberto, com um número que dispara a revisão.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma loja online guarda o carrinho de cada visitante. O site lê e grava pelo código da sessão, em milissegundos, e o carrinho some depois de 24&nbsp;horas. Se alguns se perderem, o cliente monta de novo. O que serve melhor?</legend>
+<label><input type="radio" name="e1"><span>Um data warehouse, para analisar os carrinhos depois</span><small>A análise é outro uso, e pode receber uma cópia. O site não espera um warehouse responder.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Um banco chave-valor, com prazo para expirar</span><small>A leitura é sempre pela chave, o prazo faz a limpeza sozinho, e a perda ocasional é aceitável. Se o banco relacional da loja estiver folgado, ele também resolve.</small></label>
+<label><input type="radio" name="e1"><span>Um data lake em Parquet</span><small>Parquet é bom para somar muitas linhas. Trocar um carrinho exigiria reescrever um arquivo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O aplicativo da empresa mostra ao cliente os últimos pedidos. Cada abertura de tela roda uma consulta no warehouse. As telas demoram 2&nbsp;segundos, e a fatura cresce com o número de clientes. O que mudar?</legend>
+<label><input type="radio" name="e2"><span>Aumentar a capacidade do warehouse</span><small>Ameniza a espera e aumenta a fatura. O tipo de leitura continua errado para ele.</small></label>
+<label><input type="radio" name="e2"><span>Trocar o warehouse por outro mais rápido</span><small>O problema se repete, porque a leitura é de poucas linhas, muitas vezes por minuto.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Copiar o resultado para um banco de linhas ou chave-valor, e o aplicativo ler de lá</span><small>O warehouse calcula uma vez, e a cópia responde pela chave. É o trajeto de volta que chamamos de <a href="../../disponibilizacao/#reverse-etl">reverse ETL</a>.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O telefone de um cliente é diferente no ERP, no CRM e no warehouse. Alguém corrige direto no warehouse. Por que isso não resolve?</legend>
+<label class="certa"><input type="radio" name="e3"><span>O warehouse é uma cópia, e a próxima carga desfaz a correção</span><small>Primeiro a empresa define qual sistema é a fonte oficial do telefone. A correção acontece lá e desce para as cópias.</small></label>
+<label><input type="radio" name="e3"><span>O warehouse não permite alterar linhas</span><small>Quase todos permitem. O problema é que a alteração dura até a próxima carga.</small></label>
+<label><input type="radio" name="e3"><span>Resolve, desde que o time anote a mudança</span><small>A anotação ajuda a lembrar, e o ERP continua com o telefone errado, que é o que a entrega usa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma empresa tem 40&nbsp;GB de dados, que dobram a cada ano. O time propõe montar um cluster agora, "para não refazer depois". Em quanto tempo os dados chegam a 1&nbsp;TB?</legend>
+<label><input type="radio" name="e4"><span>Em 1&nbsp;ano</span><small>Em um ano serão 80&nbsp;GB.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Em pouco mais de 4&nbsp;anos e meio</span><small>40, 80, 160, 320, 640 e 1.280&nbsp;GB no quinto ano. Até lá, os preços, as ferramentas e a própria empresa mudam. O dinheiro rende mais resolvendo o problema de hoje.</small></label>
+<label><input type="radio" name="e4"><span>Em 25&nbsp;anos, somando 40&nbsp;GB por ano</span><small>Essa seria a conta se o crescimento fosse constante. Dobrar é mais rápido, e ainda assim há tempo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Preencha a ficha dos caminhões.</strong> Suponha que a Aurora tenha 30 caminhões refrigerados, e que cada um mande a temperatura a cada 2&nbsp;minutos durante as entregas. Tânia quer ver num painel a última leitura de cada um, e quer poder investigar um dia inteiro quando a carga estraga. Responda às seis perguntas e escolha onde guardar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Resposta</th></tr>
+<tr><td><strong>Como se grava</strong></td><td>30 leituras a cada 2&nbsp;minutos, só acrescentando</td></tr>
+<tr><td><strong>Como se lê</strong></td><td>A última de cada caminhão, várias vezes por hora. Um dia de um caminhão, algumas vezes por ano</td></tr>
+<tr><td><strong>Em quanto tempo</strong></td><td>Painel: 2&nbsp;segundos. Investigação: um minuto serve</td></tr>
+<tr><td><strong>Quanto ocupa</strong></td><td>2,7&nbsp;milhões de leituras por ano, 8&nbsp;MB em Parquet</td></tr>
+<tr><td><strong>Se perder ou parar</strong></td><td>Sem o histórico, ninguém prova quando a carga esquentou. O painel pode ficar uma hora fora</td></tr>
+<tr><td><strong>Quem cuida e quem vê</strong></td><td>Nelson e você. Só a logística precisa ver</td></tr>
+</table></div>
+<p>São dois jeitos de ler, então dois lugares. A última leitura fica numa tabela com 30&nbsp;linhas, no banco que a empresa já tem, atualizada a cada mensagem. O histórico vai para um arquivo por dia no armazenamento de objetos. São 15 gravações por minuto, e nenhum banco especial é preciso.</p>
+<p>Com 3&nbsp;mil caminhões mandando uma leitura por segundo, a resposta muda: seriam 3&nbsp;mil gravações por segundo, e um log de eventos com um <a href="../../bancos-nosql/#series-temporais">banco de séries temporais</a> passa a fazer sentido.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Estime o tamanho da empresa inteira pela amostra.</strong> Baixe o <a href="../../../aurora/#banco">zip com os CSVs da Aurora</a>. Ele tem as 2.900 notas da região Serra em 2025. A empresa inteira emite 40&nbsp;mil por mês. Quanto ocupariam um, três e cinco anos de dados em CSV? O tamanho vai decidir a escolha do armazenamento?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import zipfile
+
+z = zipfile.ZipFile("aurora-csv.zip")
+amostra = sum(
+    a.file_size for a in z.infolist())
+fator = 40_000 * 12 / 2_900
+por_ano = amostra * fator / 1024**2
+for anos in (1, 3, 5):
+    print(anos, "anos:",
+          round(por_ano * anos), "MB")</pre>
+
+<p>Dá 139, 416 e 693&nbsp;MB em texto, e umas dez vezes menos em Parquet. Cabe na memória de um celular. O tamanho não elimina ninguém, e a decisão passa para as outras perguntas.</p>
+<p>A estimativa supõe que tudo cresce com as notas. Não é verdade para as leituras dos caminhões, que na amostra são de um dia só, nem para o cadastro de produtos, que quase não muda. Para uma primeira decisão, serve.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha um banco que o seu time usa. Alguém lembra por que ele foi escolhido?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "já estava aqui", tudo bem, muitas vezes é um bom motivo. Tente preencher a ficha com o uso de hoje. Se a leitura mudou desde então, você achou um candidato a cópia, e não necessariamente a troca.</p></details></li>
+<li>Quantas cópias do cadastro de clientes existem na sua empresa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte também as planilhas e os sistemas de marketing. Para cada uma, pergunte se dá para refazê-la a partir da fonte. As que não dão guardam informação que só existe ali, e essa é a parte urgente.</p></details></li>
+<li>Por que tanta escolha de armazenamento é feita pela moda?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O currículo de quem propõe ganha com tecnologia nova, e o custo aparece depois, para outra pessoa. A ficha ajuda porque troca a discussão de gosto por uma de respostas. Registrar a decisão, com as opções descartadas, ajuda ainda mais. Veja <a href="../../arquitetura/registro-de-decisoes/">Registro de decisões</a>.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch06.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). A abertura do capítulo 6 põe o uso e a forma de leitura antes da escolha.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch01.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026). O capítulo 1 separa sistemas operacionais de analíticos e fonte oficial de dado derivado.</li>
+<li><span class="tp">Artigo</span><a href="https://cse.buffalo.edu/~zzhao35/teaching/cse707_fall21/fits_all.pdf">"One Size Fits All": An Idea Whose Time Has Come and Gone</a>, de Stonebraker e Çetintemel (ICDE, 2005).</li>
+<li><span class="tp">Artigo</span><a href="https://db.cs.cmu.edu/papers/2024/whatgoesaround-sigmodrec2024.pdf">What Goes Around Comes Around... And Around...</a>, de Stonebraker e Pavlo (SIGMOD Record, 2024). A revisão dos modelos que tentaram substituir o relacional.</li>
+<li><span class="tp">Texto</span><a href="https://mcfunley.com/choose-boring-technology">Choose Boring Technology</a>, de Dan McKinley (2015).</li>
+<li><span class="tp">Texto</span><a href="https://martinfowler.com/bliki/PolyglotPersistence.html">Polyglot Persistence</a>, de Martin Fowler (2011). O argumento a favor de usar vários bancos, com o custo assumido.</li>
+<li><span class="tp">Documentação</span><a href="https://cloud.google.com/bigquery/pricing">Preços do BigQuery</a>, com a cota gratuita.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A ficha de perguntas, o exemplo das lojas, as estimativas de horas e a decisão sobre a Aurora são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Armazenamento</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

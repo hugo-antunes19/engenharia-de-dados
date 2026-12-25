@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acoplamento</title>
+<meta name="description" content="Do que uma peça depende quando lê a outra, como medir o estrago de uma mudança, quatro jeitos de afrouxar a ligação e o que cada um custa, com SQL que você pode testar no banco da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#coluna">Uma coluna renomeada</a></li>
+    <li><a href="#tipos">Do que uma peça depende</a></li>
+    <li><a href="#medida">Força, distância e frequência</a></li>
+    <li><a href="#afrouxar">Quatro jeitos de afrouxar</a></li>
+    <li><a href="#custo">O que a folga custa</a></li>
+    <li><a href="#aurora">Na Aurora: um banco que faz dois trabalhos</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Arquitetura · quem quebra quando algo muda</div>
+<h1>Acoplamento</h1>
+<p class="lead">Alguém renomeia uma coluna numa sexta à tarde. Na segunda, o painel da diretoria está vazio, e as duas pessoas envolvidas nem sabiam que dependiam uma da outra. Esta aula explica o que liga duas peças de uma plataforma, como prever o que quebra e quando vale a pena pagar para separar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="coluna">Uma coluna renomeada</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. A carga da madrugada dela lê as notas direto do banco do ERP, o sistema de gestão. Suponha que o fornecedor do ERP troque o nome de uma coluna para ficar mais claro:</p>
+<pre class="trace"><span class="c">-- a consulta da carga, que funciona</span>
+<span class="k">SELECT</span>
+  sum(valor)
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">AND</span> emitida_em <span class="k">LIKE</span> '2025-03%';
+<span class="c">-- 179317.24</span>
+
+<span class="c">-- a mudança do fornecedor</span>
+<span class="k">ALTER</span> <span class="k">TABLE</span> erp_notas_fiscais
+<span class="k">RENAME</span> <span class="k">COLUMN</span> valor <span class="k">TO</span> valor_total;
+
+<span class="c">-- a mesma consulta, na noite seguinte</span>
+<span class="c">-- erro: no such column: valor</span></pre>
+
+<p>O fornecedor melhorou o sistema dele. A carga quebrou. Isso é <strong>acoplamento</strong> (<em>coupling</em>): a medida de quanto uma peça depende dos detalhes de outra, a ponto de uma mudança aqui exigir mudança lá. Quando é preciso mudar as duas juntas, o acoplamento é forte (<em>tight</em>). Quando cada uma muda no seu tempo, é fraco (<em>loose</em>).</p>
+<p>Três linhas teriam evitado a noite perdida:</p>
+<pre class="trace"><span class="k">ALTER</span> <span class="k">TABLE</span> erp_notas_fiscais
+<span class="k">RENAME</span> <span class="k">TO</span> notas_novas;
+
+<span class="k">CREATE</span> <span class="k">VIEW</span> erp_notas_fiscais <span class="k">AS</span>
+<span class="k">SELECT</span>
+  nota_id, pedido_id, emitida_em,
+  situacao, valor_total <span class="k">AS</span> valor
+<span class="k">FROM</span> notas_novas;</pre>
+
+<p>A view (uma consulta com nome, que se lê como tabela) mostra a forma antiga para quem depende dela, enquanto a tabela de verdade muda por baixo. A consulta da carga volta a dar 179.317,24 sem que ninguém mexa nela.</p>
+<h2 id="tipos">Do que uma peça depende</h2>
+<p>O nome da coluna é só a dependência mais fácil de ver. Quem lê um dado pode estar preso a várias coisas ao mesmo tempo:</p>
+<div class="tw"><table>
+<tr><th>Dependência</th><th>Exemplo</th><th>O que a quebra</th></tr>
+<tr><td><strong>Formato</strong></td><td>Nome da coluna, tipo, ordem dos campos do arquivo</td><td>Uma coluna nova no meio do CSV</td></tr>
+<tr><td><strong>Lugar</strong></td><td>Endereço do servidor, caminho da pasta</td><td>A troca de máquina, uma pasta renomeada</td></tr>
+<tr><td><strong>Tempo</strong></td><td>"A minha roda às 3h porque a dele termina às 2h30"</td><td>Um dia em que a primeira atrasa</td></tr>
+<tr><td><strong>Regra</strong></td><td>O mesmo cálculo de comissão em dois relatórios</td><td>Uma mudança feita só num deles</td></tr>
+<tr><td><strong>Tecnologia</strong></td><td>Uma rotina escrita na linguagem própria de um banco</td><td>A troca do banco</td></tr>
+</table></div>
+<p>A terceira e a quarta são as que mais escapam, porque não dão erro. Se a primeira carga atrasa meia hora, a segunda roda com o dado de ontem e termina com sucesso. Se a comissão muda num relatório e não no outro, os dois continuam funcionando, com números diferentes.</p>
+<p>Existe ainda o que ninguém prometeu. No livro <em>Software Engineering at Google</em>, os autores chamam de <strong>Lei de Hyrum</strong> uma observação de Hyrum Wright: com usuários suficientes, tudo o que o sistema faz de forma visível vira dependência de alguém, mesmo o que nunca foi combinado. Em dados, é o relatório que supõe que as linhas chegam ordenadas por data, ou que o código 99 quer dizer "outros". No dia em que a ordem muda, a pessoa reclama com razão de uma promessa que você nunca fez.</p>
+<p>Um jeito rápido de achar dependências é procurar o nome da tabela em tudo: no repositório, nas consultas agendadas, nos arquivos de painel. O registro de consultas do banco mostra o resto, com nome de usuário e horário.</p>
+<h2 id="medida">Força, distância e frequência</h2>
+<p>Nem todo acoplamento é problema. Duas colunas da mesma tabela dependem uma da outra e ninguém sofre com isso. Vlad Khononov, no livro <em>Balancing Coupling in Software Design</em>, propõe olhar três coisas de uma vez:</p>
+<ul>
+<li><strong>Força</strong>: quanto uma peça precisa saber da outra. Ler uma view combinada pede pouco. Ler as tabelas internas do sistema pede muito.</li>
+<li><strong>Distância</strong>: o esforço para mudar as duas juntas. Dois arquivos na mesma pasta estão perto. Dois sistemas de empresas diferentes estão longe.</li>
+<li><strong>Frequência</strong>: quantas vezes aquilo muda. Uma tabela de feriados quase não muda. Uma campanha de marketing muda toda semana.</li>
+</ul>
+<p>A combinação é que diz onde agir:</p>
+<div class="tw"><table>
+<tr><th>Ligação</th><th>Força</th><th>Distância</th><th>Muda?</th><th>O que fazer</th></tr>
+<tr><td><strong>Duas etapas da mesma consulta SQL</strong></td><td>Forte</td><td>Curta</td><td>Sempre</td><td>Nada. Elas mudam juntas mesmo</td></tr>
+<tr><td><strong>Painel que lê as tabelas internas do ERP</strong></td><td>Forte</td><td>Longa</td><td>Às vezes</td><td>Separar. É a que quebra sem aviso</td></tr>
+<tr><td><strong>Relatório que lê a tabela de feriados do governo</strong></td><td>Forte</td><td>Longa</td><td>Quase nunca</td><td>Deixar, com um teste no começo do ano</td></tr>
+<tr><td><strong>Três views em sequência entre duas tabelas do mesmo time</strong></td><td>Fraca</td><td>Curta</td><td>Pouco</td><td>Tirar. É proteção onde não havia risco</td></tr>
+</table></div>
+<p>A última linha é o erro que os textos sobre arquitetura costumam pular. Afrouxar uma ligação que não incomodava também atrapalha: agora são três lugares para olhar quando o número está errado.</p>
+<p>A frequência não precisa de palpite. O histórico do repositório diz quantas vezes cada consulta foi corrigida. Na Aurora, o <a href="../../../aurora/#frete">arquivo da transportadora</a> mudou de formato duas vezes em 2025, em julho e em outubro. É o melhor candidato a uma proteção, mesmo sendo pequeno.</p>
+<p>A distância também é feita de gente. Se a peça do outro lado é do seu time, a mudança se combina no corredor. Se é de outra diretoria, ela pede reunião, prazo e alguém para cobrar. Duas tabelas no mesmo banco podem estar mais longe uma da outra do que dois sistemas em nuvens diferentes cuidados pela mesma dupla.</p>
+<h3>Conte quem quebra</h3>
+<p>Antes de mudar uma peça, liste quem depende dela, direta e indiretamente. Essa lista é o <strong>raio de impacto</strong> (<em>blast radius</em>). Com ela, duas perguntas ficam fáceis: quantas pessoas avisar, e o que testar.</p>
+<p>O número de ligações cresce depressa quando cada relatório lê cada origem. Quatro origens e cinco relatórios ligados diretamente dão até 20 ligações. Com um lugar no meio, onde as origens entram e de onde os relatórios saem, são nove: quatro que entram e cinco que saem. Trocar uma origem mexe em uma ligação, e antes mexia em cinco.</p>
+<figure class="fig" aria-label="Vários sistemas gravam numa camada única, e os relatórios leem só dela">
+<div class="leque junta" style="--n:4"><div class="caixa"><b>ERP</b>notas e pedidos</div><div class="caixa"><b>Loja online</b>pedidos</div><div class="caixa"><b>CRM</b>contatos</div><div class="caixa"><b>Transportadora</b>frete</div><div class="caixa verde"><b>Camada comum</b>os relatórios só conhecem esta</div></div>
+<figcaption>Quando a transportadora muda o arquivo, só a carga dela precisa mudar.</figcaption>
+</figure>
+
+<h2 id="afrouxar">Quatro jeitos de afrouxar</h2>
+
+<div class="passo"><h3>Contra o formato, uma view ou uma tabela combinada</h3>
+<p>O dono dos dados publica uma forma estável e muda o resto à vontade. Quando essa forma é escrita, testada e tem dono, ela ganha o nome de <a href="../../qualidade/#contratos-de-dados">contrato de dados</a>.</p></div>
+
+<div class="passo"><h3>Contra o tempo, um lugar de espera</h3>
+<p>Um sistema grava num arquivo ou numa fila, o outro lê quando puder. Se o segundo estiver fora do ar por uma hora, nada se perde. A pasta de arquivos resolve cargas diárias, e a <a href="../../mensageria/#filas-e-logs">fila</a> serve para o que chega o dia todo.</p></div>
+
+<div class="passo"><h3>Contra a regra repetida, uma casa só</h3>
+<p>O cálculo mora numa tabela ou view, e os relatórios leem o resultado. Assim, a mudança acontece uma vez.</p></div>
+
+<div class="passo"><h3>Contra o lugar, uma configuração</h3>
+<p>O endereço do servidor e o caminho da pasta ficam fora do código, numa <a href="../../engenharia-de-software/codigo-de-pipeline/">configuração</a>. Trocar de máquina vira editar uma linha.</p></div>
+
+<h3>Mudar sem quebrar ninguém</h3>
+<p>Às vezes a forma precisa mudar mesmo. A técnica se chama <strong>mudança em paralelo</strong> (<em>parallel change</em>), ou expandir e contrair. As duas formas convivem por um tempo:</p>
+<figure class="fig quadros" aria-label="Mudança em paralelo: a coluna nova entra, os leitores migram um a um e só então a antiga sai">
+<div class="palco">
+<div><p class="raia">1. Antes</p>
+<div class="fluxo"><div class="caixa"><b>Coluna valor</b>única</div><div class="caixa" data-passo="lê"><b>Dois leitores</b>carga e painel</div></div>
+
+<p>Renomear agora quebraria os dois.</p></div>
+<div><p class="raia">2. Expandir</p>
+<div class="fluxo"><div class="caixa verde"><b>As duas colunas</b>valor e valor_total</div><div class="caixa" data-passo="lê"><b>Dois leitores</b>ainda usam valor</div></div>
+
+<p>A coluna nova entra ao lado da antiga, com o mesmo conteúdo. Nada quebra.</p></div>
+<div><p class="raia">3. Migrar</p>
+<div class="fluxo"><div class="caixa"><b>As duas colunas</b>preenchidas juntas</div><div class="caixa verde" data-passo="lê"><b>Dois leitores</b>um já usa a nova</div></div>
+
+<p>Cada leitor muda quando puder. A lista de quem falta fica à vista.</p></div>
+<div><p class="raia">4. Contrair</p>
+<div class="fluxo"><div class="caixa"><b>Coluna valor_total</b>única</div><div class="caixa" data-passo="lê"><b>Dois leitores</b>usam a nova</div></div>
+
+<p>Quando ninguém mais lê a antiga, ela sai.</p></div>
+</div>
+<figcaption>A etapa do meio é a mais longa, e só termina se alguém tiver a lista e um prazo.</figcaption>
+</figure>
+
+<p>O passo que as equipes esquecem é o último. A coluna antiga fica "por garantia", alguém novo começa a usá-la, e a mudança nunca acaba. Marque a data da retirada no mesmo dia em que criar a coluna nova.</p>
+<h2 id="custo">O que a folga custa</h2>
+<p>Toda separação cobra alguma coisa. Uma cópia no meio atrasa o dado e precisa de quem a vigie: se ela roda às 2h, quem abre o painel às 17h vê números com 15&nbsp;horas de idade. Uma fila é mais um sistema para manter. Uma view esconde a mudança, e pode esconder também que o cálculo ficou lento.</p>
+<p>Martin Fowler descreve bem os dois lados ao falar do banco compartilhado por vários sistemas. A vantagem é real: ninguém precisa construir integração, e todos veem o dado na hora. O preço vem depois, porque qualquer mudança no esquema passa a exigir acordo entre todos. Ele conclui que é melhor evitar esse desenho. Numa empresa com dois sistemas e uma equipe só, a conta pode dar outro resultado.</p>
+<p>O livro <em>Fundamentals of Data Engineering</em> recomenda construir sistemas fracamente acoplados e, no capítulo sobre tecnologias, avisa de uma armadilha: o <strong>monólito distribuído</strong>. É a plataforma que foi dividida em muitas peças que continuam precisando mudar juntas. Ela paga o preço da separação, com mais redes e mais falhas, e não ganha a independência. O teste é perguntar quantas vezes no último semestre foi possível trocar uma peça sem tocar em outra.</p>
+<div class="nota"><b>Comece junto e separe onde doeu.</b> Um time pequeno, com um repositório e um banco, ganha pouco dividindo tudo no primeiro mês. A separação que compensa é a que fica entre o seu time e quem você não controla: o fornecedor do ERP, a transportadora, a agência da loja. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: um banco que faz dois trabalhos</h2>
+<p>A carga das 2h e os relatórios pesados consultam o mesmo banco que grava os pedidos. Num fechamento de mês, <a href="../../../aurora/#erp-travado">o ERP já travou</a> com todo mundo trabalhando nele. Vista pela tabela dos tipos, essa ligação junta quase todos:</p>
+<div class="tw"><table>
+<tr><th>Dependência</th><th>Hoje</th><th>Depois da mudança</th></tr>
+<tr><td><strong>Formato</strong></td><td>A rotina da carga usa os nomes internos do ERP em vários trechos</td><td>Os nomes do ERP aparecem num arquivo só, o da cópia</td></tr>
+<tr><td><strong>Tempo</strong></td><td>O relatório disputa a máquina com a venda</td><td>O relatório lê a cópia, a qualquer hora</td></tr>
+<tr><td><strong>Regra</strong></td><td>O faturamento é calculado no painel e na planilha do comercial</td><td>Uma view, que os dois leem</td></tr>
+<tr><td><strong>Tecnologia</strong></td><td>O cálculo está numa rotina do SQL Server</td><td>SQL comum, num repositório</td></tr>
+</table></div>
+<p>A mudança tem duas partes, que as outras aulas detalham. Primeiro, uma cópia noturna das tabelas do ERP, gravada como veio. Depois, uma camada de views em cima da cópia, com os nomes que a Aurora escolher. O painel só conhece essa camada.</p>
+<p>Se o fornecedor renomear a coluna <code>valor</code>, a cópia falha, uma pessoa recebe o alerta e corrige uma linha. Hoje, a mesma mudança pararia a carga, o painel e qualquer consulta que alguém tenha guardado, e a lista de quem quebrou só seria conhecida pelas reclamações.</p>
+<p>O preço: as tabelas do ERP passam a existir em dois lugares, o painel mostra o dado da madrugada e alguém cuida da cópia. Uma ligação forte continua lá, entre a cópia e o ERP, porque a Aurora não manda no fornecedor. Ela só ficou num lugar conhecido, com alerta, e o conserto passou a caber na manhã de uma pessoa.</p>
+<p>A planilha de devoluções não muda agora. Ela é uma ligação forte com uma pessoa, Sônia, que está perto, avisa quando muda alguma coisa e corrige no mesmo dia. Existem problemas piores para resolver antes.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li><strong>Acoplamento</strong> é quanto uma peça depende dos detalhes da outra. Ele aparece quando uma mudança aqui exige mudança lá.</li>
+<li>Formato, lugar, tempo, regra e tecnologia são dependências diferentes. As de tempo e de regra falham sem dar erro.</li>
+<li>O problema está na ligação <strong>forte, distante e que muda</strong>. Ligação forte entre vizinhos não incomoda.</li>
+<li>Uma camada no meio troca muitas ligações por poucas. O <strong>raio de impacto</strong> é a lista de quem quebra.</li>
+<li>Para mudar sem parar ninguém: expandir, migrar, contrair, com data para a última etapa.</li>
+<li>Separar custa cópia, atraso e vigilância. Separe primeiro o que você não controla.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga começa às 4h porque a anterior "sempre termina às 3h30". Numa noite, a anterior termina às 4h10. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>A segunda falha com erro, e alguém é avisado</span><small>Não há erro nenhum: as tabelas existem, com o conteúdo de ontem. O horário fixo é uma suposição que ninguém confere.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A segunda roda com os dados de ontem e termina com sucesso</span><small>É a dependência de tempo, que falha calada. Um <a href="../../orquestracao/#dags">orquestrador</a> liga uma tarefa ao fim da outra, e a segunda espera.</small></label>
+<label><input type="radio" name="e1"><span>O banco segura a segunda até a primeira terminar</span><small>O banco não sabe que uma depende da outra. Só bloqueia se as duas mexerem nas mesmas linhas no mesmo instante.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um relatório lê direto as tabelas internas de um sistema de folha de pagamento, que é de outra empresa e muda a cada três meses. Outro lê uma tabela do próprio time, que muda toda semana. Qual ligação pede atenção primeiro?</legend>
+<label class="certa"><input type="radio" name="e2"><span>A da folha de pagamento</span><small>É forte e distante: você não é avisado, não pode corrigir do outro lado, e a mudança chega pronta.</small></label>
+<label><input type="radio" name="e2"><span>A da tabela do próprio time</span><small>Muda mais, mas quem muda e quem lê sentam na mesma sala. As duas podem ser alteradas no mesmo dia.</small></label>
+<label><input type="radio" name="e2"><span>Nenhuma, porque as duas funcionam</span><small>Funcionam até a próxima versão da folha. A pergunta é quanto custa quando mudar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Seis sistemas mandam dados para oito relatórios, cada um lendo direto as origens que precisa. No pior caso, quantas ligações existem, e quantas sobram com uma camada no meio?</legend>
+<label><input type="radio" name="e3"><span>14 e 7</span><small>14 é a soma, que aparece no segundo caso. Sem a camada, cada relatório pode ler cada sistema.</small></label>
+<label><input type="radio" name="e3"><span>48 e 48, porque a camada também precisa de todas</span><small>A camada lê cada sistema uma vez, e cada relatório lê a camada.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>48 e 14</span><small>6 × 8 sem a camada, 6 + 8 com ela. A camada vira a peça de que todos dependem, então ela é a que mais merece teste e alerta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O time quer trocar o tipo da coluna <code>data</code> de texto para data. Dez painéis leem a tabela. Qual é o melhor caminho?</legend>
+<label><input type="radio" name="e4"><span>Trocar no fim de semana e corrigir os painéis na segunda</span><small>Alguns painéis vão quebrar na frente de quem usa. Com dez leitores, é provável que você nem conheça todos.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Criar a coluna <code>dia</code>, do tipo certo, avisar os dez e marcar a data em que <code>data</code> sai</span><small>É a mudança em paralelo. Cada painel migra no seu tempo, e a data evita que as duas colunas fiquem para sempre.</small></label>
+<label><input type="radio" name="e4"><span>Deixar como texto, porque mudar é arriscado</span><small>O custo se espalha: cada painel novo repete a conversão, e um deles vai errar.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Faça a mudança em paralelo no banco.</strong> Copie o <code>aurora.db</code> do <a href="../../../aurora/#banco">banco da Aurora</a> para outro nome e trabalhe na cópia. Troque <code>valor</code> por <code>valor_total</code> na tabela <code>erp_notas_fiscais</code> sem que esta consulta pare de funcionar em nenhum momento, até a hora combinada: <code>SELECT sum(valor) FROM erp_<wbr>notas_<wbr>fiscais</code>. Escreva os comandos de cada etapa e diga o que conferir entre elas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="c">-- expandir: as duas convivem</span>
+<span class="k">ALTER</span> <span class="k">TABLE</span> erp_notas_fiscais
+<span class="k">ADD</span> <span class="k">COLUMN</span> valor_total REAL;
+<span class="k">UPDATE</span> erp_notas_fiscais
+<span class="k">SET</span> valor_total = valor;
+
+<span class="c">-- conferir antes de avisar: deve dar 0</span>
+<span class="k">SELECT</span>
+  count(*)
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> valor_total <span class="k">IS</span> <span class="k">NOT</span> valor;
+
+<span class="c">-- contrair, na data combinada</span>
+<span class="k">ALTER</span> <span class="k">TABLE</span> erp_notas_fiscais
+<span class="k">DROP</span> <span class="k">COLUMN</span> valor;</pre>
+
+<p>Entre as duas etapas, quem grava notas precisa preencher as duas colunas. Se só a antiga for preenchida, a conferência deixa de dar zero no dia seguinte. Repita a consulta todo dia enquanto durar a migração.</p>
+<p>Antes de contrair, procure <code>valor</code> no repositório e no registro de consultas do banco. O último leitor costuma ser um relatório que roda uma vez por mês, então espere passar um fechamento.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Calcule o raio de impacto.</strong> Uma tabela <code>clientes</code> alimenta a tabela <code>vendas_por_cliente</code>, que alimenta um painel e um arquivo enviado por e-mail à diretoria. A mesma <code>clientes</code> alimenta a lista da campanha de marketing. Alguém quer tirar dela os clientes inativos há mais de cinco anos. Quem é afetado, direta e indiretamente, e o que cada um pode perceber?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Quem</th><th>Ligação</th><th>O que pode mudar</th></tr>
+<tr><td><code>vendas_<wbr>por_<wbr>cliente</code></td><td>Direta</td><td>Vendas antigas ficam sem cliente e somem num INNER JOIN</td></tr>
+<tr><td><strong>Lista da campanha</strong></td><td>Direta</td><td>Fica menor, o que talvez seja o desejado</td></tr>
+<tr><td><strong>Painel</strong></td><td>Indireta</td><td>O total de anos passados cai, sem erro nenhum</td></tr>
+<tr><td><strong>Arquivo da diretoria</strong></td><td>Indireta</td><td>Mostra um total diferente do arquivo do mês passado</td></tr>
+</table></div>
+<p>Os dois mais distantes são os que mais sofrem, porque o número muda sem que ninguém ligue uma coisa à outra. Uma saída menos arriscada é manter as linhas e criar uma coluna <code>inativo_desde</code>: a campanha filtra, e a história das vendas continua inteira. Se a retirada for exigência da LGPD, o caminho é outro, e está em <a href="../../privacidade/#retencao-e-descarte">Retenção e descarte</a>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha a tabela mais usada da sua empresa. Você consegue listar todos que a leem em dez minutos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for não, comece pelo registro de consultas do banco, que mostra usuário e horário. Costumam aparecer planilhas ligadas direto na tabela e um relatório de alguém que já saiu. A lista vale mais que qualquer diagrama, e envelhece em poucos meses se ninguém a refizer.</p></details></li>
+<li>Que regra de negócio está escrita em mais de um lugar no seu trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure pelo nome do indicador nos painéis, nas consultas e nas planilhas. Quando os resultados já são diferentes, a conversa muda de assunto: antes de juntar o código, alguém precisa decidir qual versão vale.</p></details></li>
+<li>Quando foi a última vez que uma separação atrapalhou mais do que ajudou?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sinais comuns: para acrescentar um campo é preciso mexer em cinco arquivos de três repositórios, ou uma pessoa nova leva semanas para achar onde o número é calculado. Juntar de volta é uma decisão legítima, e quase ninguém registra que a tomou.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.informit.com/store/balancing-coupling-in-software-design-successful-software-9780137353538"><em>Balancing Coupling in Software Design</em></a>, de Vlad Khononov (Addison-Wesley, 2024). De onde vêm força, distância e volatilidade. O autor resume o modelo em <a href="https://coupling.dev/posts/core-concepts/balance/">coupling.dev</a>.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O capítulo 3 defende sistemas fracamente acoplados, e o <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch04.html">capítulo 4</a> trata de monólito, módulos e do monólito distribuído.</li>
+<li><span class="tp">Livro</span><a href="https://abseil.io/resources/swe-book/html/ch01.html"><em>Software Engineering at Google</em></a>, de Titus Winters, Tom Manshreck e Hyrum Wright (O'Reilly, 2020). A Lei de Hyrum está no capítulo 1. Aberto na internet.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/monolith-to-microservices/9781492047834/ch04.html"><em>Monolith to Microservices</em></a>, de Sam Newman (O'Reilly, 2019). O capítulo 4 mostra a view como proteção num banco compartilhado.</li>
+<li><span class="tp">Texto</span><a href="https://martinfowler.com/bliki/IntegrationDatabase.html">Integration Database</a>, de Martin Fowler, e <a href="https://martinfowler.com/bliki/ParallelChange.html">Parallel Change</a>, de Danilo Sato (2014).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os testes de SQL foram feitos no banco da Aurora. A tabela de combinações, o raio de impacto e a decisão sobre a Aurora são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

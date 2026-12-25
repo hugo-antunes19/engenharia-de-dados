@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bancos de sistemas</title>
+<meta name="description" content="Como ler do banco de uma aplicação sem deixá-la lenta, com medições de quem disputa o quê, leitura em fatias, os lugares alternativos de onde ler e o que perguntar antes da primeira consulta.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#dono">O banco tem outro dono</a></li>
+    <li><a href="#medida">A fila no balcão, medida</a></li>
+    <li><a href="#rastro">O rastro da leitura</a></li>
+    <li><a href="#fatias">Ler em fatias</a></li>
+    <li><a href="#de-onde">De onde mais ler</a></li>
+    <li><a href="#entender">Entender as tabelas</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas de origem · ler sem atrapalhar</div>
+<h1>Bancos de sistemas</h1>
+<p class="lead">O dado mais valioso de uma empresa costuma estar no banco de um sistema que não pode parar: o que registra as vendas. Para trazê-lo, alguém precisa consultar esse banco. Esta aula mostra o que uma consulta sua pode causar em quem está vendendo, como reduzir o estrago e quando ler de outro lugar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="dono">O banco tem outro dono</h2>
+<p>O banco de um sistema existe para uma coisa: responder às telas dele. Cada clique grava ou busca poucas linhas e precisa voltar em milésimos de segundo. É o trabalho <a href="../../ciclo-de-vida/oltp-e-olap/">transacional</a>. Uma extração faz o contrário. Ela lê muitas linhas, demora minutos e chega sem avisar.</p>
+<p>Os dois usos dividem três recursos, e cada um falha de um jeito:</p>
+<div class="tw"><table>
+<tr><th>Recurso disputado</th><th>O que quem usa o sistema sente</th></tr>
+<tr><td><strong>Processador e disco</strong></td><td>Tudo fica um pouco mais lento, por igual</td></tr>
+<tr><td><strong>Memória</strong></td><td>Telas antes rápidas passam a ir ao disco, mesmo depois que a sua consulta acaba</td></tr>
+<tr><td><strong>Travas</strong></td><td>Algumas telas param e ficam esperando, outras seguem normais</td></tr>
+</table></div>
+<p>A primeira linha é a que todo mundo imagina. A segunda foi medida na aula de <a href="../../armazenamento/disco-e-memoria/#cache">disco e memória</a>. A terceira é a que faz o telefone tocar, porque a tela não fica lenta: ela para.</p>
+<p><strong>Trava</strong> (<em>lock</em>) é a marca que o banco põe numa linha ou tabela enquanto alguém a usa, para que outro não a mude no meio. Se a sua leitura põe uma trava e o vendedor quer gravar na mesma linha, ele espera você terminar.</p>
+<p>Existe ainda o lado humano. O livro <em>Fundamentals of Data Engineering</em> lembra que a origem está fora do controle de quem faz a carga. Quem responde pelo sistema tem outras metas, e a sua extração, para essa pessoa, é só risco. Chegar com números sobre o impacto muda a conversa.</p>
+<h2 id="medida">Medimos a fila no balcão</h2>
+<p>Montamos um banco com 479.740 pedidos e oito "caixas" trabalhando ao mesmo tempo. Cada caixa altera um pedido e consulta um cliente, quase 50 vezes por segundo. Depois ligamos relatórios pesados no mesmo banco, por seis segundos:</p>
+<div class="tw"><table>
+<tr><th>Enquanto os caixas trabalham</th><th>95% das operações em até</th><th>A mais lenta</th></tr>
+<tr><td><strong>Nenhuma leitura pesada</strong></td><td>2&nbsp;ms</td><td>8&nbsp;ms</td></tr>
+<tr><td><strong>Um relatório por vez</strong></td><td>2&nbsp;ms</td><td>8&nbsp;ms</td></tr>
+<tr><td><strong>Oito relatórios ao mesmo tempo</strong></td><td>8&nbsp;ms</td><td>34&nbsp;ms</td></tr>
+<tr><td><strong>Um relatório que trava a tabela</strong></td><td>408&nbsp;ms</td><td>568&nbsp;ms</td></tr>
+</table></div>
+<p>Um relatório sozinho quase não apareceu, porque sobravam três núcleos. Oito já multiplicaram a espera por quatro. A última linha é outro problema: o relatório durava menos de meio segundo e, enquanto ele lia, nenhum pedido podia ser alterado. Os caixas fizeram um quarto do trabalho.</p>
+<p>A espera acompanha a duração da leitura. Se o relatório levasse cinco minutos, o vendedor esperaria cinco minutos.</p>
+<figure class="fig quadros" aria-label="O que acontece com uma venda enquanto um relatório segura a tabela">
+<div class="palco">
+<div><p class="raia">1. O relatório começa</p>
+<div class="fluxo"><div class="caixa"><b>Relatório</b>lê 479&nbsp;mil pedidos</div><div class="caixa ambar" data-passo="lê"><b>Tabela</b>travada para mudanças</div></div>
+
+<p>Quem só consulta não percebe nada.</p></div>
+<div><p class="raia">2. Um vendedor grava</p>
+<div class="fluxo"><div class="caixa"><b>Vendedor</b>muda o pedido 10170</div><div class="caixa ambar" data-passo="espera"><b>Tabela</b>ainda travada</div></div>
+
+<p>A tela dele para. Não há mensagem de erro, porque nada deu errado.</p></div>
+<div><p class="raia">3. Chegam os outros</p>
+<div class="fluxo"><div class="caixa"><b>7 vendedores</b>cada um no seu pedido</div><div class="caixa ambar" data-passo="fila"><b>Tabela</b>ainda travada</div></div>
+
+<p>Os pedidos são diferentes, e a trava é da tabela inteira. Todos esperam.</p></div>
+<div><p class="raia">4. O relatório termina</p>
+<div class="fluxo"><div class="caixa verde"><b>Tabela</b>livre</div><div class="caixa" data-passo="solta"><b>8 vendedores</b>gravam de uma vez</div></div>
+
+<p>O sistema volta ao normal em um instante, e ninguém entende o que houve.</p></div>
+</div>
+<figcaption>Quando alguém vai investigar, a trava já sumiu. Por isso esse problema costuma ficar sem explicação.</figcaption>
+</figure>
+
+<h3>Quando a leitura trava</h3>
+<p>Depende do banco e de como ele está configurado. PostgreSQL e Oracle guardam versões antigas das linhas, e quem lê não segura quem grava. O SQL Server também sabe fazer isso, com a opção <code>READ_COMMITTED_SNAPSHOT</code>. Só que, segundo a documentação da Microsoft, ela vem <strong>desligada</strong> no SQL Server instalado na empresa e ligada no banco gerenciado da Azure. Desligada, a leitura comum põe travas que impedem a alteração do que está sendo lido.</p>
+<p>Há quem resolva pondo <code>NOLOCK</code> na consulta. A leitura deixa de travar e passa a ver gravações pela metade, que podem até ser desfeitas depois. Num relatório de faturamento, isso é trocar uma espera por um número errado de vez em quando. As opções estão em <a href="../../internos-de-bancos/concorrencia/">Concorrência e MVCC</a>.</p>
+<h2 id="rastro">O que fica depois da leitura</h2>
+<p>Nem toda interferência aparece na hora. Imagine uma carga que abre uma transação, lê uma tabela e fica parada processando os dados, com a transação aberta. Ela não trava ninguém. Mesmo assim, o PostgreSQL precisa guardar as versões antigas de tudo o que mudar enquanto ela existir, porque ela ainda poderia pedi-las.</p>
+<p>Alteramos todos os pedidos, um décimo por vez, com faxina (<code>VACUUM</code>) depois de cada rodada:</p>
+<dl class="barras"><dt>Antes</dt><dd style="--p:0.504">64&nbsp;MB</dd><dt>Sem transação esquecida</dt><dd style="--p:0.551">70&nbsp;MB</dd><dt>Com transação esquecida</dt><dd style="--p:1.000">127&nbsp;MB</dd></dl>
+
+<p>Com uma transação esquecida, a tabela dobrou de tamanho. Toda leitura dela passou a custar mais, inclusive as do sistema: a soma dos valores foi de 37 para 53 milésimos. E a tabela não encolhe sozinha quando a transação fecha.</p>
+<p>Os bancos têm limites de tempo contra isso, e eles costumam vir desligados. No PostgreSQL, valem dois:</p>
+<pre class="trace"><span class="c">-- na conexão da carga</span>
+<span class="k">SET</span> statement_timeout = '10min';
+<span class="k">SET</span> idle_in_transaction_session_timeout
+  = '1min';</pre>
+
+<p>O primeiro derruba uma consulta que passou do tempo. O segundo derruba quem abriu uma transação e parou de trabalhar. Os dois nascem em zero, que significa sem limite. Melhor a carga falhar e avisar do que ser descoberta pelo suporte do sistema.</p>
+<p>O outro rastro são as conexões. Todo banco aceita um número máximo delas, e cada programa que esquece de fechar a sua ocupa uma vaga que seria de uma tela. Abra uma conexão, use-a até o fim e feche.</p>
+<h2 id="fatias">Ler em fatias</h2>
+<p>Uma leitura longa pode virar muitas leituras curtas. Se cada fatia dura 20 milésimos, ninguém espera mais que isso. Repetimos o teste da trava, agora copiando a tabela de 5&nbsp;mil em 5&nbsp;mil linhas e soltando a trava entre uma e outra. A espera máxima caiu de 568 para 21 milésimos.</p>
+<p>O jeito que todo mundo tenta primeiro é pular as linhas já lidas:</p>
+<pre class="trace"><span class="c">-- página 40: pula 390 mil e lê 10 mil</span>
+<span class="k">SELECT</span> *
+<span class="k">FROM</span> pedidos
+<span class="k">ORDER</span> <span class="k">BY</span> pedido_id
+<span class="k">LIMIT</span> 10000 <span class="k">OFFSET</span> 390000;</pre>
+
+<p><code>OFFSET</code> não pula de graça. O banco lê as 390&nbsp;mil linhas e as joga fora. A cada página ele relê tudo o que veio antes. O jeito melhor é lembrar a última chave lida e continuar dela, o que se chama <strong>paginação por chave</strong> (<em>keyset pagination</em>):</p>
+<pre class="trace">import sqlite3
+
+b = sqlite3.connect("aurora.db")
+SQL = """
+SELECT pedido_id, valor
+FROM erp_pedidos
+WHERE pedido_id &gt; ?
+ORDER BY pedido_id
+LIMIT 500
+"""
+ultima, lidas = 0, 0
+while True:
+    fatia = b.execute(SQL, (ultima,))
+    linhas = fatia.fetchall()
+    if not linhas:
+        break
+    lidas += len(linhas)
+    ultima = linhas[-1][0]
+print(lidas)  <span class="c"># 2822</span></pre>
+
+<p>Com 479.740&nbsp;linhas, a diferença medida foi esta:</p>
+<div class="tw"><table>
+<tr><th>Linhas por página</th><th>Com OFFSET</th><th>Pela chave</th></tr>
+<tr><td><strong>10.000 por página</strong></td><td>1,2 s</td><td>0,5 s</td></tr>
+<tr><td><strong>1.000 por página</strong></td><td>6,9 s</td><td>0,5 s</td></tr>
+</table></div>
+<p>Quanto menor a página, pior o <code>OFFSET</code>. Ele tem outro defeito: se alguém apagar um pedido entre duas páginas, tudo anda uma posição e uma linha fica de fora, sem erro nenhum. Pela chave isso não acontece.</p>
+<h3>O que as fatias custam</h3>
+<p>Cada fatia é lida num instante diferente. Um pedido alterado no meio da cópia pode aparecer na versão antiga, com itens na versão nova. Para uma cópia noturna, com o sistema parado, o risco é pequeno. Durante o dia, ele é real, e a aula de <a href="../../sistemas-distribuidos/consistencia/">consistência</a> mostra o tamanho da diferença. Fatiar é uma troca: menos espera para eles, mais cuidado para você.</p>
+<p>Há um cuidado de escolha também. A coluna usada para continuar precisa ser única e ter índice, como a chave primária. Se for uma data, vários pedidos terão o mesmo valor, e a página seguinte pode pular os que ficaram no meio. O remédio é usar duas colunas juntas, a data e a chave.</p>
+<h2 id="de-onde">De onde mais dá para ler</h2>
+<p>A leitura que menos incomoda é a que acontece em outro lugar. As opções, da mais simples para a mais trabalhosa:</p>
+<div class="tw"><table>
+<tr><th>De onde ler</th><th>Atraso do dado</th><th>O que exige</th></tr>
+<tr><td><strong>Banco principal, de madrugada</strong></td><td>Até um dia</td><td>Horário combinado e limite de tempo</td></tr>
+<tr><td><strong>Cópia de segurança restaurada</strong></td><td>Um dia</td><td>Outra máquina, e serve de teste para a cópia</td></tr>
+<tr><td><strong>Exportação feita pelo dono</strong></td><td>O que ele combinar</td><td>Trabalho do lado de lá</td></tr>
+<tr><td><strong>Réplica de leitura</strong></td><td>Segundos</td><td>Outro servidor, e às vezes outra licença</td></tr>
+<tr><td><strong>Registro de mudanças (CDC)</strong></td><td>Segundos</td><td>Permissão especial e uma ferramenta</td></tr>
+</table></div>
+<p>A segunda linha é esquecida com frequência e é ótima. Restaurar toda noite a cópia de segurança numa máquina à parte não encosta no sistema, e ainda prova que a cópia funciona. A última é assunto de <a href="../../ingestao/cdc/">Captura de mudanças</a>.</p>
+<p>Na réplica há um detalhe que derruba planos. No SQL Server, a réplica que aceita leitura só existe na edição Enterprise, a mais cara. Na Standard, a réplica fica fechada até o dia da pane. As saídas são outras: a <strong>replicação transacional</strong>, que copia as tabelas escolhidas para um segundo banco, ou o envio periódico do registro (<em>log shipping</em>), em que a cópia abre para leitura entre uma atualização e outra. As duas funcionam na Standard. Pergunte a edição antes de prometer a réplica.</p>
+<div class="nota"><b>Comece pela madrugada, com limite de tempo.</b> Ela resolve a maioria dos casos de empresa pequena, e a réplica pode esperar o dia em que alguém precisar do dado de hoje. <em>(opinião deste site)</em></div>
+
+<h2 id="entender">Entender o que se está lendo</h2>
+<p>Ler sem atrapalhar resolve metade. A outra metade é não tirar a conclusão errada. O banco foi desenhado para o programa, e o programa sabe coisas que as tabelas não contam.</p>
+<ul>
+<li><strong>Ele guarda o agora.</strong> Quando o endereço muda, o antigo é apagado. Quem quiser o passado precisa ter copiado antes, ou copiar todo dia.</li>
+<li><strong>Apagar nem sempre apaga.</strong> Muitos sistemas só marcam a linha como excluída. Se você ignorar a coluna <code>excluido</code>, os totais sobem.</li>
+<li><strong>Os códigos vivem no programa.</strong> <code>situacao = 7</code> pode significar "cancelado pelo fiscal", e isso só está escrito no código.</li>
+<li><strong>A data de alteração mente.</strong> <code>atualizado_em</code> parece perfeita para trazer só o que mudou, até alguém corrigir mil linhas direto no banco sem mexer nela. É o ponto fraco da <a href="../../ingestao/completa-e-incremental/">carga incremental</a>.</li>
+</ul>
+<p>O caminho mais seguro é pedir ao dono uma <strong>view</strong> ou uma tabela de saída, com nomes claros, só para você. Ele passa a poder mudar o resto sem quebrar a sua carga, como em <a href="../../arquitetura/acoplamento/">Acoplamento</a>. Quando isso não é possível, valide: some o faturamento de um mês pela sua consulta e compare com o relatório do próprio sistema antes de construir qualquer coisa em cima.</p>
+<h2 id="aurora">Na Aurora: a carga das 2h</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. O ERP dela roda num SQL Server cuidado por Nelson. A carga das 2h lê esse banco, e os relatórios de fechamento também. Um dia <a href="../../../aurora/#erp-travado">o ERP travou</a> com todo mundo trabalhando.</p>
+<p>Antes de propor qualquer compra, três perguntas para Nelson:</p>
+<ol>
+<li>Qual é a edição do SQL Server?</li>
+<li>A opção <code>READ_COMMITTED_SNAPSHOT</code> está ligada?</li>
+<li>Que relatórios rodam no horário comercial, e quem os pede?</li>
+</ol>
+<p>As respostas mudam o plano. Se a opção estiver desligada, ligá-la pode acabar com o travamento sem servidor novo. Ela custa espaço para guardar as versões e pede um teste com o fornecedor do ERP, que precisa concordar. Se a edição for Enterprise, a <a href="../../sistemas-distribuidos/replicacao/">réplica de leitura</a> é o passo seguinte. Se for Standard, o plano muda para a cópia de segurança restaurada toda noite em outra máquina, de onde a carga e os relatórios passam a ler.</p>
+<p>Suponha que seja a Standard. O preço é uma máquina a mais e o dado de ontem à noite. Para o fechamento, serve. Para quem quer saber a venda desta manhã, continua valendo a tela do próprio ERP.</p>
+<p>Uma regra vale já, em qualquer dos casos: a carga entra com um usuário só dela, que só pode ler, com limite de dez minutos por consulta. Se um dia ela sair do controle, Nelson sabe quem é e o que desligar.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma extração disputa processador, memória e travas com quem usa o sistema. A trava é a que para telas.</li>
+<li>Se a leitura trava ou não depende do banco e da configuração. No SQL Server instalado, o padrão é travar.</li>
+<li>Transação esquecida aberta não trava, mas faz as tabelas incharem. Ponha limite de tempo.</li>
+<li>Leia em fatias pela chave, e não com <code>OFFSET</code>.</li>
+<li>Prefira ler de outro lugar quando der: madrugada, cópia restaurada, réplica ou registro de mudanças.</li>
+<li>Confira o que as colunas querem dizer antes de confiar na soma.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Durante a sua extração, a maior parte do sistema segue normal, mas quem tenta alterar um pedido fica com a tela parada. O que é mais provável?</legend>
+<label><input type="radio" name="e1"><span>O disco está no limite.</span><small>Disco cheio de pedidos deixaria tudo lento por igual, inclusive as consultas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A leitura está segurando travas na tabela de pedidos.</span><small>Só espera quem quer gravar no que está sendo lido. Ler em fatias ou mudar o nível de isolamento resolve.</small></label>
+<label><input type="radio" name="e1"><span>A memória foi tomada pelas páginas da extração.</span><small>Isso atrasaria as buscas também, sem parar ninguém por completo.</small></label>
+<label><input type="radio" name="e1"><span>O número de conexões acabou.</span><small>Nesse caso, quem abre o sistema recebe erro, e as telas já abertas continuam funcionando.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma carga lê 2&nbsp;milhões de linhas em páginas de 1.000 com <code>LIMIT</code> e <code>OFFSET</code>. As primeiras páginas são rápidas, e as últimas, cem vezes mais lentas. Por quê?</legend>
+<label><input type="radio" name="e2"><span>As últimas linhas estão numa parte mais lenta do disco.</span><small>A posição no disco não explica cem vezes. O trabalho é que aumentou.</small></label>
+<label><input type="radio" name="e2"><span>O banco está guardando na memória todas as páginas já lidas.</span><small>Ele não guarda nada de uma consulta para a outra em nome da sua carga.</small></label>
+<label><input type="radio" name="e2"><span>Falta atualizar as estatísticas da tabela.</span><small>Estatística velha pode estragar o plano, mas não faria o tempo crescer página a página.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A cada página, o banco relê e descarta todas as anteriores.</span><small><code>OFFSET 1999000</code> obriga a passar por 1.999.000&nbsp;linhas. Guardar a última chave evita isso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O dono do sistema diz que a sua carga "não trava nada, mas o banco dobrou de tamanho desde que ela começou". Qual hipótese investigar primeiro?</legend>
+<label><input type="radio" name="e3"><span>A carga está gravando cópias das tabelas no banco de origem.</span><small>Só com permissão de escrita. Vale conferir, mas uma carga de leitura não faria isso.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Uma transação da carga fica aberta por horas e impede a limpeza das versões antigas.</span><small>É o caso medido na aula. Feche a transação logo depois da leitura e ponha limite para transação parada.</small></label>
+<label><input type="radio" name="e3"><span>Os índices cresceram por causa das leituras.</span><small>Leitura não aumenta índice.</small></label>
+<label><input type="radio" name="e3"><span>O registro de consultas do banco está ligado.</span><small>Ele fica em arquivo separado e não aumenta as tabelas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual destas mudanças tira por completo a sua leitura de cima do banco principal?</legend>
+<label><input type="radio" name="e4"><span>Ler em fatias de 5&nbsp;mil linhas.</span><small>As fatias diminuem a espera máxima. O trabalho total continua no mesmo banco.</small></label>
+<label><input type="radio" name="e4"><span>Rodar às 3h da manhã.</span><small>Muda a hora da disputa. Se houver outra rotina de madrugada, ela sente.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Ler da cópia de segurança restaurada em outra máquina.</span><small>O banco principal nem fica sabendo. O dado tem até um dia de atraso.</small></label>
+<label><input type="radio" name="e4"><span>Criar um índice para a sua consulta.</span><small>Ajuda a sua leitura e cobra trabalho extra em cada gravação do sistema.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça o OFFSET no banco da Aurora.</strong> Baixe o <a href="../../../aurora/#banco">banco da Aurora</a> e leia os 10.530 itens de pedido em páginas de 100, dos dois jeitos. Conte quantas linhas o banco precisa percorrer em cada um. Depois explique por que, nessa tabela, a chave da paginação tem duas colunas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São 106 páginas (105 cheias e uma com 30&nbsp;linhas). Pela chave, o banco percorre 10.530&nbsp;linhas ao todo. Com <code>OFFSET</code>, a página <em>n</em> percorre 100 × <em>n</em> linhas:</p>
+<pre class="trace">100 + 200 + ... + 10.500 = 556.500
+última página, mais       10.530
+total                    567.030</pre>
+
+<p>Dá 54 vezes mais trabalho. Num banco deste tamanho, os dois terminam num piscar de olhos. Com um milhão de linhas, a conta passa de cinco bilhões.</p>
+<p>A chave tem duas colunas porque um pedido tem vários itens: <code>pedido_id</code> se repete, e só o par <code>pedido_id, item</code> identifica a linha. A condição fica <code>WHERE (pedido_<wbr>id, item) &gt; (?, ?)</code>. Se você usar só <code>pedido_id</code>, e a página terminar no meio de um pedido, os itens restantes dele se perdem.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O pedido ao dono do banco.</strong> Você precisa das vendas do dia anterior, todo dia às 7h, de um sistema que não é seu. Escreva a mensagem para o responsável, em até dez linhas. Ela precisa trazer o que será lido, quando, com que limite e o que acontece se algo der errado.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Um exemplo:</p>
+<blockquote>
+<p>Preciso ler três tabelas do banco de vendas (pedidos, itens e notas), uma vez por dia, entre 3h e 3h30. A leitura é em fatias de 5&nbsp;mil linhas, sem travar gravação, e qualquer consulta que passar de 10&nbsp;minutos é cancelada pelo próprio banco. Uso um usuário só de leitura, chamado <code>carga_dados</code>. Se ele atrapalhar, pode bloqueá-lo na hora e me avisar depois: o painel mostra o dado de ontem e ninguém para de trabalhar. Medi em cópia de teste: são 4&nbsp;minutos de leitura. Duas perguntas: há outra rotina nesse horário? E como fico sabendo quando uma dessas tabelas for mudar?</p>
+</blockquote>
+<p>O trecho mais importante é a permissão para desligar. Ela mostra que você sabe qual dos dois sistemas não pode parar.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quem consulta hoje o banco principal da sua empresa além do próprio sistema?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: uma planilha com conexão direta, que atualiza sozinha a cada 15&nbsp;minutos em sete computadores. Ninguém a considera uma carga, e ela lê mais que a carga oficial.</p></details></li>
+<li>Se a sua extração derrubasse o sistema de vendas, quanto tempo levaria para alguém ligar uma coisa à outra?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: horas, porque ela usa o mesmo usuário do sistema. Um usuário próprio, com nome claro, reduz isso a um minuto.</p></details></li>
+<li>Que tabela você usa sem saber o que uma das colunas significa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a de clientes tem uma coluna <code>tp_sit</code> com valores de 1 a 9. Filtramos o 1 porque "parecia ser o ativo". Uma pergunta ao suporte resolveria em um dia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 5, sobre bancos de aplicação como origem e os detalhes práticos de lê-los.</li>
+<li><span class="tp">Livro</span>James Densmore, <a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/"><em>Data Pipelines Pocket Reference</em></a> (O'Reilly, 2021), capítulo 4, com extração de MySQL e PostgreSQL em Python.</li>
+<li><span class="tp">Documentação</span>Microsoft, <a href="https://learn.microsoft.com/en-us/sql/t-sql/statements/set-transaction-isolation-level-transact-sql?view=sql-server-ver17">SET TRANSACTION ISOLATION LEVEL</a>, com o padrão de cada produto, e as <a href="https://learn.microsoft.com/en-us/sql/sql-server/editions-and-components-of-sql-server-2022?view=sql-server-ver17">edições do SQL Server 2022</a>, que mostram onde há réplica legível, replicação e <em>log shipping</em>.</li>
+<li><span class="tp">Documentação</span>PostgreSQL, <a href="https://www.postgresql.org/docs/current/runtime-config-client.html">Client Connection Defaults</a>, sobre <code>statement_timeout</code> e o efeito de uma transação parada na limpeza das tabelas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições foram feitas por este site em dezembro de 2026, num PostgreSQL 16 com 479.740 pedidos (os da Aurora, copiados 170 vezes) e 4 núcleos. Os números valem pela proporção. Links conferidos na mesma época.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas de origem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

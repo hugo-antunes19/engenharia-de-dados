@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CTEs e subconsultas</title>
+<meta name="description" content="Como quebrar uma consulta grande em passos com nome, conferir cada um deles, gerar um calendário com recursão e saber quando o passo deve virar uma tabela.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#subconsultas">Subconsultas</a></li>
+    <li><a href="#ctes">Dar nome aos passos</a></li>
+    <li><a href="#conferir">Conferir passo a passo</a></li>
+    <li><a href="#execucao">O que o banco faz</a></li>
+    <li><a href="#recursiva">CTE recursiva</a></li>
+    <li><a href="#aurora">Na Aurora: a consulta do fechamento</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL · CTEs e subconsultas</div>
+<h1>CTEs e subconsultas</h1>
+<p class="lead">O fechamento do mês na Aurora junta pedidos, notas fiscais e devoluções. A consulta pode ser escrita de um jeito que se lê de dentro para fora, com parênteses dentro de parênteses, ou de um jeito que se lê de cima para baixo, como uma receita. Os números saem iguais. Daqui a seis meses, quando alguém perguntar por que março mudou, só a segunda forma deixa conferir uma parte de cada vez.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="subconsultas">Uma consulta dentro de outra</h2>
+<p>Subconsulta é um <code>SELECT</code> entre parênteses dentro de outro comando. O lugar em que ela está diz o que ela precisa devolver:</p>
+<div class="tw"><table>
+<tr><th>Onde fica</th><th>O que devolve</th><th>Serve para</th></tr>
+<tr><td><strong>Depois de <code>&gt;</code>, <code>=</code> ou no <code>SELECT</code></strong></td><td>Um valor só</td><td>Comparar com um total ou uma média</td></tr>
+<tr><td><strong>Depois de <code>IN</code></strong></td><td>Uma coluna</td><td>Ficar com quem está numa lista</td></tr>
+<tr><td><strong>Dentro de <code>EXISTS</code></strong></td><td>Achou ou não achou</td><td>Ficar com quem tem, ou não tem, alguma linha em outra tabela</td></tr>
+<tr><td><strong>No <code>FROM</code></strong></td><td>Uma tabela</td><td>Preparar os dados antes de continuar</td></tr>
+</table></div>
+<p>O primeiro caso responde "quais pedidos ficaram acima da média?":</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> situacao = 'faturado'
+  <span class="k">AND</span> valor &gt; (
+    <span class="k">SELECT</span> avg(valor)
+    <span class="k">FROM</span> erp_pedidos
+    <span class="k">WHERE</span> situacao = 'faturado'
+  );
+<span class="c">-- 1147 de 2728</span></pre>
+
+<p>São os pedidos da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes. Os números vêm do <a href="../../../aurora/#banco">banco para baixar</a>, só com a região Serra em 2025.</p>
+<p>Se uma subconsulta dessas devolver duas linhas, PostgreSQL e DuckDB param com erro. O SQLite usa a primeira e segue em silêncio.</p>
+<p><code>EXISTS</code> responde à pergunta "tem ou não tem?", e é aí que ele ganha da <a href="../juncoes/">junção</a>. Quantos clientes já compraram pela loja online?</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> erp_clientes c
+<span class="k">WHERE</span> <span class="k">EXISTS</span> (
+  <span class="k">SELECT</span> 1
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">WHERE</span> p.cliente_id = c.cliente_id
+    <span class="k">AND</span> p.canal = 'loja online'
+);
+<span class="c">-- 101</span></pre>
+
+<p>Com <code>JOIN</code>, sairiam 688&nbsp;linhas, uma por pedido, e seria preciso tirar as repetidas. O <code>EXISTS</code> para no primeiro pedido que encontrar e nunca multiplica as linhas.</p>
+<p>Essa última subconsulta usa <code>c.cliente_id</code>, que vem de fora. Ela é <strong>correlacionada</strong>: em teoria, roda de novo para cada cliente. Na prática, muitos bancos transformam a consulta numa junção e fazem tudo de uma vez. Quando a consulta fica lenta e o plano mostra a mesma tabela sendo lida milhares de vezes, a correlação é a primeira suspeita. A aula <a href="../../internos-de-bancos/otimizador/">Otimizador</a> mostra como ler o plano.</p>
+<h2 id="ctes">Dar nome a cada passo</h2>
+<p>Subconsultas dentro de subconsultas são difíceis de ler porque a primeira coisa que acontece está no meio do texto. A <strong>CTE</strong> (<em>common table expression</em>, expressão de tabela comum) tira a subconsulta de lá, dá um nome a ela e a põe antes:</p>
+<pre class="trace"><span class="k">WITH</span> por_dia <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    feito_em <span class="k">AS</span> dia,
+    count(*) <span class="k">AS</span> pedidos
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">GROUP</span> <span class="k">BY</span> feito_em
+)
+<span class="k">SELECT</span>
+  substr(dia, 1, 7) <span class="k">AS</span> mes,
+  avg(pedidos) <span class="k">AS</span> media
+<span class="k">FROM</span> por_dia
+<span class="k">GROUP</span> <span class="k">BY</span> 1;</pre>
+
+<p>A leitura segue a ordem do raciocínio: primeiro conto por dia, depois tiro a média por mês. Dezembro teve 13,9 pedidos por dia de venda, e fevereiro, 9,3. A cláusula <code>WITH</code> faz parte do padrão SQL desde 1999, e hoje quase todo banco tem.</p>
+<p>Um passo pode usar os anteriores, e o <code>SELECT</code> do fim pode usar todos. Alguns hábitos ajudam quem lê depois:</p>
+<ul>
+<li><strong>O nome diz o que a linha é.</strong> <code>pedidos_por_dia</code> informa mais do que <code>t1</code>, <code>base</code> ou <code>final</code>.</li>
+<li><strong>Um passo faz uma coisa.</strong> Filtrar e corrigir num passo, agrupar em outro, juntar em outro.</li>
+<li><strong>O <a href="../juncoes/#grao">grão</a> vai num comentário</strong> no começo do passo: <code>-- uma linha por mês</code>. É a informação que mais falta quando o total sai errado.</li>
+<li><strong>O último <code>SELECT</code> só escolhe e ordena.</strong> Se ele também tem conta, falta um passo.</li>
+</ul>
+<h2 id="conferir">Conferir passo a passo</h2>
+<p>A vantagem prática aparece quando o número não bate. Troque o <code>SELECT</code> do fim por uma contagem do passo que você quer olhar:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> linhas,
+  count(<span class="k">DISTINCT</span> dia) <span class="k">AS</span> chaves,
+  sum(pedidos) <span class="k">AS</span> total
+<span class="k">FROM</span> por_dia;
+<span class="c">-- 251, 251 e 2822</span></pre>
+
+<p>São três conferências em uma. O número de linhas é igual ao de chaves, então há mesmo uma linha por dia. O total é igual ao da tabela de origem, então nenhum pedido se perdeu nem se repetiu. Quando uma delas falha, o erro está nesse passo ou antes dele, e o resto da consulta pode ser ignorado.</p>
+<p>Se o banco é grande, confira com um mês. Se a consulta vai rodar todo dia, essas contagens viram <a href="../../qualidade/#testes-de-dados">testes de dados</a> automáticos, e ninguém precisa lembrar de fazê-las.</p>
+<h2 id="execucao">O que o banco faz com os passos</h2>
+<p>A ordem em que você escreve é para pessoas. O banco pode juntar tudo numa conta só, mudar a ordem ou guardar um passo pronto na memória. Quando ele guarda, diz-se que a CTE foi <strong>materializada</strong>. Cada um decide de um jeito:</p>
+<div class="tw"><table>
+<tr><th>Banco</th><th>O que faz com uma CTE comum</th></tr>
+<tr><td><strong>PostgreSQL</strong></td><td>Desde a versão 12, de 2019, junta à consulta a CTE usada uma vez só. A usada duas vezes é calculada uma vez e guardada</td></tr>
+<tr><td><strong>BigQuery</strong></td><td>Não guarda. Calcula de novo cada vez que o nome aparece, a menos que o otimizador perceba a repetição</td></tr>
+<tr><td><strong>DuckDB</strong></td><td>No nosso teste, uma CTE usada duas vezes foi lida uma vez só</td></tr>
+</table></div>
+<p>Duas consequências práticas:</p>
+<p><strong>Escreva o passo caro uma vez e confira se ele roda uma vez.</strong> No BigQuery, a cobrança é por dado lido, e a documentação recomenda gravar numa tabela temporária o resultado de uma CTE cara que aparece em vários lugares.</p>
+<p><strong>Desconfie de conselho antigo sobre CTE lenta.</strong> Até a versão 11, o PostgreSQL sempre calculava a CTE inteira antes de aplicar os filtros de fora. Muita gente aprendeu a evitar CTE por isso, e o conselho ficou depois que o motivo acabou. Quem precisa do comportamento antigo escreve <code>WITH x AS MATERIALIZED (...)</code>.</p>
+<p>A CTE também só existe durante aquela consulta. Para usar o mesmo passo em outra, há três saídas:</p>
+<div class="tw"><table>
+<tr><th>Recurso</th><th>Guarda dados?</th><th>Quando usar</th></tr>
+<tr><td><strong>CTE</strong></td><td>Não</td><td>O passo só interessa a esta consulta</td></tr>
+<tr><td><strong>View</strong></td><td>Não: recalcula a cada uso</td><td>Várias consultas precisam da mesma regra, e a conta é barata</td></tr>
+<tr><td><strong>Tabela</strong></td><td>Sim</td><td>A conta é cara, muita gente consulta ou o resultado precisa ficar parado</td></tr>
+</table></div>
+<h2 id="recursiva">A consulta que usa a si mesma</h2>
+<p>Algumas perguntas não têm número fixo de passos: gerar todos os dias de um período, descer uma árvore de categorias, achar todos os chefes acima de uma pessoa. A <strong>CTE recursiva</strong> resolve com duas partes. A primeira cria as linhas iniciais. A segunda usa as linhas que acabaram de sair para criar as próximas, e para quando não sai mais nenhuma.</p>
+<pre class="trace"><span class="k">WITH</span> <span class="k">RECURSIVE</span> calendario(dia) <span class="k">AS</span> (
+  <span class="k">SELECT</span> '2025-01-01'
+  <span class="k">UNION</span> <span class="k">ALL</span>
+  <span class="k">SELECT</span> date(dia, '+1 day')
+  <span class="k">FROM</span> calendario
+  <span class="k">WHERE</span> dia &lt; '2025-12-31'
+)
+<span class="k">SELECT</span> count(*) <span class="k">FROM</span> calendario;
+<span class="c">-- 365</span></pre>
+
+<figure class="fig quadros" aria-label="Passo a passo da consulta recursiva que gera um calendário de cinco dias">
+<div class="palco">
+<div><p class="raia">1. Começo: a primeira parte roda uma vez</p>
+<div class="blocos" style="--n:5"><span class="lido">dia 1</span><span> </span><span> </span><span> </span><span> </span></div>
+
+<p>Uma linha pronta: dia 1.</p></div>
+<div><p class="raia">2. Primeira volta: usa o dia 1</p>
+<div class="blocos" style="--n:5"><span>dia 1</span><span class="lido">dia 2</span><span> </span><span> </span><span> </span></div>
+
+<p>A segunda parte soma um dia ao que acabou de sair. O dia 1 já está guardado e não é lido de novo.</p></div>
+<div><p class="raia">3. Segunda volta: usa o dia 2</p>
+<div class="blocos" style="--n:5"><span>dia 1</span><span>dia 2</span><span class="lido">dia 3</span><span> </span><span> </span></div>
+
+<p>A cada volta, só a linha nova serve de entrada.</p></div>
+<div><p class="raia">4. Mais duas voltas: dias 4 e 5</p>
+<div class="blocos" style="--n:5"><span>dia 1</span><span>dia 2</span><span>dia 3</span><span>dia 4</span><span class="lido">dia 5</span></div>
+
+<p>O dia 5 é o limite do <code>WHERE</code>.</p></div>
+<div><p class="raia">5. Última volta: não sai nada</p>
+<div class="blocos" style="--n:5"><span>dia 1</span><span>dia 2</span><span>dia 3</span><span>dia 4</span><span>dia 5</span></div>
+
+<p>O dia 5 não passa no filtro, nenhuma linha nova aparece, e a consulta termina com cinco linhas.</p></div>
+</div>
+<figcaption>O <code>WHERE</code> da segunda parte é o freio. Sem ele, a consulta não acaba.</figcaption>
+</figure>
+
+<p>O calendário mostra o que não está lá. Ligando os 365&nbsp;dias aos pedidos com <code>LEFT JOIN</code>, sobram 114&nbsp;dias sem nenhum pedido no ERP. São 104 sábados e domingos e 10&nbsp;dias de semana. Nove deles são feriados, Carnaval ou Corpus Christi. O décimo é 6 de novembro, uma quinta-feira comum. Naquele dia saíram 10 notas fiscais, então o sistema estava no ar. Pode ter sido coincidência, ou os pedidos foram lançados com outra data. Um relatório que só agrupa os pedidos por dia nunca mostraria isso, porque o dia 6 simplesmente não aparece na lista. O banco não responde, mas agora dá para perguntar a Nelson, que cuida do ERP.</p>
+<p>Dois cuidados com recursão:</p>
+<ul>
+<li><strong>Dado com volta não termina.</strong> Se a pessoa A é chefe de B, e B é chefe de A, a consulta gira para sempre. <code>UNION</code> no lugar de <code>UNION ALL</code> descarta linhas repetidas e ajuda, e o PostgreSQL tem a cláusula <code>CYCLE</code> para isso. Guardar a profundidade numa coluna e parar em 20 funciona em qualquer banco.</li>
+<li><strong>Há limite de voltas.</strong> O SQL Server para com erro depois de 100, e o calendário de um ano precisa de <code>OPTION (MAXRECURSION 366)</code>.</li>
+</ul>
+<p>Para datas, muitos bancos têm um atalho, como o <code>generate_series</code> do PostgreSQL e do DuckDB. Em empresas, o costume é ter uma tabela de calendário pronta, com feriado e dia útil marcados. A aula <a href="../../modelagem-dimensional/#dimensoes">Dimensões</a> trata dela.</p>
+<h2 id="aurora">Na Aurora: a consulta do fechamento</h2>
+<p><a href="../../../aurora/#faturamento">O faturamento nunca bate</a> entre o comercial, que soma pedidos, e o financeiro, que soma notas e desconta devoluções. São três tabelas com três datas diferentes. Cada uma vira um passo, e todos terminam com o mesmo grão: <strong>uma linha por mês</strong>.</p>
+<pre class="trace"><span class="k">WITH</span> vendido <span class="k">AS</span> (
+  <span class="c">-- uma linha por mês do pedido</span>
+  <span class="k">SELECT</span>
+    substr(feito_em, 1, 7) <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> situacao = 'faturado'
+  <span class="k">GROUP</span> <span class="k">BY</span> 1
+),
+em_notas <span class="k">AS</span> (
+  <span class="c">-- uma linha por mês da emissão</span>
+  <span class="k">SELECT</span>
+    substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">GROUP</span> <span class="k">BY</span> 1
+),
+devolvido <span class="k">AS</span> (
+  <span class="c">-- uma linha por mês da devolução</span>
+  <span class="k">SELECT</span>
+    substr(devolvida_em, 1, 7) <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> devolucoes
+  <span class="k">GROUP</span> <span class="k">BY</span> 1
+)
+<span class="k">SELECT</span>
+  mes,
+  v.total <span class="k">AS</span> comercial,
+  n.total - coalesce(d.total, 0)
+    <span class="k">AS</span> financeiro
+<span class="k">FROM</span> vendido v
+<span class="k">LEFT</span> <span class="k">JOIN</span> em_notas n <span class="k">USING</span> (mes)
+<span class="k">LEFT</span> <span class="k">JOIN</span> devolvido d <span class="k">USING</span> (mes)
+<span class="k">ORDER</span> <span class="k">BY</span> mes;</pre>
+
+<p>Agrupar antes de juntar evita a armadilha da aula de junções, em que uma nota com vários itens é somada várias vezes. A conferência de cada passo:</p>
+<div class="tw"><table>
+<tr><th>Passo</th><th>Linhas</th><th>Total do ano</th></tr>
+<tr><td><strong>vendido</strong></td><td>12</td><td>2.315.636,98</td></tr>
+<tr><td><strong>em_notas</strong></td><td>12</td><td>2.315.636,98</td></tr>
+<tr><td><strong>devolvido</strong></td><td>12</td><td>48.028,42</td></tr>
+</table></div>
+<p>Os dois primeiros totais são iguais, e isso ensina algo sobre o problema: no ano inteiro, os pedidos e as notas somam o mesmo valor. A briga de todo mês vem só da <strong>data</strong> e das devoluções. Em março, por exemplo, são R$&nbsp;187.946,16 contra R$&nbsp;173.247,44.</p>
+<p>Falta decidir onde essa consulta mora. Hoje ela existe em três versões: no painel, na planilha de Sônia, do financeiro, e na de Renato, do comercial. Se cada um copiar a CTE, serão três versões de novo, com uma sintaxe mais bonita. A proposta é criar uma <strong>view</strong> com a conta por mês, em cima da tabela de notas do warehouse, e o painel e as planilhas passam a ler dela. O que isso custa:</p>
+<ul>
+<li>A view recalcula tudo a cada consulta. Com 40&nbsp;mil notas por mês na empresa inteira, isso não pesa. Com cem vezes mais, seria o caso de gravar uma tabela toda noite.</li>
+<li>Mudar a regra muda o passado inteiro na hora. Quem precisa do número de março <strong>como foi apresentado em abril</strong> tem de guardar o fechamento numa tabela, com a data em que foi feito.</li>
+<li>O texto da view precisa ficar no <a href="../../engenharia-de-software/versionamento/">controle de versão</a>, ou a próxima mudança não terá autor nem motivo.</li>
+</ul>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O lugar da subconsulta diz o que ela devolve: um valor, uma lista, um "existe" ou uma tabela.</li>
+<li><code>EXISTS</code> filtra por outra tabela sem multiplicar linhas. Para trazer colunas dela, use junção.</li>
+<li>A CTE dá nome a cada passo e põe a leitura na ordem do raciocínio. Anote o grão de cada passo.</li>
+<li>Confira um passo por vez: linhas, chaves distintas e total.</li>
+<li>O banco decide se guarda ou recalcula a CTE. Veja o plano quando ela for cara e usada mais de uma vez.</li>
+<li>A recursiva gera calendários e percorre hierarquias. Precisa de freio.</li>
+<li>Regra usada por mais de uma consulta sai da CTE e vai para uma view ou tabela.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Você quer a lista de produtos que já tiveram alguma devolução, uma linha por produto, sem nenhuma coluna da devolução. Qual é a forma mais direta?</legend>
+<label><input type="radio" name="e1"><span><code>JOIN</code> com devoluções e <code>DISTINCT</code> no fim</span><small>Funciona, mas o banco monta todas as combinações para depois jogar fora. E um <code>DISTINCT</code> no fim costuma esconder outros erros.</small></label>
+<label class="certa"><input type="radio" name="e1"><span><code>WHERE EXISTS</code> com a tabela de devoluções</span><small>Devolve cada produto uma vez, por mais devoluções que ele tenha, e diz no texto o que a consulta quer saber.</small></label>
+<label><input type="radio" name="e1"><span><code>LEFT JOIN</code> com devoluções</span><small>Traz também os produtos sem devolução e repete os que têm várias.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. No BigQuery, uma CTE que lê 2&nbsp;TB aparece em três lugares da mesma consulta. O que pode acontecer?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque uma CTE sempre roda uma vez só</span><small>Isso depende do banco. No BigQuery, a documentação diz o contrário.</small></label>
+<label><input type="radio" name="e2"><span>A consulta dá erro, porque o nome foi usado mais de uma vez</span><small>Usar o mesmo nome várias vezes é permitido.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A leitura pode acontecer três vezes, e a conta pode ser de 6&nbsp;TB</span><small>O BigQuery não guarda o resultado de CTEs comuns. O otimizador às vezes evita a repetição, sem garantia. Uma tabela temporária resolve.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma consulta recursiva que percorre "empresa controla empresa" nunca termina. Qual é a causa mais provável?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Duas empresas têm participação uma na outra</span><small>Participação cruzada existe, e a consulta gira entre as duas. Guarde a profundidade e pare num limite, ou descarte quem já foi visitado.</small></label>
+<label><input type="radio" name="e3"><span>Há empresas demais na tabela</span><small>Uma tabela grande demora, mas acaba. O que não acaba é um caminho em círculo.</small></label>
+<label><input type="radio" name="e3"><span>Falta um índice na tabela</span><small>O índice deixaria cada volta mais rápida. A quantidade de voltas continuaria infinita.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A mesma CTE de "cliente ativo" foi copiada em sete relatórios. A regra mudou de 90 para 60&nbsp;dias. Qual é o melhor passo agora?</legend>
+<label><input type="radio" name="e4"><span>Trocar o número nos sete relatórios</span><small>Resolve hoje. Na próxima mudança, algum fica para trás, e dois relatórios passam a discordar.</small></label>
+<label><input type="radio" name="e4"><span>Trocar as CTEs por subconsultas</span><small>Muda a forma, e a regra continua em sete lugares.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Criar uma view ou tabela com a regra e fazer os sete lerem dela</span><small>A definição passa a existir em um lugar só, com um dono e um histórico de mudanças.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Dias úteis de cada mês.</strong> Com a CTE recursiva do calendário e o <a href="../../../aurora/#banco">banco da Aurora</a>, conte em cada mês quantos dias são de segunda a sexta e quantos deles tiveram pedido. Dica: <code>strftime('%w', dia)</code> devolve <code>'0'</code> no domingo e <code>'6'</code> no sábado.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> <span class="k">RECURSIVE</span> calendario(dia) <span class="k">AS</span> (
+  <span class="k">SELECT</span> '2025-01-01'
+  <span class="k">UNION</span> <span class="k">ALL</span>
+  <span class="k">SELECT</span> date(dia, '+1 day')
+  <span class="k">FROM</span> calendario
+  <span class="k">WHERE</span> dia &lt; '2025-12-31'
+),
+com_pedido <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span> feito_em <span class="k">AS</span> dia
+  <span class="k">FROM</span> erp_pedidos
+)
+<span class="k">SELECT</span>
+  substr(c.dia, 1, 7) <span class="k">AS</span> mes,
+  count(*) <span class="k">AS</span> de_semana,
+  count(p.dia) <span class="k">AS</span> com_pedido
+<span class="k">FROM</span> calendario c
+<span class="k">LEFT</span> <span class="k">JOIN</span> com_pedido p <span class="k">USING</span> (dia)
+<span class="k">WHERE</span> strftime('%w', c.dia)
+  <span class="k">NOT</span> <span class="k">IN</span> ('0', '6')
+<span class="k">GROUP</span> <span class="k">BY</span> 1;</pre>
+
+<p>O ano tem 261&nbsp;dias de segunda a sexta, e 251 tiveram pedido. Novembro é o mês mais curto, com 18&nbsp;dias de venda em 20: faltam o feriado do dia 20 e o dia 6.</p>
+<p>Isso muda a leitura do faturamento. Novembro vendeu quase o mesmo que outubro (R$&nbsp;187.721,61 contra R$&nbsp;188.024,34) com cinco dias de venda a menos.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Pedidos fora do costume.</strong> Quais pedidos faturados passaram do dobro da média do próprio cliente? Escreva com uma CTE que calcula a média de cada cliente e compare com a versão de subconsulta correlacionada. As duas têm de dar o mesmo número.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> media <span class="k">AS</span> (
+  <span class="c">-- uma linha por cliente</span>
+  <span class="k">SELECT</span>
+    cliente_id,
+    avg(valor) <span class="k">AS</span> media
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> situacao = 'faturado'
+  <span class="k">GROUP</span> <span class="k">BY</span> cliente_id
+)
+<span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> media m <span class="k">USING</span> (cliente_id)
+<span class="k">WHERE</span> p.situacao = 'faturado'
+  <span class="k">AND</span> p.valor &gt; 2 * m.media;
+<span class="c">-- 54</span></pre>
+
+<p>A versão correlacionada troca a junção por <code>p.<wbr>valor &gt; 2 * (SELECT avg(valor) FROM erp_<wbr>pedidos m WHERE m.<wbr>cliente_<wbr>id = p.<wbr>cliente_<wbr>id AND m.<wbr>situacao = 'faturado')</code>. Também dá 54.</p>
+<p>Entre os 54 estão pedidos em que alguém digitou um zero a mais, como o 10170, de R$&nbsp;4.295,00. A lista não prova o erro, mas diz onde olhar primeiro.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Pegue a consulta mais longa que você usa. Quantos passos ela tem, e em quantos deles você saberia dizer o que uma linha representa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "não sei" em algum, esse é o primeiro lugar a conferir. Reescrever com CTEs sem mudar o resultado é um bom exercício: rode as duas versões e compare linhas e totais antes de trocar.</p></details></li>
+<li>Uma consulta de 300&nbsp;linhas com 15 CTEs é mais fácil de manter do que três tabelas intermediárias?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Até certo tamanho, sim, porque está tudo num lugar. Depois disso, não dá para testar uma parte nem reaproveitá-la, e um erro no primeiro passo só aparece no fim. Quando um passo interessa a mais de uma consulta ou demora muito, ele merece virar tabela.</p></details></li>
+<li>Que "dia sem dado" passaria despercebido no seu trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Um relatório que só lista o que existe não mostra a ausência: a loja que não enviou o arquivo, o sensor que parou, o vendedor sem venda. Ligar os dados a uma lista completa do que era esperado faz o buraco aparecer.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-sql-3rd/9781492057604/"><em>Learning SQL</em></a>, de Alan Beaulieu (3ª ed., O'Reilly, 2020). O capítulo 9 trata das subconsultas, inclusive as correlacionadas e o <code>EXISTS</code>.</li>
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, de Silberschatz, Korth e Sudarshan (7ª ed., 2019). As subconsultas e o <code>WITH</code> estão no capítulo 3, e as consultas recursivas, no 5.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/queries-with.html">consultas <code>WITH</code></a>, com recursão, <code>CYCLE</code> e materialização, e o <a href="https://www.postgresql.org/about/news/postgresql-12-released-1976/">anúncio da versão 12</a>.</li>
+<li><span class="tp">Documentação</span>BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/query-syntax">sintaxe do <code>WITH</code></a> e <a href="https://docs.cloud.google.com/bigquery/docs/best-practices-performance-compute">como reduzir o trabalho da consulta</a>.</li>
+<li><span class="tp">Documentação</span>SQL Server: <a href="https://learn.microsoft.com/en-us/sql/t-sql/queries/with-common-table-expression-transact-sql?view=sql-server-ver17">expressões de tabela comuns</a> e o limite de recursão.</li>
+<li><span class="tp">Artigo</span>Markus Winand: <a href="https://modern-sql.com/feature/with"><code>WITH</code> como organização da consulta</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas foram rodadas por este site no banco da Aurora, com SQLite 3.55 e DuckDB 2.0. O dia sem pedidos, a consulta do fechamento e os exercícios também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">SQL para análise</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

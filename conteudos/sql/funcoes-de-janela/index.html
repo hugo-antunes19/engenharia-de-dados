@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Funções de janela</title>
+<meta name="description" content="Como calcular posição, variação, acumulado e média móvel sem perder o detalhe de cada linha, e o que o quadro da janela faz com empates e com dias que faltam.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#janela">Calcular sem juntar as linhas</a></li>
+    <li><a href="#posicao">Posição dentro do grupo</a></li>
+    <li><a href="#vizinhas">Linha de antes e de depois</a></li>
+    <li><a href="#quadro">Acumulado e média móvel</a></li>
+    <li><a href="#ordem">Quando a janela é calculada</a></li>
+    <li><a href="#aurora">Na Aurora: quem parou de comprar</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL · funções de janela</div>
+<h1>Funções de janela</h1>
+<p class="lead">Um mercado que compra toda semana está há 40&nbsp;dias sem pedir nada. Um restaurante que compra uma vez por mês também. O primeiro provavelmente foi para o concorrente, e o segundo está um pouco atrasado. <code>GROUP BY</code> dá a data da última compra dos dois, mas não diz de quanto em quanto tempo cada um costuma comprar. Para isso é preciso comparar cada linha com a anterior, e quem faz essa comparação são as funções de janela.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="janela">Calcular sem juntar as linhas</h2>
+<p>Uma <a href="../agregacoes/">agregação</a> troca muitas linhas por uma. A função de janela faz a conta sobre um conjunto de linhas e <strong>devolve o resultado em cada linha</strong>, sem juntar nada:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  categoria,
+  total,
+  100 * total / sum(total) <span class="k">OVER</span> ()
+    <span class="k">AS</span> parte
+<span class="k">FROM</span> vendas_por_categoria;</pre>
+
+<div class="tw"><table>
+<tr><th>Categoria</th><th>Total</th><th>Parte</th></tr>
+<tr><td><strong>Mercearia</strong></td><td>1.206.657,50</td><td>52,1%</td></tr>
+<tr><td><strong>Congelados</strong></td><td>479.965,68</td><td>20,7%</td></tr>
+<tr><td><strong>Frios e laticínios</strong></td><td>469.270,06</td><td>20,3%</td></tr>
+<tr><td><strong>Bebidas</strong></td><td>159.743,74</td><td>6,9%</td></tr>
+</table></div>
+<p>O <code>OVER</code> é o que transforma a soma comum em função de janela. Os parênteses vazios dizem "use todas as linhas". São as vendas de 2025 na região Serra da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes. As consultas desta aula rodam no <a href="../../../aurora/#banco">banco para baixar</a>.</p>
+<div class="def"><strong>Janela</strong> (<em>window</em>) é o conjunto de linhas que a função enxerga a partir da linha atual. <code>PARTITION BY</code> separa as linhas em grupos, <code>ORDER BY</code> põe cada grupo em ordem, e o <strong>quadro</strong> (<em>frame</em>) diz até onde ir para trás e para a frente.</div>
+
+<figure class="fig quadros" aria-label="Passo a passo do que a janela enxerga, com quatro pedidos de dois clientes, A e B">
+<div class="palco">
+<div><p class="raia">1. Os dados: dois clientes, quatro pedidos cada um</p>
+<div class="blocos" style="--n:4"><span>A 710</span><span>A 699</span><span>A 876</span><span>A 632</span><span>B 300</span><span>B 420</span><span>B 150</span><span>B 500</span></div>
+
+<p>Cada fila é um cliente, e os pedidos estão em ordem de data. A linha atual será o terceiro pedido de A, de 876.</p></div>
+<div><p class="raia">2. <code>OVER ()</code></p>
+<div class="blocos" style="--n:4"><span class="lido">A 710</span><span class="lido">A 699</span><span class="lido">A 876</span><span class="lido">A 632</span><span class="lido">B 300</span><span class="lido">B 420</span><span class="lido">B 150</span><span class="lido">B 500</span></div>
+
+<p>A janela tem as oito linhas. A soma dá 4.287 em todas elas.</p></div>
+<div><p class="raia">3. <code>PARTITION BY cliente</code></p>
+<div class="blocos" style="--n:4"><span class="lido">A 710</span><span class="lido">A 699</span><span class="lido">A 876</span><span class="lido">A 632</span><span>B 300</span><span>B 420</span><span>B 150</span><span>B 500</span></div>
+
+<p>Só as linhas de A. A soma dá 2.917 nas quatro.</p></div>
+<div><p class="raia">4. Mais <code>ORDER BY data</code></p>
+<div class="blocos" style="--n:4"><span class="lido">A 710</span><span class="lido">A 699</span><span class="lido">A 876</span><span>A 632</span><span>B 300</span><span>B 420</span><span>B 150</span><span>B 500</span></div>
+
+<p>Do primeiro pedido de A até o atual. A soma virou acumulado: 2.285 nesta linha e 2.917 na próxima.</p></div>
+<div><p class="raia">5. Mais <code>ROWS 1 PRECEDING</code></p>
+<div class="blocos" style="--n:4"><span>A 710</span><span class="lido">A 699</span><span class="lido">A 876</span><span>A 632</span><span>B 300</span><span>B 420</span><span>B 150</span><span>B 500</span></div>
+
+<p>A linha anterior e a atual. A soma dá 1.575, e esse par anda junto com a linha atual.</p></div>
+</div>
+<figcaption>Cada parte do <code>OVER</code> diminui o conjunto. A linha atual muda, e a janela muda com ela.</figcaption>
+</figure>
+
+<p>Repare no quarto quadro: pôr <code>ORDER BY</code> dentro do <code>OVER</code> muda o resultado da soma. Quem só queria a tabela ordenada escreve o <code>ORDER BY</code> no fim da consulta.</p>
+<h2 id="posicao">Posição dentro do grupo</h2>
+<p>Três funções numeram as linhas, e a diferença entre elas aparece no empate:</p>
+<div class="tw"><table>
+<tr><th>Venda</th><th>row_number</th><th>rank</th><th>dense_rank</th></tr>
+<tr><td><strong>900</strong></td><td>1</td><td>1</td><td>1</td></tr>
+<tr><td><strong>750</strong></td><td>2</td><td>2</td><td>2</td></tr>
+<tr><td><strong>750</strong></td><td>3</td><td>2</td><td>2</td></tr>
+<tr><td><strong>600</strong></td><td>4</td><td>4</td><td>3</td></tr>
+</table></div>
+<p><code>row_number</code> nunca repete, e por isso o empate é decidido ao acaso, a menos que você diga como desempatar. <code>rank</code> deixa um buraco depois do empate, como numa corrida com duas pratas. <code>dense_rank</code> não deixa.</p>
+<p><strong>Os maiores de cada grupo.</strong> "Os dois produtos que mais venderam em cada categoria" pede uma numeração que recomeça a cada categoria:</p>
+<pre class="trace"><span class="k">WITH</span> r <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    categoria,
+    nome,
+    total,
+    row_number() <span class="k">OVER</span> (
+      <span class="k">PARTITION</span> <span class="k">BY</span> categoria
+      <span class="k">ORDER</span> <span class="k">BY</span> total <span class="k">DESC</span>, nome
+    ) <span class="k">AS</span> posicao
+  <span class="k">FROM</span> vendas_por_produto
+)
+<span class="k">SELECT</span> * <span class="k">FROM</span> r <span class="k">WHERE</span> posicao &lt;= 2;</pre>
+
+<p>Em bebidas, a resposta é suco de uva (R$&nbsp;72.586,80) e refrigerante de cola (R$&nbsp;72.117,12). Com <code>LIMIT 2</code>, viriam só os dois maiores do cadastro inteiro.</p>
+<p><strong>Uma linha por chave.</strong> O mesmo recurso tira linhas repetidas. Na Aurora, os pedidos da loja online são digitados de novo no ERP, e alguns entram duas vezes:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  *,
+  row_number() <span class="k">OVER</span> (
+    <span class="k">PARTITION</span> <span class="k">BY</span> pedido_loja
+    <span class="k">ORDER</span> <span class="k">BY</span> pedido_id
+  ) <span class="k">AS</span> vez
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> pedido_loja <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>;</pre>
+
+<p>São 688&nbsp;linhas. Com <code>vez = 1</code> ficam 672, e as outras 16 são as digitadas em dobro, com R$&nbsp;15.456,86. O <code>ORDER BY</code> da janela é a regra de negócio: aqui fica o primeiro digitado. Com <code>ORDER BY atualizado_<wbr>em DESC</code>, ficaria a versão mais nova de cada registro, que é o caso mais comum em cargas. A aula <a href="../../transformacao/#deduplicacao">Deduplicação</a> trata de como escolher.</p>
+<h2 id="vizinhas">A linha de antes e a de depois</h2>
+<p><code>lag(coluna)</code> busca o valor na linha anterior da janela, e <code>lead(coluna)</code>, na seguinte. A variação de um mês para o outro sai assim:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  mes,
+  total,
+  100 * (total / lag(total) <span class="k">OVER</span> (
+    <span class="k">ORDER</span> <span class="k">BY</span> mes
+  ) - 1) <span class="k">AS</span> variacao
+<span class="k">FROM</span> vendas_por_mes;</pre>
+
+<div class="tw"><table>
+<tr><th>Mês</th><th>Vendas</th><th>Variação</th></tr>
+<tr><td><strong>Janeiro</strong></td><td>182.909,73</td><td><code>NULL</code></td></tr>
+<tr><td><strong>Fevereiro</strong></td><td>143.608,60</td><td>−21,5%</td></tr>
+<tr><td><strong>Março</strong></td><td>187.946,16</td><td>+30,9%</td></tr>
+<tr><td><strong>Abril</strong></td><td>205.495,59</td><td>+9,3%</td></tr>
+</table></div>
+<p>Janeiro não tem linha anterior, e o resultado é nulo. Troque por zero só se zero for verdade: "não variou" é diferente de "não sei".</p>
+<p><code>lag</code> olha para a <strong>linha</strong> anterior, que nem sempre é o <strong>mês</strong> anterior. Se um produto não vendeu nada em fevereiro, a linha de fevereiro não existe, e março será comparado com janeiro sem aviso. O remédio é montar antes a lista completa de meses e ligar as vendas a ela com <code>LEFT JOIN</code>. A aula <a href="../ctes/">CTEs e subconsultas</a> mostra como gerar esse calendário.</p>
+<h2 id="quadro">Acumulado, média móvel e o quadro</h2>
+<p>Com <code>ORDER BY</code> e sem dizer o quadro, a janela vai do começo do grupo até a linha atual <strong>e todas as que empatam com ela</strong>. Esse detalhe do padrão SQL aparece quando há duas linhas com a mesma data. Estes são quatro pedidos do mesmo cliente, de R$&nbsp;710, R$&nbsp;699 e dois de R$&nbsp;876:</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Dia</th><th>Sem quadro</th><th>Com <code>ROWS</code></th></tr>
+<tr><td><strong>10925</strong></td><td>05/05</td><td>710,00</td><td>710,00</td></tr>
+<tr><td><strong>11016</strong></td><td>19/05</td><td>1.409,00</td><td>1.409,00</td></tr>
+<tr><td><strong>11126</strong></td><td>02/06</td><td>3.161,00</td><td>2.285,00</td></tr>
+<tr><td><strong>11127</strong></td><td>02/06</td><td>3.161,00</td><td>3.161,00</td></tr>
+</table></div>
+<p>Os dois pedidos de 2 de junho empatam, e o acumulado sem quadro já soma os dois na primeira linha. Para andar uma linha por vez, escreva o quadro e um desempate:</p>
+<pre class="trace">sum(valor) <span class="k">OVER</span> (
+  <span class="k">PARTITION</span> <span class="k">BY</span> cliente_id
+  <span class="k">ORDER</span> <span class="k">BY</span> feito_em, pedido_id
+  <span class="k">ROWS</span> <span class="k">UNBOUNDED</span> <span class="k">PRECEDING</span>
+)</pre>
+
+<p>A mesma regra explica uma surpresa comum: <code>last_value(total)</code> devolve o valor da própria linha, e não o último do grupo, porque o quadro termina na linha atual. Use <code>first_value</code> com a ordem invertida, ou escreva <code>ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING</code>.</p>
+<h3>Sete linhas ou sete dias</h3>
+<p>A média móvel suaviza os altos e baixos de uma série. No ERP da Aurora não entra pedido no fim de semana, e quatro em cada dez chegam na segunda-feira, então olhar dia por dia confunde. Há duas formas de pedir "os últimos sete":</p>
+<pre class="trace">avg(total) <span class="k">OVER</span> (
+  <span class="k">ORDER</span> <span class="k">BY</span> dia
+  <span class="k">ROWS</span> 6 <span class="k">PRECEDING</span>
+) <span class="k">AS</span> sete_linhas,
+sum(total) <span class="k">OVER</span> (
+  <span class="k">ORDER</span> <span class="k">BY</span> dia
+  <span class="k">RANGE</span> <span class="k">INTERVAL</span> 6 DAY <span class="k">PRECEDING</span>
+) / 7 <span class="k">AS</span> sete_dias</pre>
+
+<p>Em 17 de março, uma segunda-feira, a primeira dá R$&nbsp;10.357,43, e a segunda, R$&nbsp;6.127,87. <code>ROWS</code> conta linhas e, como não há linha no sábado nem no domingo, volta até o dia 7. <code>RANGE</code> conta dias do calendário e volta até o dia 11. A primeira é a média por <strong>dia de venda</strong>, e a segunda, por <strong>dia corrido</strong>. As duas servem, desde que o painel diga qual é. A forma de escrever o intervalo muda entre os bancos: a de cima é a do DuckDB, o PostgreSQL pede aspas (<code>INTERVAL '6 days'</code>), e o SQLite só aceita número no <code>RANGE</code>.</p>
+<h2 id="ordem">Quando a janela é calculada</h2>
+<p>As funções de janela rodam depois do <code>WHERE</code>, do <code>GROUP BY</code> e do <code>HAVING</code>, e antes do <code>ORDER BY</code> final. Isso tem três consequências:</p>
+<ul>
+<li><strong>Não dá para filtrar por elas no <code>WHERE</code>.</strong> <code>WHERE row_<wbr>number() OVER (...) = 1</code> dá erro. Calcule num passo e filtre no seguinte, como nos exemplos acima. DuckDB, Snowflake, BigQuery e Databricks têm um atalho fora do padrão, o <code>QUALIFY</code>, que filtra depois da janela.</li>
+<li><strong>O <code>WHERE</code> tira linhas que a janela precisava.</strong> Filtrar só março e depois pedir a variação devolve nulo, porque fevereiro já foi embora. Calcule sobre o período maior e filtre por fora.</li>
+<li><strong>Dá para usar janela sobre um agrupamento.</strong> <code>sum(sum(valor)) OVER ()</code> é válido: a soma de dentro é a do grupo, e a de fora corre sobre os grupos. O percentual por categoria do começo da aula cabe numa consulta só, com <code>GROUP BY categoria</code>.</li>
+</ul>
+<p>Há também um custo. Para cada <code>PARTITION BY ... ORDER BY</code> diferente, o banco costuma ordenar a tabela, e ordenar uma tabela que não cabe na memória é lento. Quando várias colunas usam a mesma janela, dê um nome a ela com <code>WINDOW w AS (...)</code>. A consulta fica menor, e o banco ordena uma vez só.</p>
+<h2 id="aurora">Na Aurora: quem parou de comprar</h2>
+<p><a href="../../../aurora/#cliente-ativo">O painel chama de ativo quem comprou nos últimos 90&nbsp;dias</a>. Renato, do comercial, reclama que a lista de quem parou chega tarde: quando o cliente aparece, já fechou com outra distribuidora. A proposta é comparar o silêncio de cada cliente com o <strong>ritmo dele mesmo</strong>:</p>
+<pre class="trace"><span class="k">WITH</span> compras <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span>
+    c.cnpj,
+    p.feito_em <span class="k">AS</span> dia
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">JOIN</span> erp_clientes c
+    <span class="k">USING</span> (cliente_id)
+  <span class="k">WHERE</span> p.situacao = 'faturado'
+),
+intervalos <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    cnpj,
+    dia,
+    julianday(dia) - julianday(
+      lag(dia) <span class="k">OVER</span> (
+        <span class="k">PARTITION</span> <span class="k">BY</span> cnpj
+        <span class="k">ORDER</span> <span class="k">BY</span> dia
+      )
+    ) <span class="k">AS</span> dias
+  <span class="k">FROM</span> compras
+)
+<span class="k">SELECT</span>
+  cnpj,
+  avg(dias) <span class="k">AS</span> ritmo,
+  max(dia) <span class="k">AS</span> ultima
+<span class="k">FROM</span> intervalos
+<span class="k">GROUP</span> <span class="k">BY</span> cnpj;</pre>
+
+<p>O agrupamento é por CNPJ, porque <a href="../../../aurora/#cliente-repetido">alguns clientes têm dois códigos no ERP</a>. O <code>DISTINCT</code> tira os pedidos em dobro do mesmo dia, que criariam intervalos de zero.</p>
+<p>Os 114 clientes da região Serra compram a cada 14&nbsp;dias em média, e o ritmo vai de 7 a 25&nbsp;dias. No fim de 2025, 24 tinham parado, e as regras abaixo acham os mesmos 24. A diferença está em quando avisam e em quantas vezes avisam à toa, isto é, sobre alguém que voltou a comprar:</p>
+<div class="tw"><table>
+<tr><th>Regra</th><th>Avisa depois de</th><th>Avisos à toa em 2025</th></tr>
+<tr><td><strong>90&nbsp;dias sem comprar</strong></td><td>90&nbsp;dias</td><td>0</td></tr>
+<tr><td><strong>3 vezes o ritmo do cliente</strong></td><td>47&nbsp;dias, em média</td><td>0</td></tr>
+<tr><td><strong>2 vezes o ritmo do cliente</strong></td><td>31&nbsp;dias, em média</td><td>31</td></tr>
+</table></div>
+<p>O Mercado Popular, que comprava a cada 15&nbsp;dias, fez o último pedido em 2 de abril. A regra dos 90&nbsp;dias avisa em 1º de julho. A de três vezes o ritmo avisa em 17 de maio, um mês e meio antes.</p>
+<p>A decisão é usar três vezes o ritmo na <strong>lista de ligações do representante</strong> e manter os 90&nbsp;dias no <strong>número do painel</strong>. O que isso custa:</p>
+<ul>
+<li>São duas regras, e elas precisam de nomes diferentes. "Cliente ativo" continua com a definição antiga. A lista nova se chama "clientes para ligar".</li>
+<li>Cliente com menos de quatro compras não tem ritmo confiável. Para ele vale a regra dos 90&nbsp;dias.</li>
+<li>O corte de três vezes foi escolhido olhando 2025. Se o comportamento mudar, os avisos à toa aparecem, e alguém precisa contar quantos foram e rever o número.</li>
+</ul>
+<div class="nota">Num conjunto pequeno e bem-comportado como este, a regra acerta sempre. Numa empresa real haverá cliente sazonal, férias coletivas e reforma, e nenhum corte fica sem erro. <em>(Opinião deste site.)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A função de janela calcula sobre um conjunto de linhas e mantém todas elas. <code>PARTITION BY</code> separa, <code>ORDER BY</code> ordena e o quadro limita.</li>
+<li><code>row_number() = 1</code> escolhe uma linha por chave. O <code>ORDER BY</code> da janela diz qual, e precisa de desempate.</li>
+<li><code>lag</code> compara com a linha anterior. Se faltam meses ou dias, complete o calendário antes.</li>
+<li>Sem quadro escrito, a janela inclui as linhas empatadas. Para acumulado, escreva <code>ROWS</code>.</li>
+<li><code>ROWS</code> conta linhas, e <code>RANGE</code> conta distância. Sete linhas podem ser onze dias.</li>
+<li>O filtro sobre a janela fica num passo de fora ou no <code>QUALIFY</code>, porque o <code>WHERE</code> roda antes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela de cadastro recebe uma linha nova a cada alteração do cliente. Você quer só a versão mais recente de cada um. Qual consulta resolve?</legend>
+<label><input type="radio" name="e1"><span><code>SELECT DISTINCT cliente_<wbr>id, nome, cidade</code></span><small>Se o cliente mudou de cidade, as duas linhas são diferentes, e as duas ficam.</small></label>
+<label><input type="radio" name="e1"><span><code>max(alterado_em)</code> com <code>GROUP BY cliente_<wbr>id, nome, cidade</code></span><small>O grupo inclui nome e cidade. Cada versão diferente vira um grupo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span><code>row_number()</code> por <code>cliente_id</code>, em ordem decrescente de <code>alterado_em</code>, ficando com o número 1</span><small>Numera as versões de cada cliente da mais nova para a mais antiga e guarda uma linha inteira.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A consulta tem <code>WHERE mes = '2025-03'</code> e a coluna <code>lag(total) OVER (ORDER BY mes)</code>. O que aparece na coluna?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Nulo</span><small>O <code>WHERE</code> roda antes da janela. Sobrou uma linha, e ela não tem anterior.</small></label>
+<label><input type="radio" name="e2"><span>O total de fevereiro</span><small>Fevereiro saiu no <code>WHERE</code>, antes de o <code>lag</code> procurar.</small></label>
+<label><input type="radio" name="e2"><span>Um erro de sintaxe</span><small>A consulta é válida, e por isso o engano passa despercebido.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Três vendedores têm vendas de 500, 500 e 300. O prêmio vai para "os dois primeiros lugares". Com qual função os três recebem?</legend>
+<label><input type="radio" name="e3"><span><code>row_number() &lt;= 2</code></span><small>Só os dois de 500 recebem. O de 300 fica com o número 3.</small></label>
+<label><input type="radio" name="e3"><span><code>rank() &lt;= 2</code></span><small>Os dois de 500 ficam em primeiro. O de 300 fica em terceiro, porque o <code>rank</code> pula o segundo lugar.</small></label>
+<label class="certa"><input type="radio" name="e3"><span><code>dense_rank() &lt;= 2</code></span><small>Os dois de 500 ficam em primeiro, e o de 300, em segundo. Qual regra vale é uma pergunta para quem paga o prêmio.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O acumulado de vendas de um cliente mostra o mesmo valor em duas linhas seguidas, com pedidos de R$&nbsp;100 e R$&nbsp;250 no mesmo dia. O que aconteceu?</legend>
+<label><input type="radio" name="e4"><span>A coluna de valor tem nulo em uma delas</span><small>Os dois valores existem. O nulo também não faria a primeira linha já somar a segunda.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>A janela tem <code>ORDER BY dia</code> e nenhum quadro, e as duas linhas empatam</span><small>O quadro padrão vai até a última linha empatada. <code>ROWS</code> e um desempate resolvem.</small></label>
+<label><input type="radio" name="e4"><span>O banco somou os pedidos duas vezes</span><small>O total final está certo. Só a linha do meio adiantou o valor do empate.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quanto cada mês pesa no ano.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, liste os meses de 2025 com o total de pedidos faturados, o acumulado até o mês e o percentual do ano já vendido. Em que mês a região passou da metade?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> meses <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(feito_em, 1, 7) <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> situacao = 'faturado'
+  <span class="k">GROUP</span> <span class="k">BY</span> 1
+)
+<span class="k">SELECT</span>
+  mes,
+  total,
+  sum(total) <span class="k">OVER</span> (<span class="k">ORDER</span> <span class="k">BY</span> mes)
+    <span class="k">AS</span> acumulado,
+  100 * sum(total) <span class="k">OVER</span> (<span class="k">ORDER</span> <span class="k">BY</span> mes)
+    / sum(total) <span class="k">OVER</span> () <span class="k">AS</span> parte
+<span class="k">FROM</span> meses;</pre>
+
+<p>Junho fecha com R$&nbsp;1.094.614,12, que são 47,3% do ano. Julho passa da metade, com 56,3%. Aqui o quadro padrão não atrapalha, porque cada mês aparece numa linha só e não há empate.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A melhor semana.</strong> Qual foi o maior total de sete dias corridos em 2025? Use <code>RANGE</code> com <code>julianday(dia)</code>, que transforma a data em número. Depois troque por <code>ROWS 6 PRECEDING</code> e compare as duas respostas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> dias <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    feito_em <span class="k">AS</span> dia,
+    sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> situacao = 'faturado'
+  <span class="k">GROUP</span> <span class="k">BY</span> 1
+)
+<span class="k">SELECT</span>
+  dia,
+  sum(total) <span class="k">OVER</span> (
+    <span class="k">ORDER</span> <span class="k">BY</span> julianday(dia)
+    <span class="k">RANGE</span> 6 <span class="k">PRECEDING</span>
+  ) <span class="k">AS</span> sete_dias
+<span class="k">FROM</span> dias
+<span class="k">ORDER</span> <span class="k">BY</span> sete_dias <span class="k">DESC</span>
+<span class="k">LIMIT</span> 1;</pre>
+
+<p>A melhor semana terminou em 28 de abril, com R$&nbsp;70.817,81. Ela começa na terça-feira, 22, que foi o dia seguinte a um feriado e o mais movimentado do ano, e termina na segunda.</p>
+<p>Com <code>ROWS 6 PRECEDING</code> a resposta vira 15 de dezembro, com R$&nbsp;96.065,38. São sete linhas que vão de 5 a 15 de dezembro, ou 11&nbsp;dias corridos, com duas segundas-feiras dentro. O número é maior porque o período é maior.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que relatório do seu trabalho hoje é feito copiando linhas para uma planilha e escrevendo fórmulas que olham para a linha de cima?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Variação, acumulado, saldo e posição são quase sempre <code>lag</code>, <code>sum</code> com ordem e <code>row_number</code>. Passar a conta para SQL tira o passo manual, e a fórmula deixa de quebrar quando alguém insere uma linha.</p></details></li>
+<li>Numa tabela que recebe correções, "a linha mais recente" é a que foi alterada por último ou a que chegou por último?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quase sempre a alterada por último, pela data da origem. Se uma carga antiga for reprocessada, as linhas velhas chegam de novo, e ordenar pela chegada faria o dado antigo vencer. Guarde as duas datas.</p></details></li>
+<li>Quando a consulta com janela fica lenta, o que fazer antes de pedir um servidor maior?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Diminua as linhas antes da janela, com filtro ou agrupamento, veja se várias colunas podem usar a mesma ordenação e confira se a janela precisa mesmo da tabela inteira. Se a conta é igual todo dia, grave o resultado e calcule só o que é novo.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-sql-3rd/9781492057604/"><em>Learning SQL</em></a>, de Alan Beaulieu (3ª ed., O'Reilly, 2020). O capítulo 16 trata das funções analíticas, com posição, quadro, <code>lag</code> e <code>lead</code>.</li>
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, de Silberschatz, Korth e Sudarshan (7ª ed., 2019). O capítulo 5 cobre posição e janelas. Os <a href="https://www.db-book.com/slides-dir/PDF-dir/ch5.pdf">slides</a> são abertos.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/functions-window.html">funções de janela</a>, com o aviso sobre <code>last_value</code>, e <a href="https://www.postgresql.org/docs/current/sql-expressions.html#SYNTAX-WINDOW-FUNCTIONS">a sintaxe do quadro</a>.</li>
+<li><span class="tp">Documentação</span>SQLite: <a href="https://www.sqlite.org/windowfunctions.html">funções de janela</a>, com <code>ROWS</code>, <code>RANGE</code> e <code>GROUPS</code>.</li>
+<li><span class="tp">Documentação</span><code>QUALIFY</code> no <a href="https://duckdb.org/docs/2.0/sql/query_syntax/qualify">DuckDB</a> e no <a href="https://docs.snowflake.com/en/sql-reference/constructs/qualify">Snowflake</a>, que avisa que a cláusula está fora do padrão.</li>
+<li><span class="tp">Prática</span><a href="https://pgexercises.com/">PostgreSQL Exercises</a>, com exercícios de janela na parte de agregações.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas foram rodadas por este site no banco da Aurora, com SQLite 3.55 e DuckDB 2.0. A comparação entre a regra dos 90&nbsp;dias e o ritmo de cada cliente e os exercícios também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">SQL para análise</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

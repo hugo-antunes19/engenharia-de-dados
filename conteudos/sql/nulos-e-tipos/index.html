@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nulos e tipos</title>
+<meta name="description" content="Por que linhas somem quando falta um valor, o que muda quando um número está guardado como texto e como converter uma coluna sem perder nem inventar dado.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#nulo">O que um nulo quer dizer</a></li>
+    <li><a href="#logica">Nem verdadeiro, nem falso</a></li>
+    <li><a href="#contas">O nulo dentro da conta</a></li>
+    <li><a href="#tipos">O tipo decide a conta</a></li>
+    <li><a href="#converter">Converter sem perder linhas</a></li>
+    <li><a href="#aurora">Na Aurora: três formatos na mesma coluna</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL · nulos e tipos</div>
+<h1>Nulos e tipos</h1>
+<p class="lead">Uma planilha tem 87 devoluções. Dez linhas têm motivo "avaria". Setenta e três têm motivo diferente de "avaria". A soma dá 83. As quatro que faltam não têm motivo preenchido, e nenhuma das duas consultas as devolveu. O banco não avisou, porque para ele não houve erro. Esta aula trata dos dois detalhes que mais mudam um resultado em silêncio: o valor que falta e o valor guardado no tipo errado.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="nulo">O que um nulo quer dizer</h2>
+<p><code>NULL</code> marca a ausência de um valor. Ele não é zero nem texto vazio, e o motivo da ausência muda o que fazer com ele. Estes três nulos estão no banco da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes:</p>
+<div class="tw"><table>
+<tr><th>Coluna</th><th>Linhas nulas</th><th>O que significa</th></tr>
+<tr><td><code>cnpj</code> no CRM</td><td>12 de 121</td><td>Existe, mas ninguém preencheu</td></tr>
+<tr><td><code>representante_<wbr>id</code> no pedido</td><td>688 de 2.822</td><td>Não se aplica: a venda veio da loja online</td></tr>
+<tr><td><code>nota_id</code> no item do pedido</td><td>339 de 10.530</td><td>Ainda não aconteceu ou não vai acontecer: o pedido está aberto ou foi cancelado</td></tr>
+</table></div>
+<p>No primeiro caso, alguém pode descobrir o valor. No segundo, não há o que descobrir. No terceiro, o nulo de hoje pode virar número amanhã. O banco guarda os três do mesmo jeito, e só a documentação da tabela diz qual é qual. Quando ela não existe, cruze o nulo com outra coluna. Agrupando os 339 itens sem nota pela situação do pedido, 275 são de pedidos cancelados, e 64, de pedidos abertos. Nenhum é de pedido faturado, o que confirma a leitura. Se aparecesse um item faturado sem nota, seria um defeito a investigar.</p>
+<p>O contrário também engana. Um zero, um texto vazio, um <code>-999</code> ou um "N/A" digitado no lugar do nulo parecem valores e entram na conta. Na Aurora, um sensor de caminhão manda −999 quando falha, e a média da temperatura cai de 2,7&nbsp;°C para −7,2&nbsp;°C por causa de três leituras. Quando o dado chega, troque esses códigos por <code>NULL</code>, com <code>nullif(temperatura, -999)</code>.</p>
+<h2 id="logica">Nem verdadeiro, nem falso</h2>
+<p>Uma comparação com nulo não dá verdadeiro nem falso. Dá <strong>desconhecido</strong> (<em>unknown</em>). O raciocínio faz sentido: se não sei o motivo da devolução, não posso dizer que é avaria nem que não é.</p>
+<div class="tw"><table>
+<tr><th>Expressão</th><th>Resultado</th></tr>
+<tr><td><code>NULL = 5</code></td><td>desconhecido</td></tr>
+<tr><td><code>NULL = NULL</code></td><td>desconhecido</td></tr>
+<tr><td><code>NULL AND falso</code></td><td>falso, qualquer que fosse o valor</td></tr>
+<tr><td><code>NULL OR verdadeiro</code></td><td>verdadeiro, qualquer que fosse o valor</td></tr>
+<tr><td><code>NOT NULL</code></td><td>desconhecido</td></tr>
+</table></div>
+<p>O <code>WHERE</code> só fica com as linhas em que a condição é <strong>verdadeira</strong>. O desconhecido é descartado junto com o falso, e é por isso que as quatro devoluções sumiram:</p>
+<figure class="fig" aria-label="As 87 linhas da planilha se dividem em três grupos, e cada consulta devolve só um">
+<div class="leque" style="--n:3"><div class="caixa"><b>planilha</b>87&nbsp;linhas</div><div class="caixa verde"><b>motivo = 'avaria'</b>10&nbsp;linhas</div><div class="caixa verde"><b>motivo <> 'avaria'</b>73&nbsp;linhas</div><div class="caixa ambar"><b>motivo nulo</b>4&nbsp;linhas, em nenhuma das duas</div></div>
+<figcaption>Para contar as quatro, é preciso pedir: <code>motivo IS NULL</code>.</figcaption>
+</figure>
+
+<p>O teste de nulo é <code>IS NULL</code> ou <code>IS NOT NULL</code>. Para dizer "diferente de avaria, ou sem motivo", escreva as duas condições, ou use <code>motivo IS DISTINCT FROM 'avaria'</code>, que trata o nulo como um valor igual a qualquer outro.</p>
+<h3>O NOT IN que esvazia o resultado</h3>
+<p>Quais clientes do ERP não estão no CRM? A primeira consulta que vem à cabeça é esta:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> clientes_erp
+<span class="k">WHERE</span> cnpj <span class="k">NOT</span> <span class="k">IN</span> (
+  <span class="k">SELECT</span> cnpj <span class="k">FROM</span> clientes_crm
+);
+<span class="c">-- 0</span></pre>
+
+<p>Zero parece uma ótima notícia. A resposta certa é 15. A lista do CRM tem CNPJs nulos, e <code>x NOT IN (a, b, NULL)</code> significa "x é diferente de a, de b <strong>e do desconhecido</strong>". A última parte nunca é verdadeira, e nenhuma linha passa. Um nulo na lista basta.</p>
+<p><code>NOT EXISTS</code> não tem esse problema e devolve 15. A lista de erros comuns mantida pela comunidade do PostgreSQL recomenda não usar <code>NOT IN</code> com subconsulta.</p>
+<h2 id="contas">O nulo dentro da conta</h2>
+<p>Numa operação linha a linha, o nulo contamina o resultado: <code>5 + NULL</code> é nulo, e <code>'Rua ' || NULL</code> também, na maioria dos bancos. Numa <a href="../agregacoes/#funcoes">agregação</a>, ele é pulado. As duas regras juntas produzem diferenças difíceis de achar: <code>sum(preco + frete)</code> ignora o pedido inteiro se o frete for nulo, e <code>sum(preco) + sum(frete)</code> não.</p>
+<p>Três ferramentas resolvem quase tudo:</p>
+<ul>
+<li><code>coalesce(frete, 0)</code> devolve o primeiro valor que não é nulo. Use quando zero for a verdade. Num peso ou numa temperatura, zero seria uma medida inventada.</li>
+<li><code>nullif(visitas, 0)</code> faz o inverso: devolve nulo quando os dois são iguais. Serve para dividir sem susto: <code>vendas / nullif(visitas, 0)</code>. Sem isso, o PostgreSQL para com erro na divisão por zero, o SQLite devolve nulo e o DuckDB devolve infinito.</li>
+<li><code>NOT NULL</code> na criação da tabela proíbe a ausência. Quanto mais cedo a regra existir, menos gente precisa se lembrar dela.</li>
+</ul>
+<p>Na ordenação, cada banco tem um costume. No SQLite, os nulos vêm antes de tudo. No PostgreSQL e no DuckDB, vêm no fim. Se a posição importa, escreva <code>NULLS LAST</code> ou <code>NULLS FIRST</code>.</p>
+<h2 id="tipos">O tipo decide a conta</h2>
+<p>O tipo da coluna diz que operações fazem sentido e como comparar dois valores. Quando ele está errado, a consulta roda e responde outra pergunta:</p>
+<div class="tw"><table>
+<tr><th>O que acontece</th><th>Exemplo</th><th>Por quê</th></tr>
+<tr><td><strong>Ordem errada</strong></td><td><code>'10' &lt; '9'</code> é verdadeiro</td><td>Texto se compara letra por letra, e "1" vem antes de "9"</td></tr>
+<tr><td><strong>Zero some</strong></td><td>O CNPJ <code>01969287000126</code> vira <code>1969287000126</code></td><td>Número não guarda zero à esquerda</td></tr>
+<tr><td><strong>Fração some</strong></td><td><code>19 / 688</code> dá 0 no SQLite e no PostgreSQL</td><td>Dividir inteiro por inteiro dá inteiro</td></tr>
+<tr><td><strong>Centavo sobra</strong></td><td><code>0.1 + 0.2</code> dá <code>0.<wbr>30000000000000004</code></td><td>Ponto flutuante guarda aproximações</td></tr>
+</table></div>
+<p>Cada linha dessa tabela vira uma regra:</p>
+<p><strong>Código é texto, mesmo quando só tem algarismos.</strong> CNPJ, CPF, CEP, telefone e número de nota não se somam. Dos 120 cadastros da região Serra, 15 têm CNPJ começando com zero e perderiam um dígito. Desde julho de 2026, a Receita Federal emite CNPJs com letras, e quem escolheu número teve de refazer a coluna.</p>
+<p><strong>Dinheiro é decimal.</strong> Tipos como <code>DECIMAL(12,2)</code>, chamado de <code>NUMERIC</code> em alguns bancos, guardam os centavos exatos. <code>REAL</code>, <code>FLOAT</code> e <code>DOUBLE</code> guardam aproximações em base 2. A diferença é pequena em cada linha e aparece quando alguém compara dois totais com <code>=</code>. A documentação do PostgreSQL recomenda <code>numeric</code> para valores em dinheiro e avisa que ele é mais lento. Outra saída comum é guardar o valor em centavos, como inteiro.</p>
+<p><strong>Percentual pede uma parte com vírgula.</strong> <code>100.<wbr>0 * cancelados / total</code> dá 2,76%. Com <code>100</code> inteiro, daria 2%, e com a divisão feita antes da multiplicação, daria zero. O DuckDB é exceção: nele, <code>7 / 2</code> dá 3,5, e a divisão inteira se escreve <code>//</code>.</p>
+<p>O SQLite merece um aviso à parte. Nele, o tipo da coluna é só uma preferência, e um texto cabe numa coluna de número. Outros bancos recusam a gravação, e a recusa protege você.</p>
+<h3>Textos que parecem iguais</h3>
+<p>Dois textos iguais para quem lê podem ser diferentes para o banco. A diferença mora na maiúscula, no acento, no espaço do fim e na pontuação. Na planilha, a mesma nota aparece como <code>50649</code>, <code>NF 50649</code> ou <code>nf-50777</code>. Ligando a planilha às notas fiscais pelo texto como veio, 74 das 87&nbsp;linhas acham par. Tirando o prefixo, são 85. As duas que sobram têm um número de nota que não existe.</p>
+<p>O resultado depende também da <strong>collation</strong>, o conjunto de regras que o banco usa para comparar e ordenar textos. Por padrão, <code>'Avaria' = 'avaria'</code> é falso no PostgreSQL, no SQLite e no DuckDB, e verdadeiro no MySQL 8, que ignora maiúsculas e acentos. A mesma consulta pode devolver números diferentes depois de uma troca de banco.</p>
+<p>Por isso, chaves em texto passam por uma limpeza única antes de qualquer comparação: tirar espaços das pontas, prefixos e pontuação, e escolher maiúsculas ou minúsculas. A limpeza é aplicada <strong>dos dois lados</strong>, com a mesma expressão.</p>
+<h2 id="converter">Converter sem perder linhas</h2>
+<p>Dado que vem de planilha, CSV ou API costuma chegar como texto. A conversão pode falhar de três jeitos, conforme o banco e a função:</p>
+<figure class="fig" aria-label="O texto 3.186,00 convertido para número em três bancos">
+<div class="leque" style="--n:3"><div class="caixa"><b>'3.186,00'</b>texto da planilha</div><div class="caixa ambar"><b>CAST no DuckDB</b>para com erro</div><div class="caixa verde"><b>TRY_CAST no DuckDB</b>devolve nulo</div><div class="caixa ambar"><b>CAST no SQLite</b>devolve 3,186</div></div>
+<figcaption>O erro é o mais fácil de tratar. O pior caso é o último, em que três mil viram três.</figcaption>
+</figure>
+
+<p><code>CAST</code> com erro é bom num teste e ruim às 2h da manhã, quando uma linha estranha derruba a carga inteira. <code>TRY_CAST</code>, que no BigQuery se chama <code>SAFE_CAST</code>, troca o que não entendeu por nulo e continua. Nesse caso, a obrigação de contar passa a ser sua:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(valor) <span class="k">AS</span> preenchidos,
+  count(
+    TRY_CAST(valor <span class="k">AS</span> DECIMAL(12,2))
+  ) <span class="k">AS</span> convertidos
+<span class="k">FROM</span> planilha_devolucoes;
+<span class="c">-- 87 e 8</span></pre>
+
+<p>Preenchidos menos convertidos é o número de linhas que a conversão estragou. Aqui são 79. O nulo que já era nulo não conta, porque <code>count(valor)</code> também o ignora. Essa subtração cabe em qualquer carga e deveria parar o processo quando passar de zero ou de um limite combinado.</p>
+<p>O roteiro completo tem quatro passos:</p>
+<ol>
+<li>Guarde a coluna original como chegou, em texto.</li>
+<li>Liste os formatos que existem, agrupando por padrão, antes de escrever a regra.</li>
+<li>Converta para uma <strong>coluna nova</strong>, com o tipo certo.</li>
+<li>Conte o que falhou e compare o total com alguma referência de fora.</li>
+</ol>
+<h2 id="aurora">Na Aurora: três formatos na mesma coluna</h2>
+<p><a href="../../../aurora/#planilha">A planilha de devoluções</a> é digitada por Sônia, do financeiro, toda segunda-feira. A coluna <code>valor</code> é texto. Quem importa o arquivo e soma direto no SQLite recebe R$&nbsp;17.438,82, sem nenhum aviso. Agrupando por formato, a causa aparece:</p>
+<div class="tw"><table>
+<tr><th>Formato</th><th>Linhas</th><th>O que o SQLite somou</th></tr>
+<tr><td><code>148,96</code> ou <code>3.528,00</code></td><td>67</td><td>Só o que vem antes da vírgula, e três mil viram três</td></tr>
+<tr><td><code>R$ 3.186,00</code></td><td>12</td><td>Zero, porque o texto não começa com número</td></tr>
+<tr><td><code>84.48</code></td><td>8</td><td>O valor certo</td></tr>
+</table></div>
+<p>A correção que todo mundo escreve primeiro é tirar os pontos e trocar a vírgula por ponto. Ela conserta os dois primeiros formatos e <strong>estraga o terceiro</strong>: <code>84.48</code> vira 8.448. O total pula para R$&nbsp;144.180,65, quase três vezes o certo. A regra precisa olhar o formato antes de mexer:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  linha,
+  valor <span class="k">AS</span> valor_original,
+  <span class="k">CASE</span>
+    <span class="k">WHEN</span> valor <span class="k">LIKE</span> '%,%' <span class="k">THEN</span>
+      replace(replace(replace(
+        valor, 'R$ ', ''),
+        '.', ''),
+        ',', '.')
+    <span class="k">ELSE</span> valor
+  <span class="k">END</span> + 0 <span class="k">AS</span> valor
+<span class="k">FROM</span> planilha_devolucoes;</pre>
+
+<p>O total passa a R$&nbsp;50.572,19. Ele ainda conta três devoluções digitadas duas vezes. Sem elas, são R$&nbsp;48.028,42, que é o valor da tabela <code>devolucoes</code> já conferida. Três consultas razoáveis deram três números antes do certo, e nenhuma falhou.</p>
+<p>A decisão na carga nova tem três partes:</p>
+<ul>
+<li><strong>O texto original fica.</strong> A tabela de entrada guarda <code>valor</code> como veio, e a tabela limpa tem as duas colunas. Quando alguém contestar um número, dá para voltar à linha da planilha.</li>
+<li><strong>Formato desconhecido não vira nulo calado.</strong> A linha vai para uma <a href="../../qualidade/#quarentena">quarentena</a>, e Sônia recebe a lista com o número da linha. O custo é que ela terá de olhar, e na primeira semana serão várias.</li>
+<li><strong>A origem melhora aos poucos.</strong> Validação de dados na própria planilha, com uma célula que só aceita número, resolveria quase tudo de graça. Depende de Sônia aceitar mudar o jeito de digitar, e por isso a carga não pode contar com ela.</li>
+</ul>
+<p>O que essa solução não resolve é um valor digitado errado no formato certo. <code>1.422,72</code> no lugar de <code>142,27</code> passa por todas as conversões. Para isso existem os <a href="../../qualidade/#testes-de-dados">testes de dados</a>, que comparam a devolução com o valor da nota.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Nulo é ausência, e a ausência tem motivo. Zero, texto vazio e <code>-999</code> são valores que fingem ser ausência.</li>
+<li>Comparação com nulo dá desconhecido, e o <code>WHERE</code> descarta o desconhecido. <code>=</code> e <code>&lt;&gt;</code> juntos não cobrem a tabela toda.</li>
+<li><code>NOT IN</code> com um nulo na lista não devolve nada. Use <code>NOT EXISTS</code>.</li>
+<li>Código é texto, dinheiro é decimal, e percentual precisa de uma parte com casas decimais.</li>
+<li>Antes de comparar textos, limpe os dois lados com a mesma regra. A collation decide se maiúscula e acento contam.</li>
+<li>Ao converter, guarde o original, liste os formatos, grave numa coluna nova e conte as falhas.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A tabela tem 1.000 clientes. <code>WHERE cidade = 'Alto Cedro'</code> devolve 300, e <code>WHERE cidade &lt;&gt; 'Alto Cedro'</code> devolve 650. O que são os outros 50?</legend>
+<label><input type="radio" name="e1"><span>Clientes repetidos, que o banco contou uma vez só</span><small>O <code>WHERE</code> não tira repetidos. Cada linha é testada sozinha.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Clientes com a cidade nula</span><small>A comparação com nulo dá desconhecido nas duas consultas, e as duas descartam a linha.</small></label>
+<label><input type="radio" name="e1"><span>Clientes com a cidade escrita de outro jeito</span><small>"alto cedro" e "Alto  Cedro" são diferentes de "Alto Cedro" e apareceriam entre os 650.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. <code>SELECT avg(nota) FROM respostas</code> dá 8,5. Metade das pessoas não respondeu, e a nota delas é nula. O que o 8,5 significa?</legend>
+<label class="certa"><input type="radio" name="e2"><span>A média de quem respondeu</span><small>O <code>avg</code> pula os nulos. Publique junto a taxa de resposta, porque quem não respondeu pode pensar diferente.</small></label>
+<label><input type="radio" name="e2"><span>A média de todos, com zero para quem não respondeu</span><small>Isso seria <code>avg(coalesce(nota, 0))</code>, que daria 4,25 e inventaria notas zero.</small></label>
+<label><input type="radio" name="e2"><span>Um valor errado, porque a coluna tem nulo</span><small>O cálculo está certo. O que precisa de cuidado é a frase que o acompanha.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma carga usa <code>TRY_CAST</code> e nunca mais falhou. Três meses depois, o total de vendas está 12% menor que o do ERP. Onde olhar primeiro?</legend>
+<label><input type="radio" name="e3"><span>No servidor, que pode ter perdido linhas por falta de memória</span><small>Falta de memória derruba a consulta. Ela não devolve um resultado menor em silêncio.</small></label>
+<label><input type="radio" name="e3"><span>No ERP, que pode ter pedidos em dobro</span><small>É possível, mas a mudança recente está do lado da carga.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Na contagem de valores preenchidos na origem que viraram nulos na conversão</span><small>O <code>TRY_CAST</code> trocou a falha por nulo, e a soma ignora nulos. Um formato novo na origem explicaria os 12%.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual tipo guarda melhor o número do CEP?</legend>
+<label><input type="radio" name="e4"><span>Inteiro, porque tem oito algarismos</span><small>O CEP <code>01310-100</code> perderia o zero e o hífen. E ninguém soma CEP.</small></label>
+<label><input type="radio" name="e4"><span>Decimal, para caber qualquer formato</span><small>O zero à esquerda some do mesmo jeito.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Texto, com uma regra que confere o formato</span><small>É um código. A regra, como "oito algarismos", barra o que chegar errado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Os motivos da devolução.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte as devoluções da planilha por motivo. Depois escreva um <code>CASE</code> que junte as grafias diferentes em poucos grupos. Quantas linhas ficam de fora, e o que você faria com elas?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  <span class="k">CASE</span>
+    <span class="k">WHEN</span> lower(motivo) <span class="k">LIKE</span> 'avari%'
+      <span class="k">OR</span> motivo <span class="k">LIKE</span> 'caixa%'
+      <span class="k">THEN</span> 'avaria'
+    <span class="k">WHEN</span> lower(motivo) <span class="k">LIKE</span> 'valid%'
+      <span class="k">OR</span> motivo <span class="k">LIKE</span> 'vence%'
+      <span class="k">THEN</span> 'validade'
+    <span class="k">WHEN</span> motivo <span class="k">IS</span> <span class="k">NULL</span>
+      <span class="k">THEN</span> '(sem motivo)'
+    <span class="k">ELSE</span> motivo
+  <span class="k">END</span> <span class="k">AS</span> grupo,
+  count(*) <span class="k">AS</span> linhas
+<span class="k">FROM</span> planilha_devolucoes
+<span class="k">GROUP</span> <span class="k">BY</span> 1
+<span class="k">ORDER</span> <span class="k">BY</span> 2 <span class="k">DESC</span>;</pre>
+
+<p>A regra junta 28&nbsp;linhas em avaria e 14 em validade, e ainda sobram dez grupos: "Pedido errado" e "pedido errado" são textos diferentes, e "veio a mais" e "qtd errada" querem dizer a mesma coisa. Com mais algumas condições, ficam 26 em pedido errado, 11 em recusa e 4 em temperatura.</p>
+<p>As 4 sem motivo não devem ir para um grupo escolhido por você. Mande a lista para Sônia, com o número da linha e o da nota. Quando os motivos foram conferidos, duas eram pedido errado, e duas, temperatura. Parece pouco, mas só houve seis devoluções por temperatura no ano: um terço delas estava escondido no nulo.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Quantos centavos se perdem.</strong> Você recebeu uma tabela com os preços em <code>DOUBLE</code>. Escreva um teste que diga se vale a pena trocar o tipo. O que você compararia, e com que tolerância?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Some a coluna duas vezes, uma como está e outra convertida linha a linha para <code>DECIMAL(12,2)</code>, e compare a diferença:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  sum(valor) <span class="k">AS</span> aproximado,
+  sum(
+    <span class="k">CAST</span>(valor <span class="k">AS</span> DECIMAL(12,2))
+  ) <span class="k">AS</span> exato
+<span class="k">FROM</span> pedidos;</pre>
+
+<p>No banco da Aurora, a soma de 2.728 pedidos dá o mesmo valor nos dois casos. Isso não quer dizer que o tipo esteja bom. A soma deu certo por pouco volume, e uma comparação com <code>=</code> entre duas somas feitas em ordem diferente ainda pode falhar.</p>
+<p>Para um relatório, a tolerância de um centavo resolve: <code>abs(a - b) &lt; 0.01</code>. Para nota fiscal, imposto ou saldo, troque o tipo. A conta tem de fechar no centavo, e quem confere do outro lado usa decimal.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha uma coluna com nulos numa tabela que você usa. Você sabe dizer se o nulo é "não sei", "não se aplica" ou "ainda não"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não sabe, pergunte a quem cria o dado e escreva a resposta na descrição da coluna. Se a mesma coluna tem dois significados, uma segunda coluna com a situação resolve melhor que um código especial.</p></details></li>
+<li>Um sistema de origem manda <code>0</code> quando não tem o peso do produto. Quem deve corrigir, a origem ou a carga?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O ideal é a origem, porque todos os que leem dela ganham. Enquanto isso não acontece, a carga troca por nulo, num lugar só e com comentário. O pior arranjo é cada relatório ter a própria correção.</p></details></li>
+<li>É melhor uma carga que para no primeiro valor estranho ou uma que segue e avisa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Depende de quem usa o resultado e em que hora. Se o número vai para o fechamento, pare. Se é um painel com milhares de linhas e uma falhou, siga, separe a linha e avise. O que não serve é seguir sem avisar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-sql-3rd/9781492057604/"><em>Learning SQL</em></a>, de Alan Beaulieu (3ª ed., O'Reilly, 2020). O nulo nos filtros está no capítulo 4, e a conversão de tipos, no 7.</li>
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, de Silberschatz, Korth e Sudarshan (7ª ed., 2019). O capítulo 3 explica a lógica de três valores.</li>
+<li><span class="tp">Artigo</span>Markus Winand: <a href="https://modern-sql.com/concept/null"><code>NULL</code></a> e <a href="https://modern-sql.com/concept/three-valued-logic">a lógica de três valores</a> no padrão e em cada banco.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/datatype-numeric.html">tipos numéricos</a>, com a recomendação para dinheiro, e a página da comunidade <a href="https://wiki.postgresql.org/wiki/Don't_Do_This">Don't Do This</a>, que inclui o <code>NOT IN</code>.</li>
+<li><span class="tp">Documentação</span>SQLite: <a href="https://www.sqlite.org/lang_expr.html">expressões e <code>CAST</code></a>, com a regra que aproveita só o começo do texto.</li>
+<li><span class="tp">Documentação</span>MySQL: <a href="https://docs.oracle.com/cd/E17952_01/mysql-8.4-en/case-sensitivity.html">maiúsculas e minúsculas nas comparações</a> e as collations padrão.</li>
+<li><span class="tp">Documentação</span>BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/conversion_functions"><code>SAFE_CAST</code></a>.</li>
+<li><span class="tp">Notícia</span>Receita Federal: <a href="https://www.gov.br/fazenda/pt-br/assuntos/noticias/2026/julho/receita-federal-gera-o-primeiro-cnpj-em-formato-alfanumerico/">primeiro CNPJ com letras</a>, julho de 2026.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas foram rodadas por este site no banco da Aurora, com SQLite 3.55 e DuckDB 2.0. As contas da planilha de devoluções e os exercícios também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">SQL para análise</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compressão e codificação</title>
+<meta name="description" content="Como uma coluna encolhe em duas etapas, as quatro codificações mais comuns, a escolha entre gzip, Zstandard, LZ4 e Snappy, e quando comprimir atrapalha, com as leituras dos caminhões da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#duas-etapas">O dado encolhe em duas etapas</a></li>
+    <li><a href="#quatro-codificacoes">Quatro codificações</a></li>
+    <li><a href="#compressores">A escolha do compressor</a></li>
+    <li><a href="#velocidade">Menos bytes, leitura mais rápida?</a></li>
+    <li><a href="#o-que-encolhe">O que encolhe e o que não encolhe</a></li>
+    <li><a href="#paralelo">Compressão e leitura em paralelo</a></li>
+    <li><a href="#aurora">Na Aurora: guardar todas as leituras</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Armazenamento · compressão</div>
+<h1>Compressão e codificação</h1>
+<p class="lead">O sensor de um caminhão refrigerado manda uma leitura a cada dois minutos. Em texto, cada leitura ocupa 47 bytes. Guardada do jeito certo, ocupa 3, e nada se perde. Esta aula mostra de onde vem essa diferença, quanto ela vale em <strong>tempo de consulta</strong> e em que situações comprimir atrapalha.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="duas-etapas">O dado encolhe em duas etapas</h2>
+<p>Os números desta aula vêm da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, que entrega alimentos em mercados e restaurantes. O banco para baixar tem 611 leituras de dois caminhões, todas do dia 13 de novembro de 2025. Cada uma traz o caminhão, a hora da medida, a hora em que chegou e a temperatura do baú.</p>
+<p>Nos <a href="../formatos-de-arquivo/">formatos por coluna</a>, como o Parquet, cada coluna passa por duas etapas antes de ir para o disco:</p>
+<div class="fluxo"><div class="caixa"><b>Coluna</b>8 bytes por valor</div><div class="caixa"><b>Codificação</b>usa o que se sabe da coluna</div><div class="caixa"><b>Compressão</b>procura bytes repetidos</div><div class="caixa destaque"><b>Disco</b>poucos bytes</div></div>
+
+<ul>
+<li><strong>Codificação</strong> (<em>encoding</em>): usa o que se sabe daquela coluna. Os valores são poucos? Estão em ordem? Crescem sempre do mesmo tanto? Cada resposta permite um jeito mais curto de escrever.</li>
+<li><strong>Compressão</strong> (<em>compression</em>): trata o resultado como bytes quaisquer e procura trechos que se repetem. É o que o gzip faz com qualquer arquivo.</li>
+</ul>
+<p>As duas são <strong>sem perda</strong> (<em>lossless</em>): o que sai é idêntico ao que entrou. Foto e vídeo usam outra família, com perda, que descarta detalhes que o olho não percebe. Tabela não pode perder nada.</p>
+<p>Veja a coluna com a hora da medida, em ordem de caminhão e de hora:</p>
+<figure class="fig" aria-label="A coluna de horários ocupa 12.220 bytes em texto, 4.915 com 8 bytes por valor, 3.510 só com codificação, 1.049 só com compressão e 136 com as duas">
+<dl class="barras"><dt>Texto, como no CSV</dt><dd style="--p:1.000">12.220 bytes</dd><dt>8 bytes por valor</dt><dd style="--p:0.402">4.915 bytes</dd><dt>Só codificação</dt><dd style="--p:0.287">3.510 bytes</dd><dt>Só compressão</dt><dd style="--p:0.086">1.049 bytes</dd><dt>Codificação e compressão</dt><dd style="--p:0.011">136 bytes</dd></dl>
+<figcaption>611 horários. Codificação por diferenças e compressão Zstandard, num arquivo Parquet.</figcaption>
+</figure>
+
+<p>Sozinha, a compressão chega a 1.049 bytes. Depois da codificação certa, chega a 136. A primeira etapa transforma horários todos diferentes numa sequência quase sempre igual, e aí a segunda encontra o que repetir.</p>
+<h2 id="quatro-codificacoes">Quatro codificações</h2>
+<p>Acompanhe as seis primeiras leituras do caminhão C1:</p>
+<figure class="fig quadros" aria-label="Passo a passo de seis leituras de caminhão que passam pela codificação de repetições, de diferenças e de dicionário">
+<div class="palco">
+<div><p class="raia">1. Seis leituras, separadas por coluna</p>
+<div class="blocos" style="--n:6"><span>C1</span><span>C1</span><span>C1</span><span>C1</span><span>C1</span><span>C1</span><span>05:30</span><span>05:32</span><span>05:34</span><span>05:36</span><span>05:38</span><span>05:40</span><span>3,3</span><span>3,4</span><span>3,2</span><span>3,2</span><span>3,2</span><span>3,1</span></div>
+
+<p>Primeira fila, o caminhão. Segunda, a hora. Terceira, a temperatura. São 18 valores.</p></div>
+<div><p class="raia">2. Repetições: o caminhão</p>
+<div class="blocos" style="--n:6"><span class="lido">C1 ×6</span><span></span><span></span><span></span><span></span><span></span><span>05:30</span><span>05:32</span><span>05:34</span><span>05:36</span><span>05:38</span><span>05:40</span><span>3,3</span><span>3,4</span><span>3,2</span><span>3,2</span><span>3,2</span><span>3,1</span></div>
+
+<p>Seis valores iguais seguidos viram um valor e a quantidade.</p></div>
+<div><p class="raia">3. Diferenças: a hora</p>
+<div class="blocos" style="--n:6"><span class="lido">C1 ×6</span><span></span><span></span><span></span><span></span><span></span><span class="lido">05:30</span><span class="lido">+2 ×5</span><span></span><span></span><span></span><span></span><span>3,3</span><span>3,4</span><span>3,2</span><span>3,2</span><span>3,2</span><span>3,1</span></div>
+
+<p>Basta a primeira hora e o intervalo. Como o intervalo é sempre de 2&nbsp;minutos, ele também vira uma repetição.</p></div>
+<div><p class="raia">4. Dicionário: a temperatura</p>
+<div class="blocos" style="--n:6"><span class="lido">C1 ×6</span><span></span><span></span><span></span><span></span><span></span><span class="lido">05:30</span><span class="lido">+2 ×5</span><span></span><span></span><span></span><span></span><span class="lido">2</span><span class="lido">3</span><span class="lido">1</span><span class="lido">1</span><span class="lido">1</span><span class="lido">0</span></div>
+
+<p>Cada temperatura diferente ganha um código: 3,1 é 0, 3,2 é 1, 3,3 é 2 e 3,4 é 3. Quatro códigos cabem em 2 bits cada um.</p></div>
+</div>
+<figcaption>Os quadrados vazios não precisam mais ser gravados. O dicionário também ocupa espaço, e aqui ficou de fora do desenho.</figcaption>
+</figure>
+
+<p>No dia inteiro, com os dois caminhões:</p>
+<div class="tw"><table>
+<tr><th>Codificação</th><th>O que grava</th><th>Funciona bem com</th><th>Nas 611 leituras</th></tr>
+<tr><td><strong>Repetições</strong> (<em>run-length encoding</em>, RLE)</td><td>O valor e quantas vezes ele aparece em seguida</td><td>Valores iguais lado a lado</td><td>O caminhão vira dois pares: C1 × 304 e C2 × 307</td></tr>
+<tr><td><strong>Diferenças</strong> (<em>delta</em>)</td><td>O primeiro valor e quanto cada um aumenta</td><td>Datas e contadores em ordem</td><td>O aumento é de 120&nbsp;segundos em 600 dos 610 casos</td></tr>
+<tr><td><strong>Dicionário</strong> (<em>dictionary</em>)</td><td>Cada valor diferente uma vez, e um código por linha</td><td>Poucos valores diferentes</td><td>64 temperaturas diferentes</td></tr>
+<tr><td><strong>Empacotamento de bits</strong> (<em>bit-packing</em>)</td><td>Números pequenos com o mínimo de bits</td><td>Códigos e contagens</td><td>64 códigos cabem em 6 bits, no lugar de 64</td></tr>
+</table></div>
+<p>O programa que grava escolhe a codificação de cada coluna, e ela raramente vem sozinha. Os códigos do dicionário, por exemplo, são gravados com empacotamento de bits e com repetições.</p>
+<p>Dá para estimar o resultado de cabeça. Na tabela de itens de pedido, com 10.530&nbsp;linhas, a quantidade só assume 8 valores diferentes. Três bits bastam para 8 códigos (2³ = 8), e 10.530 × 3 bits dão 3,9&nbsp;KB. Com 8 bytes por valor, seriam 82&nbsp;KB. O Parquet gravou essa coluna com 4,1&nbsp;KB antes de qualquer compressão.</p>
+<p>O dicionário tem um limite. Se quase todo valor é diferente, ele fica do tamanho da coluna. O Parquet percebe, desiste e grava os valores como são. Foi o que aconteceu com o número do pedido na tabela de itens da Aurora.</p>
+<div class="nota"><b>Quem lê precisa conhecer a codificação.</b> Por segurança, muitos programas gravam com as mais antigas. O DuckDB só usou a codificação de diferenças quando pedimos a versão 2 do Parquet. No modo padrão, o mesmo arquivo de leituras ficou com 3.684 bytes, o dobro. Antes de ligar uma opção nova, veja na página do projeto se os seus leitores a entendem.</div>
+
+<h2 id="compressores">A escolha do compressor</h2>
+<p>Depois da codificação entra um compressor de uso geral, chamado de <strong>codec</strong>. Todos partem da mesma ideia: quando um trecho já apareceu, grave só "volte 40 bytes e copie 12". O gzip e o Zstandard fazem um segundo passo e escrevem os símbolos mais comuns com menos bits. O Snappy e o LZ4 pulam esse passo e ganham velocidade.</p>
+<div class="tw"><table>
+<tr><th>Codec</th><th>1.000&nbsp;MB viram</th><th>Comprime</th><th>Descomprime</th></tr>
+<tr><td><strong>Zstandard (zstd)</strong></td><td>345&nbsp;MB</td><td>510&nbsp;MB/s</td><td>1.550&nbsp;MB/s</td></tr>
+<tr><td><strong>gzip (zlib)</strong></td><td>365&nbsp;MB</td><td>105&nbsp;MB/s</td><td>390&nbsp;MB/s</td></tr>
+<tr><td><strong>LZ4</strong></td><td>476&nbsp;MB</td><td>675&nbsp;MB/s</td><td>3.850&nbsp;MB/s</td></tr>
+<tr><td><strong>Snappy</strong></td><td>479&nbsp;MB</td><td>520&nbsp;MB/s</td><td>1.500&nbsp;MB/s</td></tr>
+</table></div>
+<p>A tabela usa o teste publicado pelo projeto Zstandard, em um núcleo, com o nível rápido de cada um. Os números do seu dado serão outros, e a comparação entre as linhas costuma se manter.</p>
+<p>Preste atenção no padrão da ferramenta. Se ninguém disser nada, o Spark e o DuckDB gravam Parquet com Snappy. Na tabela de itens, pedir Zstandard derruba o tamanho de 64 para 31&nbsp;KB, com uma palavra a mais no código.</p>
+<p>Três usos cobrem quase tudo:</p>
+<ul>
+<li><strong>Tabela que fica guardada:</strong> Zstandard. Reduz mais que o gzip e descomprime quatro vezes mais rápido.</li>
+<li><strong>Dado de passagem</strong>, como o que uma máquina manda para outra no meio de um processamento: LZ4 ou Snappy. O arquivo vive poucos minutos, e o processador é o que falta.</li>
+<li><strong>Arquivo que sai da empresa:</strong> gzip, porque qualquer sistema abre.</li>
+</ul>
+<p>O Zstandard tem níveis de 1 a 22, e o mais alto comprime mais e demora muito mais para gravar. Na tabela de itens, o nível 1 deu 31,6&nbsp;mil bytes, e o 19 deu 31,0&nbsp;mil. Foram 2% de ganho, porque a codificação já tinha feito a maior parte do trabalho. Teste no seu dado antes de subir o nível.</p>
+<h2 id="velocidade">Menos bytes, leitura mais rápida?</h2>
+<p>Descomprimir custa processador, e ler menos economiza disco e rede. Quem ganha depende do que está mais devagar. A conta para 1.000&nbsp;MB, com os números da tabela e um núcleo:</p>
+<div class="tw"><table>
+<tr><th>Onde está o arquivo</th><th>Sem compressão</th><th>Zstandard</th><th>LZ4</th></tr>
+<tr><td><strong>Disco rígido, 150&nbsp;MB/s</strong></td><td>6,7 s</td><td>2,9 s</td><td>3,4 s</td></tr>
+<tr><td><strong>Rede na nuvem, 1.250&nbsp;MB/s</strong></td><td>0,8 s</td><td>0,9 s</td><td>0,6 s</td></tr>
+<tr><td><strong>SSD local, 5.000&nbsp;MB/s</strong></td><td>0,2 s</td><td>0,7 s</td><td>0,4 s</td></tr>
+</table></div>
+<p>No disco rígido, comprimir mais que dobra a velocidade. No SSD local, com um núcleo só, comprimir deixa a leitura mais lenta. Na prática, vários núcleos descomprimem ao mesmo tempo, e a balança pende de volta para a compressão. No <a href="../arquivo-bloco-e-objeto/">armazenamento de objetos</a>, você ainda paga pelo espaço e espera pela rede, então comprimir quase sempre compensa.</p>
+<p>A codificação tem uma vantagem que a compressão não tem: dá para trabalhar sem desfazê-la. Para achar as notas canceladas, o motor procura "cancelada" uma vez no dicionário e depois compara só o código, linha por linha. Para contar as leituras do C1, basta ler o par C1 × 304. Um artigo de 2006 de Daniel Abadi e colegas mostrou que esse caminho acelera a consulta além do que a economia de disco explicaria.</p>
+<h2 id="o-que-encolhe">O que encolhe e o que não encolhe</h2>
+<p><strong>A ordem das linhas.</strong> Os mesmos dados, gravados em outra ordem, mudam de tamanho. Itens de pedido, em Parquet com Zstandard:</p>
+<figure class="fig" aria-label="A tabela de itens ocupa 31 KB em ordem de pedido, 40 KB em ordem de produto e 71 KB embaralhada">
+<dl class="barras"><dt>Em ordem de pedido</dt><dd style="--p:0.437">31&nbsp;KB</dd><dt>Em ordem de produto</dt><dd style="--p:0.563">40&nbsp;KB</dd><dt>Embaralhada</dt><dd style="--p:1.000">71&nbsp;KB</dd></dl>
+<figcaption>As mesmas 10.530&nbsp;linhas. Nas leituras dos caminhões, embaralhar leva de 1,9&nbsp;mil para 6,3&nbsp;mil bytes.</figcaption>
+</figure>
+
+<p>Ordenar aproxima valores parecidos, e valores parecidos encolhem. Um processamento distribuído que espalha as linhas entre máquinas pode dobrar o tamanho da tabela sem mudar um valor. A ordem também decide <a href="../particoes-e-ordenacao/">o que a consulta consegue pular</a>.</p>
+<p><strong>O tipo.</strong> A hora gravada como texto ocupa 14&nbsp;mil bytes no Parquet sem compressão. Como data e hora, 5&nbsp;mil. Converta antes de gravar.</p>
+<p><strong>O acaso.</strong> Identificador aleatório é o pior caso. Geramos um UUID para cada um dos 10.530 itens. Como texto, 412&nbsp;KB. No tipo próprio, 165&nbsp;KB, e o Zstandard não tirou nada dali. Um número sequencial para as mesmas linhas ficou com 20&nbsp;KB. Guardar um UUID é às vezes necessário. Guardá-lo como texto, não.</p>
+<p><strong>O que já foi comprimido ou cifrado.</strong> JPEG, PDF e ZIP já passaram por um compressor, e outro em cima só gasta processador. Dado cifrado parece aleatório. Por isso se comprime antes de cifrar.</p>
+<h2 id="paralelo">Compressão e leitura em paralelo</h2>
+<p>Um arquivo de texto em gzip só pode ser lido do começo, porque cada trecho depende dos anteriores. Um CSV de 20&nbsp;GB em gzip ocupa um trabalhador do início ao fim, mesmo que o cluster tenha cem. A documentação do BigQuery avisa que não lê CSV em gzip em paralelo, e a do Athena diz o mesmo da maioria dos textos comprimidos.</p>
+<p>O Parquet, o ORC e o Avro escapam porque comprimem por pedaços. Cada pedaço abre sozinho, com qualquer codec. Daí duas regras:</p>
+<ul>
+<li>Se precisa mandar texto comprimido, mande <strong>vários arquivos de tamanho médio</strong> no lugar de um enorme.</li>
+<li><strong>Não passe gzip por cima de um Parquet.</strong> O leitor teria de descomprimir tudo para achar o rodapé, e perderia a leitura por coluna.</li>
+</ul>
+<h2 id="aurora">Na Aurora: guardar todas as leituras</h2>
+<p>Em 13 de novembro, <a href="../../../aurora/#caminhao">a refrigeração do caminhão C2 falhou na serra</a>, e a carga se perdeu. Suponha que, na conversa sobre o que guardar, alguém proponha ficar só com a média por hora, para economizar espaço. Veja o que Tânia, da logística, teria para mostrar:</p>
+<div class="tw"><table>
+<tr><th>O que se guarda</th><th>O que se vê no C2</th></tr>
+<tr><td><strong>Média por hora</strong></td><td>2,9&nbsp;°C às 13h, 11,0&nbsp;°C às 14h, 4,6&nbsp;°C às 15h</td></tr>
+<tr><td><strong>Todas as leituras</strong></td><td>Passou de 7&nbsp;°C às 14h08, chegou a 16,3&nbsp;°C às 14h44 e só voltou às 15h04</td></tr>
+</table></div>
+<p>A média conta que houve um problema. Ela perde o principal: a carga ficou 56&nbsp;minutos acima de 7&nbsp;°C, e é esse tempo que decide se a mercadoria vai para o lixo. E quanto custa guardar tudo? Suponha 30 caminhões refrigerados e 300&nbsp;dias de entrega por ano, no mesmo ritmo do dia 13:</p>
+<div class="tw"><table>
+<tr><th>Formato</th><th>Um ano, 2,7&nbsp;milhões de leituras</th></tr>
+<tr><td><strong>CSV, 47 bytes por leitura</strong></td><td>129&nbsp;MB</td></tr>
+<tr><td><strong>Parquet em ordem, 3 bytes por leitura</strong></td><td>8&nbsp;MB</td></tr>
+</table></div>
+<p>Cinco anos cabem em 40&nbsp;MB. O espaço deixa de ser argumento, e a decisão é guardar todas as leituras. Duas coisas custam de verdade:</p>
+<ol>
+<li><strong>Juntar antes de gravar.</strong> Uma leitura por arquivo não teria o que repetir, e o rodapé seria maior que o dado. Alguém precisa montar um arquivo por dia, em ordem de caminhão e de hora, e reagir quando isso falhar.</li>
+<li><strong>Lidar com o que veio errado.</strong> Das 611&nbsp;linhas, 9 são leituras reenviadas e 3 trazem -999, o código de defeito do sensor. A compressão guarda tudo isso com fidelidade. Limpar é <a href="../../transformacao/#limpeza">outra etapa</a>.</li>
+</ol>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma coluna encolhe em duas etapas: a <strong>codificação</strong> usa o que se sabe dela, e a <strong>compressão</strong> procura bytes repetidos.</li>
+<li>As codificações mais comuns são repetições, diferenças, dicionário e empacotamento de bits.</li>
+<li>Zstandard para o que fica guardado, LZ4 ou Snappy para o que está de passagem, gzip para trocar com outros sistemas.</li>
+<li>Quanto mais lento o disco ou a rede, mais a compressão ajuda a leitura.</li>
+<li>A ordem das linhas e o tipo da coluna pesam mais que o nível do compressor.</li>
+<li>Texto em gzip não se divide entre máquinas. Parquet, ORC e Avro se dividem com qualquer codec.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela de vendas tem três colunas com 8 bytes por valor. Qual delas deve encolher <strong>mais</strong> num formato por coluna, com a tabela em ordem de data?</legend>
+<label><input type="radio" name="e1"><span>O valor da venda, com centavos</span><small>Encolhe um pouco, porque alguns preços se repetem. São milhares de valores diferentes, fora de ordem.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A data da venda</span><small>Em ordem, a mesma data aparece milhares de vezes seguidas e vira poucos pares de valor e quantidade.</small></label>
+<label><input type="radio" name="e1"><span>Um identificador aleatório de cada venda</span><small>É o pior caso. Não há repetição nem ordem para aproveitar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um cluster de dez máquinas carrega um único <code>vendas.csv.gz</code> de 20&nbsp;GB. Nove delas ficam paradas. Por quê?</legend>
+<label><input type="radio" name="e2"><span>O arquivo é pequeno demais para dez máquinas</span><small>Vinte gigabytes dariam trabalho para todas, se o arquivo pudesse ser dividido.</small></label>
+<label><input type="radio" name="e2"><span>Faltou configurar o paralelismo</span><small>Nenhuma configuração resolve. O limite está no formato do arquivo.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Um texto em gzip só pode ser lido do começo ao fim</span><small>Peça o mesmo conteúdo em vários arquivos ou converta para Parquet, que comprime por pedaços.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma tarefa nova regravou a tabela de vendas. As linhas e os valores são os mesmos, o codec também, e o tamanho dobrou. Qual é a causa mais provável?</legend>
+<label class="certa"><input type="radio" name="e3"><span>As linhas foram gravadas fora de ordem</span><small>Um passo que redistribui as linhas entre máquinas separa os valores parecidos. Ordenar antes de gravar devolve o tamanho antigo.</small></label>
+<label><input type="radio" name="e3"><span>O Parquet acumula versões antigas dentro do arquivo</span><small>O arquivo Parquet é gravado uma vez e não guarda versões. Quem guarda são os formatos de tabela, em arquivos separados.</small></label>
+<label><input type="radio" name="e3"><span>O Zstandard perde eficiência com o tempo</span><small>O codec não muda. O que mudou foi o que ele recebeu.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. As consultas leem de um SSD local muito rápido, e o monitoramento mostra o processador em 100% e o disco quase parado. Que mudança no codec faz sentido testar?</legend>
+<label><input type="radio" name="e4"><span>Subir o nível do Zstandard</span><small>O arquivo fica um pouco menor, e o disco não é o problema. O custo de gravar aumenta.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Trocar o Zstandard por LZ4</span><small>O gargalo é o processador, e o LZ4 descomprime mais rápido. O arquivo cresce, e o disco tem folga.</small></label>
+<label><input type="radio" name="e4"><span>Trocar o Zstandard por gzip</span><small>O gzip descomprime quatro vezes mais devagar e reduz menos. Piora os dois lados.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Conte o que a codificação economiza.</strong> Com o <code>caminhao_leituras.csv</code> da <a href="../../../aurora/#banco">página da Aurora</a>, responda em Python: quantos pares de valor e quantidade a coluna <code>caminhao</code> precisa na ordem do arquivo? E em ordem de caminhão e hora? Quantos intervalos diferentes há entre um <code>lida_em</code> e o seguinte? Quantos bits bastam para o código de cada temperatura?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import csv
+from datetime import datetime as dt
+from itertools import groupby
+
+with open("caminhao_leituras.csv",
+          encoding="utf-8") as arq:
+    lidas = list(csv.DictReader(arq))
+
+def pares(linhas):
+    ids = [l["caminhao"]
+           for l in linhas]
+    return [(k, len(list(g)))
+            for k, g in groupby(ids)]
+
+ordem = sorted(lidas, key=lambda l: (
+    l["caminhao"], l["lida_em"]))
+h = [dt.fromisoformat(l["lida_em"])
+     for l in ordem]
+saltos = {(b - a).total_seconds()
+          for a, b in zip(h, h[1:])}
+temps = {l["temperatura"]
+         for l in lidas}
+
+print(len(pares(lidas)), pares(ordem))
+print(saltos, len(temps))</pre>
+
+<p>Na ordem do arquivo, C1 e C2 se alternam, e são 564 pares para 611&nbsp;linhas: a codificação não ajuda. Em ordem, são 2.</p>
+<p>Os intervalos são três: 120&nbsp;segundos, 0 nas leituras repetidas e -36.000 na passagem do C1 para o C2, que volta dez horas.</p>
+<p>São 64 temperaturas diferentes, então 6 bits bastam (2⁶ = 64). As 611&nbsp;linhas pedem 459 bytes de códigos e 512 do dicionário, contra 4.888 com 8 bytes por valor.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Compare codecs e ordens.</strong> Com o DuckDB (<code>pip install duckdb</code>), grave <code>erp_itens_pedido.csv</code> em Parquet com <code>snappy</code> e com <code>zstd</code>, primeiro na ordem do arquivo e depois embaralhado com <code>ORDER BY md5(pedido_<wbr>id || '/' || item)</code>. Qual mudança pesa mais, a do codec ou a da ordem?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import os
+import duckdb
+
+ordens = {
+  "arquivo": "pedido_id, item",
+  "embaralhada":
+    "md5(pedido_id || '/' || item)"}
+for nome, ordem in ordens.items():
+  for codec in ("snappy", "zstd"):
+    duckdb.sql(f"""
+    COPY (FROM 'erp_itens_pedido.csv'
+          ORDER BY {ordem})
+    TO 'i.parquet' (FORMAT parquet,
+      COMPRESSION {codec})
+    """)
+    tam = os.path.getsize("i.parquet")
+    kb = round(tam / 1024)
+    print(nome, codec, kb)</pre>
+
+<p>Na ordem do arquivo, 64&nbsp;KB com Snappy e 31&nbsp;KB com Zstandard. Embaralhada, 98&nbsp;KB e 71&nbsp;KB. Com Zstandard, embaralhar mais que dobra o arquivo. A pior combinação ocupa o triplo da melhor. Ordenar custa uma vez, na gravação, e todas as leituras aproveitam.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual é a maior tabela que você usa? Ela está em alguma ordem, ou as linhas caíram como vieram?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ela é carregada por dia, já está quase em ordem de data, e isso ajuda bastante. Vale testar uma segunda ordem dentro do dia, como cliente ou produto, numa cópia de uma semana de dados. O teste leva minutos e mostra o tamanho e o tempo da consulta mais comum.</p></details></li>
+<li>Um colega propõe apagar o detalhe e guardar só totais, porque a tabela ficou grande. O que você perguntaria antes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quanto ela ocupa comprimida, quanto isso custa por mês e que perguntas deixariam de ter resposta. Às vezes o custo é de centavos. Quando não é, há um meio-termo: mover o detalhe antigo para <a href="../quente-e-frio/">um lugar mais barato</a>.</p></details></li>
+<li>Se comprimir é quase sempre bom, por que bancos de operação, como o de um ERP, costumam guardar os dados com pouca compressão?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Eles gravam e alteram poucas linhas por vez. Cada alteração num bloco comprimido obriga a abrir, mudar e comprimir de novo. Além disso, as páginas por linha misturam tipos e comprimem pior. O ganho seria menor, e o custo cairia no caminho mais sensível, que é o da venda.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (2ª edição, 2026). O capítulo 4 explica a compressão por coluna e o efeito da ordem das linhas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/app01.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O apêndice A trata de gzip, bzip2, Snappy e companhia.</li>
+<li><span class="tp">Artigo</span><a href="https://15721.courses.cs.cmu.edu/spring2016/papers/abadi-sigmod2006.pdf">Integrating Compression and Execution in Column-Oriented Database Systems</a>, de Abadi, Madden e Ferreira (SIGMOD 2006). Como consultar sem descomprimir.</li>
+<li><span class="tp">Documentação</span>Parquet: <a href="https://parquet.apache.org/docs/file-format/data-pages/encodings/">codificações</a> e <a href="https://parquet.apache.org/docs/file-format/implementationstatus/">o que cada leitor entende</a>.</li>
+<li><span class="tp">Projeto</span><a href="https://facebook.github.io/zstd/">Zstandard</a>. A tabela de taxa e velocidade usada na aula.</li>
+<li><span class="tp">Documentação</span>Athena: <a href="https://docs.aws.amazon.com/athena/latest/ug/compression-formats.html">formatos de compressão</a>. BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/batch-loading-data">carga em lote</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tamanhos foram medidos por este site nos dados da Aurora, com o DuckDB 2.0. As contas de tempo, a hipótese dos 30 caminhões e os exercícios também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Armazenamento</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

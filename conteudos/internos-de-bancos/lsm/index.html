@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Árvores LSM</title>
+<meta name="description" content="Por que alguns bancos aguentam muito mais gravação, como a memória e os arquivos ordenados trabalham juntos, o que a leitura e a compactação cobram em troca e se as leituras dos caminhões da Distribuidora Aurora precisam disso.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#lugar">Guardar no lugar certo</a></li>
+    <li><a href="#gravar">Como ela grava</a></li>
+    <li><a href="#ler">Ler dá mais trabalho</a></li>
+    <li><a href="#compactar">Compactação</a></li>
+    <li><a href="#apagar">Apagar também é gravar</a></li>
+    <li><a href="#escolher">Qual escolher</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · gravar agora, arrumar depois</div>
+<h1>Árvores LSM</h1>
+<p class="lead">Gravamos 2&nbsp;milhões de linhas num banco comum, com as chaves fora de ordem. Cada linha tinha 108 bytes, e o disco recebeu quase 13&nbsp;mil bytes por linha. Outro banco, com as mesmas linhas, gravou 27 vezes menos. Ele adia a arrumação. Esta aula mostra como isso funciona, quem paga a conta e quando vale a pena.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="lugar">O preço de guardar no lugar certo</h2>
+<p>Na <a href="../indexacao/">árvore B+</a>, a estrutura mais comum dos bancos, cada chave tem um lugar. Para gravar uma linha, o banco acha a página onde ela deve ficar, muda alguns bytes e regrava a página inteira. Uma página costuma ter 4 ou 8&nbsp;mil bytes, mesmo que a linha tenha cem.</p>
+<p>Quando as chaves chegam em ordem crescente, isso sai barato: mil linhas seguidas caem nas mesmas poucas páginas. Quando chegam embaralhadas, cada linha cai numa página diferente. Medimos os dois casos no SQLite, em lotes de mil linhas:</p>
+<div class="tw"><table>
+<tr><th>Ordem das chaves</th><th>Tempo</th><th>Gravado no disco</th></tr>
+<tr><td><strong>Crescente</strong></td><td>3,3 s</td><td>576&nbsp;MB</td></tr>
+<tr><td><strong>Embaralhada</strong></td><td>65,2 s</td><td>24.605&nbsp;MB</td></tr>
+</table></div>
+<p>Os dados úteis somam 206&nbsp;MB. A razão entre o que foi gravado e o que interessava tem nome:</p>
+<div class="def"><strong>Amplificação de escrita</strong> (<em>write amplification</em>): quantos bytes o disco grava para cada byte de dado. No primeiro caso foi 2,8. No segundo, 119.</div>
+
+<p>O 119 tem explicação. Cada linha obriga o banco a regravar pelo menos uma página de 4&nbsp;mil bytes, e ele faz isso duas vezes: uma no registro de mudanças, o <a href="../recuperacao/">WAL</a>, para sobreviver a uma queda, e outra no arquivo da tabela. O resto vem das páginas que enchem e se dividem.</p>
+<p>Chave embaralhada é comum. Um identificador UUID versão 4 é sorteado, então cada linha nova cai num ponto qualquer. A versão 7 começa pelo horário, e o PostgreSQL passou a gerá-la na versão 18 por causa disso. Trocar o identificador resolve muitos casos sem trocar de banco. Quando a ordem não depende de você, existe outro desenho.</p>
+<h2 id="gravar">Primeiro na memória, depois em ordem</h2>
+<p>A <strong>árvore LSM</strong> (<em>log-structured merge-tree</em>) foi descrita em 1996 por Patrick O'Neil e outros três autores. O exemplo deles era uma tabela de histórico, que recebe muito mais gravações do que consultas. A ideia é nunca procurar o lugar da linha no disco na hora de gravar:</p>
+<figure class="fig quadros" aria-label="O caminho de uma gravação numa árvore LSM">
+<div class="palco">
+<div><p class="raia">1. A linha vai para a memória</p>
+<div class="fluxo"><div class="caixa"><b>Programa</b>grava W2321</div><div class="caixa verde" data-passo="1º"><b>Registro</b>anota no fim</div><div class="caixa verde" data-passo="2º"><b>Memória</b>em ordem</div></div>
+
+<p>O registro no disco só cresce, sem procurar nada. A tabela na memória fica ordenada pela chave.</p></div>
+<div><p class="raia">2. A memória enche</p>
+<div class="fluxo"><div class="caixa ambar"><b>Memória</b>64&nbsp;MB, cheia</div><div class="caixa verde" data-passo="grava"><b>Arquivo 1</b>ordenado</div></div>
+
+<p>Ela vira um arquivo, gravado de uma vez e já em ordem. Esse arquivo nunca mais muda.</p></div>
+<div><p class="raia">3. A mesma chave de novo</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>W2321</b>duas versões</div><div class="caixa verde"><b>Memória</b>valor novo</div><div class="caixa"><b>Arquivo 1</b>valor antigo</div></div>
+
+<p>O arquivo não é alterado. A versão nova entra pela memória, e a antiga fica onde está.</p></div>
+<div><p class="raia">4. Os arquivos se juntam</p>
+<div class="leque junta" style="--n:2"><div class="caixa"><b>Arquivo 1</b>W2321 antigo</div><div class="caixa"><b>Arquivo 2</b>W2321 novo</div><div class="caixa verde"><b>Arquivo 3</b>só o novo</div></div>
+
+<p>De tempos em tempos, o banco lê dois arquivos ordenados e escreve um só, sem as versões velhas.</p></div>
+</div>
+<figcaption>Nenhum arquivo é corrigido no lugar. Eles são criados e, depois, apagados inteiros.</figcaption>
+</figure>
+
+<p>As peças têm nomes que aparecem em todo manual. A tabela na memória é a <strong>memtable</strong>. O arquivo ordenado é a <strong>SSTable</strong> (<em>sorted string table</em>, tabela de textos em ordem). O último quadro é a <strong>compactação</strong> (<em>compaction</em>), que tem uma seção só dela.</p>
+<p>O disco agradece porque tudo que recebe são blocos grandes, escritos do começo ao fim. O RocksDB, um banco LSM embutido em muitos outros, gravou as mesmas 2&nbsp;milhões de linhas embaralhadas em 2,9&nbsp;segundos e mandou 913&nbsp;MB para o disco. A amplificação foi de 4,4.</p>
+<p>Dá para escrever uma versão de brinquedo em vinte linhas:</p>
+<pre class="trace">class MiniLSM:
+    def __init__(self, limite=3):
+        self.mem = {}
+        self.arqs = []
+        self.limite = limite
+
+    def grava(self, chave, valor):
+        self.mem[chave] = valor
+        if len(self.mem) &lt; self.limite:
+            return
+        arq = sorted(self.mem.items())
+        self.arqs.insert(0, arq)
+        self.mem = {}
+
+    def le(self, chave):
+        if chave in self.mem:
+            return self.mem[chave]
+        for arq in self.arqs:
+            for c, valor in arq:
+                if c == chave:
+                    return valor
+        return None</pre>
+
+<p>Faltam o registro no disco e a busca binária dentro do arquivo. A lógica é essa. Repare que <code>insert(0, arq)</code> põe o arquivo mais novo na frente, e a leitura depende disso.</p>
+<h2 id="ler">Ler dá mais trabalho</h2>
+<p>Numa árvore B+, a chave tem um lugar, e o banco vai até ele. Na LSM, a chave pode estar na memória ou em qualquer arquivo. A busca começa pelo mais novo e para no primeiro que a tiver, porque ali está o valor atual.</p>
+<p>Dentro de cada arquivo a procura é rápida: ele está em ordem e traz um índice. O problema é a quantidade de arquivos, e o pior caso é a chave que não existe. Para dizer "não tenho", o banco precisaria olhar todos.</p>
+<p>O remédio é o <strong>filtro de Bloom</strong> (<em>Bloom filter</em>), um resumo pequeno de cada arquivo que fica na memória. Ele responde "com certeza não está aqui" ou "talvez esteja". Nunca erra no "não". Com 10 bits por chave, erra no "talvez" cerca de 1% das vezes, e o erro só custa uma procura à toa. No nosso teste:</p>
+<div class="tw"><table>
+<tr><th>O que se procura</th><th>Árvore B (SQLite)</th><th>LSM (RocksDB)</th></tr>
+<tr><td><strong>Uma chave que existe</strong></td><td>4,4 µs</td><td>5,9 µs</td></tr>
+<tr><td><strong>Uma chave que não existe</strong></td><td>4,0 µs</td><td>0,7 µs</td></tr>
+<tr><td><strong>Mil chaves seguidas</strong></td><td>0,22&nbsp;ms</td><td>0,30&nbsp;ms</td></tr>
+</table></div>
+<p>Sem o filtro, procurar a chave que não existe levou 6,9 microssegundos, dez vezes mais. Já na busca por intervalo ele não ajuda, porque "do cliente 1.000 ao 1.050" não é uma chave que se possa perguntar ao resumo. O banco percorre os arquivos em paralelo e vai intercalando.</p>
+<p>Dois cuidados com esses números. Tudo estava na memória, e com dados maiores que ela a diferença cresce, porque cada arquivo consultado pode virar uma ida ao disco. E são dois programas diferentes, então parte da distância vem deles, e não da estrutura.</p>
+<h2 id="compactar">A arrumação que ficou para depois</h2>
+<p>Sem compactação, os arquivos se acumulariam e a leitura ficaria cada vez mais lenta. Juntar arquivos já ordenados é simples: o banco lê os dois do começo, compara a primeira chave de cada um, escreve a menor e avança. Se as chaves são iguais, fica a do arquivo mais novo. Isso roda em segundo plano, sem parar as gravações.</p>
+<p>Quando e o que juntar é uma escolha, e há duas famílias:</p>
+
+<div class="duo">
+<div><b>Por tamanho</b>Junta arquivos de tamanho parecido, por exemplo quatro de cada vez. Regrava pouco. Enquanto junta os maiores, precisa de espaço para as duas versões, e a mesma chave pode estar em vários arquivos.</div>
+<div><b>Por níveis</b>Organiza os arquivos em andares, cada um dez vezes maior que o de cima. Dentro de um andar, as chaves não se repetem. A leitura olha poucos arquivos, e cada linha é regravada toda vez que desce.</div>
+</div>
+
+<p>É a compactação que produz a amplificação de escrita da LSM. Com 2&nbsp;milhões de linhas ela foi de 4,4. Com 6&nbsp;milhões, subiu para 6,2, porque cada linha passou por mais andares. Cada andar novo soma à conta, e em bancos grandes o número passa de dez.</p>
+<p>São três contas ligadas: quanto se grava, quanto se lê e quanto espaço se ocupa. Um grupo de pesquisadores propôs em 2016 que melhorar duas delas sempre piora a terceira. Eles chamam a ideia de conjectura, porque não está provada, e ela descreve bem o que se vê na prática. A árvore B cuida da leitura. A compactação por tamanho cuida da gravação. A por níveis cuida do espaço.</p>
+<h3>Quando a arrumação não acompanha</h3>
+<p>Se as gravações chegam mais rápido do que a compactação consegue juntar, os arquivos se empilham. O RocksDB passa a atrasar cada gravação de propósito quando há 20 arquivos esperando no primeiro andar, e para tudo com 36, nos valores de fábrica. Quem olha de fora vê um banco que era rápido e, sem motivo aparente, travou.</p>
+<p>Por isso o teste de carga de um banco assim precisa durar horas. Nos primeiros dez minutos, ele ainda não começou a pagar a conta.</p>
+<h2 id="apagar">Apagar também é gravar</h2>
+<p>Os arquivos não mudam. Então, para apagar uma linha, o banco grava uma marca que diz "esta chave morreu". O nome é <strong>lápide</strong> (<em>tombstone</em>). A leitura encontra a lápide antes do valor antigo e responde que não existe nada. O espaço só volta quando a compactação junta a lápide com a linha que ela apaga.</p>
+<p>Isso traz três consequências:</p>
+<ul>
+<li><strong>Apagar ocupa espaço</strong> no começo. Uma limpeza grande deixa o banco maior antes de deixá-lo menor.</li>
+<li><strong>Ler um trecho muito apagado é lento.</strong> O banco passa por milhares de lápides para devolver três linhas. Usar uma tabela dessas como fila, gravando e apagando sem parar, é um erro conhecido.</li>
+<li><strong>O dado continua no disco por um tempo.</strong> No Cassandra, a lápide é mantida por 10&nbsp;dias, por padrão, e só depois a compactação pode descartá-la com o que ela escondia.</li>
+</ul>
+<p>Os 10&nbsp;dias existem porque o Cassandra guarda <a href="../../sistemas-distribuidos/replicacao/">cópias em várias máquinas</a>. Se uma estava desligada quando a linha foi apagada, ela volta com o valor antigo e, sem a lápide, o devolveria às outras. O manual avisa que uma máquina parada por mais tempo que isso pode ressuscitar dados. Para quem precisa atender a um <a href="../../privacidade/#pedidos-de-exclusao">pedido de exclusão</a> com prazo, vale saber que "apagado" e "fora do disco" são dois momentos.</p>
+<h2 id="escolher">Qual desenho para qual trabalho</h2>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Tende a favorecer</th></tr>
+<tr><td><strong>Muita leitura, com pouca gravação</strong></td><td>Árvore B</td></tr>
+<tr><td><strong>Gravação intensa, em chaves espalhadas</strong></td><td>LSM</td></tr>
+<tr><td><strong>Chaves que chegam em ordem crescente</strong></td><td>Os dois servem</td></tr>
+<tr><td><strong>Consultas por intervalo, tempo de resposta estável</strong></td><td>Árvore B</td></tr>
+<tr><td><strong>Muita exclusão, com leitura logo depois</strong></td><td>Árvore B</td></tr>
+<tr><td><strong>Disco caro, dado que comprime bem</strong></td><td>LSM por níveis</td></tr>
+</table></div>
+<p>PostgreSQL, SQL Server, MySQL e SQLite usam árvores B. Cassandra, HBase e RocksDB são LSM. Como a escolha do banco costuma vir antes, por outros motivos, o que mais serve no dia a dia é reconhecer o comportamento de cada um.</p>
+<p>A ideia também aparece longe dos bancos de linha. O ClickHouse, um banco analítico, cria uma parte nova a cada inserção e junta as partes em segundo plano. Por isso o manual pede lotes de pelo menos mil linhas, de preferência entre 10 e 100&nbsp;mil: quem insere uma por vez cria partes mais rápido do que ele consegue juntar. Tabelas em cima de arquivos, como Delta e Iceberg, vivem a mesma história com <a href="../../formatos-de-tabela/manutencao/">arquivos pequenos</a> que precisam ser reunidos.</p>
+<div class="nota"><b>Lote maior resolve mais do que banco novo.</b> Antes de trocar de tecnologia por causa de gravação lenta, junte mil linhas por comando e olhe a ordem das chaves. As duas mudanças custam uma tarde. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: as leituras dos caminhões</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega frios e congelados, e um sensor em cada caminhão manda a temperatura do baú a cada dois minutos. Depois do dia em que <a href="../../../aurora/#caminhao">uma carga se perdeu na serra</a>, ela vai guardar as próprias leituras. Alguém sugere o Cassandra, "porque é o banco de sensores".</p>
+<p>A conta decide. Suponha 40 caminhões ligados o dia inteiro. São 30 leituras por hora de cada um, ou 28.800 por dia, uma a cada três segundos. O pior caso que medimos numa árvore B, com as chaves embaralhadas, aceitou 30&nbsp;mil linhas <strong>por segundo</strong>. Sobra folga de noventa mil vezes.</p>
+<p>As chaves também ajudam. Com a chave formada por caminhão e horário, cada caminhão escreve sempre no fim do próprio trecho. São 40 páginas em uso, que cabem na memória com sobra.</p>
+<p>A decisão é usar o banco que já existe, de dois jeitos. Uma tabela pequena guarda a última leitura de cada caminhão, com 40&nbsp;linhas que são atualizadas no lugar, e é ela que o alarme consulta. O histórico vai para um arquivo por dia, no <a href="../../armazenamento/formatos-de-arquivo/">formato colunar</a>, porque ninguém procura uma leitura avulsa de março: as perguntas são sobre períodos inteiros.</p>
+<p>O Cassandra pediria três máquinas, para guardar as três cópias de costume, e alguém que soubesse cuidar das compactações. Para a Aurora, seria pagar por uma capacidade que ela não usa. A resposta mudaria se ela vendesse o monitoramento a outras transportadoras: 200&nbsp;mil caminhões, com leitura a cada 10&nbsp;segundos, dão 20&nbsp;mil gravações por segundo, o dia todo e em ordem espalhada. Aí a LSM entra na lista, com a equipe para mantê-la.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A árvore B guarda cada chave no lugar. Com chaves embaralhadas, cada linha regrava uma página inteira.</li>
+<li>A LSM grava na memória e num registro, e despeja arquivos ordenados que nunca mudam.</li>
+<li>Ler procura do mais novo ao mais velho. O filtro de Bloom evita abrir arquivos à toa.</li>
+<li>A compactação junta arquivos e descarta versões velhas. Se atrasar, a gravação freia.</li>
+<li>Apagar grava uma lápide. O dado sai do disco dias depois.</li>
+<li>Lotes maiores e chaves em ordem resolvem muitos casos sem trocar de banco.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela no PostgreSQL usa UUID versão 4 como chave primária. As inserções ficaram lentas quando ela passou do tamanho da memória. O que experimentar primeiro?</legend>
+<label><input type="radio" name="e1"><span>Trocar o PostgreSQL por um banco LSM.</span><small>Pode funcionar, e é a mudança mais cara da lista. A causa está na chave, e dá para tratá-la onde ela está.</small></label>
+<label><input type="radio" name="e1"><span>Remover o registro de mudanças, para gravar metade.</span><small>Metade do volume continuaria espalhada, e uma queda poderia corromper a tabela.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Passar a gerar chaves que crescem com o tempo, como o UUID versão 7.</span><small>As linhas novas caem sempre nas últimas páginas, que estão na memória. É o que levou a amplificação de 119 para 2,8 no nosso teste.</small></label>
+<label><input type="radio" name="e1"><span>Aumentar o tamanho da página.</span><small>Cada linha espalhada passaria a regravar uma página ainda maior.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Numa LSM, por que procurar uma chave que não existe pode ser a busca mais cara?</legend>
+<label><input type="radio" name="e2"><span>As chaves inexistentes ficam no fim de cada arquivo.</span><small>Uma chave que não existe não ocupa lugar nenhum. O que custa é a confirmação.</small></label>
+<label><input type="radio" name="e2"><span>A memória precisa ser gravada no disco antes da busca.</span><small>A leitura consulta a memória do jeito que está.</small></label>
+<label><input type="radio" name="e2"><span>A compactação roda a cada busca sem resultado.</span><small>Ela roda em segundo plano, conforme o número e o tamanho dos arquivos.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O banco só pode dizer "não" depois de descartar todos os arquivos.</span><small>A chave que existe interrompe a procura no primeiro arquivo que a tiver. O filtro de Bloom serve para descartar sem abrir.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um cliente pediu a exclusão dos dados, e a equipe rodou o <code>DELETE</code> no Cassandra. No dia seguinte, os arquivos do disco ainda têm o nome dele. O que aconteceu?</legend>
+<label><input type="radio" name="e3"><span>O comando falhou, e deve ser repetido.</span><small>Ele funcionou: as consultas já não devolvem a linha. Repetir só gravaria outra lápide.</small></label>
+<label><input type="radio" name="e3"><span>O Cassandra não apaga nada, por princípio.</span><small>Apaga, durante a compactação, depois do prazo configurado.</small></label>
+<label><input type="radio" name="e3"><span>A réplica desfez a exclusão.</span><small>Isso pode ocorrer com uma máquina parada por mais de 10&nbsp;dias. Um dia depois, a explicação é mais simples.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O banco gravou uma lápide, e a linha só sai do disco numa compactação futura.</span><small>O prazo padrão é de 10&nbsp;dias. Quem precisa comprovar a eliminação física deve considerar esse intervalo e as cópias de segurança.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um programa insere no ClickHouse uma linha por comando, mil vezes por segundo. Depois de um tempo, aparece o erro "too many parts". Qual é a causa?</legend>
+<label><input type="radio" name="e4"><span>O disco está cheio.</span><small>O erro seria outro. Aqui o limite é a quantidade de partes.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Cada comando cria uma parte, e o banco não consegue juntá-las na mesma velocidade.</span><small>Juntar mil linhas por comando reduz as partes de mil para uma por segundo. É o atraso da compactação, com outro nome.</small></label>
+<label><input type="radio" name="e4"><span>Falta um índice na tabela.</span><small>Índice ajuda a ler. O problema está na chegada.</small></label>
+<label><input type="radio" name="e4"><span>As linhas chegam fora de ordem.</span><small>Dentro da parte o banco ordena sozinho. A quantidade de partes é que passou do limite.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Apagar e compactar.</strong> Complete a classe <code>MiniLSM</code> da aula com dois métodos. <code>apaga(chave)</code> deve gravar uma lápide. <code>compacta()</code> deve juntar todos os arquivos em um só, com o valor mais novo de cada chave e sem as lápides. Cuide para que <code>le</code> devolva <code>None</code> para uma chave apagada.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">LAPIDE = object()
+
+class ComExclusao(MiniLSM):
+    def apaga(self, chave):
+        self.grava(chave, LAPIDE)
+
+    def le(self, chave):
+        valor = super().le(chave)
+        if valor is LAPIDE:
+            return None
+        return valor
+
+    def compacta(self):
+        junto = {}
+        for arq in reversed(self.arqs):
+            junto.update(arq)
+        vivos = {}
+        for c, v in junto.items():
+            if v is not LAPIDE:
+                vivos[c] = v
+        novo = sorted(vivos.items())
+        self.arqs = [novo]</pre>
+
+<p>O <code>reversed</code> começa pelo arquivo mais velho, e cada <code>update</code> escreve por cima com o mais novo. Trocar essa ordem faria valores antigos voltarem.</p>
+<p>As lápides só podem ser descartadas porque a compactação juntou <strong>todos</strong> os arquivos. Se ela pegasse dois de cinco, a lápide teria de continuar, porque a linha que ela esconde poderia estar em um dos outros três. É o motivo de um banco de verdade demorar a devolver o espaço.</p>
+<p>Para conferir:</p>
+<pre class="trace">b = ComExclusao()
+b.grava("a", 1)
+b.grava("b", 2)
+b.grava("c", 3)
+b.grava("a", 9)
+b.grava("d", 4)
+b.apaga("b")
+print(len(b.arqs))  <span class="c"># 2</span>
+b.compacta()
+print(b.arqs)
+<span class="c"># [[('a', 9), ('c', 3), ('d', 4)]]</span></pre>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Quanto tempo dura o disco?</strong> Uma tabela recebe 50&nbsp;milhões de linhas de 200 bytes por dia, com chaves embaralhadas. O banco usa páginas de 8&nbsp;mil bytes e grava cada página duas vezes, no registro e no arquivo. O servidor tem um SSD de 1&nbsp;TB com garantia para 600&nbsp;TB gravados. Calcule quanto se grava por dia e quanto dura a garantia. Depois refaça a conta para uma LSM com amplificação de 10.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Os dados úteis são 50&nbsp;milhões × 200 bytes, ou 10&nbsp;GB por dia.</p>
+<p>No banco de árvore B, no pior caso, cada linha regrava uma página duas vezes: 16&nbsp;mil bytes. Vezes 50&nbsp;milhões, dá 800&nbsp;GB por dia. A garantia de 600&nbsp;TB acaba em 750&nbsp;dias, cerca de dois anos.</p>
+<p>Na LSM, 10&nbsp;GB × 10 são 100&nbsp;GB por dia, e a garantia dura 6.000&nbsp;dias, mais de dezesseis anos.</p>
+<p>O pior caso supõe que nunca caem duas linhas na mesma página entre uma gravação e outra. Com muita memória e lotes grandes, a árvore B faz bem menos que isso. A conta serve para saber se vale a pena medir, e aqui vale: gravar 80 vezes o dado útil custa dinheiro em disco, e na nuvem aparece na fatura como operações de gravação.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais tabelas do seu trabalho recebem gravação em ordem, e quais recebem embaralhada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a de vendas usa um número que cresce, e grava sempre no fim. A de eventos do site usa um UUID sorteado no navegador, e é justamente a que mais reclama. Trocar a versão do UUID é uma mudança de uma linha no programa que gera o evento.</p></details></li>
+<li>Se alguém pedir para apagar os próprios dados hoje, em quanto tempo eles deixam o disco?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: no banco principal, o espaço é reaproveitado em horas. Nas cópias de segurança, em 35&nbsp;dias. No banco LSM de eventos, em até 10&nbsp;dias mais a próxima compactação. O prazo que se informa à pessoa precisa ser o maior dos três.</p></details></li>
+<li>Você já viu um sistema que "arruma depois" e a arrumação não acompanhou?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: um lago de dados com um arquivo a cada minuto, sem rotina para juntar. Em seis meses eram 260&nbsp;mil arquivos, e abrir a tabela passou a demorar mais do que lê-la. O trabalho adiado precisa de alguém que olhe se ele está em dia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html"><em>Designing Data-Intensive Applications</em></a>, 2ª edição (O'Reilly, 2026), capítulo 4, "Storage and Retrieval", que constrói uma LSM passo a passo e a compara com a árvore B.</li>
+<li><span class="tp">Livro</span>Alex Petrov, <a href="https://www.oreilly.com/library/view/database-internals/9781492040330/ch07.html"><em>Database Internals</em></a> (O'Reilly, 2019), capítulo 7, "Log-Structured Storage", com estratégias de compactação, lápides e os três tipos de amplificação.</li>
+<li><span class="tp">Artigo</span>Patrick O'Neil e outros, <a href="https://www.cs.umb.edu/~poneil/lsmtree.pdf"><em>The Log-Structured Merge-Tree</em></a> (<em>Acta Informatica</em>, 1996), a proposta original.</li>
+<li><span class="tp">Artigo</span>Manos Athanassoulis e outros, <a href="https://users.cs.utah.edu/~pandey/courses/cs6530/fall22/papers/indexdesign/rum.pdf"><em>Designing Access Methods: The RUM Conjecture</em></a> (EDBT, 2016), sobre a troca entre leitura, gravação e espaço.</li>
+<li><span class="tp">Documentação</span><a href="https://cassandra.apache.org/doc/stable/cassandra/managing/operating/compaction/overview.html">Apache Cassandra</a>, sobre compactação, lápides e o prazo de 10&nbsp;dias, e <a href="https://clickhouse.com/docs/optimize/bulk-inserts">ClickHouse</a>, sobre o tamanho dos lotes.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições foram feitas em dezembro de 2026 com SQLite 3.55 e RocksDB, na mesma máquina e com as mesmas 2&nbsp;milhões de linhas. Links conferidos na mesma época. As decisões e opiniões são deste site.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Internos de bancos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

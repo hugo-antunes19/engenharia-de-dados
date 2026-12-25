@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SQL para análise</title>
+<meta name="description" content="Seis consultas que rodam sem erro e respondem errado, a ordem em que uma consulta acontece, o que cada operação faz com as linhas e o caminho pelos oito assuntos do tema.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+<script src="../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#erradas">Seis respostas erradas</a></li>
+    <li><a href="#analise">Análise e sistema</a></li>
+    <li><a href="#ordem">A ordem em que a consulta acontece</a></li>
+    <li><a href="#linhas">O que cada operação faz com as linhas</a></li>
+    <li><a href="#caminho">Os oito assuntos</a></li>
+    <li><a href="#dialetos">Diferenças entre bancos</a></li>
+    <li><a href="#conferir">Cinco conferências</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">SQL para análise · visão geral</div>
+<h1>SQL para análise</h1>
+<p class="lead">Um analista soma os pedidos do ano da <a href="../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, e chega a R$&nbsp;9,6&nbsp;milhões. O certo são R$&nbsp;2,3&nbsp;milhões. A consulta tem quatro linhas, está bem escrita e não deu erro nenhum. Este tema trata do SQL que vem depois do <code>SELECT ... WHERE</code>: juntar tabelas, agrupar, comparar uma linha com as vizinhas e gravar o resultado, sabendo dizer por que o número está certo.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="erradas">Seis consultas certas com resposta errada</h2>
+<p>Quem já programa aprende a sintaxe de SQL em poucas semanas. O que demora é perceber quando a resposta está errada, porque o banco não avisa. Estes seis casos são das aulas do tema e usam os dados da região Serra em 2025:</p>
+<div class="tw"><table>
+<tr><th>O que foi feito</th><th>O que saiu</th><th>O que era</th><th>Aula</th></tr>
+<tr><td><strong>Somar o pedido depois de juntar com os itens</strong></td><td>R$&nbsp;9,6&nbsp;milhões</td><td>R$&nbsp;2,3&nbsp;milhões</td><td><a href="juncoes/">Junções</a></td></tr>
+<tr><td><strong>Procurar clientes fora do CRM com <code>NOT IN</code></strong></td><td>Nenhum</td><td>15</td><td><a href="nulos-e-tipos/">Nulos e tipos</a></td></tr>
+<tr><td><strong>Somar valores guardados como texto</strong></td><td>R$&nbsp;17,4&nbsp;mil</td><td>R$&nbsp;48&nbsp;mil</td><td><a href="nulos-e-tipos/">Nulos e tipos</a></td></tr>
+<tr><td><strong>Filtrar março com <code>BETWEEN</code> numa coluna com hora</strong></td><td>48 pedidos</td><td>50 pedidos</td><td><a href="datas-e-fusos/">Datas e fusos</a></td></tr>
+<tr><td><strong>Copiar só as notas novas do ERP</strong></td><td>R$&nbsp;36,6&nbsp;mil a mais</td><td>As notas canceladas fora da soma</td><td><a href="merge/">Inserir e MERGE</a></td></tr>
+<tr><td><strong>Ler um campo de JSON que mudou de nome</strong></td><td>229 pedidos sem aparelho</td><td>Nenhum sem aparelho</td><td><a href="json/">JSON e listas</a></td></tr>
+</table></div>
+<p>Nenhuma delas é exótica. Todas aparecem em relatórios de verdade, e quase todas têm uma causa em comum: quem escreveu tinha uma ideia sobre os dados que não era verdadeira. Que cada pedido aparece uma vez, que todo CNPJ está preenchido, que a coluna de valor tem números.</p>
+<p>Por isso o tema insiste em conferir. Uma consulta de análise tem duas entregas: o número e o motivo para acreditar nele.</p>
+<h2 id="analise">A diferença para o SQL de um sistema</h2>
+<p>O SQL dentro de um aplicativo costuma buscar pouca coisa: este pedido, os itens dele, o endereço do cliente. A resposta tem dez linhas, sai em milissegundos, e um erro aparece na tela na hora.</p>
+<p>O SQL de análise lê muitas linhas e devolve poucas. Um ano de vendas vira doze números. Com isso mudam três coisas:</p>
+<ul>
+<li><strong>O erro some na soma.</strong> Um pedido em dobro no meio de 2.822 não chama a atenção de ninguém.</li>
+<li><strong>A mesma pergunta tem várias respostas defensáveis.</strong> "Vendas de março" pode ser pela data do pedido ou da nota, com ou sem devoluções.</li>
+<li><strong>O custo aparece.</strong> Numa tabela grande, ler colunas a mais ou esquecer um filtro custa dinheiro. A aula <a href="../ciclo-de-vida/oltp-e-olap/">OLTP e OLAP</a> explica por que esses dois usos pedem bancos diferentes.</li>
+</ul>
+<h2 id="ordem">A ordem em que a consulta acontece</h2>
+<p>O SQL é escrito numa ordem e calculado em outra. Esta consulta pergunta quais as duas cidades que mais compraram em março, entre as que passaram de R$&nbsp;30&nbsp;mil:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  c.cidade,
+  sum(p.valor) <span class="k">AS</span> vendido
+<span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+<span class="k">JOIN</span> erp_clientes <span class="k">AS</span> c
+  <span class="k">USING</span> (cliente_id)
+<span class="k">WHERE</span> p.situacao = 'faturado'
+  <span class="k">AND</span> p.feito_em &gt;= '2025-03-01'
+  <span class="k">AND</span> p.feito_em &lt; '2025-04-01'
+<span class="k">GROUP</span> <span class="k">BY</span> c.cidade
+<span class="k">HAVING</span> sum(p.valor) &gt; 30000
+<span class="k">ORDER</span> <span class="k">BY</span> vendido <span class="k">DESC</span>
+<span class="k">LIMIT</span> 2;</pre>
+
+<figure class="fig quadros" aria-label="A consulta passo a passo, com o número de linhas depois de cada etapa">
+<div class="palco">
+<div><p class="raia">1. FROM e JOIN</p>
+<div class="fluxo"><div class="caixa"><b>Pedidos</b>2.822&nbsp;linhas</div><div class="caixa verde" data-passo="junta"><b>Pedidos com cidade</b>2.822&nbsp;linhas</div></div>
+
+<p>Cada pedido encontrou o seu cliente. O número de linhas não mudou, e isso já é uma conferência.</p></div>
+<div><p class="raia">2. WHERE</p>
+<div class="fluxo"><div class="caixa"><b>Pedidos com cidade</b>2.822&nbsp;linhas</div><div class="caixa verde" data-passo="filtra"><b>Faturados de março</b>225&nbsp;linhas</div></div>
+
+<p>O filtro olha uma linha por vez. A soma ainda não existe, por isso <code>WHERE sum(valor) &gt; 30000</code> dá erro.</p></div>
+<div><p class="raia">3. GROUP BY</p>
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Vendido</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>77.075,43</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>50.808,83</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>32.867,19</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>17.879,58</td></tr>
+<tr><td><strong>São Brás da Serra</strong></td><td>9.315,13</td></tr>
+</table></div>
+<p>De 225&nbsp;linhas para 5. O pedido deixou de existir, e só restam cidades.</p></div>
+<div><p class="raia">4. HAVING</p>
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Vendido</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>77.075,43</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>50.808,83</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>32.867,19</td></tr>
+</table></div>
+<p>Este filtro olha os grupos. Duas cidades saíram.</p></div>
+<div><p class="raia">5. SELECT, ORDER BY e LIMIT</p>
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Vendido</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>77.075,43</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>50.808,83</td></tr>
+</table></div>
+<p>Só agora as colunas ganham nome, as linhas são ordenadas e o corte é feito.</p></div>
+</div>
+<figcaption>Vendas da região Serra pela data do pedido, em reais.</figcaption>
+</figure>
+
+<p>A ordem completa é: <code>FROM</code> e <code>JOIN</code>, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, <code>SELECT</code> com as funções de janela, <code>DISTINCT</code>, <code>ORDER BY</code> e <code>LIMIT</code>. Três dúvidas frequentes se resolvem com ela:</p>
+<ul>
+<li><strong>O apelido não funciona no <code>WHERE</code>.</strong> O nome <code>vendido</code> só nasce no <code>SELECT</code>, depois do filtro. No <code>ORDER BY</code> ele já existe. Alguns bancos abrem exceções.</li>
+<li><strong>Não dá para filtrar uma função de janela no <code>WHERE</code>.</strong> Ela é calculada depois. É preciso uma <a href="ctes/">consulta por fora</a> ou a cláusula <code>QUALIFY</code>, onde existir.</li>
+<li><strong>O <code>LIMIT</code> não economiza leitura.</strong> Ele corta no fim. Para somar por cidade, o banco leu tudo o que o <code>WHERE</code> deixou passar.</li>
+</ul>
+<p>Essa é a ordem do <strong>significado</strong>. Por dentro, o banco pode fazer outra coisa, como filtrar antes de juntar, desde que o resultado seja o mesmo. Quem escolhe esse caminho é o <a href="../internos-de-bancos/otimizador/">otimizador</a>.</p>
+<h2 id="linhas">O que cada operação faz com as linhas</h2>
+<p>Antes de escrever, diga o que uma linha do resultado representa: um pedido, um item, uma cidade por mês. Esse é o <strong>grão</strong>, e cada operação pode mudá-lo:</p>
+<div class="tw"><table>
+<tr><th>Operação</th><th>Linhas que saem</th><th>O que vigiar</th></tr>
+<tr><td><code>WHERE</code></td><td>As mesmas ou menos</td><td>Condição com nulo descarta sem avisar</td></tr>
+<tr><td><code>JOIN</code></td><td>Menos, iguais ou mais</td><td>Chave repetida multiplica</td></tr>
+<tr><td><code>GROUP BY</code></td><td>Uma por grupo</td><td>O detalhe desaparece</td></tr>
+<tr><td><strong>Função de janela</strong></td><td>As mesmas</td><td>O quadro padrão do acumulado</td></tr>
+<tr><td><strong>Abrir uma lista</strong></td><td>Uma por elemento</td><td>O valor do pai se repete</td></tr>
+<tr><td><code>UNION ALL</code></td><td>A soma das duas</td><td><code>UNION</code> sozinho apaga repetidas</td></tr>
+<tr><td><code>DISTINCT</code></td><td>Uma por combinação</td><td>Pode esconder uma junção errada</td></tr>
+</table></div>
+<p>O último item merece desconfiança. Quando alguém põe um <code>DISTINCT</code> "porque estava vindo repetido", a causa da repetição continua lá.</p>
+<h2 id="caminho">Os oito assuntos</h2>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>A pergunta que ele responde</th></tr>
+<tr><td><strong><a href="juncoes/">Junções e granularidade</a></strong></td><td>Como combinar tabelas sem duplicar nem perder linhas?</td></tr>
+<tr><td><strong><a href="agregacoes/">Agregações</a></strong></td><td>Como resumir em vários níveis, e o que não se soma de novo?</td></tr>
+<tr><td><strong><a href="funcoes-de-janela/">Funções de janela</a></strong></td><td>Como comparar uma linha com as vizinhas?</td></tr>
+<tr><td><strong><a href="ctes/">CTEs e subconsultas</a></strong></td><td>Como escrever uma consulta grande que outra pessoa entende?</td></tr>
+<tr><td><strong><a href="nulos-e-tipos/">Nulos e tipos</a></strong></td><td>O que muda o resultado sem dar erro?</td></tr>
+<tr><td><strong><a href="datas-e-fusos/">Datas e fusos horários</a></strong></td><td>Em que dia isso aconteceu?</td></tr>
+<tr><td><strong><a href="merge/">Inserir, atualizar e MERGE</a></strong></td><td>Como gravar numa tabela que já tem dados?</td></tr>
+<tr><td><strong><a href="json/">JSON e listas</a></strong></td><td>Como consultar o que não veio em colunas?</td></tr>
+</table></div>
+<p>Comece por Junções. A ideia de grão aparece em todas as outras. Se você já escreve consultas com frequência e quer achar os próprios erros, vá direto para Nulos e tipos. Para quem vai montar cargas, Inserir, atualizar e MERGE é a que mais se aproxima do dia a dia de <a href="../transformacao/">Transformação</a> e <a href="../orquestracao/">Orquestração</a>.</p>
+<p>O tema não cobre criação de tabelas, índices nem ajuste fino. Isso está em <a href="../internos-de-bancos/">Internos de bancos</a> e em <a href="../desempenho-e-custo/">Desempenho e custo</a>.</p>
+<h2 id="dialetos">O que muda de um banco para outro</h2>
+<p>SQL é um padrão internacional, a norma ISO 9075, cuja edição mais recente é de 2023. A documentação do PostgreSQL informa que ele atende a pelo menos 170 dos 177 itens obrigatórios do núcleo e que nenhum banco declara atender a todos. Na prática, a base é igual em toda parte, e as bordas mudam:</p>
+<div class="tw"><table>
+<tr><th>Expressão</th><th>SQLite</th><th>PostgreSQL</th><th>DuckDB</th></tr>
+<tr><td><code>7 / 2</code></td><td>3</td><td>3</td><td>3,5</td></tr>
+<tr><td><code>1 / 0</code></td><td>nulo</td><td>erro</td><td>infinito</td></tr>
+<tr><td><strong>31/01 mais um mês</strong></td><td>3 de março</td><td>28 de fevereiro</td><td>28 de fevereiro</td></tr>
+<tr><td><strong>Texto em coluna de número</strong></td><td>aceita</td><td>erro</td><td>erro</td></tr>
+</table></div>
+<p>As aulas usam três bancos. O <strong>SQLite</strong> roda em qualquer computador e abre o arquivo da Aurora. O <strong>DuckDB</strong> é feito para análise e tem quase tudo o que um warehouse oferece. O <strong>PostgreSQL</strong> serve de referência, por seguir o padrão de perto. Quando BigQuery, Snowflake, Databricks ou SQL Server fazem diferente, o texto avisa.</p>
+<p>Para acompanhar, baixe o <a href="../../aurora/#banco">banco da Aurora</a> e abra com <code>sqlite3 aurora.db</code>, com o DB Browser for SQLite ou com o DuckDB. As consultas das aulas foram feitas para rodar nele.</p>
+<h2 id="conferir">Cinco conferências antes de entregar</h2>
+
+<div class="etapa"><h3><ol>
+<li>Contar antes e depois</li>
+</ol></h3>
+<p>Quantas linhas a tabela tinha, e quantas sobraram depois da junção e do filtro? Se 2.822 pedidos viraram 10.530&nbsp;linhas, a soma do pedido não vale mais.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Procurar chave repetida</li>
+</ol></h3>
+<p><code>GROUP BY chave HAVING count(*) &gt; 1</code> deve voltar vazio. Faça isso em cada tabela que você imagina ter uma linha por chave.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>Contar os nulos</li>
+</ol></h3>
+<p><code>count(*) - count(coluna)</code> em toda coluna usada em filtro, junção ou soma.</p></div>
+
+<div class="etapa"><h3><ol start="4">
+<li>Comparar com um total conhecido</li>
+</ol></h3>
+<p>A soma das cidades tem de bater com o total do mês calculado sem junção. Um relatório antigo ou o extrato de alguém de fora também servem.</p></div>
+
+<div class="etapa"><h3><ol start="5">
+<li>Refazer um caso à mão</li>
+</ol></h3>
+<p>Escolha um cliente e some as notas dele na calculadora. Dez minutos bastam, e é a conferência que mais acha erro de regra.</p></div>
+
+<div class="nota"><b>Ferramentas que escrevem SQL a partir de uma frase dispensam este tema?</b> Elas acertam a sintaxe e aceleram muito o trabalho. A pergunta que elas não respondem sozinhas é se cada pedido aparece uma vez nesta tabela, porque isso depende de como a empresa grava os dados. As cinco conferências valem para uma consulta escrita por você, por um colega ou por uma máquina. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: "quanto vendemos em março?"</h2>
+<p>Otávio, da diretoria financeira, pede as vendas de março por cidade. A consulta está pronta lá em cima, sem o <code>HAVING</code> e o <code>LIMIT</code>. Antes de enviar, há uma pergunta: março de quê?</p>
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Pela data do pedido</th><th>Pela data da nota</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>77.075,43</td><td>72.860,62</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>50.808,83</td><td>48.539,29</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>32.867,19</td><td>32.775,82</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>17.879,58</td><td>16.533,16</td></tr>
+<tr><td><strong>São Brás da Serra</strong></td><td>9.315,13</td><td>8.608,35</td></tr>
+<tr><td><strong>Total</strong></td><td>187.946,16</td><td>179.317,24</td></tr>
+</table></div>
+<p>As duas colunas estão certas. A primeira conta quando o cliente pediu, a segunda, quando a nota saiu. <a href="../../aurora/#faturamento">É a briga antiga</a> entre o comercial e o financeiro, e ainda faltam as devoluções, que Otávio desconta e Renato, do comercial, não.</p>
+<p>A escolha para esta entrega: mandar a coluna da <strong>nota</strong>, porque o pedido veio do financeiro, com uma frase dizendo qual data foi usada e quanto dá pela outra. O total foi conferido contra a tabela de notas, sem junção, e bate em R$&nbsp;179.317,24.</p>
+<p>Isso custa uma frase a mais e uma conversa. Mandar só o número é mais rápido, e a diferença de R$&nbsp;8.628,92 apareceria na próxima reunião, sem explicação, na mão de outra pessoa. O passo seguinte é transformar essa consulta em algo que todos usem, assunto de <a href="ctes/#aurora">CTEs e subconsultas</a> e de <a href="../transformacao/">Transformação</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma consulta pode rodar sem erro e responder errado. O banco confere a sintaxe, e a lógica é com você.</li>
+<li>A ordem de cálculo é <code>FROM</code>, <code>WHERE</code>, <code>GROUP BY</code>, <code>HAVING</code>, <code>SELECT</code>, <code>ORDER BY</code> e <code>LIMIT</code>.</li>
+<li>Diga o grão do resultado antes de escrever e vigie as operações que o mudam.</li>
+<li>A base do SQL é igual em todo banco. Divisão, datas, nulos e gravação mudam.</li>
+<li>Conte linhas, procure chaves repetidas, conte nulos, compare totais e refaça um caso à mão.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Por que <code>WHERE sum(valor) &gt; 30000</code> dá erro?</legend>
+<label><input type="radio" name="e1"><span>Porque <code>sum</code> só aceita colunas inteiras</span><small><code>sum</code> aceita decimais. O problema está no lugar em que ela aparece.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Porque o <code>WHERE</code> é aplicado antes de os grupos existirem</span><small>Para filtrar pelo resultado do grupo, use <code>HAVING</code>, que vem depois do <code>GROUP BY</code>.</small></label>
+<label><input type="radio" name="e1"><span>Porque falta um <code>GROUP BY</code> antes do <code>WHERE</code></span><small>O <code>GROUP BY</code> é escrito depois do <code>WHERE</code>, e mover a cláusula não resolve.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma junção de 2.822 pedidos com o cadastro de clientes devolveu 2.910&nbsp;linhas. O que isso indica?</legend>
+<label><input type="radio" name="e2"><span>Que 88 clientes não têm pedido</span><small>Clientes sem pedido só apareceriam num <code>RIGHT</code> ou <code>FULL JOIN</code>, e com os dados do pedido vazios.</small></label>
+<label><input type="radio" name="e2"><span>Que a junção está certa, porque juntar aumenta as linhas</span><small>Aumenta quando há mais de um par. Aqui cada pedido deveria ter um cliente só.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Que alguma chave aparece mais de uma vez no cadastro</span><small>Os pedidos desses clientes foram repetidos, e qualquer soma do pedido vai sair maior.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Você encontra um <code>SELECT DISTINCT</code> no meio de uma consulta antiga, sem comentário. Qual é a melhor atitude?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Tirar o <code>DISTINCT</code> numa cópia e ver que linhas se repetem e por quê</span><small>Ele pode ser necessário ou pode estar escondendo uma junção errada. Só dá para saber olhando.</small></label>
+<label><input type="radio" name="e3"><span>Deixar, porque ele não faz mal a nenhuma consulta</span><small>Pode juntar duas vendas iguais de verdade, e custa tempo.</small></label>
+<label><input type="radio" name="e3"><span>Apagar, porque <code>DISTINCT</code> é sempre erro</span><small>Às vezes a pergunta é mesmo "quais valores existem", e ele é a resposta certa.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Prever antes de rodar.</strong> No <a href="../../aurora/#banco">banco da Aurora</a>, você vai juntar <code>erp_pedidos</code> com <code>erp_notas_fiscais</code> por <code>pedido_id</code>, com <code>LEFT JOIN</code>, sem filtro. Antes de rodar, escreva quantas linhas espera: 2.822, menos ou mais? Depois rode e explique a diferença.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> linhas,
+  count(<span class="k">DISTINCT</span> p.pedido_id)
+    <span class="k">AS</span> pedidos,
+  sum(n.nota_id <span class="k">IS</span> <span class="k">NULL</span>) <span class="k">AS</span> sem_nota
+<span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+<span class="k">LEFT</span> <span class="k">JOIN</span> erp_notas_fiscais <span class="k">AS</span> n
+  <span class="k">USING</span> (pedido_id);</pre>
+
+<p>São 2.994&nbsp;linhas para 2.822 pedidos. Os 94 pedidos sem nota continuam no resultado, com uma linha cada, por causa do <code>LEFT JOIN</code>. As 172&nbsp;linhas a mais vêm dos pedidos com duas ou três notas: uma nota cancelada e refeita, ou uma entrega dividida.</p>
+<p>Quem esperava 2.822 supôs uma nota por pedido. Quem esperava menos esqueceu que o <code>LEFT JOIN</code> mantém os sem par. Escrever a previsão antes é o que faz a diferença aparecer.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que relatório do seu trabalho ninguém confere há mais de um ano?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escolha um número dele e refaça à mão, a partir da origem. Se bater, você ganhou uma garantia por meia hora de trabalho. Se não bater, é melhor saber por você do que por um cliente.</p></details></li>
+<li>Quando duas áreas chegam a números diferentes, qual é a primeira coisa a comparar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O filtro e a data, antes do código. Na maioria das vezes, as duas consultas estão certas e respondem a perguntas diferentes. Peça que cada área escreva em uma frase o que o número dela conta.</p></details></li>
+<li>O que faria você confiar numa consulta que não escreveu?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Saber o grão de cada passo, ver os totais conferidos e achar um teste que rode sozinho. Se nada disso existir, comece pelas cinco conferências desta página.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-sql-3rd/9781492057604/"><em>Learning SQL</em></a>, de Alan Beaulieu (3ª ed., O'Reilly, 2020), do básico às funções de janela. É a referência principal do tema.</li>
+<li><span class="tp">Livro</span><em>Database System Concepts</em>, de Silberschatz, Korth e Sudarshan (7ª ed.), capítulos 3 a 5, com a <a href="https://www.db-book.com/slides-dir/PDF-dir/ch5.pdf">apresentação do capítulo 5</a> aberta na página dos autores.</li>
+<li><span class="tp">Documentação</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/sql-select.html"><code>SELECT</code></a>, com a ordem de processamento, e <a href="https://www.postgresql.org/docs/current/features.html">conformidade com o padrão</a>.</li>
+<li><span class="tp">Site</span><a href="https://modern-sql.com/">Modern SQL</a>, de Markus Winand, que mostra o que cada banco aceita do padrão.</li>
+<li><span class="tp">Prática</span><a href="https://sqlbolt.com/">SQLBolt</a>, para rever o básico no navegador, e <a href="https://pgexercises.com/">PostgreSQL Exercises</a>, com questões e respostas comentadas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Todos os números foram calculados por este site no banco da Aurora, com SQLite 3.55 e DuckDB 2.0.1. A lista de conferências e o roteiro da última seção também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

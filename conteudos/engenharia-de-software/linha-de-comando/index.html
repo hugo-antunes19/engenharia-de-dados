@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Terminal e scripts</title>
+<meta name="description" content="Como olhar, contar e conferir arquivos no terminal, ligar um comando no outro, guardar isso num script que falha direito e saber a hora de trocar por Python.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#perguntas">Três perguntas</a></li>
+    <li><a href="#comando">Como um comando funciona</a></li>
+    <li><a href="#olhar">Olhar um arquivo</a></li>
+    <li><a href="#somar">Contar e somar</a></li>
+    <li><a href="#script">Do comando ao script</a></li>
+    <li><a href="#servidor">No servidor</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · terminal</div>
+<h1>Terminal e scripts</h1>
+<p class="lead">Chegaram 52 arquivos numa pasta. Eles têm todos o mesmo formato? Quantas linhas somam? Abrir um por um levaria a tarde. Com três linhas digitadas no terminal, a resposta sai em um segundo. Esta aula mostra os comandos que respondem a perguntas assim e como transformar uma sequência deles num programa de confiança.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="perguntas">Três perguntas em três linhas</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, recebe <a href="../../../aurora/#frete">um arquivo de frete por semana</a>. Na pasta <code>frete</code>, quantos são?</p>
+<pre class="trace">ls frete | wc -l</pre>
+
+<p>A resposta é 52. E quantos cabeçalhos diferentes existem?</p>
+<pre class="trace">head -qn 1 frete/*.csv | sort | uniq -c</pre>
+
+<pre class="trace">14 nf;cidade;peso_kg;entregue_em;vl_frete
+25 nota,cidade,entregue_em,valor_frete
+13 nota;cidade;entregue_em;vl_frete</pre>
+
+<p>São três formatos. Quem fosse escrever o programa de leitura olhando só o primeiro arquivo teria 27 surpresas. Falta saber quantas entregas há, sem contar os cabeçalhos:</p>
+<pre class="trace">tail -qn +2 frete/*.csv | wc -l</pre>
+
+<p>São 591. Nenhum programa foi escrito, e já se sabe o tamanho e a forma do problema.</p>
+<p>O <strong>terminal</strong> é a janela em que você digita comandos, e o <strong>shell</strong> é o programa que os interpreta. O mais comum em servidores Linux é o Bash. O macOS já vem com um parecido, o zsh. No Windows, o WSL instala um Linux ao lado do sistema.</p>
+<h2 id="comando">Como um comando funciona</h2>
+<p>Quase todo comando tem três partes: o programa, as <strong>opções</strong>, que começam com hífen, e sobre o que ele age. Em <code>head -n 1 frete/<wbr>2025-01-10.<wbr>csv</code>, o programa <code>head</code> mostra o começo de um arquivo, e <code>-n 1</code> pede uma linha só.</p>
+<p>O asterisco é trocado pelo shell antes de o programa começar. <code>frete/*.csv</code> vira a lista dos 52 nomes. Por isso <code>rm *.csv</code> apaga tudo sem perguntar: ponha <code>ls</code> no lugar de <code>rm</code> primeiro, veja a lista e só então troque.</p>
+<p>Cada programa tem uma entrada e duas saídas, uma para o resultado e outra para mensagens de erro. A barra vertical, o <strong>pipe</strong> (cano), liga a saída de um na entrada do seguinte:</p>
+<figure class="fig" aria-label="As linhas passam por head, sort e uniq até virar uma contagem">
+<div class="fluxo"><div class="caixa"><b>head</b>52 cabeçalhos</div><div class="caixa" data-passo="linhas"><b>sort</b>iguais ficam juntos</div><div class="caixa verde" data-passo="em ordem"><b>uniq -c</b>conta os repetidos</div></div>
+<figcaption>O <code>uniq</code> só compara com a linha de cima. Por isso o <code>sort</code> vem antes.</figcaption>
+</figure>
+
+<p>Esses programas fazem uma coisa só e conversam por texto. As linhas vão passando, sem que o arquivo inteiro precise caber na memória, como no laço da aula <a href="../python-para-dados/">Python para dados</a>. Dá para contar um arquivo de 100&nbsp;GB num notebook.</p>
+<h3>Teclas que poupam tempo</h3>
+<ul>
+<li><strong>Tab</strong> completa nomes de arquivos e comandos. Além de rápido, evita erro de digitação.</li>
+<li><strong>Ctrl+R</strong> procura nos comandos já digitados. Escreva um pedaço, e ele traz a linha inteira.</li>
+<li><strong>Ctrl+C</strong> interrompe o que está rodando.</li>
+<li><strong><code>man head</code></strong> abre o manual do comando, e <code>head --help</code> mostra um resumo.</li>
+</ul>
+<p>O manual responde o que a memória não guarda. Ninguém sabe de cor todas as opções do <code>sort</code>.</p>
+<h2 id="olhar">Olhar antes de carregar</h2>
+<p>Um editor de texto trava com um arquivo de 2&nbsp;GB, e uma planilha aceita pouco mais de um milhão de linhas. Estes comandos não têm esse limite:</p>
+<div class="tw"><table>
+<tr><th>Para saber</th><th>Comando</th></tr>
+<tr><td><strong>Que arquivos existem, com tamanho e data</strong></td><td><code>ls -lh pasta</code></td></tr>
+<tr><td><strong>Como ele começa</strong></td><td><code>head arquivo</code></td></tr>
+<tr><td><strong>Como termina, para ver se veio inteiro</strong></td><td><code>tail arquivo</code></td></tr>
+<tr><td><strong>Quantas linhas tem</strong></td><td><code>wc -l arquivo</code></td></tr>
+<tr><td><strong>O conteúdo, página por página</strong></td><td><code>less arquivo</code></td></tr>
+<tr><td><strong>Em que linhas aparece uma palavra</strong></td><td><code>grep -n palavra arquivo</code></td></tr>
+<tr><td><strong>Os valores de uma coluna</strong></td><td><code>cut -d, -f7 arquivo</code></td></tr>
+<tr><td><strong>O que mudou de um para outro</strong></td><td><code>diff antigo novo</code></td></tr>
+</table></div>
+<p>No <code>less</code>, a barra de espaço avança, a <code>/</code> procura e o <code>q</code> sai.</p>
+<p>O <code>tail</code> merece ser um hábito. Um arquivo cortado no meio da transferência tem o começo perfeito, e a última linha termina no meio de um número.</p>
+<p><code>wc -l</code> conta quebras de linha. Dá um número diferente do de registros se houver cabeçalho, linha em branco no fim ou um texto com quebra dentro de aspas. Use para conferir a ordem de grandeza, e a contagem do programa para fechar.</p>
+<h3>Arquivos compactados e pastas inteiras</h3>
+<p>Arquivo de dados costuma chegar compactado, com final <code>.gz</code>. Não é preciso descompactar para espiar. O <code>zcat</code> entrega o conteúdo ao cano. No macOS, use <code>gzcat</code> no lugar dele:</p>
+<pre class="trace">zcat erp_itens_pedido.csv.gz | head -n 2
+zcat erp_itens_pedido.csv.gz | wc -l</pre>
+
+<p>São 10.531&nbsp;linhas, com o cabeçalho, sem gravar nada no disco. O arquivo compactado tem 62&nbsp;mil bytes, e o original, 272&nbsp;mil.</p>
+<p>O <code>grep</code> também procura numa pasta inteira, com <code>-r</code>. Antes de mudar o nome de uma coluna, veja quem a usa:</p>
+<pre class="trace">grep -rl valor_frete .</pre>
+
+<pre class="trace">./sql/frete_por_cidade.sql
+./cargas/frete.py</pre>
+
+<p>O <code>-l</code> pede só os nomes dos arquivos. Com <code>-n</code> no lugar dele, aparecem as linhas. É a versão mais simples de saber quem depende de quê. Só enxerga o que está no repositório. O painel que lê a coluna direto do banco não aparece, e para ele existe a <a href="../../governanca/#linhagem">Linhagem</a>.</p>
+<h2 id="somar">Filtrar, contar e somar</h2>
+<p>O arquivo <code>cargas.csv</code> tem uma linha para cada noite de 2025. Quantas falharam?</p>
+<pre class="trace">grep -c falhou cargas.csv</pre>
+
+<p>São 54. A sétima coluna diz quem percebeu a falha. Para contar por pessoa:</p>
+<pre class="trace">grep falhou cargas.csv \
+  | cut -d, -f7 \
+  | sort | uniq -c | sort -rn</pre>
+
+<pre class="trace">23 Otávio
+13 Sônia
+11 Nelson
+ 7 Renato</pre>
+
+<p>Leia da esquerda para a direita: filtre as falhas, fique com a coluna 7, junte os iguais, conte e ordene do maior para o menor. A combinação <code>sort | uniq -c | sort -rn</code> é o <code>GROUP BY</code> com <code>ORDER BY</code> do terminal, e serve para quase tudo.</p>
+<p>Para somar, entra o <code>awk</code>, que trata cada linha como uma lista de campos, <code>$1</code>, <code>$2</code> e assim por diante. O faturamento de março, com as notas emitidas:</p>
+<pre class="trace">awk -F, '
+  $4 == "emitida" &amp;&amp; $3 ~ /^2025-03/ {
+    s += $5
+  }
+  END { printf "%.2f\n", s }
+' erp_notas_fiscais.csv</pre>
+
+<p>Sai <code>179317.24</code>, o mesmo que a consulta em SQL dá no banco. A estrutura é "condição e, entre chaves, o que fazer". O bloco <code>END</code> roda depois da última linha.</p>
+<h3>Onde isso engana</h3>
+<p><code>cut</code> e <code>awk</code> cortam em cada vírgula, sem saber de aspas. Um CSV aceita vírgula <strong>dentro</strong> de um campo entre aspas, e aí a conta sai errada sem aviso. No arquivo de pedidos da loja online, a coluna de itens tem um texto em JSON cheio de vírgulas:</p>
+<pre class="trace">awk -F, '{ print NF }' \
+  loja_pedidos.csv | sort -n | uniq -c</pre>
+
+<p>O <code>NF</code> é o número de campos de cada linha. O cabeçalho tem 6, e as outras têm 9, 12, 15 ou mais. Quando essa conferência der mais de um resultado, largue o <code>cut</code> e use uma ferramenta que entenda CSV. O DuckDB, por exemplo, também roda no terminal e aceita SQL direto sobre o arquivo.</p>
+<h2 id="script">Do comando ao script</h2>
+<p>Se você digitou a mesma sequência três vezes, guarde-a num arquivo. Este confere se todos os arquivos de uma pasta têm o cabeçalho esperado:</p>
+<pre class="trace"><span class="c">#!/usr/bin/env bash</span>
+set -euo pipefail
+
+pasta="$1"
+esperado="nf;cidade;peso_kg;"
+esperado+="entregue_em;vl_frete"
+ruins=0
+
+for arq in "$pasta"/*.csv; do
+  topo=$(head -n 1 "$arq")
+  if [ "$topo" != "$esperado" ]; then
+    echo "$arq: cabeçalho $topo" &gt;&amp;2
+    ruins=$((ruins + 1))
+  fi
+done
+
+echo "$ruins arquivos fora do padrão"
+[ "$ruins" -eq 0 ]</pre>
+
+<p>Quem conhece Python reconhece a estrutura. A escrita é que muda:</p>
+<div class="tw"><table>
+<tr><th>No script</th><th>O que faz</th></tr>
+<tr><td><code>"$1"</code></td><td>O primeiro valor escrito depois do nome do script</td></tr>
+<tr><td><code>$(comando)</code></td><td>A saída do comando, para guardar numa variável</td></tr>
+<tr><td><code>$((x + 1))</code></td><td>Uma conta com números inteiros</td></tr>
+<tr><td><code>[ "$a" != "$b" ]</code></td><td>Uma comparação de textos</td></tr>
+<tr><td><code>&gt;&amp;2</code></td><td>Manda a mensagem para a saída de erro</td></tr>
+</table></div>
+<p>Para rodar, dê permissão uma vez com <code>chmod +x confere.sh</code> e chame <code>./confere.sh frete</code>.</p>
+<p>A primeira linha do arquivo diz qual programa o interpreta. A última é uma comparação: se for falsa, o script termina com código de saída 1, e quem o chamou sabe que algo não passou.</p>
+<p>A segunda linha é a que mais evita acidente. Por padrão, o Bash ignora erros e segue para o próximo comando. Compare:</p>
+<figure class="fig quadros" aria-label="O mesmo erro, com e sem proteção">
+<div class="palco">
+<div><p class="raia">1. Sem proteção</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>cat nao_existe.csv</b>o arquivo não está lá</div><div class="caixa"><b>wc -l</b>conta zero linhas</div><div class="caixa ambar"><b>Saída 0</b>sucesso, segundo o Bash</div></div>
+
+<p>O resultado de um cano é o do <strong>último</strong> comando. O <code>wc</code> contou zero linhas com sucesso, e o script segue com o zero.</p></div>
+<div><p class="raia">2. Com set -euo pipefail</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>cat nao_existe.csv</b>o arquivo não está lá</div><div class="caixa"><b>wc -l</b>conta zero linhas</div><div class="caixa destaque"><b>Saída 1</b>o script para aqui</div></div>
+
+<p>O <code>pipefail</code> faz valer a falha de qualquer comando do cano, e o <code>-e</code> encerra o script.</p></div>
+</div>
+<figcaption>O <code>-u</code> completa: usar uma variável que não existe vira erro, em vez de texto vazio.</figcaption>
+</figure>
+
+<p>O <code>-u</code> parece excesso de zelo até você ler <code>rm -rf "$pasta/"*</code> e imaginar a variável vazia.</p>
+<p>As <strong>aspas</strong> em volta de <code>"$arq"</code> também são de lei. Sem elas, um arquivo chamado <code>frete julho.csv</code> vira dois nomes.</p>
+<h3>Guardar a saída</h3>
+<p>O sinal <code>&gt;</code> grava a saída num arquivo, e <code>&gt;&gt;</code> acrescenta no fim. O erro vai por outro caminho, e <code>2&gt;&amp;1</code> junta os dois:</p>
+<pre class="trace">./confere.sh frete &gt;&gt; confere.log 2&gt;&amp;1</pre>
+
+<p>Cuidado com o <code>&gt;</code>: ele <strong>esvazia o arquivo antes</strong> de o comando começar. Escrever <code>sort lista.<wbr>csv &gt; lista.<wbr>csv</code> deixa a lista vazia, e não ordenada. Grave com outro nome e renomeie depois.</p>
+<h2 id="servidor">Rodar em outro lugar, sem você</h2>
+<p>Um script que funciona no seu terminal falha no servidor por três motivos conhecidos:</p>
+<ul>
+<li><strong>O diretório é outro.</strong> O caminho <code>frete/</code> depende de onde você está. Receba a pasta como parâmetro ou use caminhos completos.</li>
+<li><strong>As variáveis de ambiente são outras.</strong> <code>PATH</code> é a lista de pastas em que o shell procura programas, e o que você ajustou na sua máquina não existe lá.</li>
+<li><strong>Ninguém está olhando.</strong> O que ia para a tela precisa ir para algum lugar.</li>
+</ul>
+<p>O agendador mais antigo dos sistemas Unix, o <strong>cron</strong>, junta os três. Cada linha da tabela dele tem cinco campos de tempo e um comando:</p>
+<pre class="trace">0 8 * * 5  /app/confere.sh /dados/frete</pre>
+
+<p>Minuto 0, hora 8, qualquer dia do mês, qualquer mês, sexta-feira. O cron roda com um ambiente mínimo: em sistemas Debian, o <code>PATH</code> padrão é só <code>/usr/bin:/bin</code>. "Funciona quando eu rodo, e não funciona no cron" quase sempre é isso.</p>
+<p>O cron serve para uma tarefa solta. Quando uma precisa esperar a outra, é hora de um orquestrador, assunto de <a href="../../orquestracao/#agendamento">Agendamento</a>.</p>
+<h2 id="aurora">Na Aurora: a conferência da sexta-feira</h2>
+<p>O programa que carrega o frete recusa um arquivo de formato desconhecido, mas só na hora da carga. Para Tânia, da logística, é melhor saber antes, quando ainda dá para falar com a transportadora no mesmo dia.</p>
+<p>O script da seção anterior resolve com dezoito linhas. Ele roda assim que o arquivo chega, e a saída de erro diz qual é o problema. Neste teste, trocamos o cabeçalho de um arquivo por um inventado:</p>
+<pre class="trace">2026-01-02.csv: cabeçalho
+nf;cidade;peso;data_entrega;frete
+1 arquivos fora do padrão</pre>
+
+<p>Daria para fazer mais no mesmo script: conferir datas, somar valores, comparar com a semana anterior. A decisão é parar aqui. O guia de shell do Google recomenda trocar de linguagem quando o script passa de cem linhas ou tem uma lógica que não é direta, e conferir data em Bash já é o começo disso. Essas verificações ficam no programa em Python, com testes.</p>
+<p>O que se perde é ter duas peças que conhecem o cabeçalho. Quando o formato mudar de novo, será preciso mexer no script e no <code>LAYOUTS</code> da carga. Para não esquecer, o LEIAME de uma cita a outra. Uma alternativa sem repetição seria dar ao programa em Python uma opção <code>--so-conferir</code>, e o script de Bash deixaria de existir. É provavelmente o próximo passo.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li><code>head</code>, <code>tail</code>, <code>wc</code>, <code>grep</code>, <code>cut</code>, <code>sort</code> e <code>uniq</code> respondem quase tudo o que se pergunta de um arquivo novo.</li>
+<li>O pipe liga um programa ao seguinte, linha por linha, sem encher a memória.</li>
+<li><code>cut</code> e <code>awk</code> não entendem aspas. Conte os campos antes de confiar.</li>
+<li>Todo script começa com <code>set -euo pipefail</code>, usa aspas nas variáveis e termina com o código de saída certo.</li>
+<li>Passou de cem linhas ou começou a ter regra, mude para Python.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Por que <code>sort</code> aparece antes de <code>uniq -c</code>?</legend>
+<label><input type="radio" name="e1"><span>Para o resultado sair do maior para o menor</span><small>Isso é trabalho do segundo <code>sort</code>, com <code>-rn</code>, no fim.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Porque <code>uniq</code> só junta linhas iguais que estejam uma embaixo da outra</span><small>Sem ordenar, o mesmo valor em pontos diferentes do arquivo seria contado várias vezes.</small></label>
+<label><input type="radio" name="e1"><span>Porque <code>uniq</code> não aceita ler de um pipe</span><small>Aceita, e é o uso mais comum.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Num script sem <code>set -o pipefail</code>, a linha <code>extrai.sh | grava.sh</code> roda. O <code>extrai.sh</code> falha no meio. O que o script entende?</legend>
+<label><input type="radio" name="e2"><span>Que falhou, e para</span><small>Só com o <code>pipefail</code> e o <code>-e</code>.</small></label>
+<label><input type="radio" name="e2"><span>Que falhou, e segue avisando</span><small>O Bash não avisa. A mensagem do <code>extrai.sh</code> pode aparecer, mas o resultado do cano é de sucesso.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Que deu certo, se o <code>grava.sh</code> terminou bem</span><small>Vale o código do último comando. O <code>grava.sh</code> gravou o pedaço que recebeu e ficou satisfeito.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Você quer apagar os arquivos temporários com <code>rm dados/*.tmp</code>. Qual é o melhor passo antes?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Rodar <code>ls dados/*.tmp</code> e ler a lista</span><small>O asterisco é trocado do mesmo jeito nos dois comandos. O que o <code>ls</code> mostrar é o que o <code>rm</code> vai apagar, e não há lixeira.</small></label>
+<label><input type="radio" name="e3"><span>Rodar <code>rm</code> com <code>-f</code>, para não travar</span><small>O <code>-f</code> tira as perguntas. É o contrário do que se quer.</small></label>
+<label><input type="radio" name="e3"><span>Fazer uma cópia da pasta inteira</span><small>Protege, e pode ser caro. Ver a lista custa um segundo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. <code>awk -F, '{ print NF }' arquivo.<wbr>csv | sort -n | uniq -c</code> mostrou três números diferentes de campos. O que isso sugere?</legend>
+<label><input type="radio" name="e4"><span>Que o arquivo está corrompido e deve ser recusado</span><small>Pode ser um CSV perfeitamente válido.</small></label>
+<label><input type="radio" name="e4"><span>Que faltam colunas em algumas linhas</span><small>Pode ser, mas é mais comum sobrarem vírgulas.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Que pode haver vírgula dentro de campos entre aspas, e o <code>cut</code> vai errar</span><small>Confira uma das linhas com mais campos. Se for isso, use uma ferramenta que entenda CSV.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um minuto com o arquivo de pedidos.</strong> Baixe <a href="../../../aurora/#banco">aurora-csv.zip</a>. Só com o terminal, responda sobre <code>erp_pedidos.csv</code>: quantos pedidos há, quantos em cada situação e quantos da loja online em março de 2025? Depois confira um dos números com SQL no <code>aurora.db</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">head -n 2 erp_pedidos.csv
+tail -n +2 erp_pedidos.csv | wc -l</pre>
+
+<p>São 2.822 pedidos. O cabeçalho mostra que <code>canal</code> é a coluna 4, <code>feito_em</code>, a 6, e <code>situacao</code>, a 7.</p>
+<pre class="trace">tail -n +2 erp_pedidos.csv \
+  | cut -d, -f7 | sort | uniq -c</pre>
+
+<p>Dá 19 em aberto, 75 cancelados e 2.728 faturados. Para a loja em março:</p>
+<pre class="trace">awk -F, '
+  $4 == "loja online" &amp;&amp;
+  $6 ~ /^2025-03/ { n++ }
+  END { print n }
+' erp_pedidos.csv</pre>
+
+<p>São 48. Em SQL, a mesma pergunta é <code>SELECT count(*) FROM erp_<wbr>pedidos WHERE canal = 'loja online' AND feito_<wbr>em LIKE '2025-03%'</code>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quando chega um arquivo novo no seu trabalho, qual é a primeira coisa que você faz?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se for abrir na planilha, experimente antes <code>head</code>, <code>tail</code> e <code>wc -l</code>. A planilha muda datas e tira zeros da esquerda ao abrir, e você passa a olhar uma versão alterada do dado.</p></details></li>
+<li>Existe algum script antigo que todos rodam e ninguém lê?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Abra e procure três coisas: <code>set -euo pipefail</code>, aspas nas variáveis e senhas. A falta das duas primeiras se corrige em minutos. A terceira pede troca imediata da senha.</p></details></li>
+<li>Que tarefa você repete toda semana clicando?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva os passos como se fosse explicar por telefone. O que for "abrir, filtrar, copiar" provavelmente vira cinco linhas. O que for "olhar e decidir" continua sendo seu.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Curso</span>MIT, <em>Missing Semester</em> (2026): <a href="https://missing.csail.mit.edu/2026/course-shell/">shell</a> e <a href="https://missing.csail.mit.edu/2026/command-line-environment/">ambiente de linha de comando</a>. Grátis, com exercícios.</li>
+<li><span class="tp">Manual</span>GNU Bash: <a href="https://www.gnu.org/software/bash/manual/html_node/Pipelines.html">pipelines</a>, com a regra do código de saída, e <a href="https://www.gnu.org/software/bash/manual/html_node/The-Set-Builtin.html">o comando set</a>.</li>
+<li><span class="tp">Guia</span>Google, <a href="https://google.github.io/styleguide/shellguide.html">guia de estilo de shell</a>, com o limite de cem linhas.</li>
+<li><span class="tp">Manual</span>Debian: <a href="https://manpages.debian.org/testing/cron/crontab.5.en.html">formato da tabela do cron</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os comandos foram executados por este site com Bash 5 em Linux, sobre os arquivos CSV da Aurora. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Engenharia de software</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

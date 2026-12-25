@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Replicação</title>
+<meta name="description" content="Para que serve manter cópias, a diferença entre esperar ou não por elas, quanto se perde quando o banco principal cai e como lidar com o atraso, com testes feitos em dois bancos PostgreSQL e a réplica do ERP da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#para-que">Para que servem</a></li>
+    <li><a href="#lider">Um manda, outros seguem</a></li>
+    <li><a href="#sincrona">Esperar ou não</a></li>
+    <li><a href="#atraso">O atraso no dia a dia</a></li>
+    <li><a href="#troca">Quando o líder cai</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas distribuídos · a mesma linha em mais de um lugar</div>
+<h1>Replicação</h1>
+<p class="lead">O banco principal queimou, e a cópia assumiu em cinco segundos. Alívio, até alguém notar que sete mil pedidos confirmados não estão nela. Esta aula explica como uma cópia acompanha o original, o que se perde quando ela está atrasada e como decidir se vale esperar por ela.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="para-que">Para que servem as cópias</h2>
+<p><strong>Replicar</strong> é manter o mesmo dado em mais de uma máquina, com as mudanças de uma chegando às outras. Cada cópia é uma <strong>réplica</strong>. Três motivos levam a isso, e cada um pede uma coisa diferente dela:</p>
+<div class="tw"><table>
+<tr><th>Motivo</th><th>O que a cópia precisa ter</th><th>O que incomoda se estiver atrasada</th></tr>
+<tr><td><strong>Continuar no ar se uma máquina parar</strong></td><td>Tudo o que foi confirmado</td><td>O que faltar está perdido</td></tr>
+<tr><td><strong>Atender mais leituras</strong></td><td>Resposta rápida</td><td>Alguém vê um valor antigo</td></tr>
+<tr><td><strong>Ficar perto de quem usa</strong></td><td>Presença em outra região</td><td>O mesmo, com atraso maior</td></tr>
+</table></div>
+<p>Uma réplica não substitui a <a href="../../seguranca/#copias-de-seguranca">cópia de segurança</a>. Se alguém apaga a tabela de clientes por engano, a réplica obedece e apaga também, em milissegundos. A cópia de segurança existe para voltar no tempo, e a réplica existe para acompanhar o presente.</p>
+<h2 id="lider">Um manda, os outros seguem</h2>
+<p>O desenho mais comum tem uma máquina que aceita gravações, o <strong>líder</strong> (<em>leader</em>, ou <em>primary</em>), e outras que só repetem o que ele fez, as <strong>seguidoras</strong> (<em>followers</em>, ou <em>standbys</em>). Quem grava fala com o líder. Quem lê pode falar com qualquer uma.</p>
+<figure class="fig" aria-label="As gravações entram no líder, que envia o registro de mudanças às seguidoras">
+<div class="leque" style="--n:2"><div class="caixa verde"><b>Líder</b>grava tudo</div><div class="caixa"><b>Réplica 1</b>relatórios</div><div class="caixa"><b>Réplica 2</b>fica de reserva</div></div>
+<figcaption>O líder manda a lista do que mudou, na ordem em que mudou.</figcaption>
+</figure>
+
+<p>O que viaja é o registro que o banco já mantém para se recuperar de quedas, o WAL (<em>write-ahead log</em>), explicado em <a href="../../internos-de-bancos/recuperacao/">Recuperação e WAL</a>. A seguidora recebe esse registro e aplica as mesmas mudanças, na mesma ordem. Ela não compara tabelas nem relê nada do começo. É por isso que consegue acompanhar de perto: numa carga de 3&nbsp;milhões de linhas, que levou 2,3&nbsp;segundos no líder, a nossa réplica terminou 0,07&nbsp;segundo depois.</p>
+<p>Há duas formas de enviar as mudanças. Na <strong>física</strong>, a seguidora recebe os blocos alterados, e o resultado é uma cópia idêntica, do banco inteiro e na mesma versão do programa. Na <strong>lógica</strong>, ela recebe a mudança de cada linha, e pode ser outra versão, outro banco ou só algumas tabelas. A lógica é a base do <a href="../../ingestao/cdc/">CDC</a>, a técnica de levar mudanças para fora do banco.</p>
+<h3>Como nasce uma réplica</h3>
+<p>Uma réplica nova não pode começar do zero, porque o registro de mudanças só vai até alguns dias atrás. Ela nasce em dois tempos. Primeiro, copia o banco inteiro, enquanto ele continua sendo usado, e anota em que ponto do registro a cópia começou. Depois, pede ao líder tudo o que veio desde aquele ponto e aplica até alcançar o presente.</p>
+<p>É um bom modelo para guardar na cabeça: uma <strong>foto</strong> mais as <strong>mudanças desde a foto</strong>. Ele reaparece na <a href="../../ingestao/completa-e-incremental/">carga completa e incremental</a>, no CDC e na recuperação de um banco que caiu.</p>
+<p>O mesmo caminho serve para a réplica que ficou desligada uma semana. Se o líder ainda guarda as mudanças daquela semana, ela só precisa alcançar. Se já descartou, é preciso uma foto nova. Dá para mandar o líder guardar tudo até a réplica buscar. Aí aparece outro perigo: uma réplica esquecida faz o disco do líder encher.</p>
+<h2 id="sincrona">Esperar ou não esperar</h2>
+<p>Quando o líder pode dizer "gravado" a quem pediu? Há duas respostas.</p>
+<p>Na replicação <strong>assíncrona</strong>, ele confirma assim que grava no próprio disco e envia às seguidoras em seguida. É o padrão do PostgreSQL. Na <strong>síncrona</strong>, ele só confirma depois que pelo menos uma seguidora também gravou.</p>
+<p>A diferença aparece no dia da queda. Montamos dois bancos e pusemos quatro programas gravando pedidos sem parar. No meio, cortamos a comunicação com a réplica por um segundo, derrubamos o líder e promovemos a réplica:</p>
+<div class="tw"><table>
+<tr><th>O que foi medido</th><th>Assíncrona</th><th>Síncrona</th></tr>
+<tr><td><strong>Pedidos confirmados a quem gravava</strong></td><td>14.475</td><td>8.472</td></tr>
+<tr><td><strong>Confirmados durante o segundo sem réplica</strong></td><td>7.224</td><td>Nenhum</td></tr>
+<tr><td><strong>Pedidos na réplica depois da troca</strong></td><td>7.422</td><td>8.476</td></tr>
+<tr><td><strong>Confirmados que sumiram</strong></td><td>7.053</td><td>Nenhum</td></tr>
+</table></div>
+<p>A coluna da esquerda seguiu vendendo durante o corte e perdeu 7.053 pedidos que o cliente viu confirmados. A da direita não perdeu nada, porque parou de vender. Sem a réplica para responder, o líder ficou esperando.</p>
+<p>A última diferença é pequena e importante: a réplica síncrona tem 4 pedidos a mais que o total de confirmações. Eles foram gravados, e a queda veio antes da resposta. Quem pediu recebeu um erro sobre um pedido que existe. Se tentar de novo, terá dois. A aula <a href="../falhas-e-relogios/">Falhas e relógios</a> volta a esse caso.</p>
+<figure class="fig quadros" aria-label="Queda do líder com réplica assíncrona: o que foi confirmado e ainda não tinha viajado se perde">
+<div class="palco">
+<div><p class="raia">1. O líder confirma sozinho</p>
+<div class="fluxo"><div class="caixa"><b>Loja</b>pedido 101</div><div class="caixa verde" data-passo="grava"><b>Líder</b>tem até o 101</div><div class="caixa" data-passo="envia"><b>Réplica</b>tem até o 98</div></div>
+
+<p>A loja recebe "gravado". Três pedidos ainda estão a caminho.</p></div>
+<div><p class="raia">2. O líder para</p>
+<div class="fluxo"><div class="caixa"><b>Loja</b>espera</div><div class="caixa ambar" data-passo="sem resposta"><b>Líder</b>fora do ar</div><div class="caixa" data-passo="parou"><b>Réplica</b>tem até o 98</div></div>
+
+<p>Os pedidos 99, 100 e 101 só existem na máquina que quebrou.</p></div>
+<div><p class="raia">3. A réplica assume</p>
+<div class="fluxo"><div class="caixa"><b>Loja</b>pedido 99</div><div class="caixa verde" data-passo="grava"><b>Novo líder</b>era a réplica</div></div>
+
+<p>O próximo pedido recebe o número 99, que já tinha sido dado a outro cliente.</p></div>
+</div>
+<figcaption>Com a síncrona, o pedido 101 só seria confirmado depois de chegar à réplica.</figcaption>
+</figure>
+
+<p>Esperar custa tempo em cada gravação. No mesmo computador, a confirmação passou de 0,12 para 0,24 milissegundo. Entre dois prédios da mesma região, soma-se a ida e volta da rede, em geral perto de um milissegundo. Entre continentes, passa de cem.</p>
+<p>O meio-termo mais usado é ter duas ou mais seguidoras e esperar por qualquer uma delas. No PostgreSQL, <code>ANY 1 (r1, r2)</code> faz isso. Uma réplica pode parar sem travar as vendas, e nada se perde se o líder cair.</p>
+<h2 id="atraso">O atraso no dia a dia</h2>
+<p>Mesmo sem queda, a réplica assíncrona está sempre um pouco atrás. O tempo entre gravar no líder e aparecer na réplica é o <strong>atraso de replicação</strong> (<em>replication lag</em>). O manual do PostgreSQL diz que ele costuma ficar abaixo de um segundo quando a réplica dá conta do trabalho.</p>
+<p>Um segundo é pouco para um relatório e muito para quem acabou de clicar. Gravamos uma linha no líder e lemos na réplica imediatamente depois, duas mil vezes. Em 1.933 delas a linha ainda não estava lá. O atraso típico era de 0,17 milissegundo, e o programa foi mais rápido que ele.</p>
+<p>É daí que vem a reclamação "salvei e voltou ao valor antigo". Há três saídas:</p>
+<ul>
+<li><strong>Ler do líder o que é seu.</strong> Durante alguns segundos depois de gravar, as leituras daquela pessoa vão ao líder. As dos outros continuam nas réplicas.</li>
+<li><strong>Esperar a réplica alcançar.</strong> Quem grava anota a posição do registro, e a leitura só acontece quando a réplica passou dela.</li>
+<li><strong>Avisar.</strong> Um painel que mostra "dados até 14h32" resolve muita conversa sem mudar o banco.</li>
+</ul>
+<p>O atraso se mede com uma consulta na réplica:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  now()
+  - pg_last_xact_replay_timestamp()
+  <span class="k">AS</span> atraso;</pre>
+
+<p>Ela mostra há quanto tempo foi a última mudança aplicada. De madrugada, sem gravações, o número cresce mesmo com a réplica em dia. Um alerta em cima dela precisa levar isso em conta. O que pode dar errado quando o atraso varia entre réplicas é o assunto de <a href="../consistencia/">Consistência e CAP</a>.</p>
+<h2 id="troca">Quando o líder cai</h2>
+<p>Trocar de líder se chama <strong>failover</strong> (comutação por falha). São três passos: perceber que ele parou, escolher quem assume e avisar todo mundo do novo endereço. Cada um tem a sua armadilha.</p>
+<p>Perceber é difícil porque uma máquina morta e uma lenta parecem iguais de longe. Escolher errado põe no comando uma réplica atrasada. E o antigo líder pode voltar sem saber que foi trocado. No nosso teste, religamos o antigo e gravamos 100 pedidos em cada banco. Os 100 números saíram iguais, para pedidos diferentes. Dois líderes ao mesmo tempo é a situação chamada de <strong>cérebro dividido</strong> (<em>split brain</em>), e juntar os dois históricos depois é trabalho manual.</p>
+<p>O caso público mais conhecido é o do GitHub, em outubro de 2018. Uma manutenção cortou por 43&nbsp;segundos a rede entre dois centros de dados. O sistema automático promoveu líderes do outro lado do país. Quando a rede voltou, cada lado tinha gravações que o outro não tinha. O serviço ficou degradado por 24&nbsp;horas e 11&nbsp;minutos, porque a equipe preferiu acertar os dados a voltar depressa. Depois, mudou a configuração para impedir promoções entre regiões.</p>
+<p>O terceiro passo, avisar todo mundo, é o que mais surpreende na primeira troca. O painel, a carga da madrugada e a planilha ligada ao banco têm o endereço antigo escrito em algum canto. O conserto é barato quando feito antes: todos usam um nome, como <code>banco-vendas</code>, e a troca muda para onde o nome aponta.</p>
+<p>Muitos times deixam a troca automática só para dentro da mesma região, ou pedem que uma pessoa aperte o botão. A aula <a href="../consenso/">Consenso</a> mostra como um grupo de máquinas decide quem manda sem que duas ganhem.</p>
+<h3>Vários líderes, ou nenhum</h3>
+<p>Dois outros desenhos aparecem na documentação dos bancos. Com <strong>vários líderes</strong>, cada região grava no seu e troca mudanças com os demais. A gravação fica rápida em toda parte, e duas pessoas podem alterar o mesmo registro ao mesmo tempo, o que obriga a ter uma regra de desempate. <strong>Sem líder</strong>, como no Cassandra, o programa grava em várias máquinas de uma vez e lê de várias, e a conta de quantas respostas bastam está na aula de consistência.</p>
+<p>Para um banco de vendas de uma empresa, os dois resolvem problemas que ela não tem.</p>
+<h2 id="aurora">Na Aurora: a réplica do ERP</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, a carga da madrugada e os relatórios leem o mesmo banco que registra os pedidos. Num fechamento de mês, <a href="../../../aurora/#erp-travado">o ERP travou</a> com todo mundo trabalhando nele. A réplica de leitura é a primeira mudança prevista, antes do próximo fechamento.</p>
+<p><strong>A decisão é a assíncrona.</strong> O motivo da réplica é tirar as leituras de cima do ERP. Um relatório com dois segundos de atraso não incomoda ninguém. Já a síncrona, com uma réplica só, faria o ERP parar de faturar toda vez que a réplica fosse reiniciada. Seria trocar um travamento por mês por outro, sem dia marcado.</p>
+<p>O que ela não resolve precisa ser dito antes, para ninguém se decepcionar:</p>
+<ul>
+<li>Um relatório mal escrito continua lento, agora em outra máquina.</li>
+<li>A réplica tem as mesmas tabelas do ERP, sem histórico. Se um cadastro muda, muda nela também.</li>
+<li>Ela não tem a planilha de devoluções nem a loja, então não fecha o faturamento sozinha.</li>
+</ul>
+<p>Há ainda uma surpresa, que muda conforme o banco. No PostgreSQL, uma consulta longa na réplica pode ser cancelada no meio, porque o líder limpou linhas antigas que ela ainda lia. No nosso teste, uma leitura de alguns segundos terminou com <code>conflict with recovery</code>, conflito com a recuperação. Dá para aumentar a tolerância, e aí a réplica atrasa enquanto a consulta roda. No SQL Server a consulta lê uma foto e segue até o fim, mas pode segurar a réplica se o ERP alterar uma tabela nessa hora. Nos dois, o relatório pesado do fechamento fica melhor no warehouse, carregado de madrugada, do que na réplica no meio do dia.</p>
+<p>O preço é outro servidor, talvez outra licença, e uma linha a mais na lista do que vigiar. No SQL Server, a réplica que aceita leitura só existe na edição Enterprise, e a aula de <a href="../../geracao/bancos-transacionais/#de-onde">bancos de sistemas</a> mostra as saídas para quem tem a Standard. Se o atraso passar de 15&nbsp;minutos, alguém precisa saber antes de Sônia, a analista do financeiro. O que faria mudar de ideia: se a diretoria pedir que nenhuma nota confirmada se perca numa queda, o desenho passa a ser de duas réplicas, esperando por uma.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A réplica serve para continuar no ar, dividir leituras ou ficar perto de quem usa. Ela não é cópia de segurança.</li>
+<li>O líder grava e envia o registro de mudanças. As seguidoras repetem na mesma ordem.</li>
+<li>Assíncrona confirma sem esperar e pode perder o que não viajou. Síncrona não perde e para quando a réplica some.</li>
+<li>Ler da réplica logo depois de gravar mostra o valor antigo. Leia do líder, espere ou avise a hora do dado.</li>
+<li>Trocar de líder pode deixar dois no comando. Defina quem decide a troca antes de precisar dela.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Alguém apagou a tabela de preços do banco principal às 10h03. Há uma réplica assíncrona com meio segundo de atraso. O que ela oferece?</legend>
+<label><input type="radio" name="e1"><span>A tabela, desde que alguém conecte nela rápido.</span><small>Em meio segundo a ordem de apagar chega. Não dá tempo de notar o erro, abrir o terminal e copiar.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Nada. A tabela também some dela, e o caminho é a cópia de segurança.</span><small>A réplica repete tudo, inclusive o engano. Alguns bancos permitem uma réplica atrasada de propósito em uma hora, para casos assim.</small></label>
+<label><input type="radio" name="e1"><span>A versão das 10h02, que o banco guarda.</span><small>A réplica guarda o presente. Voltar a um minuto escolhido exige cópia de segurança mais o registro de mudanças arquivado.</small></label>
+<label><input type="radio" name="e1"><span>Uma tabela vazia, que pode ser preenchida.</span><small>Ela apaga a tabela, e mesmo que ficasse vazia os preços não estariam em lugar nenhum.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um sistema de pagamentos usa replicação síncrona com uma única réplica. A réplica será reiniciada para uma atualização. O que acontece com os pagamentos?</legend>
+<label><input type="radio" name="e2"><span>Seguem normalmente e são enviados à réplica depois.</span><small>Esse é o comportamento da assíncrona. Aqui a confirmação depende da réplica.</small></label>
+<label><input type="radio" name="e2"><span>São gravados e perdidos ao fim da atualização.</span><small>O líder os mantém. O problema é que ele não confirma nenhum.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Ficam esperando até ela voltar.</span><small>Com uma réplica só, a espera não tem alternativa. Duas réplicas, com o líder esperando por qualquer uma, evitam a parada.</small></label>
+<label><input type="radio" name="e2"><span>Passam a ser gravados na réplica.</span><small>Ela está reiniciando, e uma seguidora não aceita gravações.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma pessoa muda o endereço no site, clica em salvar e vê o endereço antigo. Um minuto depois está certo. Qual é a correção mais barata?</legend>
+<label><input type="radio" name="e3"><span>Trocar toda a replicação para síncrona.</span><small>Além de atrasar todas as gravações, não basta: a réplica pode ter gravado o registro e ainda não ter aplicado.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Por alguns segundos depois de salvar, ler do líder o que é daquela pessoa.</span><small>Só uma fração pequena das leituras vai ao líder, e quem gravou vê o que gravou.</small></label>
+<label><input type="radio" name="e3"><span>Aumentar a memória da réplica.</span><small>Ajuda se ela não dá conta do trabalho. O atraso normal, de milissegundos, já basta para causar o problema.</small></label>
+<label><input type="radio" name="e3"><span>Pedir que a pessoa atualize a página.</span><small>Funciona, e ela vai achar que o sistema perdeu a mudança. Muitos vão salvar de novo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. No teste desta aula, a réplica síncrona tinha 4 pedidos a mais do que o número de confirmações. O que isso significa?</legend>
+<label><input type="radio" name="e4"><span>A réplica duplicou quatro pedidos.</span><small>Ela só repete o registro do líder. Não há como criar linhas próprias.</small></label>
+<label><input type="radio" name="e4"><span>A contagem estava errada.</span><small>Os dois números estão certos, e contam coisas diferentes: pedidos gravados e respostas recebidas.</small></label>
+<label><input type="radio" name="e4"><span>Quatro pedidos de um teste anterior ficaram na tabela.</span><small>A tabela foi criada vazia para o teste.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Quatro gravações aconteceram, e a queda veio antes da resposta.</span><small>Quem gravava recebeu erro. Repetir sem cuidado criaria pedidos em dobro, e por isso a repetição precisa de um número que identifique o pedido.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Assíncrona, síncrona ou nenhuma?</strong> Escolha para cada caso e diga quanto se aceita perder: a) o banco de um blog; b) o saldo de contas num banco digital; c) a tabela de sessões abertas de um site; d) o warehouse, recarregado toda noite a partir dos arquivos.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>a) Assíncrona, ou só uma cópia de segurança diária.</strong> Perder um comentário é tolerável. Se o blog pode ficar duas horas fora, nem a réplica é necessária.</p>
+<p><strong>b) Síncrona, com pelo menos duas réplicas.</strong> Nenhuma transferência confirmada pode sumir, e o serviço não pode parar porque uma cópia reiniciou. A espera de um milissegundo é barata perto disso.</p>
+<p><strong>c) Assíncrona ou nenhuma.</strong> Se a tabela se perder, todo mundo faz login de novo. Muitos sistemas guardam sessões só em memória, com uma cópia assíncrona.</p>
+<p><strong>d) Nenhuma.</strong> O dado pode ser refeito a partir dos arquivos. O que vale copiar são os arquivos. A réplica compensaria se o painel não pudesse ficar fora durante a recarga.</p>
+<p>A pergunta que organiza as quatro é "quanto dado recente posso perder, e por quanto tempo posso parar?". São os dois números que a aula de <a href="../../arquitetura/requisitos-nao-funcionais/">requisitos não funcionais</a> chama de RPO e RTO.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A réplica atrasada.</strong> Às 9h, o alerta diz que a réplica está 40&nbsp;minutos atrás. As vendas estão normais. Liste três causas possíveis e o que você olharia para separar uma da outra.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Uma consulta longa na réplica.</strong> Se a tolerância a conflitos foi aumentada, a réplica para de aplicar mudanças enquanto alguém lê. Olhe as consultas em andamento nela, da mais antiga para a mais nova. Se houver uma de 40&nbsp;minutos, é essa.</p>
+<p><strong>Uma carga grande no líder.</strong> Uma atualização em massa gera muito registro de uma vez. Olhe o volume de mudanças enviado na última hora e compare com o de ontem. Nesse caso o atraso diminui sozinho.</p>
+<p><strong>Rede ou disco lentos na réplica.</strong> O registro está chegando devagar, ou chega e não é aplicado. O banco mostra as duas posições, a última recebida e a última aplicada. Se a recebida está em dia e a aplicada não, o problema é na máquina da réplica.</p>
+<p>Há uma quarta, que é alarme falso: ninguém gravou nada nos últimos 40&nbsp;minutos. Às 9h de um dia útil é improvável. Às 4h da manhã é o mais provável.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O banco mais importante do seu trabalho tem réplica? Se o principal queimasse agora, quem faria a troca, e em quanto tempo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: tem, no serviço gerenciado da nuvem, com troca automática. Ninguém testou desde a contratação. O próximo passo é marcar uma troca de propósito num domingo, com o time acompanhando, para descobrir quais programas têm o endereço antigo escrito no código.</p></details></li>
+<li>Algum relatório seu lê de uma réplica? As pessoas sabem a hora do dado que estão vendo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o painel lê de uma réplica e não mostra horário. Acrescentar "dados até" no rodapé é uma consulta simples. Ela evita que alguém compare o painel com o sistema e conclua que um dos dois está errado.</p></details></li>
+<li>Quanto dado recente a sua empresa aceita perder numa queda? Alguém já respondeu isso por escrito?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: ninguém respondeu, e cada um supõe uma coisa. Para vendas, a diretoria acha que é zero. O sistema atual perde até um segundo de gravações. Pode ser aceitável, desde que quem responde pelo dinheiro saiba.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>, 2ª edição (O'Reilly, 2026), capítulo 6, "Replication", com líder único, vários líderes, sem líder e os problemas do atraso.</li>
+<li><span class="tp">Livro</span>Roberto Vitillo, <a href="https://understandingdistributed.systems/"><em>Understanding Distributed Systems</em></a>, 2ª edição (2022), capítulo 10, "Replication".</li>
+<li><span class="tp">Documentação</span>PostgreSQL, <a href="https://www.postgresql.org/docs/current/warm-standby.html">servidores de reserva</a>, com a janela de perda da replicação assíncrona, e <a href="https://www.postgresql.org/docs/current/runtime-config-replication.html">parâmetros de replicação</a>, com o <code>ANY</code>.</li>
+<li><span class="tp">Documentação</span>PostgreSQL, <a href="https://www.postgresql.org/docs/current/hot-standby.html">Hot Standby</a>, sobre as consultas canceladas por conflito, e Microsoft, <a href="https://learn.microsoft.com/en-us/sql/database-engine/availability-groups/windows/active-secondaries-readable-secondary-replicas-always-on-availability-groups?view=sql-server-ver17">réplicas de leitura no SQL Server</a>.</li>
+<li><span class="tp">Relato</span>GitHub, <a href="https://github.blog/news-insights/company-news/oct21-post-incident-analysis/"><em>October 21 post-incident analysis</em></a> (2018), a história dos 43&nbsp;segundos, contada por quem estava lá.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os testes usam dois bancos PostgreSQL 16 no mesmo computador, sem rede de verdade entre eles. A decisão sobre a Aurora é deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas distribuídos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

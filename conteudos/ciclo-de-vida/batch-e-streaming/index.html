@@ -8,6 +8,27 @@
 <link rel="stylesheet" href="../../../assets/base.css">
 <link rel="stylesheet" href="../../../assets/pagina.css">
 <script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+<style>
+.tempo { display: grid; grid-template-columns: 140px minmax(0, 1fr); gap: 18px 14px; align-items: center; color: var(--suave); font-size: 15px; line-height: 1.35; }
+.tempo .modo { text-align: center; }
+.tempo .modo b { display: block; color: var(--texto); font-size: 16px; }
+.tempo .marcas { display: flex; justify-content: space-between; margin-top: 4px; }
+.tempo .lotes { display: flex; gap: 8px; }
+.tempo .lotes .caixa { flex: 1; padding: 9px 2px; }
+.tempo .lotes .espera { flex: 3; padding-inline: 10px; border-style: dashed; }
+.tempo .lotes .ambar > b { font-size: 15px; font-weight: 400; }
+.tempo .continuo { color: var(--verde); text-align: center; }
+.tempo .continuo .caixa { margin-bottom: 6px; padding: 14px 10px; }
+@media screen and (max-width: 760px) {
+  .tempo { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .tempo .modo { padding: 0; background: none; border: 0; text-align: left; }
+  .tempo .modo b { display: inline; margin-right: 6px; }
+  .tempo > :not(.modo) { margin-bottom: 14px; }
+  .tempo .lotes .espera { flex: 1.4; }
+  .tempo .lotes .ambar:nth-child(n + 5) { display: none; }
+}
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -21,7 +42,9 @@
     <li><a href="#comparacao">Comparação na prática</a></li>
     <li><a href="#decidir">Como decidir de verdade</a></li>
     <li><a href="#arquiteturas">Lambda e Kappa</a></li>
+    <li><a href="#aurora">Caso: três pedidos de velocidade</a></li>
     <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
     <li><a href="#pensar">Para pensar</a></li>
     <li><a href="#fontes">Fontes</a></li>
   </ol>
@@ -65,6 +88,28 @@
 <div class="q"><b>Por que importa:</b> é fácil de usar por não depender da origem, mas distorce o negócio sempre que há atrasos ou filas acumuladas.</div>
 </div>
 <p>Esse caminhão é um <a href="../../../aurora/#caminhao">caso da Aurora</a>. Em 13 de novembro de 2025, o C2 passou quarenta minutos sem sinal de celular na serra, e a refrigeração falhou justo nesse trecho: o baú passou de 7&nbsp;°C às 14h08. O sensor guardou as leituras e, ao reconectar, enviou tudo de uma vez. Se o pipeline agrupar pelo <em>tempo de processamento</em>, quarenta minutos de temperatura aparecem concentrados no instante da reconexão — e, num reprocessamento futuro, mudam de horário de novo.</p>
+
+<figure class="fig quadros" aria-label="Passo a passo da falha do caminhão C2, comparando o que o sensor mede com o que a plataforma recebe">
+<div class="palco">
+<div><p class="raia">1. 13h56: a última leitura antes de o sinal sumir</p>
+<div class="fluxo"><div class="caixa"><b>Baú</b>4,6&nbsp;°C e subindo</div><div class="caixa verde" data-passo="chega em 2 s"><b>Plataforma</b>última leitura: 4,6&nbsp;°C, das 13h56</div></div>
+
+<p>Até aqui, os três relógios quase coincidem.</p></div>
+<div><p class="raia">2. 14h08: o baú passa de 7&nbsp;°C, e a plataforma não sabe</p>
+<div class="fluxo"><div class="caixa ambar"><b>Baú</b>7,4&nbsp;°C, com 6 leituras guardadas</div><div class="caixa" data-passo="sem sinal"><b>Plataforma</b>última leitura: 4,6&nbsp;°C, das 13h56</div></div>
+
+<p>Quem olha o painel vê uma carga fria. A leitura mais nova já tem 12&nbsp;minutos.</p></div>
+<div><p class="raia">3. 14h38: o sinal volta, e tudo chega de uma vez</p>
+<div class="fluxo"><div class="caixa"><b>Baú</b>15,0&nbsp;°C</div><div class="caixa destaque" data-passo="20 atrasadas"><b>Plataforma</b>21 leituras no mesmo minuto</div></div>
+
+<p>Pela hora de chegada, a temperatura saltou de 4,6&nbsp;°C para 15&nbsp;°C em um instante.</p></div>
+<div><p class="raia">4. Depois: cada leitura volta para a hora em que nasceu</p>
+<div class="fluxo"><div class="caixa ambar"><b>Pela hora de chegada</b>o problema começou às 14h38</div><div class="caixa verde" data-passo="corrige"><b>Pela hora do evento</b>o problema começou às 14h08</div></div>
+
+<p>A lista de entregas suspeitas muda: entram as que foram feitas nessa meia hora.</p></div>
+</div>
+<figcaption>As leituras são do banco da Aurora. O tempo do evento só existe porque o sensor grava a hora junto com a temperatura.</figcaption>
+</figure>
 <p>Nem o melhor streaming teria salvado essa carga: sem sinal, nenhuma leitura chega a tempo. O alarme precisava tocar dentro da cabine. O pipeline serve para descobrir, depois, quais entregas passaram do limite e por quanto tempo.</p>
 <p>Para agregar um fluxo infinito pelo tempo do evento, precisamos fatiá-lo em <strong>janelas</strong> (<em>windows</em>), pois nunca dá para esperar "o fim dos dados". Os três tipos principais são:</p>
 <ul>
@@ -77,86 +122,31 @@
 <h2 id="espectro">Do lote ao contínuo: micro-batch e a unificação</h2>
 <p>Muita gente trata batch e streaming como duas caixas binárias, mas na prática existe um espectro entre eles. No meio do caminho fica o <strong>micro-batch</strong> (processamento em microlotes): em vez de acumular dados por horas ou reagir individualmente a cada evento em milissegundos, o motor coleta eventos em janelas bem curtas — por exemplo, a cada 10 segundos ou 1 minuto — e executa pequenos lotes em sequência rápida.</p>
 
-<figure class="fig">
-<svg viewBox="0 0 720 340" role="img" aria-labelledby="bs-t">
-<title id="bs-t">Comparação visual da linha do tempo de chegada dos eventos e da execução em batch, micro-batch e streaming contínuo</title>
-<defs>
-  <marker id="seta-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-    <path d="M0,0L10,5L0,10z" fill="var(--verde)"/>
-  </marker>
-  <marker id="seta-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
-    <path d="M0,0L10,5L0,10z" fill="var(--suave)"/>
-  </marker>
-</defs>
+<figure class="fig" aria-label="Comparação visual da linha do tempo de chegada dos eventos e da execução em batch, micro-batch e streaming contínuo">
+<div class="tempo">
+  <div class="modo"><b>Eventos</b>chegando na origem</div>
+  <div>
+    <svg viewBox="0 0 560 16" aria-hidden="true"><path d="M0 8H550M543 3L551 8L543 13" fill="none" stroke="var(--suave)" stroke-width="1.5"/><g fill="var(--verde)"><circle cx="18" cy="8" r="5"/><circle cx="39" cy="8" r="5"/><circle cx="67" cy="8" r="5"/><circle cx="94" cy="8" r="5"/><circle cx="128" cy="8" r="5"/><circle cx="154" cy="8" r="5"/><circle cx="188" cy="8" r="5"/><circle cx="213" cy="8" r="5"/><circle cx="247" cy="8" r="5"/><circle cx="274" cy="8" r="5"/><circle cx="311" cy="8" r="5"/><circle cx="339" cy="8" r="5"/><circle cx="368" cy="8" r="5"/><circle cx="397" cy="8" r="5"/><circle cx="431" cy="8" r="5"/><circle cx="463" cy="8" r="5"/><circle cx="494" cy="8" r="5"/></g></svg>
+    <div class="marcas"><span>t0 (início)</span><span>t + 30 min</span><span>t + 60 min</span></div>
+  </div>
 
-<!-- Eixo superior: chegada de eventos -->
-<text x="20" y="28" font-size="14" font-weight="700" fill="var(--texto)">Eventos chegando na origem</text>
-<line x1="165" y1="48" x2="690" y2="48" stroke="var(--suave)" stroke-width="1.5" marker-end="url(#seta-s)"/>
-<text x="692" y="52" font-size="12" fill="var(--suave)">tempo</text>
+  <div class="modo caixa destaque"><b>Batch</b>lotes fechados</div>
+  <div class="lotes">
+    <div class="caixa espera">acumula em arquivo ou tabela até fechar o período</div>
+    <div class="caixa verde destaque"><b>Processa</b>latência: horas ou dias</div>
+  </div>
 
-<!-- Pontos de eventos -->
-<g fill="var(--verde)">
-  <circle cx="185" cy="48" r="4.5"/><circle cx="205" cy="48" r="4.5"/><circle cx="232" cy="48" r="4.5"/>
-  <circle cx="258" cy="48" r="4.5"/><circle cx="290" cy="48" r="4.5"/><circle cx="315" cy="48" r="4.5"/>
-  <circle cx="348" cy="48" r="4.5"/><circle cx="372" cy="48" r="4.5"/><circle cx="404" cy="48" r="4.5"/>
-  <circle cx="430" cy="48" r="4.5"/><circle cx="465" cy="48" r="4.5"/><circle cx="492" cy="48" r="4.5"/>
-  <circle cx="520" cy="48" r="4.5"/><circle cx="548" cy="48" r="4.5"/><circle cx="580" cy="48" r="4.5"/>
-  <circle cx="610" cy="48" r="4.5"/><circle cx="640" cy="48" r="4.5"/>
-</g>
-<text x="165" y="70" font-size="12" fill="var(--suave)">t0 (início)</text>
-<text x="408" y="70" font-size="12" fill="var(--suave)">t + 30 min</text>
-<text x="622" y="70" font-size="12" fill="var(--suave)">t + 60 min</text>
+  <div class="modo caixa destaque"><b>Micro-batch</b>microlotes curtos</div>
+  <div class="lotes">
+    <div class="caixa ambar"><b>lote 1</b>entrega</div><div class="caixa ambar"><b>lote 2</b>entrega</div><div class="caixa ambar"><b>lote 3</b>entrega</div><div class="caixa ambar"><b>lote 4</b>entrega</div><div class="caixa ambar"><b>lote 5</b>entrega</div><div class="caixa ambar"><b>lote 6</b>entrega</div>
+  </div>
 
-<!-- Linha 1: Batch -->
-<rect x="20" y="92" width="130" height="58" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
-<text x="85" y="117" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--texto)">Batch</text>
-<text x="85" y="136" text-anchor="middle" font-size="12" fill="var(--suave)">lotes fechados</text>
-
-<rect x="165" y="98" width="440" height="46" rx="6" fill="var(--painel)" stroke="var(--linha)" stroke-dasharray="5 4" stroke-width="1.5"/>
-<text x="385" y="125" text-anchor="middle" font-size="12.5" fill="var(--suave)">acumula em arquivo ou tabela até fechar o período</text>
-
-<rect x="610" y="98" width="84" height="46" rx="6" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
-<text x="652" y="119" text-anchor="middle" font-size="12.5" font-weight="700" fill="var(--texto)">Processa</text>
-<text x="652" y="135" text-anchor="middle" font-size="11.5" fill="var(--verde)">latência: h/d</text>
-
-<!-- Linha 2: Micro-batch -->
-<rect x="20" y="170" width="130" height="58" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
-<text x="85" y="195" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--texto)">Micro-batch</text>
-<text x="85" y="214" text-anchor="middle" font-size="12" fill="var(--suave)">microlotes curtos</text>
-
-<g stroke="var(--ambar)" stroke-width="1.5" fill="var(--painel)">
-  <rect x="165" y="178" width="76" height="42" rx="6"/>
-  <rect x="251" y="178" width="76" height="42" rx="6"/>
-  <rect x="337" y="178" width="76" height="42" rx="6"/>
-  <rect x="423" y="178" width="76" height="42" rx="6"/>
-  <rect x="509" y="178" width="76" height="42" rx="6"/>
-  <rect x="595" y="178" width="76" height="42" rx="6"/>
-</g>
-<g text-anchor="middle" font-size="11.5" fill="var(--texto)">
-  <text x="203" y="197">lote 1</text><text x="289" y="197">lote 2</text>
-  <text x="375" y="197">lote 3</text><text x="461" y="197">lote 4</text>
-  <text x="547" y="197">lote 5</text><text x="633" y="197">lote 6</text>
-</g>
-<g text-anchor="middle" font-size="11" fill="var(--ambar)">
-  <text x="203" y="212">entrega</text><text x="289" y="212">entrega</text>
-  <text x="375" y="212">entrega</text><text x="461" y="212">entrega</text>
-  <text x="547" y="212">entrega</text><text x="633" y="212">entrega</text>
-</g>
-
-<!-- Linha 3: Streaming -->
-<rect x="20" y="248" width="130" height="58" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
-<text x="85" y="273" text-anchor="middle" font-size="14.5" font-weight="700" fill="var(--texto)">Streaming</text>
-<text x="85" y="292" text-anchor="middle" font-size="12" fill="var(--suave)">evento a evento</text>
-
-<rect x="165" y="256" width="528" height="42" rx="6" fill="var(--painel)" stroke="var(--verde)" stroke-width="2"/>
-<line x1="180" y1="277" x2="672" y2="277" stroke="var(--verde)" stroke-width="2" stroke-dasharray="4 4" marker-end="url(#seta-v)"/>
-<g fill="var(--verde)">
-  <circle cx="192" cy="277" r="4"/><circle cx="240" cy="277" r="4"/><circle cx="295" cy="277" r="4"/>
-  <circle cx="352" cy="277" r="4"/><circle cx="408" cy="277" r="4"/><circle cx="468" cy="277" r="4"/>
-  <circle cx="525" cy="277" r="4"/><circle cx="585" cy="277" r="4"/><circle cx="642" cy="277" r="4"/>
-</g>
-<text x="428" y="318" text-anchor="middle" font-size="12" fill="var(--verde)">cada evento é processado e atualizado na saída em milissegundos ou poucos segundos</text>
-</svg>
+  <div class="modo caixa destaque"><b>Streaming</b>evento a evento</div>
+  <div class="continuo">
+    <div class="caixa verde"><svg viewBox="0 0 540 12" aria-hidden="true"><path d="M0 6H526" stroke="var(--verde)" stroke-width="2" stroke-dasharray="5 5"/><path d="M526 0L537 6L526 12z" fill="var(--verde)"/><g fill="var(--verde)"><circle cx="18" cy="6" r="5"/><circle cx="74" cy="6" r="5"/><circle cx="130" cy="6" r="5"/><circle cx="186" cy="6" r="5"/><circle cx="242" cy="6" r="5"/><circle cx="298" cy="6" r="5"/><circle cx="354" cy="6" r="5"/><circle cx="410" cy="6" r="5"/><circle cx="466" cy="6" r="5"/></g></svg></div>
+    cada evento é processado e atualizado na saída em milissegundos ou poucos segundos
+  </div>
+</div>
 <figcaption>Os eventos nascem de forma contínua na origem. O batch espera o período fechar para processar tudo de uma vez; o micro-batch divide o tempo em fatias curtas e repetidas; o streaming trata cada evento conforme ele atravessa o fluxo.</figcaption>
 </figure>
 
@@ -209,6 +199,19 @@
 
 <p>Hoje, tanto a Lambda pura quanto a Kappa pura perderam força como receitas prontas. Com o amadurecimento dos bancos analíticos na nuvem e de formatos de tabela aberta em <em>lakehouses</em> (como Apache Iceberg e Delta Lake), muitas equipes gravam eventos em fluxo contínuo ou microlotes diretamente nas mesmas tabelas que depois são consultadas e consolidadas em SQL por cargas em lote — mantendo uma única camada de armazenamento e escolhendo o ritmo conforme a necessidade de cada tabela. Esse desenho e seus compromissos serão aprofundados nos padrões de arquitetura; para entender como pesar simplicidade, custo e confiabilidade em decisões assim, vale ver também os <a href="../../arquitetura/principios/">princípios de arquitetura na prática</a>.</p>
 
+<h2 id="aurora">Na Aurora: três pedidos de velocidade</h2>
+<p>Nas primeiras semanas, três pessoas pedem dados mais rápidos na Aurora. A pergunta para as três é a mesma: que decisão depende desse dado, e quanto atraso ela aguenta?</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Decisão que depende dele</th><th>Atraso que ela aguenta</th><th>Escolha</th></tr>
+<tr><td><strong>Renato, gerente comercial, quer um <a href="../../../aurora/#tempo-real">painel de vendas em tempo real</a></strong></td><td>Quem visitar hoje, decidido na reunião das 9h</td><td>Até a manhã seguinte</td><td>Um lote por noite, pronto às 8h</td></tr>
+<tr><td><strong>Tânia, da logística, quer saber quando <a href="../../../aurora/#caminhao">um baú esquenta</a></strong></td><td>Ligar para o motorista e avisar o cliente</td><td>Alguns minutos</td><td>Alarme na cabine e um microlote a cada dez minutos</td></tr>
+<tr><td><strong>Tânia também quer o custo do frete em dia</strong></td><td>Conferir a cobrança da transportadora</td><td>Dias</td><td>Um lote quando o arquivo da semana chega</td></tr>
+</table></div>
+<p>O caso do frete é o mais simples. A transportadora manda um arquivo por semana, então nenhuma tecnologia do lado da Aurora entrega o custo antes disso. A velocidade de um pipeline tem como teto a velocidade da origem.</p>
+<p>O caminhão é o único que pede uma conta. Suponha que cada rodada do microlote leve 40&nbsp;segundos e que os caminhões rodem das 6h às 18h. São 72 rodadas por dia, ou 48&nbsp;minutos de processamento. Um serviço de streaming para a mesma tarefa ficaria ligado as 24&nbsp;horas.</p>
+<p>O que se perde são até dez minutos de aviso. Na falha de 13 de novembro, a temperatura do C2 subia perto de 2,5&nbsp;°C a cada dez minutos. Para Tânia, que precisa achar o motorista pelo telefone, essa diferença é aceitável. Para a carga, não seria, e por isso o alarme fica dentro da cabine, onde não depende de sinal.</p>
+<div class="nota">Dois fatos fariam a escolha mudar: a Aurora passar a bloquear entregas sozinha, sem uma pessoa no meio, ou a frota crescer tanto que o microlote não terminasse em dez minutos. Enquanto nada disso acontece, streaming seria pago todo mês sem mudar decisão nenhuma. <em>(opinião deste site)</em></div>
+
 <h2 id="resumo">Em resumo</h2>
 <div class="resumo"><ul>
 <li><strong>Dados ilimitados</strong> nascem continuamente sem fim previsto; <strong>dados limitados</strong> são recortes finitos desse fluxo. O <em>batch</em> fatia o rio em lotes fechados, enquanto o <em>streaming</em> processa evento a evento.</li>
@@ -218,12 +221,75 @@
 <li>Evite o <strong>tempo real por vaidade</strong>: comece pelo lote quando decisões são diárias ou exigem conciliação, e reserve o streaming para ações automáticas ou operacionais onde segundos mudam o resultado.</li>
 </ul></div>
 
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um painel agrupa as leituras dos caminhões em janelas de dez minutos pelo horário de chegada. O C2 fica 40&nbsp;minutos sem sinal e depois envia tudo de uma vez. O que o painel mostra?</legend>
+<label><input type="radio" name="e1"><span>O mesmo que mostraria pelo tempo do evento, com 40&nbsp;minutos de atraso</span><small>O atraso existe, e as leituras também mudam de lugar. Quem olhar o gráfico amanhã ainda vai ver o buraco.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Janelas vazias durante a falha e uma janela lotada na hora em que o sinal voltou</span><small>As leituras de 40&nbsp;minutos caem numa janela só. Quem procurar quando o baú passou de 7&nbsp;°C vai achar a hora da reconexão.</small></label>
+<label><input type="radio" name="e1"><span>Nenhuma dessas leituras, porque o sistema descarta evento atrasado</span><small>Só descarta quem agrupa pelo tempo do evento e já fechou a janela. Pelo horário de chegada, nenhum evento parece atrasado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tarefa calcula a média dos últimos dez minutos e atualiza o resultado a cada minuto. Em quantas janelas entra cada evento?</legend>
+<label><input type="radio" name="e2"><span>Em uma</span><small>Seria assim numa janela fixa, em que um bloco começa onde o outro termina.</small></label>
+<label><input type="radio" name="e2"><span>Em duas</span><small>Aconteceria se a média fosse atualizada a cada cinco minutos. Aqui o passo é de um minuto.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Em dez</span><small>Dez minutos de tamanho divididos por um minuto de passo. A janela deslizante faz mais trabalho e guarda mais estado do que a fixa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma equipe grava 40 tabelas em Parquet, um arquivo por minuto em cada uma. Depois de um mês, até contar as linhas de uma tabela ficou lento. O que resolve?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Juntar os arquivos pequenos em arquivos grandes, numa rotina diária</span><small>São 40 × 1.440 × 30, perto de 1,7&nbsp;milhão de arquivos por mês. Boa parte do tempo vai embora só para abrir cada um.</small></label>
+<label><input type="radio" name="e3"><span>Trocar o microlote por streaming contínuo</span><small>A gravação ficaria ainda mais picada. O problema é o tamanho dos arquivos, e ele pioraria.</small></label>
+<label><input type="radio" name="e3"><span>Usar máquinas com mais memória</span><small>O gargalo está em listar e abrir arquivos. Mais memória não muda esse número.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A equipe descobre um erro na regra que calcula o tempo acima de 7&nbsp;°C e precisa refazer a última semana. As leituras passam por um serviço de mensagens antes de chegar ao cálculo. Em qual caso isso é possível sem outra cópia dos dados?</legend>
+<label><input type="radio" name="e4"><span>Numa fila que apaga cada mensagem depois da entrega</span><small>As leituras da semana já foram embora. Só daria para corrigir dali em diante.</small></label>
+<label><input type="radio" name="e4"><span>Nos dois casos, porque a regra é a mesma</span><small>A regra nova existe nos dois. O que falta na fila são os dados para aplicar a regra.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Num stream que guarda os eventos por mais de uma semana</span><small>Basta voltar a leitura para o início da semana e recalcular. Com três dias de retenção, mais da metade da semana estaria perdida.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Refaça a linha do tempo do C2.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte as leituras do caminhão C2 em 13 de novembro de 2025 em janelas de dez minutos. Faça a conta duas vezes: pela hora da leitura (<code>lida_em</code>) e pela hora de chegada (<code>recebida_em</code>). Em quantas janelas cada versão diz que o baú passou de 7&nbsp;°C?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  substr(lida_em, 12, 4) || '0'
+    <span class="k">AS</span> janela,
+  count(*) <span class="k">AS</span> leituras,
+  max(temperatura) <span class="k">AS</span> maxima
+<span class="k">FROM</span> caminhao_leituras
+<span class="k">WHERE</span> caminhao = 'C2'
+  <span class="k">AND</span> lida_em <span class="k">LIKE</span> '2025-11-13%'
+<span class="k">GROUP</span> <span class="k">BY</span> janela;</pre>
+
+<p>O <code>substr</code> pega os quatro primeiros caracteres da hora, como <code>14:3</code>, e o zero completa a janela. Para a segunda versão, troque <code>lida_em</code> por <code>recebida_em</code> nos dois lugares.</p>
+<div class="tw"><table>
+<tr><th>Janela</th><th>Pela hora do evento</th><th>Pela hora de chegada</th></tr>
+<tr><td><strong>13:50</strong></td><td>5 leituras, até 5,1&nbsp;°C</td><td>4 leituras, até 4,6&nbsp;°C</td></tr>
+<tr><td><strong>14:00</strong></td><td>5 leituras, até 7,4&nbsp;°C</td><td>nenhuma leitura</td></tr>
+<tr><td><strong>14:10</strong></td><td>5 leituras, até 10,0&nbsp;°C</td><td>nenhuma leitura</td></tr>
+<tr><td><strong>14:20</strong></td><td>5 leituras, até 12,5&nbsp;°C</td><td>nenhuma leitura</td></tr>
+<tr><td><strong>14:30</strong></td><td>5 leituras, até 15,0&nbsp;°C</td><td>21 leituras, até 15,0&nbsp;°C</td></tr>
+<tr><td><strong>14:40</strong></td><td>5 leituras, até 16,3&nbsp;°C</td><td>5 leituras, até 16,3&nbsp;°C</td></tr>
+<tr><td><strong>14:50</strong></td><td>6 leituras, até 12,1&nbsp;°C</td><td>6 leituras, até 12,1&nbsp;°C</td></tr>
+<tr><td><strong>15:00</strong></td><td>5 leituras, até 7,7&nbsp;°C</td><td>5 leituras, até 7,7&nbsp;°C</td></tr>
+</table></div>
+<p>Pela hora do evento, o baú passou de 7&nbsp;°C em sete janelas. Pela chegada, em quatro. O segundo relatório esconde quase metade do problema, e as entregas feitas entre 14h08 e 14h30 pareceriam seguras.</p>
+<p>A janela das 14h50 tem seis leituras porque uma delas foi enviada duas vezes. A média sai errada se ninguém tirar a repetida, assunto de <a href="../../transformacao/#deduplicacao">Deduplicação</a>.</p>
+</details>
+</div>
+
 <h2 id="pensar">Para pensar</h2>
 <ol>
-<li>Pense em um relatório usado hoje na sua empresa ou nos seus estudos. Se o atraso dele caísse de 24 horas para 3 segundos, que decisão concreta mudaria na prática?</li>
-<li>Em um aplicativo de corridas ou entregas, dê um exemplo de situação em que o <em>tempo de processamento</em> daria um indicador errado se fosse usado no lugar do <em>tempo do evento</em>.</li>
-<li>Por que manter uma arquitetura Lambda (uma trilha em lote e outra em streaming fazendo a mesma métrica) costuma gerar problemas de confiança nos dados?</li>
-<li>Qual é a diferença prática entre usar uma fila de mensagens que apaga o aviso após a entrega e um <em>stream</em> que retém o histórico de eventos por semanas?</li>
+<li>Pense em um relatório usado hoje na sua empresa ou nos seus estudos. Se o atraso dele caísse de 24 horas para 3 segundos, que decisão concreta mudaria na prática?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta demorar a aparecer, provavelmente nenhuma. Um bom teste é perguntar a quem usa o que essa pessoa fez da última vez que o número mudou, e em quanto tempo. Quem age uma vez por dia é atendido por um lote diário.</p></details></li>
+<li>Em um aplicativo de corridas ou entregas, dê um exemplo de situação em que o <em>tempo de processamento</em> daria um indicador errado se fosse usado no lugar do <em>tempo do evento</em>.
+<details class="resposta"><summary>Uma resposta possível</summary><p>Um motorista fica sem sinal das 18h50 às 19h10. As posições chegam juntas, e o mapa de trânsito das 19h10 conta vinte minutos de trajeto como se tudo fosse daquele instante. O mesmo vale para corridas encerradas sem internet: a receita das 23h50 cairia no dia seguinte.</p></details></li>
+<li>Por que manter uma arquitetura Lambda (uma trilha em lote e outra em streaming fazendo a mesma métrica) costuma gerar problemas de confiança nos dados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A regra é escrita duas vezes, e um dia só uma das cópias é corrigida. A partir daí o painel ao vivo e o relatório do dia seguinte mostram números diferentes, e quem usa não sabe em qual acreditar. O atraso dos eventos também conta: a trilha rápida fecha a conta antes de tudo chegar.</p></details></li>
+<li>Qual é a diferença prática entre usar uma fila de mensagens que apaga o aviso após a entrega e um <em>stream</em> que retém o histórico de eventos por semanas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Com o stream, dá para recalcular o passado depois de corrigir um erro e ligar um consumidor novo que lê desde o começo. Em troca, alguém paga pelo espaço e controla até onde cada consumidor leu. Para um aviso que só interessa a um sistema, como "mande este e-mail", a fila é mais simples.</p></details></li>
 </ol>
 
 <h2 id="fontes">Fontes</h2>

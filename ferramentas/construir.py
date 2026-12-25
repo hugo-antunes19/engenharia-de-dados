@@ -806,6 +806,51 @@ def confere_enderecos(site):
         raise Problemas(erros)
 
 
+def cabe_no_celular(linhas):
+    """Diz se a tabela cabe em 360 px (324, sem as margens da página) com letra de 15 px, sem rolar para o lado.
+
+    Cada letra ocupa perto de 8,3 px, e cada coluna, mais 13 px de margem e borda. Conta a maior palavra, porque o nome de
+    uma linha e o de uma coluna podem quebrar. Uma célula com mais de 24 letras já é frase, e conta inteira: em coluna
+    estreita ela viraria uma tira, e o cartão se lê melhor.
+    """
+    def letras(celula):  # a letra de código é mais larga e tem margem
+        texto = html.unescape(re.sub(r"<[^>]+>", "", celula)).strip()
+        return (len(texto) if len(texto) > 24 else max(map(len, re.split(r"[ \n]+", texto)))) + (2 if "<code" in celula else 0)
+    titulos = [max(map(letras, re.split(r"\s+(?![^<]*>)|<br>", c))) for c in re.findall(r"<th[^>]*>(.*?)</th>", linhas[0], re.S)]
+    celulas = [[letras(c) for c in re.findall(r"<td[^>]*>(.*?)</td>", linha, re.S)] for linha in linhas[1:]]
+    return 8.3 * sum(max(coluna) for coluna in zip(titulos, *celulas)) + 13 * len(titulos) <= 324
+
+
+def rotula_tabela(tabela):
+    """Escreve em cada célula o nome da coluna. No celular, cada linha vira um cartão, e o CSS mostra esse nome antes do valor.
+
+    Fica como está a tabela de duas colunas e a que tem células juntas ou linhas de outro tamanho. A de colunas curtas, como
+    as de números, cabe numa tela de 360 px com letra e margem um pouco menores: continua tabela, com a classe curta.
+    """
+    linhas = re.findall(r"<tr.*?</tr>", tabela, re.S)
+    if not linhas or "<td" in linhas[0] or "span=" in tabela:
+        return tabela
+    celulas = re.findall(r"<th[^>]*>(.*?)</th>", linhas[0], re.S)
+    colunas = [" ".join(re.sub(r"<small>.*?</small>|<[^>]+>", " ", c, flags=re.S).split()).rstrip("?").replace('"', "&quot;") for c in celulas]
+    if len(colunas) < 3 or any(len(re.findall(r"<td\b", linha)) != len(colunas) for linha in linhas[1:]):
+        return tabela
+    if cabe_no_celular(linhas):
+        return tabela.replace("<table>", '<table class="curta">', 1)
+    nome = itertools.cycle(colunas)
+    return re.sub(r"<td\b", lambda _: f'<td data-coluna="{next(nome)}"', tabela).replace("<table>", '<table class="empilha">', 1)
+
+
+def prepara_celular(site):
+    """Tabelas largas ganham rótulos, e o índice do lado, que não cabe em tela estreita, ganha uma cópia recolhida antes da primeira seção."""
+    for pagina in site.rglob("*.html"):
+        texto = pagina.read_text(encoding="utf-8")
+        texto = re.sub(r"<script\b.*?</script>|<table>.*?</table>", lambda m: m[0] if m[0].startswith("<script") else rotula_tabela(m[0]), texto, flags=re.S)
+        lado = re.search(r"<aside>.*?(<ol>.*?</ol>)\s*</aside>", texto, re.S)
+        if lado and (secao := texto.find("<h2", lado.end())) > 0:
+            texto = f'{texto[:secao]}<details class="indice"><summary>Nesta página</summary>{lado[1]}</details>\n{texto[secao:]}'
+        pagina.write_text(texto, encoding="utf-8", newline="\n")
+
+
 def marca_versoes(site):
     """Põe ?v=<versão> nos arquivos de assets/ que as páginas usam. Sem isso, o navegador mistura página nova com CSS antigo."""
     versao = functools.cache(lambda nome: hashlib.sha256((site / "assets" / nome).read_bytes()).hexdigest()[:8])
@@ -878,6 +923,7 @@ def constroi(raiz=RAIZ, destino=None):
 
     try:
         confere_enderecos(novo)
+        prepara_celular(novo)
         marca_versoes(novo)
     except Problemas:
         shutil.rmtree(novo)

@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Delta, Iceberg e Hudi</title>
+<meta name="description" content="O que os três formatos têm em comum, as diferenças que sobraram, por que os testes de desempenho enganam e como escolher olhando para os motores que vão ler e gravar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#iguais">O que fazem igual</a></li>
+    <li><a href="#origens">De onde cada um veio</a></li>
+    <li><a href="#diferencas">As diferenças que sobraram</a></li>
+    <li><a href="#convergencia">Estão ficando parecidos</a></li>
+    <li><a href="#velocidade">Testes de velocidade</a></li>
+    <li><a href="#escolher">Como escolher</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Formatos de tabela · qual dos três</div>
+<h1>Delta, Iceberg e Hudi</h1>
+<p class="lead">Poucas escolhas em engenharia de dados rendem tanta discussão com tão pouca diferença no resultado. Os três formatos dão transação, versões e mudança de coluna sobre arquivos Parquet. A pergunta útil raramente é "qual é o melhor". É "quais programas vão ler e gravar esta tabela, e o que cada um deles sabe fazer bem".</p>
+
+<!-- prerequisitos -->
+
+<h2 id="iguais">O que os três fazem igual</h2>
+<p>Delta Lake, Apache Iceberg e Apache Hudi nasceram do mesmo incômodo: uma pasta de arquivos não se comporta como tabela, como mostra <a href="../tabela-sobre-arquivos/">Tabela sobre arquivos</a>. Chegaram a respostas parecidas. Todos têm:</p>
+<ul>
+<li>um registro dos arquivos que valem, trocado de uma vez;</li>
+<li>várias gravações ao mesmo tempo, com conferência no fim;</li>
+<li><a href="../versoes-da-tabela/">versões antigas</a> consultáveis por um tempo;</li>
+<li>os dois jeitos de <a href="../atualizar-e-apagar/">alterar linhas</a>, reescrever ou anotar;</li>
+<li>colunas novas sem reescrever os arquivos;</li>
+<li>código aberto, sob uma fundação: Linux Foundation, no caso do Delta, e Apache, nos outros dois.</li>
+</ul>
+<p>Se a sua necessidade cabe nessa lista, qualquer um serve. É o caso da maior parte das equipes. O resto desta aula trata do que sobra.</p>
+<h2 id="origens">De onde cada um veio</h2>
+<p>A origem explica as ênfases de cada projeto melhor que uma tabela de recursos.</p>
+<p><strong>O Iceberg nasceu na Netflix</strong>, que tinha tabelas gigantescas lidas por motores diferentes. As preocupações eram a confiabilidade e o tempo para planejar a consulta. Daí a especificação detalhada, escrita para que qualquer um a implementasse, e recursos como a troca de partição.</p>
+<p><strong>O Delta nasceu na Databricks</strong>, junto do Spark. O artigo que o apresenta conta que muitos clientes sofriam com tabelas corrompidas por cargas interrompidas. A ênfase é funcionar bem dentro de uma plataforma. Muito do que é novo aparece primeiro nela e depois no projeto aberto.</p>
+<p><strong>O Hudi nasceu na Uber</strong>, onde viagens são atualizadas o tempo todo e precisavam chegar ao data lake em minutos. O nome vem de <em>Hadoop Upserts Deletes and Incrementals</em>. A ênfase é a alteração frequente por chave.</p>
+<figure class="fig" aria-label="A preocupação que deu origem a cada formato">
+<div class="leque" style="--n:3"><div class="caixa"><b>Pasta de arquivos</b>não se comporta como tabela</div><div class="caixa verde"><b>Iceberg</b>tabelas enormes, muitos motores</div><div class="caixa verde"><b>Delta</b>confiança dentro de uma plataforma</div><div class="caixa verde"><b>Hudi</b>alteração constante por chave</div></div>
+<figcaption>Os três se copiaram bastante desde então. A ênfase original ainda aparece nos detalhes.</figcaption>
+</figure>
+
+<h2 id="diferencas">As diferenças que sobraram</h2>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>Delta</th><th>Iceberg</th><th>Hudi</th></tr>
+<tr><td><strong>Registro</strong></td><td>Diário numerado na pasta</td><td>Árvore, com o topo no catálogo</td><td>Linha do tempo na pasta</td></tr>
+<tr><td><strong>Precisa de catálogo</strong></td><td>Não, para o básico</td><td>Sim</td><td>Não, para o básico</td></tr>
+<tr><td><strong>Trocar a partição</strong></td><td>Reescrevendo; há o <em>liquid clustering</em></td><td>Sim, dali em diante</td><td>Índices sobre uma expressão fazem esse papel</td></tr>
+<tr><td><strong>Exclusão anotada</strong></td><td>Mapa por arquivo</td><td>Mapa por arquivo na versão 3</td><td>Arquivos de registro ao lado</td></tr>
+<tr><td><strong>Achar uma linha pela chave</strong></td><td>Estatísticas dos arquivos</td><td>Estatísticas dos arquivos</td><td>Índice próprio</td></tr>
+<tr><td><strong>Manutenção</strong></td><td>Comandos, ou automática na plataforma</td><td>Procedimentos, ou automática no serviço</td><td>Pode rodar junto da gravação</td></tr>
+</table></div>
+<p><strong>O catálogo.</strong> Uma tabela Delta se abre pelo caminho da pasta. É cômodo num experimento e perigoso numa empresa, porque ninguém controla quem abriu. O Iceberg obriga a decidir sobre o <a href="../catalogo-de-tabelas/">catálogo</a> no primeiro dia.</p>
+<p><strong>O índice do Hudi.</strong> Para atualizar a nota 51342, é preciso saber em que arquivo ela está. Delta e Iceberg olham os mínimos e máximos e abrem os candidatos. Se a chave não segue nenhuma ordem, os candidatos são quase todos. O Hudi mantém um índice que leva da chave ao grupo de arquivos. Numa tabela com milhões de alterações por hora em chaves aleatórias, isso pesa. Numa carga noturna, não se nota.</p>
+<p><strong>A partição.</strong> Uma tabela dividida por mês que cresceu e pede divisão por dia é um caso comum. No Iceberg, a regra muda dali em diante e nenhuma consulta precisa ser alterada. No Delta, o caminho atual é não usar partições e agrupar as linhas por colunas, que podem ser trocadas depois. O Hudi propõe criar um índice sobre "o dia de <code>emitida_em</code>", sem mexer na organização física. São três respostas para o mesmo arrependimento, e você só precisa delas se a tabela for grande.</p>
+<p>O preço do Hudi é ter mais o que configurar: tipo da tabela, tipo do índice, chave, campo que desempata, quando compactar. São decisões que os outros adiam ou tomam por você.</p>
+<h2 id="convergencia">Os três estão ficando parecidos</h2>
+<p>Em 2024, a Databricks comprou a Tabular, empresa fundada por criadores do Iceberg. A maior defensora de um formato passou a empregar quem criou o outro. Desde então, a distância diminuiu:</p>
+<ul>
+<li>A versão 3 do Iceberg adotou um mapa de exclusões por arquivo, ideia que o Delta já usava, e o acompanhamento de cada linha entre versões.</li>
+<li>O Delta ganhou o <strong>UniForm</strong>, que escreve também os metadados do Iceberg. Os arquivos Parquet são os mesmos, e um leitor de Iceberg consegue abrir a tabela.</li>
+<li>A Databricks passou a oferecer tabelas Iceberg gerenciadas, e a Snowflake lê tabelas Delta traduzindo os metadados.</li>
+</ul>
+<figure class="fig" aria-label="Uma cópia dos dados, dois registros">
+<div class="fluxo em-pe"><div class="caixa"><b>Arquivos Parquet</b>uma cópia só</div><div class="caixa verde" data-passo="descreve"><b>Registro Delta</b>quem grava usa este</div><div class="caixa" data-passo="traduz"><b>Registro Iceberg</b>gerado a partir do outro</div><div class="caixa" data-passo="leem"><b>Outros motores</b>leem como Iceberg</div></div>
+<figcaption>A tradução funciona para leitura. Quem grava continua sendo um lado só.</figcaption>
+</figure>
+
+<p>A tradução tem letras miúdas. A tabela precisa de certos recursos ligados e outros desligados. O registro traduzido pode chegar um pouco depois do original. E a escrita continua com um dono. Serve bem para "o outro time só precisa ler".</p>
+<h3>As versões dentro de cada formato</h3>
+<p>"Iceberg" não é uma coisa só. A especificação tem versões, e a diferença entre elas pesa mais que a diferença entre os projetos. A versão 1 só acrescenta e troca arquivos inteiros. A 2 trouxe a exclusão por linha. A 3 trouxe os mapas e novos tipos. No código da versão 1.12, de 2026, uma tabela nova ainda nasce na versão 2 da especificação, por prudência com quem lê.</p>
+<p>O Delta faz algo parecido com outro nome. Cada tabela declara quais recursos usa, e um leitor que não conhece um deles deve recusar a leitura. Ligar um recurso novo pode, portanto, trancar do lado de fora uma ferramenta que funcionava ontem. Vale para os três: <strong>subir a versão é fácil, e descer costuma ser impossível ou caro</strong>. Antes de subir, passe pela lista de quem lê.</p>
+<p>O que isso muda na sua decisão? Ela ficou menos definitiva. Os dados estão em Parquet nos três casos, e converter costuma ser criar um registro novo sobre os mesmos arquivos. Errar aqui custa semanas, e não anos.</p>
+<h2 id="velocidade">Cuidado com os testes de velocidade</h2>
+<p>Existe um teste para provar qualquer resposta. Em 2023, pesquisadores de Berkeley, Stanford e Databricks publicaram o LHBench, comparando os três. O Delta foi o mais rápido nas consultas, e o Hudi, bem mais lento na carga. Vale ler os detalhes antes de repetir a conclusão:</p>
+<ul>
+<li><strong>As versões.</strong> Delta 2.2, Hudi 0.12 e Iceberg 1.1, de 2022. Os três mudaram muito.</li>
+<li><strong>O motor.</strong> Tudo rodou no Spark. Um resultado no Trino ou no Snowflake seria outro.</li>
+<li><strong>A configuração.</strong> Cada formato usou os padrões, e o padrão de um pode ser um ajuste do outro.</li>
+<li><strong>Os autores.</strong> Parte deles trabalhava na Databricks. Isso não invalida o trabalho, que publicou o código, e é uma informação que o leitor merece.</li>
+</ul>
+<p>Uma lição do estudo envelhece melhor que o placar. Os autores contam que a diferença nas consultas vinha quase toda do tempo de leitura dos dados. Ler Parquet é tarefa do motor e do conector de cada formato, e os dois melhoram a cada versão. Os fornecedores dos três têm testes em que ganham. <em>(opinião deste site: o único teste que decide é o seu, com a sua consulta mais pesada e a sua carga mais frequente.)</em></p>
+<p>O mesmo estudo traz um número útil sobre o Hudi. Juntar ao ler deixou a gravação 1,3 vez mais rápida que reescrever, e a consulta seguinte, 3,2 vezes mais lenta. É a troca descrita em <a href="../atualizar-e-apagar/">Atualizar e apagar linhas</a>, e ela existe nos três formatos. Escolher o modo errado custa mais que escolher o formato errado.</p>
+<p>Se for medir, compare três coisas, e não uma: o tempo da carga, o tempo da consulta logo depois dela e o tempo da consulta depois de um mês de cargas sem manutenção. A terceira costuma inverter a ordem.</p>
+<h2 id="escolher">Como escolher</h2>
+<p>Comece pelos programas, e não pelos formatos. Faça a lista de quem vai ler e de quem vai gravar, hoje e no próximo ano. Depois use esta ordem:</p>
+<ol>
+<li><strong>Um só fornecedor cuida de tudo?</strong> Use o formato que ele trata como principal. Na Databricks, Delta. Você terá manutenção automática, documentação e suporte.</li>
+<li><strong>Dois ou mais motores precisam gravar?</strong> Iceberg, com um catálogo que fale REST. É o que mais fornecedores aceitam para escrita.</li>
+<li><strong>Milhões de alterações por hora, por chave, com prazo de minutos?</strong> Inclua o Hudi no teste, e compare com Iceberg e Delta usando exclusões anotadas.</li>
+<li><strong>Uma máquina, uma equipe pequena?</strong> Delta ou Iceberg por uma biblioteca Python, ou o DuckLake, que guarda os metadados num banco comum.</li>
+<li><strong>Nenhum dos anteriores?</strong> Talvez você não precise de formato de tabela. Um data warehouse, ou Parquet simples, resolve.</li>
+</ol>
+<p>Para cada programa da lista, confirme na documentação, com o número da versão, três respostas: lê? grava? entende exclusões anotadas? "Suporta Iceberg" pode querer dizer "lê a versão 2 sem exclusões". É a frase que mais causa surpresa num projeto.</p>
+<div class="nota"><b>Escolha um e padronize.</b> Uma empresa com metade das tabelas em cada formato tem duas rotinas de manutenção, dois conjuntos de defeitos e uma pergunta a mais em toda conversa. O ganho de usar "o melhor para cada caso" quase nunca paga isso.</div>
+
+<h3>Um teste de uma tarde</h3>
+<p>Antes de assinar embaixo, faça o caminho inteiro numa tabela pequena, com os programas reais. Crie a tabela com o que vai gravar. Apague algumas linhas e acrescente uma coluna. Leia com cada um dos outros programas e confira a contagem. Rode a manutenção e leia de novo. Os problemas de compatibilidade aparecem quase sempre no segundo passo, e nenhuma tabela comparativa mostra isso com a sua combinação de versões.</p>
+<h3>O que vale mais que a escolha</h3>
+<p>Três cuidados rendem mais que trocar de formato: arquivos de bom tamanho, linhas ordenadas pelas colunas que as consultas filtram e uma rotina de <a href="../manutencao/">manutenção</a> que alguém vigia. Uma tabela bem cuidada em qualquer um dos três ganha de uma abandonada nos outros dois.</p>
+<h2 id="aurora">Na Aurora: decidir a pergunta, e não o formato</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos. O plano dela é um data warehouse gerenciado, com o histórico em Parquet no armazenamento de objetos. Passando pela lista:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Resposta hoje</th></tr>
+<tr><td><strong>Quem grava?</strong></td><td>Um programa, à noite</td></tr>
+<tr><td><strong>Quem lê os arquivos?</strong></td><td>O warehouse</td></tr>
+<tr><td><strong>Alterações por hora?</strong></td><td>Nenhuma. São algumas dezenas por noite</td></tr>
+<tr><td><strong>Alguém pede o dado em minutos?</strong></td><td>Só o alerta dos caminhões, atendido pelo banco</td></tr>
+</table></div>
+<p>Caiu no item 5. A decisão é não adotar nenhum dos três agora. Ela responde também a um <a href="../../../aurora/#tempo-real">pedido de tempo real</a>, que é alguém querer a tecnologia antes de ter a necessidade.</p>
+<p>Mas decidir "nenhum" sem dizer quando reabrir é só adiar. O registro da decisão, no modelo de <a href="../../arquitetura/registro-de-decisoes/">Registro de decisões</a>, ganha três linhas:</p>
+<ul>
+<li><strong>Se precisarmos de um, será Iceberg</strong>, porque o warehouse ainda não foi escolhido e é o formato que a maioria deles lê e grava.</li>
+<li><strong>O que reabre a decisão:</strong> um segundo motor gravando nos mesmos arquivos, ou correções no histórico mais de uma vez por mês.</li>
+<li><strong>O que fazemos desde já para facilitar:</strong> Parquet, um esquema por tabela, tamanhos razoáveis e nada de nomes de coluna que mudam. Isso torna a conversão um registro novo, e não uma recarga.</li>
+</ul>
+<p>O custo é abrir mão de correções seguras no histórico. Se uma cópia de março sair errada, a Aurora grava outra pasta, com outro nome, e muda o endereço na consulta. É rudimentar e cabe no tamanho do problema.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Os três dão transação, versões, alteração de linhas e colunas novas sobre Parquet.</li>
+<li>O Iceberg pede catálogo e troca de partição sem reescrita. O Delta se abre pela pasta. O Hudi tem índice por chave.</li>
+<li>Eles estão se aproximando, e há tradução de registros para leitura. A escrita continua com um dono.</li>
+<li>Testes publicados envelhecem rápido e costumam medir o motor. Meça com a sua carga, inclusive depois de um mês.</li>
+<li>Escolha pelos programas que leem e gravam, e confirme versão por versão.</li>
+<li>Um padrão só, bem cuidado, vale mais que o melhor formato para cada caso.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma empresa usa só a Databricks e não planeja outro motor. Qual é a escolha com menos atrito?</legend>
+<label><input type="radio" name="e1"><span>Hudi, por ter índice.</span><small>O recurso não ajuda se ninguém precisa dele, e o suporte na plataforma é menor.</small></label>
+<label><input type="radio" name="e1"><span>Os três, conforme o caso de cada tabela.</span><small>Triplica a manutenção sem um motivo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Delta, que é o formato principal da plataforma.</span><small>Manutenção automática, documentação e suporte vêm juntos. A tradução para Iceberg existe se um leitor de fora aparecer.</small></label>
+<label><input type="radio" name="e1"><span>Parquet simples, para não depender de ninguém.</span><small>Perderia alterações seguras, que a plataforma já oferece.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um fornecedor de painéis diz que "suporta Iceberg". Qual pergunta tem mais chance de evitar um problema?</legend>
+<label><input type="radio" name="e2"><span>"O Iceberg é mais rápido que o Delta no seu produto?"</span><small>A resposta não diz se a sua tabela abre.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>"Vocês leem a versão 3, com mapas de exclusão?"</span><small>Se a resposta for não, uma tabela com exclusões anotadas pode ser recusada.</small></label>
+<label><input type="radio" name="e2"><span>"Vocês participam do projeto?"</span><small>Interessante, e não garante o recurso.</small></label>
+<label><input type="radio" name="e2"><span>"Quantos clientes usam?"</span><small>Eles podem usar só tabelas simples.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um artigo de 2023 mostra o formato X duas vezes mais rápido que o Y. O que você faz com a informação?</legend>
+<label><input type="radio" name="e3"><span>Escolhe X, porque o teste é público.</span><small>As versões testadas já não existem na prática.</small></label>
+<label><input type="radio" name="e3"><span>Ignora, porque todo teste é comprado.</span><small>O método e o código publicados ainda ensinam o que medir.</small></label>
+<label><input type="radio" name="e3"><span>Escolhe Y, porque ele deve ter melhorado mais.</span><small>É um palpite.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Usa o método como ponto de partida e mede com as versões e consultas da empresa.</span><small>O placar envelhece. O jeito de medir, menos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual destas situações mais favorece o Hudi?</legend>
+<label><input type="radio" name="e4"><span>Uma carga completa por noite.</span><small>Não há chave para procurar.</small></label>
+<label><input type="radio" name="e4"><span>Uma tabela lida por cinco motores diferentes.</span><small>O número de motores que leem e gravam costuma favorecer o Iceberg.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Milhões de alterações por hora em chaves espalhadas, com o dado pronto em minutos.</span><small>O índice leva da chave ao arquivo sem abrir a tabela toda.</small></label>
+<label><input type="radio" name="e4"><span>Um histórico que só recebe acréscimos.</span><small>Sem alterações, o índice é peso morto.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Monte a sua matriz.</strong> Escolha três programas que leem ou gravam dados onde você trabalha, ou três conhecidos, como Spark, Trino e DuckDB. Para cada um, preencha na documentação oficial: lê Delta? grava Delta? lê Iceberg? grava Iceberg? Anote a versão e a data.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Não há um gabarito fixo, porque as respostas mudam a cada poucos meses. O que se avalia é o método:</p>
+<ul>
+<li><strong>Cada célula tem versão e link.</strong> "Sim, desde a 1.4" é verificável. "Sim" não é.</li>
+<li><strong>Leitura e escrita estão separadas.</strong> Quase sempre a leitura chega antes.</li>
+<li><strong>As condições foram anotadas.</strong> Por exemplo: "lê, desde que a tabela esteja num catálogo REST" ou "grava, exceto em tabelas com exclusões anotadas".</li>
+<li><strong>Um teste curto confirma a célula mais importante.</strong> Crie uma tabela de dez linhas com um programa, apague duas e leia com o outro. Se vierem dez, você achou um problema em cinco minutos.</li>
+</ul>
+<p>Ao terminar, risque os formatos em que alguma célula obrigatória diz "não". Muitas vezes sobra um só, e a discussão acaba ali.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva a decisão em meia página.</strong> Uma escola guarda matrículas e notas num data warehouse e quer dar aos pesquisadores acesso aos mesmos dados em Python e em R, sem pagar por consulta no warehouse. Decida o formato e registre o contexto, a decisão, a alternativa recusada e o que reabriria a conversa.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Contexto.</strong> Um motor grava, o warehouse. Pesquisadores só leem, com ferramentas variadas, algumas centenas de megabytes. A atualização é diária.</p>
+<p><strong>Decisão.</strong> Publicar toda noite uma cópia em Parquet, numa pasta com a data no nome, com um arquivo de "pronto" no fim. Os dados pessoais saem antes da cópia. Python e R leem Parquet sem instalar nada além de uma biblioteca.</p>
+<p><strong>Alternativa recusada.</strong> Tabelas Iceberg gravadas pelo warehouse e lidas pelos pesquisadores. Funcionaria, e pediria catálogo, permissões por pesquisador e uma checagem de compatibilidade em cada linguagem. O ganho, versões e correções seguras, não foi pedido por ninguém.</p>
+<p><strong>O que reabre.</strong> Os pesquisadores passarem a gravar resultados que o warehouse precise ler, ou a cópia diária passar de algumas dezenas de gigabytes.</p>
+<p>Escolher Iceberg também seria defensável, se o warehouse já o oferecesse com um clique e a escola tivesse alguém para cuidar do acesso. O erro seria escolher pelo nome, sem escrever quem lê e quem grava.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais programas leem e quais gravam na sua tabela mais usada? A lista é curta o bastante para caber na cabeça?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: um grava e sete leem, e dois deles ninguém sabia. A lista valeu mais que a comparação de formatos.</p></details></li>
+<li>Se você tivesse de trocar de formato em seis meses, o que daria mais trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: os dados sairiam em um dia. As 60 cargas que usam comandos próprios do Delta levariam semanas.</p></details></li>
+<li>Sua última escolha de tecnologia foi feita por uma necessidade ou por uma comparação?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: por uma comparação. Usamos um dos doze recursos que nos convenceram.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/spec/">Table Spec</a>, Apache Hudi, <a href="https://hudi.apache.org/learn/tech-specs/">Technical Specification</a>, e Delta Lake, <a href="https://docs.delta.io/delta-utility/">Table utility commands</a>. As fontes da tabela de diferenças.</li>
+<li><span class="tp">Artigo</span>Armbrust e outros, <a href="https://vldb.org/pvldb/vol13/p3411-armbrust.pdf"><em>Delta Lake</em></a> (VLDB, 2020). A origem do Delta, contada por quem o fez.</li>
+<li><span class="tp">Pesquisa</span>Jain e outros, <a href="https://mail.vldb.org/cidrdb/papers/2023/p92-jain.pdf"><em>Analyzing and Comparing Lakehouse Storage Systems</em></a> (CIDR, 2023), e os <a href="https://lhbench.cs.berkeley.edu/">resultados do LHBench</a>. Há autores da Databricks.</li>
+<li><span class="tp">Documentação</span>Databricks, <a href="https://docs.databricks.com/aws/en/delta/uniform">Read Delta Lake tables with Iceberg clients</a>, sobre o UniForm e as suas condições.</li>
+<li><span class="tp">Artigo</span>Databricks, <a href="https://www.databricks.com/blog/apache-icebergtm-v3-moving-ecosystem-towards-unification">Apache Iceberg v3: Moving the Ecosystem Towards Unification</a>. Texto de fornecedor sobre a aproximação dos formatos.</li>
+<li><span class="tp">Documentação</span>Snowflake, <a href="https://docs.snowflake.com/en/user-guide/tables-iceberg">Apache Iceberg tables</a>, com o que lê, o que grava e em que condições.</li>
+<li><span class="tp">Livro</span>Shiran, Hughes e Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/ch01.html"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024), capítulo 1. Escrito por quem trabalha com Iceberg.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Comparação feita com as especificações e a documentação de cada projeto, em dezembro de 2026. Recursos mudam rápido. Confira a versão que você usa.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Formatos de tabela</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

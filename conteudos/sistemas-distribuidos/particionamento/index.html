@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Particionamento</title>
+<meta name="description" content="Como repartir uma tabela entre várias máquinas, o que acontece quando uma chave concentra o movimento, por que acrescentar uma máquina pode mover quase tudo e que chave a Distribuidora Aurora escolheria, com os pedidos dela divididos de verdade.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">Dividir e copiar</a></li>
+    <li><a href="#estrategias">Por faixa ou por hash</a></li>
+    <li><a href="#quente">Chave quente</a></li>
+    <li><a href="#crescer">Quando entra uma máquina nova</a></li>
+    <li><a href="#sem-chave">Perguntas sem a chave</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Sistemas distribuídos · cada máquina com uma parte</div>
+<h1>Particionamento</h1>
+<p class="lead">Quatro máquinas, uma tabela, um quarto para cada uma. A conta parece simples até alguém perguntar qual quarto. Se todos os pedidos da maior cidade caem na mesma máquina, ela trabalha enquanto as outras três esperam. Esta aula mostra como escolher a divisão e o que cada escolha dificulta.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">Dividir é diferente de copiar</h2>
+<p><strong>Particionar</strong> (<em>partitioning</em>, ou <em>sharding</em>) é repartir uma tabela de modo que cada linha more em uma máquina. Cada parte é uma <strong>partição</strong> (<em>partition</em> ou <em>shard</em>). Se a tabela tem 400&nbsp;milhões de linhas e quatro máquinas, cada uma guarda uns 100&nbsp;milhões, grava só o que é dela e responde sobre o que tem.</p>
+<p><a href="../replicacao/">Replicar</a> é outra coisa: a mesma linha existe em mais de uma máquina. As duas técnicas andam juntas. Num sistema grande, a tabela é dividida em partes, e cada parte tem duas ou três cópias em máquinas diferentes.</p>
+<p>A palavra "partição" também aparece em arquivos, quando uma tabela é gravada em pastas por dia ou por mês. Lá o objetivo é <a href="../../armazenamento/particoes-e-ordenacao/">ler menos</a>: a consulta de março ignora as outras pastas. Aqui o objetivo é repartir o trabalho, para que a gravação e a leitura não dependam de uma máquina só. A boa divisão para um objetivo pode ser péssima para o outro, e a seção sobre datas mostra por quê.</p>
+<p>O que decide a divisão é a <strong>chave de partição</strong> (<em>partition key</em>): a coluna, ou as colunas, que dizem para onde a linha vai.</p>
+<h2 id="estrategias">Por faixa ou por hash</h2>
+<p>Existem dois jeitos principais de transformar uma chave em endereço.</p>
+<p>Na divisão <strong>por faixa</strong> (<em>range</em>), cada máquina fica com um intervalo, como os volumes de uma enciclopédia: clientes de A a F na primeira, de G a M na segunda. Quem procura um intervalo consulta poucas máquinas. O risco é a faixa que concentra o movimento.</p>
+<p>Na divisão <strong>por hash</strong>, a chave passa por uma função que devolve um número com cara de sorteado, mas sempre o mesmo para a mesma entrada. O número decide a máquina:</p>
+<pre class="trace">import hashlib
+
+def maquina(chave, quantas=4):
+    texto = str(chave).encode()
+    h = hashlib.md5(texto).hexdigest()
+    return int(h, 16) % quantas
+
+maquina(1002)   <span class="c"># 0</span>
+maquina(1027)   <span class="c"># 3</span>
+maquina(1066)   <span class="c"># 2</span></pre>
+
+<p>O <code>%</code> é o resto da divisão. Clientes de números vizinhos vão parar em máquinas diferentes, e é isso que espalha o movimento. Em troca, a ordem se perde: pedir "os clientes de 1.000 a 1.050" obriga a perguntar a todas.</p>
+<p>A diferença aparece com dados de verdade. O <a href="../../../aurora/#banco">banco para baixar</a> da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, tem 2.822 pedidos da região Serra em 2025. Repartidos entre quatro máquinas, o ideal seriam 706 em cada:</p>
+<div class="tw"><table>
+<tr><th>Chave usada na divisão</th><th>A máquina mais cheia</th><th>Acima do ideal</th></tr>
+<tr><td><strong>Número do pedido, por hash</strong></td><td>730 pedidos</td><td>3%</td></tr>
+<tr><td><strong>Trimestre do pedido</strong></td><td>748 pedidos</td><td>6%</td></tr>
+<tr><td><strong>Código do cliente, por hash</strong></td><td>824 pedidos</td><td>17%</td></tr>
+<tr><td><strong>Cidade, com a maior sozinha numa máquina</strong></td><td>1.119 pedidos</td><td>59%</td></tr>
+</table></div>
+<p>O hash do pedido espalha melhor porque são muitas chaves, cada uma com um pedido só. O de cliente espalha um pouco pior, porque são 120 clientes e alguns compram bem mais que outros. A cidade não tem conserto: Santa Lívia faz 1.119 dos pedidos, e nenhuma função de hash divide uma chave em duas.</p>
+<p>A regra que sai da tabela é que uma boa chave tem muitos valores diferentes, e nenhum deles pesa demais.</p>
+<h2 id="quente">A chave que concentra o movimento</h2>
+<p>Uma partição que recebe muito mais trabalho que as outras é uma <strong>partição quente</strong> (<em>hot spot</em>). O tamanho engana. A tabela pode estar bem dividida e mesmo assim esquentar, se todo mundo procura a mesma parte na mesma hora.</p>
+<p>O trimestre, que foi bem na tabela acima, é o exemplo clássico. Guardado o ano inteiro, os quatro ficam parecidos. Durante o ano, porém, todos os pedidos novos são do trimestre atual, e uma máquina recebe todas as gravações enquanto três descansam. Dividir por data serve para ler menos arquivos e atrapalha quando a intenção é espalhar a gravação.</p>
+<p>Serviços gerenciados também têm esse limite. No DynamoDB, da AWS, cada partição aceita até 1.000 gravações e 3.000 leituras por segundo, nas unidades de medida deles. O serviço se ajusta sozinho quando o uso é desigual, mas uma chave única que passa disso continua recusada.</p>
+<p>Há três saídas, e todas cobram algo:</p>
+<ul>
+<li><strong>Escolher uma chave mais fina.</strong> Trocar cidade por cliente, ou cliente por pedido. Perde-se a chance de responder sobre a cidade consultando uma máquina só.</li>
+<li><strong>Combinar colunas.</strong> Usar cidade e cliente juntos espalha a cidade grande e mantém perto o que é do mesmo cliente.</li>
+<li><strong>Espalhar a chave quente de propósito.</strong> Gravar <code>Santa Lívia-0</code>, <code>Santa Lívia-1</code>, até <code>-3</code>, sorteando o número. A gravação se divide, e a leitura precisa buscar os quatro pedaços e somar.</li>
+</ul>
+<p class="tambem">Em processamento, o mesmo defeito aparece quando uma tarefa recebe quase tudo e as outras terminam cedo. O nome é <em>skew</em>, e a aula <a href="../../processamento-distribuido/#dados-desbalanceados">Dados desbalanceados</a> mostra como tratar.</p>
+
+<h2 id="crescer">Quando entra uma máquina nova</h2>
+<p>A conta com o resto da divisão tem uma armadilha. Se o número de máquinas passa de quatro para cinco, o resto muda para quase todas as chaves:</p>
+<pre class="trace">muda = 0
+for pedido in range(100_000):
+    antes = maquina(pedido, 4)
+    depois = maquina(pedido, 5)
+    if antes != depois:
+        muda += 1
+<span class="c"># 80.010 de 100.000 mudam</span></pre>
+
+<p>Oito em cada dez linhas precisam viajar pela rede para acomodar uma máquina, enquanto o sistema tenta continuar atendendo. O mínimo seria um quinto: a parte que cabe à recém-chegada.</p>
+<p>A solução mais usada separa a conta em duas. Primeiro a chave vira o número de uma partição, numa quantidade fixa e folgada. Depois uma lista diz em que máquina cada partição está. Quando alguém entra, só a lista muda:</p>
+<figure class="fig quadros" aria-label="A chave aponta para uma partição fixa, e as partições é que trocam de máquina">
+<div class="palco">
+<div><p class="raia">1. Doze partições em quatro máquinas</p>
+<div class="leque" style="--n:4"><div class="caixa"><b>12 partições</b>número fixo</div><div class="caixa"><b>Máquina 1</b>1, 2, 3</div><div class="caixa"><b>Máquina 2</b>4, 5, 6</div><div class="caixa"><b>Máquina 3</b>7, 8, 9</div><div class="caixa"><b>Máquina 4</b>10, 11, 12</div></div>
+
+<p>O hash diz a partição. Uma lista diz onde ela mora.</p></div>
+<div><p class="raia">2. Chega a quinta máquina</p>
+<div class="leque" style="--n:5"><div class="caixa"><b>12 partições</b>número fixo</div><div class="caixa"><b>Máquina 1</b>1, 2</div><div class="caixa"><b>Máquina 2</b>4, 5</div><div class="caixa"><b>Máquina 3</b>7, 8, 9</div><div class="caixa"><b>Máquina 4</b>10, 11, 12</div><div class="caixa verde"><b>Máquina 5</b>3, 6</div></div>
+
+<p>Duas partições mudam de lugar, inteiras. As outras dez não se mexem.</p></div>
+<div><p class="raia">3. Uma máquina para</p>
+<div class="leque" style="--n:5"><div class="caixa"><b>12 partições</b>número fixo</div><div class="caixa"><b>Máquina 1</b>1, 2, 7</div><div class="caixa"><b>Máquina 2</b>4, 5, 8</div><div class="caixa ambar"><b>Máquina 3</b>parada</div><div class="caixa"><b>Máquina 4</b>10, 11, 12</div><div class="caixa"><b>Máquina 5</b>3, 6, 9</div></div>
+
+<p>As partições dela são repartidas entre as outras, a partir das cópias.</p></div>
+</div>
+<figcaption>Nenhuma linha troca de partição. O endereço da partição é que muda.</figcaption>
+</figure>
+
+<p>Num teste com 60 partições fixas e 100&nbsp;mil chaves, a chegada da quinta máquina moveu 20% delas, perto do mínimo. O Redis Cluster faz assim, com 16.384 faixas de hash. O Kafka também usa um número fixo por tópico, escolhido na criação, e aumentar depois muda o destino das chaves, assunto da aula <a href="../../mensageria/#topicos-e-particoes">Tópicos e partições</a>.</p>
+<p>Isso cria uma decisão para o primeiro dia: quantas partições? Poucas impedem o crescimento, porque a máquina número 13 não teria o que guardar. Demais custam memória e controle. Bancos que dividem por faixa costumam resolver sozinhos, partindo em duas a partição que cresce além de um limite.</p>
+<h3>Quem sabe onde está cada partição</h3>
+<p>A lista de endereços precisa estar em algum lugar, e o programa que pede um cliente precisa chegar à máquina certa. Existem três arranjos:</p>
+<ul>
+<li><strong>Um porteiro.</strong> O programa fala sempre com um roteador, que consulta a lista e repassa. O MongoDB faz assim, com um processo chamado <code>mongos</code>. É simples para quem programa, e o porteiro vira mais uma peça para manter no ar.</li>
+<li><strong>O programa sabe.</strong> Ele baixa a lista e vai direto. É o que fazem os clientes do Kafka e do Redis Cluster. Tem um passo a menos, e a lista pode estar velha. Nesse caso a máquina errada devolve o endereço certo, e o programa atualiza a cópia dele.</li>
+<li><strong>Qualquer uma serve.</strong> O programa fala com a máquina que quiser, e ela encaminha o pedido se a chave não for dela. O Cassandra funciona dessa forma.</li>
+</ul>
+<p>Nos três, a lista é uma informação pequena que todos precisam enxergar igual. Se duas máquinas acharem que são donas da mesma partição, as duas aceitarão gravações. Por isso ela costuma ficar guardada num grupo de <a href="../consenso/">consenso</a>.</p>
+<h2 id="sem-chave">Perguntas que não trazem a chave</h2>
+<p>Com os pedidos divididos por cliente, "os pedidos do cliente 1.027" vai direto a uma máquina. Já "os pedidos de março" precisa perguntar às quatro, esperar a mais lenta e juntar. Esse padrão se chama <strong>espalhar e juntar</strong> (<em>scatter and gather</em>), e o custo dele cresce com o número de máquinas.</p>
+<p>O mesmo vale para três outras coisas:</p>
+<div class="tw"><table>
+<tr><th>O que se quer fazer</th><th>Com tudo na mesma partição</th><th>Com linhas em partições diferentes</th></tr>
+<tr><td><strong>Juntar pedidos e itens</strong></td><td>Cada máquina junta os seus</td><td>As linhas viajam até se encontrar</td></tr>
+<tr><td><strong>Garantir que o número da nota é único</strong></td><td>Uma máquina confere sozinha</td><td>As máquinas precisam conversar</td></tr>
+<tr><td><strong>Gravar pedido e nota juntos, ou nenhum</strong></td><td>Uma transação comum</td><td>Uma <a href="../transacoes-distribuidas/">transação entre máquinas</a></td></tr>
+</table></div>
+<p>Daí vem um conselho prático: dê a mesma chave de partição às tabelas que sempre são lidas juntas. Se pedidos e itens são divididos pelo código do cliente, a junção acontece dentro de cada máquina, sem rede. O nome disso é <strong>colocalizar</strong> (<em>co-locate</em>).</p>
+<p>Dá para manter também um <strong>índice secundário</strong>, que responde por outra coluna. Se cada máquina guarda o índice das suas linhas, gravar é barato e a busca vai a todas. Se o índice é um só, dividido pela própria coluna buscada, a busca vai a uma máquina e cada gravação passa a mexer em duas. O capítulo 7 de <em>Designing Data-Intensive Applications</em> compara os dois com calma.</p>
+<div class="nota"><b>Escolha a chave pela pergunta mais frequente, e não pela mais importante.</b> O relatório mensal da diretoria pode esperar dez segundos. A tela que o atendimento abre quatrocentas vezes por dia não pode. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: a chave que parecia certa</h2>
+<p>A Aurora não precisa dividir nada entre máquinas: um ano de itens da empresa inteira ocupa uns 45&nbsp;MB. O exercício vale porque o warehouse gerenciado que ela vai contratar costuma pedir uma chave de organização para cada tabela grande, e trocar depois significa regravar.</p>
+<p>A pergunta mais comum é por cliente. É assim que o representante trabalha, abrindo a ficha de um mercado antes da visita. O código do cliente parece a escolha óbvia, e nenhum deles pesa demais: o que mais comprou fez 52 dos 2.822 pedidos, menos de 2%.</p>
+<p>O problema está no cadastro. Seis empresas da região têm <a href="../../../aurora/#cliente-repetido">dois códigos no ERP</a>, com o mesmo CNPJ. Aplicando a função desta aula, quatro dos seis pares vão parar em máquinas diferentes. A ficha desses mercados, lida de uma máquina só, mostraria metade das compras.</p>
+<p>A chave que funciona é o CNPJ, que junta os dois códigos. Ela pede um trabalho antes: o CNPJ precisa estar limpo, sem pontuação e com os zeros à esquerda, e a tabela de pedidos precisa recebê-lo, porque hoje ela só tem o código. São uma ou duas tardes para escrever e testar a consulta, e mais uma etapa que roda toda noite.</p>
+<p>A divisão por CNPJ também fica um pouco desigual, com 818 pedidos na máquina mais cheia. Para esse volume, tanto faz. Se um dia uma rede de supermercados entrar com 30% das compras, a chave teria de incluir a loja, e o relatório por rede voltaria a somar pedaços.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Particionar dá a cada linha uma máquina. Replicar dá a cada linha várias.</li>
+<li>A divisão por faixa ajuda a ler intervalos. A por hash espalha melhor e perde a ordem.</li>
+<li>Uma boa chave tem muitos valores, e nenhum concentra o movimento. A data concentra as gravações de hoje.</li>
+<li>Com o resto da divisão, uma máquina nova move 80% das linhas. Com partições fixas, move a parte dela.</li>
+<li>Pergunta sem a chave vai a todas as máquinas. Tabelas lidas juntas pedem a mesma chave.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela de cliques recebe 20&nbsp;mil gravações por segundo. Ela foi dividida por dia entre dez máquinas. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>As dez dividem as gravações, 2&nbsp;mil para cada uma.</span><small>Seria assim com uma chave espalhada. O dia de hoje é um valor só, e todo clique novo tem esse valor.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Uma máquina recebe as 20&nbsp;mil, e as outras nove ficam sem gravar.</span><small>O dia de hoje mora numa partição. Amanhã a carga muda de máquina, inteira.</small></label>
+<label><input type="radio" name="e1"><span>A gravação fica lenta por igual em todas.</span><small>Nove delas não recebem nada. O gargalo é de uma.</small></label>
+<label><input type="radio" name="e1"><span>O banco recusa a divisão por data.</span><small>Ele aceita, e a divisão por data é boa para outro objetivo, que é ler só o período pedido.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas colunas é a melhor chave para espalhar os pedidos de uma loja online?</legend>
+<label><input type="radio" name="e2"><span>Situação do pedido, com quatro valores possíveis.</span><small>Com quatro valores, não há como usar mais de quatro máquinas, e quase tudo estará em "entregue".</small></label>
+<label><input type="radio" name="e2"><span>Estado do comprador, com 27 valores.</span><small>São Paulo sozinho pode ter um terço das compras, e uma chave não se divide.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Número do pedido.</span><small>São muitos valores, todos com o mesmo peso. O preço aparece ao listar os pedidos de um cliente, que estarão em várias máquinas.</small></label>
+<label><input type="radio" name="e2"><span>Data do pedido.</span><small>Espalha bem o passado e concentra no presente, que é onde estão as gravações.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um sistema usa o resto da divisão do hash por 8, com oito máquinas. Entra a nona. Quanto do dado muda de lugar?</legend>
+<label><input type="radio" name="e3"><span>Um nono, a parte da máquina nova.</span><small>Seria o mínimo possível, e é o que se consegue com partições fixas. O resto da divisão não dá esse resultado.</small></label>
+<label><input type="radio" name="e3"><span>Metade.</span><small>Isso acontece ao dobrar de 8 para 16, quando cada máquina cede metade.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque as chaves antigas ficam onde estão.</span><small>Quem procurar uma chave antiga fará a conta com 9 e irá à máquina errada. Elas precisam se mover.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Cerca de oito nonos.</span><small>Só uma chave em cada nove tem o mesmo resto nas duas contas. As outras viajam pela rede.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Pedidos estão divididos por cliente, e itens por produto. Juntar as duas tabelas está lento. Por quê?</legend>
+<label><input type="radio" name="e4"><span>O banco não faz junção entre tabelas particionadas.</span><small>Ele faz. O custo é que muda.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O pedido e os itens dele estão em máquinas diferentes, e as linhas precisam viajar.</span><small>Dando às duas tabelas a mesma chave, cada máquina junta o que já tem.</small></label>
+<label><input type="radio" name="e4"><span>Faltam índices nas duas tabelas.</span><small>O índice acelera a busca dentro da máquina. O tempo aqui está sendo gasto entre elas.</small></label>
+<label><input type="radio" name="e4"><span>A chave por cliente tem poucos valores.</span><small>Costuma ter milhares. A lentidão vem do desencontro entre as duas chaves.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Compare as chaves no banco da Aurora.</strong> Baixe o banco em <a href="../../../aurora/#banco">aurora/#banco</a> e, com a função <code>maquina</code> desta aula, conte quantos pedidos iriam para cada uma de quatro máquinas usando o código do cliente e usando o CNPJ. Depois verifique quantos dos clientes com dois códigos ficam separados.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+from collections import Counter
+
+b = sqlite3.connect("aurora.db")
+linhas = b.execute("""
+  SELECT
+    c.cliente_id, c.cnpj
+  FROM erp_pedidos AS p
+  JOIN erp_clientes AS c
+    ON c.cliente_id = p.cliente_id
+""").fetchall()
+
+print(Counter(maquina(x[0])
+              for x in linhas))
+print(Counter(maquina(x[1])
+              for x in linhas))</pre>
+
+<p>Por cliente, a divisão fica em 802, 565, 631 e 824. Por CNPJ, em 570, 774, 660 e 818. As duas são parecidas, e o que muda é a leitura.</p>
+<pre class="trace">pares = b.execute("""
+  SELECT
+    min(cliente_id), max(cliente_id)
+  FROM erp_clientes
+  GROUP BY cnpj
+  HAVING count(*) &gt; 1
+""").fetchall()
+
+separados = [
+    p for p in pares
+    if maquina(p[0]) != maquina(p[1])
+]
+print(len(separados), len(pares))
+<span class="c"># 4 6</span></pre>
+
+<p>Quatro dos seis pares ficam separados. Com quatro máquinas, o esperado era isso mesmo: a chance de dois códigos caírem juntos é de um quarto. Pelo CNPJ, os seis ficam juntos, porque a chave é uma só.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Quantas partições no primeiro dia?</strong> Um sistema começa com 3 máquinas e pode chegar a 24 em cinco anos. Ele usa partições fixas, que não podem ser aumentadas depois. Compare 3, 24, 120 e 10.000 partições, e escolha.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Com 3, a quarta máquina não teria partição para receber. Com 24, o sistema chega a 24 máquinas, mas cada uma fica com uma só. Se uma parar, a partição dela vai inteira para outra, que passa a ter o dobro do trabalho.</p>
+<p>Com 120, cada máquina começa com 40 e termina com 5. O número é divisível por 3, 4, 5, 6, 8, 10, 12, 15, 20 e 24, o que ajuda a dividir por igual em cada etapa do crescimento. Se uma de 24 parar, as cinco partições dela se espalham por cinco máquinas.</p>
+<p>Com 10.000, o equilíbrio é ótimo, e o controle pesa: cada partição tem arquivos, memória e cópias para vigiar, e no começo quase todas estariam vazias.</p>
+<p>A escolha razoável é 120, ou algum número perto com muitos divisores. A pergunta que faltou no enunciado é o tamanho do dado: se cada partição ficar com poucos megabytes, menos seriam suficientes.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se você fosse dividir a maior tabela do seu trabalho entre quatro máquinas, que coluna escolheria? Que pergunta ficaria mais cara?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: por cliente, porque quase toda tela abre um cliente. A pergunta que encarece é o total do dia, que passa a consultar as quatro. Isso se resolve com uma tabela de totais por dia, atualizada toda noite, e o acesso caro acontece uma vez.</p></details></li>
+<li>Existe algum valor que sozinho concentra uma parte grande dos seus dados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o cliente "consumidor final", usado quando ninguém informa o CPF, com 40% das vendas de uma rede de lojas. É um valor de preenchimento, e não um cliente. Vale tratá-lo à parte antes de usar a coluna como chave de qualquer coisa.</p></details></li>
+<li>No seu sistema, duas tabelas que vivem sendo juntadas têm a mesma organização?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: pedidos ordenados por data e itens por número do pedido. Dentro de um warehouse, isso faz o banco redistribuir as linhas a cada consulta. Trocar a organização dos itens é uma mudança de uma linha, que só precisa regravar a tabela uma vez.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a>, 2ª edição (O'Reilly, 2026), capítulo 7, "Sharding", com faixa, hash, chaves quentes, redistribuição e índices secundários.</li>
+<li><span class="tp">Livro</span>Roberto Vitillo, <a href="https://understandingdistributed.systems/"><em>Understanding Distributed Systems</em></a>, 2ª edição (2022), capítulo 16, "Partitioning", uma introdução mais curta às mesmas ideias.</li>
+<li><span class="tp">Documentação</span><a href="https://redis.io/docs/latest/operate/oss_and_stack/reference/cluster-spec/">Redis Cluster</a>, com as 16.384 faixas de hash, e <a href="https://www.mongodb.com/docs/manual/core/sharded-cluster-query-router/">MongoDB</a>, com o roteador e a diferença entre buscas com e sem a chave.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/burst-adaptive-capacity.html">Amazon DynamoDB</a>, com o limite por partição e o ajuste automático.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As divisões foram calculadas com os 2.822 pedidos do banco da Aurora. A comparação das chaves e a decisão são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Sistemas distribuídos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

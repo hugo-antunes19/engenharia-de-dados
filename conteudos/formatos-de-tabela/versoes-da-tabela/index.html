@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Versões e volta no tempo</title>
+<meta name="description" content="Como consultar uma tabela como ela era, desfazer uma carga ruim e marcar uma versão, por quanto tempo isso funciona e por que não substitui um histórico de negócio.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#de-onde">De onde vem a versão antiga</a></li>
+    <li><a href="#consultar">Consultar e comparar</a></li>
+    <li><a href="#desfazer">Desfazer uma carga ruim</a></li>
+    <li><a href="#prazo">O prazo de validade</a></li>
+    <li><a href="#etiquetas">Marcar e testar</a></li>
+    <li><a href="#dois-tempos">Versão não é história</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Formatos de tabela · ler a tabela de ontem</div>
+<h1>Versões e volta no tempo</h1>
+<p class="lead">Uma carga apagou 38&nbsp;linhas que não devia. Num banco comum, o caminho seria procurar o backup de ontem. Numa tabela Delta ou Iceberg, é um comando de uma linha, porque a versão anterior ainda está lá. Esta aula mostra de onde vem essa facilidade, o prazo de validade dela e a confusão mais comum: achar que ela conta a história do negócio.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="de-onde">De onde vem a versão antiga</h2>
+<p>Uma tabela sobre arquivos é um registro que lista quais arquivos valem, como explica <a href="../tabela-sobre-arquivos/">Tabela sobre arquivos</a>. Quando algo muda, grava-se um arquivo novo, e o registro deixa de apontar para o antigo. Mas ninguém apaga o antigo naquele instante, porque pode haver alguém no meio de uma leitura.</p>
+<p>O efeito colateral é valioso. Se o arquivo antigo continua na pasta e o registro antigo também, dá para montar a tabela como ela era. Cada publicação cria uma <strong>versão</strong>. O Iceberg chama de <em>snapshot</em>, uma fotografia. O Delta numera a partir de zero. Ler uma versão passada é o que os produtos chamam de <strong>viagem no tempo</strong> (<em>time travel</em>).</p>
+<figure class="fig quadros" aria-label="Três versões de uma tabela, com os arquivos na pasta">
+<div class="palco">
+<div><p class="raia">1. Versão 11</p>
+<div class="fluxo"><div class="caixa verde"><b>12 meses</b>um arquivo cada</div></div>
+
+<p>A tabela foi criada com um arquivo por mês. A pasta tem 12, e todos valem.</p></div>
+<div><p class="raia">2. Versão 12, sem as canceladas</p>
+<div class="fluxo"><div class="caixa"><b>10 meses</b>fora do registro</div><div class="caixa verde"><b>2 meses</b>seguem valendo</div><div class="caixa verde"><b>1 arquivo novo</b>as linhas que ficaram</div></div>
+
+<p>A exclusão trocou dez arquivos por um. A pasta tem 13, e só 3 valem.</p></div>
+<div><p class="raia">3. Versão 13, a volta</p>
+<div class="fluxo"><div class="caixa verde"><b>12 meses</b>valendo de novo</div><div class="caixa"><b>1 arquivo</b>fora do registro</div></div>
+
+<p>Restaurar a versão 11 não copiou nada. O registro voltou a apontar para os mesmos 12 arquivos.</p></div>
+</div>
+<figcaption>A volta é instantânea porque só o registro muda.</figcaption>
+</figure>
+
+<p>Repare no terceiro quadro. A volta não apagou a versão 12. Ela criou a <strong>13</strong>, igual à 11. O engano e o conserto continuam registrados, e dá para desfazer o próprio conserto.</p>
+<h2 id="consultar">Consultar e comparar</h2>
+<p>No Spark, a sintaxe é a mesma para Delta e Iceberg. Você pede por número ou por data:</p>
+<pre class="trace"><span class="k">SELECT</span> sum(valor)
+<span class="k">FROM</span> notas VERSION <span class="k">AS</span> OF 11;
+
+<span class="k">SELECT</span> sum(valor)
+<span class="k">FROM</span> notas
+<span class="k">TIMESTAMP</span> <span class="k">AS</span> OF '2026-01-10 08:00';</pre>
+
+<p>No Iceberg, o número é a identificação da fotografia, uma sequência longa como <code>6964822339690472703</code>, que se consulta na lista de versões. Outros motores têm variações dessa sintaxe.</p>
+<p>Na nossa tabela, a versão 11 soma R$&nbsp;2.352.264,87, e a 12, sem as canceladas, R$&nbsp;2.315.636,98. A diferença, R$&nbsp;36.627,89, é exatamente o valor das 38 notas canceladas da região em 2025.</p>
+<p>Essa comparação é o uso mais frequente no dia a dia. Alguém diz "ontem o número era outro". Em vez de discutir, você consulta as duas versões e subtrai:</p>
+<pre class="trace"><span class="k">SELECT</span> nota_id, valor
+<span class="k">FROM</span> notas VERSION <span class="k">AS</span> OF 11
+<span class="k">EXCEPT</span>
+<span class="k">SELECT</span> nota_id, valor
+<span class="k">FROM</span> notas VERSION <span class="k">AS</span> OF 12;</pre>
+
+<p>O resultado são as linhas que sumiram ou mudaram. Faça também na ordem contrária, porque <code>EXCEPT</code> só mostra o que está na primeira e falta na segunda.</p>
+<p>Há mais três usos que valem conhecer:</p>
+<ul>
+<li><strong>Repetir uma conta.</strong> Um modelo treinado ou um relatório enviado pode anotar o número da versão que leu. Meses depois, enquanto a versão existir, a conta se repete igual.</li>
+<li><strong>Ler um conjunto estável.</strong> Um relatório com dez consultas demora alguns minutos. Se todas pedirem a mesma versão, uma carga no meio não faz os totais discordarem entre si.</li>
+<li><strong>Entender o que aconteceu.</strong> <code>DESCRIBE HISTORY notas</code>, no Delta, lista cada operação com data, tipo e quantidade de linhas.</li>
+</ul>
+<h3>Quando pedir por data engana</h3>
+<p>Pedir por data parece mais natural que pedir por número, e traz duas surpresas. A primeira é o fuso. <code>'2026-01-10 08:00'</code> é interpretado no fuso da sessão, que num servidor costuma ser UTC, três horas à frente de Brasília. A segunda é o significado: a data é a da <strong>publicação</strong> da versão. Uma carga de dados de dezembro publicada em 5 de janeiro só aparece a partir de 5 de janeiro. Para algo que precise ser repetido, anote o número.</p>
+<h2 id="desfazer">Desfazer uma carga ruim</h2>
+<p>No Delta, <code>RESTORE</code>. No Iceberg, um procedimento que aponta a tabela para uma fotografia anterior:</p>
+<pre class="trace"><span class="c">-- Delta</span>
+RESTORE <span class="k">TABLE</span> notas
+<span class="k">TO</span> VERSION <span class="k">AS</span> OF 11;
+
+<span class="c">-- Iceberg, no Spark</span>
+CALL cat.system.rollback_to_snapshot(
+  'erp.notas', 6964822339690472703);</pre>
+
+<p>É rápido, e por isso perigoso. Restaurar volta a tabela <strong>inteira</strong>. Suponha que a carga ruim tenha rodado às 2h e uma carga boa, de outra origem, às 3h. Voltar para antes das 2h descarta as duas. Antes de restaurar, olhe a lista de versões e veja o que entrou depois do erro.</p>
+<p>Quando houve coisa boa depois, conserte só o pedaço. Leia a versão antiga e junte de volta as linhas afetadas, com um <code>MERGE</code> ou com a troca de um período. Dá mais trabalho e não joga fora o que estava certo.</p>
+<p>Existe também o que o <code>RESTORE</code> não alcança. Os relatórios que leram o número errado, o e-mail que já saiu, a tabela seguinte que foi calculada a partir desta. A tabela volta no tempo, e o resto da empresa não. Refaça o que vem depois dela, na ordem, como descreve <a href="../../orquestracao/#reprocessamento">Reprocessamento</a>.</p>
+<h2 id="prazo">O prazo de validade</h2>
+<p>Versões antigas ocupam espaço. Medimos: uma tabela de 37&nbsp;KB, trocada por inteiro 30 noites seguidas, terminou com 1,1&nbsp;MB na pasta. São 30 cópias quase iguais para uma que vale. Numa tabela de 2&nbsp;TB trocada toda noite, a conta seria de 60&nbsp;TB por mês.</p>
+<p>Por isso todo formato tem uma limpeza que apaga versões velhas, e ela traz um prazo padrão bem mais curto do que as pessoas imaginam:</p>
+<div class="tw"><table>
+<tr><th>Formato</th><th>Prazo padrão</th><th>O que o comando apaga</th></tr>
+<tr><td><strong>Delta</strong></td><td>7&nbsp;dias</td><td>Arquivos de dados fora do registro (<code>VACUUM</code>)</td></tr>
+<tr><td><strong>Delta, o diário</strong></td><td>30&nbsp;dias</td><td>Entradas antigas do <code>_delta_log</code></td></tr>
+<tr><td><strong>Iceberg</strong></td><td>5&nbsp;dias</td><td>Versões velhas e os arquivos só delas (<code>expire_<wbr>snapshots</code>)</td></tr>
+</table></div>
+<p>O Delta tem dois relógios, e o que vale é o mais curto. O diário diz que a versão 11 existiu e quais eram os seus arquivos. Se o <code>VACUUM</code> já os apagou, a consulta falha. Testamos: depois da limpeza, pedir a versão 11 devolveu <code>Object ... not found</code>. O registro lembra do nome, mas o conteúdo se foi.</p>
+<p>Nada disso roda sozinho em todos os lugares. Numa tabela que você mesmo cuida, se ninguém executar a limpeza, as versões ficam para sempre e a conta cresce. Em serviços gerenciados, a limpeza costuma ser automática, com prazos do fornecedor. A aula <a href="../manutencao/">Manutenção de tabelas</a> trata disso.</p>
+<div class="nota"><b>Volta no tempo não é backup.</b> Os arquivos antigos estão na mesma pasta, sob as mesmas permissões. Quem apagar a pasta apaga todas as versões. Uma cópia de segurança fica em outro lugar, com outro dono, como mostra <a href="../../seguranca/#copias-de-seguranca">Cópias de segurança</a>.</div>
+
+<h2 id="etiquetas">Marcar uma versão, testar em outra</h2>
+<p>No Iceberg, dá para dar nome a uma versão. Uma <strong>etiqueta</strong> (<em>tag</em>) é um nome fixo com prazo próprio. Se a limpeza geral guarda 5&nbsp;dias, a versão etiquetada fica pelo tempo que a etiqueta mandar:</p>
+<pre class="trace"><span class="k">ALTER</span> <span class="k">TABLE</span> notas
+<span class="k">CREATE</span> TAG fechamento_2026_03
+<span class="k">AS</span> OF VERSION 6964822339690472703
+RETAIN 365 DAYS;</pre>
+
+<p>Um <strong>ramo</strong> (<em>branch</em>) é parecido com o do Git: uma linha separada de versões que recebe gravações sem mexer na principal. Ele permite uma prática chamada <strong>gravar, conferir e publicar</strong> (<em>write-audit-publish</em>):</p>
+<figure class="fig" aria-label="Gravar num ramo, conferir e só então publicar">
+<div class="fluxo em-pe"><div class="caixa"><b>Carga</b>grava no ramo conferencia</div><div class="caixa ambar" data-passo="testa"><b>Conferência</b>contagem, soma, chaves repetidas</div><div class="caixa verde" data-passo="publica"><b>Tabela principal</b>passa a apontar para o ramo</div><div class="caixa" data-passo="leem"><b>Relatórios</b>só veem depois da publicação</div></div>
+<figcaption>Se a conferência reprovar, o ramo é descartado. Ninguém chegou a ver o dado ruim.</figcaption>
+</figure>
+
+<p>Compare com o caminho usual, em que a carga publica primeiro e alguém confere depois. O desfazer é um conserto. O ramo evita que haja o que consertar. Sem Iceberg, consegue-se quase o mesmo efeito gravando numa tabela provisória e trocando os nomes no fim. A ideia volta em <a href="../../dataops/#publicacao-segura">Publicação segura</a>.</p>
+<p>Um cuidado: nem todo serviço convive bem com esses nomes. A documentação da AWS avisa que a limpeza automática das S3 Tables falha em tabelas com ramos ou etiquetas criados pelo usuário.</p>
+<h2 id="dois-tempos">Versão da tabela não é história do negócio</h2>
+<p>Aqui mora o engano mais caro. A volta no tempo responde a "<strong>o que a tabela dizia</strong> no dia 10?". Muita gente a usa para responder "<strong>como o cliente era</strong> no dia 10?". São perguntas diferentes.</p>
+<p>Suponha que um cliente mudou de cidade em 3 de março, o cadastro foi corrigido no ERP em 20 de março e a carga trouxe a mudança no dia 21.</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Quem responde</th></tr>
+<tr><td><strong>Onde ele estava em 5 de março?</strong></td><td>A data do fato, guardada numa coluna</td></tr>
+<tr><td><strong>O que o relatório do dia 5 mostrou?</strong></td><td>A versão da tabela naquele dia</td></tr>
+</table></div>
+<p>A versão do dia 5 diz a cidade antiga. Está certo como registro do que se sabia e errado como fato. Se a sua análise precisa do fato, a tabela tem de guardar o período de validade em colunas próprias, assunto de <a href="../../modelagem-dimensional/#historico-de-mudancas">Histórico de mudanças</a>.</p>
+<p>Há outras três razões para não confiar a história às versões:</p>
+<ul>
+<li><strong>O prazo.</strong> Cinco ou sete dias não chegam ao fim do mês.</li>
+<li><strong>Uma recriação zera tudo.</strong> Se alguém apagar e recriar a tabela, por uma mudança de estrutura ou de ferramenta, as versões antigas ficam para trás.</li>
+<li><strong>É difícil de consultar.</strong> "Quantos clientes mudaram de cidade no ano?" exigiria comparar centenas de versões, duas a duas.</li>
+</ul>
+<p>Use as versões para operar: conferir, desfazer, repetir. Use colunas de data para contar a história.</p>
+<h2 id="aurora">Na Aurora: março como foi mostrado em abril</h2>
+<p>O diretor financeiro da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos, tem uma queixa conhecida: <a href="../../../aurora/#sem-historico">o passado some</a>. A tabela dos relatórios é refeita toda noite, e ninguém consegue mostrar o faturamento de março como ele foi apresentado em abril.</p>
+<p>Parece o caso perfeito para a volta no tempo. Montamos o teste com as notas de março da região Serra. A versão 0 tem todas como emitidas. Depois, as nove canceladas entram por um <code>MERGE</code>:</p>
+<dl class="barras"><dt>Versão 0</dt><dd style="--p:1.000">187.782 reais</dd><dt>Versão atual</dt><dd style="--p:0.955">179.317 reais</dd></dl>
+
+<p>As duas respostas saem na hora: R$&nbsp;187.781,50 antes e R$&nbsp;179.317,24 agora, com R$&nbsp;8.464,26 em cancelamentos no meio. Tecnicamente, resolve.</p>
+<p>Mas Otávio faz a pergunta em agosto, às vezes no ano seguinte. Para isso, a tabela teria de guardar mais de doze meses de versões, uma por noite, contra os 5 ou 7&nbsp;dias do padrão. Seriam mais de 365 cópias parciais, e bastaria uma limpeza com o prazo errado para perder tudo.</p>
+<p>A decisão é registrar de propósito o que foi apresentado. No dia do fechamento, a carga copia o resultado do mês para uma tabela comum:</p>
+<pre class="trace"><span class="k">INSERT</span> <span class="k">INTO</span> fechamentos
+  (mes, fechado_em, canal, total)
+<span class="k">SELECT</span> '2026-03', CURRENT_DATE,
+       canal, sum(valor)
+<span class="k">FROM</span> faturamento
+<span class="k">WHERE</span> mes = '2026-03'
+<span class="k">GROUP</span> <span class="k">BY</span> canal;</pre>
+
+<p>São poucas linhas por mês. Ela vale por dez anos, qualquer pessoa consulta sem saber o que é uma versão, e sobrevive a uma troca de banco. Sônia, a analista financeira, passa a ter as duas respostas: "como foi apresentado", em <code>fechamentos</code>, e "como está hoje", na visão recalculada. Quando diferem, a diferença é um assunto, e não um mistério.</p>
+<p>O custo é decidir quais números merecem registro. O que ninguém pensou em guardar no fechamento não estará lá. Para esse risco, a cópia noturna do ERP continua guardada, e dela se refaz o resto. A volta no tempo do warehouse, quando houver, fica com o papel dela: desfazer a carga de ontem à noite.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A versão antiga existe porque os arquivos trocados não são apagados na hora.</li>
+<li>Dá para consultar por número ou data, comparar duas versões e voltar a tabela inteira a um ponto anterior.</li>
+<li>Voltar descarta também o que entrou de certo depois. Olhe a lista de versões antes.</li>
+<li>O prazo padrão é de 7&nbsp;dias no Delta e 5 no Iceberg. Depois da limpeza, a versão não abre mais.</li>
+<li>Etiquetas guardam uma versão por mais tempo, e ramos permitem conferir antes de publicar.</li>
+<li>Para saber como o negócio era, use colunas de data. A versão só diz o que a tabela mostrava.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela Delta usa os prazos padrão, e o <code>VACUUM</code> roda toda noite. Alguém pede a tabela de 20&nbsp;dias atrás. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>Funciona, porque o diário guarda 30&nbsp;dias.</span><small>O diário lembra da versão, mas os arquivos dela já podem ter sido apagados.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Provavelmente falha, porque os arquivos trocados há mais de 7&nbsp;dias foram apagados.</span><small>Vale o mais curto dos dois prazos. Só funcionaria se nenhum arquivo tivesse sido trocado nesse intervalo.</small></label>
+<label><input type="radio" name="e1"><span>Funciona, com as linhas apagadas em branco.</span><small>Não há leitura parcial. Se falta um arquivo, a consulta falha.</small></label>
+<label><input type="radio" name="e1"><span>Falha sempre, porque a volta no tempo só vai até ontem.</span><small>O limite é o da limpeza, e não um dia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A carga das 2h gravou valores errados. Às 3h, outra carga acrescentou os pedidos da loja, corretos. São 8h. Qual é o conserto mais cuidadoso?</legend>
+<label><input type="radio" name="e2"><span><code>RESTORE</code> para a versão de 1h59.</span><small>Descarta também os pedidos da loja, que estavam certos.</small></label>
+<label><input type="radio" name="e2"><span>Apagar a tabela e recriá-la.</span><small>Perde o histórico de versões e demora mais.</small></label>
+<label><input type="radio" name="e2"><span>Esperar a carga da noite seguinte.</span><small>Um dia inteiro com o número errado no painel.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Ler o período afetado na versão anterior e trocar só ele na atual.</span><small>Desfaz o erro e mantém o que entrou depois. Se a carga aceitar ser refeita, rodá-la de novo dá o mesmo resultado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um analista quer saber em que cidade cada cliente morava em 5 de março. Ele consulta a versão da tabela de 5 de março. Qual é o risco?</legend>
+<label><input type="radio" name="e3"><span>Nenhum, porque a volta no tempo é exata.</span><small>É exata quanto à tabela, e a pergunta era sobre o cliente.</small></label>
+<label><input type="radio" name="e3"><span>A consulta fica lenta e pode travar a tabela.</span><small>Ler uma versão antiga não trava ninguém.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A versão mostra o que estava cadastrado naquele dia, e a mudança pode ter sido registrada depois.</span><small>É a diferença entre o momento do fato e o momento em que a tabela soube dele.</small></label>
+<label><input type="radio" name="e3"><span>A versão mostra a cidade atual.</span><small>Ela mostra a do cadastro naquele dia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O que um ramo do Iceberg permite que o desfazer não permite?</legend>
+<label><input type="radio" name="e4"><span>Guardar a tabela para sempre.</span><small>Um ramo também tem prazo.</small></label>
+<label><input type="radio" name="e4"><span>Gravar mais rápido.</span><small>A velocidade é a mesma.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Conferir a carga antes que alguém a veja.</span><small>O dado fica visível só para quem lê o ramo. Se reprovar, nunca chegou aos relatórios.</small></label>
+<label><input type="radio" name="e4"><span>Dispensar os testes da carga.</span><small>Os testes são justamente o que se faz no ramo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Volte no tempo e descubra o limite.</strong> Crie uma tabela Delta com as notas de março, cancele as nove que foram canceladas e consulte as duas versões. Depois rode a limpeza com prazo zero e tente de novo. Precisa de <code>pip install deltalake pyarrow</code> e do <a href="../../../aurora/#banco">banco da Aurora</a>, na mesma pasta do programa.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+import pyarrow as pa
+import pyarrow.compute as pc
+from deltalake import (
+    DeltaTable, write_deltalake)
+
+b = sqlite3.connect("aurora.db")
+r = b.execute("""
+    SELECT nota_id, situacao, valor
+    FROM erp_notas_fiscais
+    WHERE emitida_em LIKE '2025-03%'
+    """).fetchall()
+
+def tabela(linhas):
+    i, s, v = zip(*linhas)
+    return pa.table({"nota_id": i,
+        "situacao": s, "valor": v})
+
+<span class="c"># em abril, ninguém sabia dos</span>
+<span class="c"># cancelamentos</span>
+P = "marco"
+write_deltalake(P, tabela(
+    [(i, "emitida", v)
+     for i, s, v in r]))
+write_deltalake(P, tabela(r),
+                mode="overwrite")
+
+def soma(versao):
+    t = DeltaTable(P, version=versao)
+    t = t.to_pyarrow_table()
+    t = t.filter(pc.equal(
+        t["situacao"], "emitida"))
+    v = pc.sum(t["valor"]).as_py()
+    return round(v, 2)
+
+print(soma(0), soma(1))
+
+DeltaTable(P).vacuum(
+    retention_hours=0, dry_run=False,
+    enforce_retention_duration=False)
+try:
+    soma(0)
+except Exception as erro:
+    print("versão 0:",
+          type(erro).__name__)</pre>
+
+<p>Primeiro saem 187781.5 e 179317.24. Depois da limpeza, a versão 0 falha com <code>FileNotFoundError</code>. A versão 1 continua funcionando.</p>
+<p>Foi preciso desligar uma proteção, <code>enforce_<wbr>retention_<wbr>duration</code>, para limpar com prazo zero. Ela existe porque uma limpeza sem folga pode apagar um arquivo que alguém está lendo naquele momento. Fora de um teste, não desligue.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Guardar o fechamento.</strong> Uma equipe quer comparar, todo mês, o número apresentado com o número recalculado. Alguém propõe aumentar o prazo da volta no tempo para 400&nbsp;dias. Liste dois custos dessa ideia e descreva uma alternativa.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Custos.</strong> Se a tabela é trocada por inteiro toda noite, 400&nbsp;dias são 400 cópias, e o armazenamento cresce nessa proporção. E o registro fica preso à tabela: uma recriação, uma migração ou uma limpeza com o parâmetro errado apaga tudo, talvez sem ninguém notar até o fechamento seguinte. Um terceiro custo é de uso. Quem quiser comparar precisa saber qual versão valia no minuto da apresentação.</p>
+<p><strong>Alternativa.</strong> Uma tabela <code>fechamentos</code> com mês, data do fechamento, recorte e total, gravada no dia em que o número é apresentado. São dezenas de linhas por mês. Se a equipe também precisa do detalhe, uma etiqueta com prazo longo na versão do fechamento guarda uma cópia por mês, e não uma por noite: 12 em vez de 365.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se a carga de hoje apagasse metade da sua tabela principal, quanto tempo até voltar ao estado de ontem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: quatro horas, pedindo o backup ao time de infraestrutura. Nunca testamos, então pode ser mais.</p></details></li>
+<li>Que número a sua empresa já apresentou e hoje não consegue reproduzir?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a meta do primeiro trimestre. O total atual é outro, e ninguém guardou a consulta nem os dados daquele dia.</p></details></li>
+<li>Quem, no seu time, sabe qual é o prazo de limpeza das tabelas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: ninguém tinha olhado. Estava no padrão, 7&nbsp;dias, e o time contava com 30.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Delta Lake, <a href="https://docs.delta.io/delta-batch/">Table batch reads and writes</a> e <a href="https://docs.delta.io/delta-utility/">Table utility commands</a>, sobre a volta no tempo, o <code>RESTORE</code> e os prazos.</li>
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/docs/latest/branching/">Branching and Tagging</a>, com etiquetas, ramos e o gravar, conferir e publicar.</li>
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/docs/latest/spark-procedures/">Spark Procedures</a>, sobre a volta e a expiração de versões, com os padrões.</li>
+<li><span class="tp">Livro</span>Shiran, Hughes e Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024), partes 1 e 3, sobre leitura de versões e uso em produção.</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://docs.aws.amazon.com/pt_br/prescriptive-guidance/latest/apache-iceberg-on-aws/maintaining-iceberg-tables.html">Maintaining Iceberg tables</a>, com o aviso sobre ramos e etiquetas nas S3 Tables.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As versões e os números vêm de tabelas Delta criadas por este site com as notas da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Formatos de tabela</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

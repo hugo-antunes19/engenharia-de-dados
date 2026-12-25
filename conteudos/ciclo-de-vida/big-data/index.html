@@ -8,6 +8,9 @@
 <link rel="stylesheet" href="../../../assets/base.css">
 <link rel="stylesheet" href="../../../assets/pagina.css">
 <script src="../../../assets/fundo.js"></script>
+<style>
+.filtros { margin-top: 24px; }
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -20,7 +23,9 @@
     <li><a href="#historia">De onde veio a escala distribuída</a></li>
     <li><a href="#mito">Por que quase tudo não é big data</a></li>
     <li><a href="#quando-distribuir">Quando distribuir realmente compensa</a></li>
+    <li><a href="#aurora">Caso: a proposta do cluster</a></li>
     <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
     <li><a href="#pensar">Para pensar</a></li>
     <li><a href="#fontes">Fontes</a></li>
   </ol>
@@ -52,62 +57,23 @@
 <li><strong>Variedade (<em>Variety</em>):</strong> a mistura de formatos e estruturas. Enquanto bancos relacionais exigem esquema fixo antes de gravar, projetos reais cruzam tabelas do ERP com JSON aninhado que muda no app, CSVs irregulares, texto de atendimento e áudio. Como aponta o <em>DAMA-DMBOK</em>, essa diversidade empurra o fluxo para o <a href="../etl-e-elt/">ELT</a> e exige gestão firme de metadados.</li>
 </ul>
 
-<figure class="fig">
-<svg viewBox="0 0 720 344" role="img" aria-labelledby="vs-big-data-t">
-<title id="vs-big-data-t">Diagrama dos três Vs originais de Doug Laney mostrando como Volume, Velocidade e Variedade pressionam a arquitetura e dependem de Veracidade e Valor</title>
-<defs>
-  <marker id="seta-g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
-  <marker id="seta-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ambar)"/></marker>
-</defs>
-
-<g text-anchor="middle">
-  <rect x="18" y="18" width="180" height="64" rx="8" fill="var(--realce)" stroke="var(--verde)" stroke-width="1.8"/>
-  <text x="108" y="44" font-size="14" font-weight="700" fill="var(--texto)">Volume</text>
-  <text x="108" y="64" font-size="12" fill="var(--suave)">bilhões de linhas e histórico</text>
-  <line x1="200" y1="50" x2="236" y2="50" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-g)"/>
-  <rect x="242" y="18" width="212" height="64" rx="8" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="348" y="44" font-size="13.5" font-weight="600" fill="var(--texto)">Onde aperta o sistema</text>
-  <text x="348" y="64" font-size="12" fill="var(--suave)">disco, RAM e varredura lentas</text>
-  <line x1="456" y1="50" x2="492" y2="50" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-g)"/>
-  <rect x="498" y="18" width="204" height="64" rx="8" fill="var(--painel)" stroke="var(--verde)" stroke-width="1.5"/>
-  <text x="600" y="44" font-size="13.5" font-weight="600" fill="var(--texto)">Resposta na engenharia</text>
-  <text x="600" y="64" font-size="12" fill="var(--suave)">colunar, partição e escala</text>
-</g>
-
-<g text-anchor="middle">
-  <rect x="18" y="98" width="180" height="64" rx="8" fill="var(--realce)" stroke="var(--ambar)" stroke-width="1.8"/>
-  <text x="108" y="124" font-size="14" font-weight="700" fill="var(--texto)">Velocidade</text>
-  <text x="108" y="144" font-size="12" fill="var(--suave)">eventos por segundo e baixa latência</text>
-  <line x1="200" y1="130" x2="236" y2="130" stroke="var(--ambar)" stroke-width="2" marker-end="url(#seta-a)"/>
-  <rect x="242" y="98" width="212" height="64" rx="8" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="348" y="124" font-size="13.5" font-weight="600" fill="var(--texto)">Onde aperta o sistema</text>
-  <text x="348" y="144" font-size="12" fill="var(--suave)">lote diário chega tarde demais</text>
-  <line x1="456" y1="130" x2="492" y2="130" stroke="var(--ambar)" stroke-width="2" marker-end="url(#seta-a)"/>
-  <rect x="498" y="98" width="204" height="64" rx="8" fill="var(--painel)" stroke="var(--ambar)" stroke-width="1.5"/>
-  <text x="600" y="124" font-size="13.5" font-weight="600" fill="var(--texto)">Resposta na engenharia</text>
-  <text x="600" y="144" font-size="12" fill="var(--suave)">filas, streaming e janelas</text>
-</g>
-
-<g text-anchor="middle">
-  <rect x="18" y="178" width="180" height="64" rx="8" fill="var(--realce)" stroke="var(--suave)" stroke-width="1.8"/>
-  <text x="108" y="204" font-size="14" font-weight="700" fill="var(--texto)">Variedade</text>
-  <text x="108" y="224" font-size="12" fill="var(--suave)">tabelas, JSON, logs, texto, mídia</text>
-  <line x1="200" y1="210" x2="236" y2="210" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-g)"/>
-  <rect x="242" y="178" width="212" height="64" rx="8" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="348" y="204" font-size="13.5" font-weight="600" fill="var(--texto)">Onde aperta o sistema</text>
-  <text x="348" y="224" font-size="12" fill="var(--suave)">esquema rígido trava a ingestão</text>
-  <line x1="456" y1="210" x2="492" y2="210" stroke="var(--verde)" stroke-width="2" marker-end="url(#seta-g)"/>
-  <rect x="498" y="178" width="204" height="64" rx="8" fill="var(--painel)" stroke="var(--linha)" stroke-width="1.5"/>
-  <text x="600" y="204" font-size="13.5" font-weight="600" fill="var(--texto)">Resposta na engenharia</text>
-  <text x="600" y="224" font-size="12" fill="var(--suave)">ELT, catálogo e contratos</text>
-</g>
-
-<rect x="18" y="264" width="684" height="62" rx="8" fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"/>
-<g text-anchor="middle">
-  <text x="360" y="290" font-size="14" font-weight="700" fill="var(--texto)">Filtros de realidade: Veracidade e Valor</text>
-  <text x="360" y="311" font-size="12.5" fill="var(--suave)">Sem qualidade confiável nem retorno claro, mais escala só multiplica custo e erro</text>
-</g>
-</svg>
+<figure class="fig" aria-label="Os três Vs originais de Doug Laney: como Volume, Velocidade e Variedade pressionam a arquitetura e dependem de Veracidade e Valor">
+<div class="fluxo">
+  <div class="caixa destaque verde"><b>Volume</b>bilhões de linhas e histórico</div>
+  <div class="caixa"><b>Onde aperta o sistema</b>disco, RAM e varredura lentas</div>
+  <div class="caixa verde"><b>Resposta na engenharia</b>colunar, partição e escala</div>
+</div>
+<div class="fluxo" style="--seta: var(--ambar)">
+  <div class="caixa destaque ambar"><b>Velocidade</b>eventos por segundo e baixa latência</div>
+  <div class="caixa"><b>Onde aperta o sistema</b>lote diário chega tarde demais</div>
+  <div class="caixa ambar"><b>Resposta na engenharia</b>filas, streaming e janelas</div>
+</div>
+<div class="fluxo">
+  <div class="caixa destaque"><b>Variedade</b>tabelas, JSON, logs, texto, mídia</div>
+  <div class="caixa"><b>Onde aperta o sistema</b>esquema rígido trava a ingestão</div>
+  <div class="caixa"><b>Resposta na engenharia</b>ELT, catálogo e contratos</div>
+</div>
+<div class="caixa destaque filtros"><b>Filtros de realidade: Veracidade e Valor</b>Sem qualidade confiável nem retorno claro, mais escala só multiplica custo e erro</div>
 <figcaption>Os três Vs originais descrevem pressões técnicas distintas na arquitetura. Veracidade e Valor não definem particionamento, mas decidem se o sistema vale o investimento.</figcaption>
 </figure>
 
@@ -127,7 +93,7 @@
 </table></div>
 
 <h2 id="historia">De onde veio a era do Big Data: escala vertical vs. horizontal</h2>
-<p>A virada do big data nasceu de uma barreira de custo por volta do ano 2000. Até ali, quando um banco ficava lento, aplicava-se <strong>escala vertical (<em>scale-up</em>)</strong>: comprar um servidor maior, com mais CPU, memória e discos. Bancos analíticos <a href="../../../glossario/#mpp">MPP</a> já paralelizam consultas em vários nós, mas exigiam hardware proprietário e licenças caríssimas.</p>
+<p>A virada do big data nasceu de uma barreira de custo por volta do ano 2000. Até ali, quando um banco ficava lento, aplicava-se <strong>escala vertical (<em>scale-up</em>)</strong>: comprar um servidor maior, com mais CPU, memória e discos. Bancos analíticos <a href="../../../glossario/#mpp">MPP</a> já paralelizavam consultas em vários nós, mas exigiam hardware proprietário e licenças caríssimas.</p>
 <p>Empresas de web como Yahoo, Amazon e <strong>a Google</strong> precisavam indexar a internet inteira e processar cliques de centenas de milhões de pessoas todos os dias. Comprar supercomputadores fechados não fechava a conta. A saída foi apostar na <strong>escala horizontal (<em>scale-out</em>)</strong>: juntar milhares de servidores comuns em rede assumindo que peças individuais vão quebrar o tempo todo.</p>
 
 <div class="duo">
@@ -155,7 +121,7 @@
 
 <p>Enquanto os volumes reais eram menores que o marketing, uma única máquina ficou absurdamente mais forte. Hoje aluga-se em segundos um servidor com dezenas de núcleos, centenas de gigabytes de RAM e SSDs NVMe locais — sem nenhuma latência de rede entre nós. Somado a formatos colunares comprimidos e motores vetorizados em processo único, como <strong>DuckDB</strong> e Polars, o teto do nó único subiu muito.</p>
 
-<div class="caso"><b>Conta prática: quanto cabe em uma máquina hoje?</b>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, emite 40 mil notas fiscais por mês, com uns quatro itens em cada uma. Em cinco anos, isso dá perto de 10 milhões de linhas. Ela teria de vender vinte vezes mais para chegar a 200 milhões, e nem assim precisaria de um cluster. Com 25 colunas, 200 milhões de linhas passam de 40 GB em CSV cru. Em Parquet colunar comprimido, caem para 5 a 8 GB. Como consultas analíticas raramente leem todas as 25 colunas — em geral filtram datas e somam duas métricas —, um motor vetorizado em uma única máquina varre esse histórico em poucos segundos, sem cluster nem rede.</div>
+<div class="caso"><b>Conta prática: quanto cabe em uma máquina hoje?</b>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, emite 40 mil notas fiscais por mês, com três ou quatro itens em cada uma. Em cinco anos, isso dá perto de 9 milhões de linhas. Ela teria de vender mais de vinte vezes o que vende hoje para chegar a 200 milhões, e nem assim precisaria de um cluster. Com 25 colunas, 200 milhões de linhas passam de 40 GB em CSV cru. Em Parquet colunar comprimido, caem para 5 a 8 GB. Como consultas analíticas raramente leem todas as 25 colunas — em geral filtram datas e somam duas métricas —, um motor vetorizado em uma única máquina varre esse histórico em poucos segundos, sem cluster nem rede.</div>
 
 <p>As ferramentas da era do big data deixaram um legado valioso: formatos colunares abertos, execução vetorizada e separação entre armazenamento e computação. A ironia é que essas mesmas ideias devolveram boa parte das empresas à simplicidade de uma máquina robusta ou de um warehouse gerenciado.</p>
 
@@ -187,6 +153,23 @@
 
 <p>Mesmo quando um desses sinais aparece, hoje não faz sentido começar montando Hadoop à mão. Warehouses elásticos e serviços gerenciados permitem começar simples e escalar computação sob demanda só se os números provarem que a barreira física chegou.</p>
 
+<h2 id="aurora">Na Aurora: a proposta do cluster</h2>
+<p>Suponha que um fornecedor ofereça à Aurora um cluster Spark de oito máquinas, "preparado para o crescimento da empresa". Discutir o preço seria difícil, porque a Aurora <a href="../../../aurora/#custo">não sabe quanto gasta hoje</a>. Medir os três Vs originais é fácil.</p>
+<div class="tw"><table>
+<tr><th>Eixo</th><th>O que a Aurora tem</th><th>Aperta?</th></tr>
+<tr><td><strong>Volume</strong></td><td>8,7&nbsp;milhões de itens de nota em cinco anos, que cabem em 26&nbsp;MB de Parquet</td><td>Não</td></tr>
+<tr><td><strong>Velocidade</strong></td><td>40&nbsp;mil notas por mês, ou três a quatro por minuto no horário comercial</td><td>Não</td></tr>
+<tr><td><strong>Variedade</strong></td><td>Banco do ERP, JSON da loja, planilha digitada, CSV que muda de formato e PDFs</td><td>Sim</td></tr>
+</table></div>
+<p>O trabalho difícil da Aurora está na terceira linha, e mais máquinas não ajudam nela. Alguém ainda precisa decidir como ler cada formato e o que fazer quando ele muda.</p>
+<p>Falta conferir o teto da alternativa simples. Num teste deste site, uma máquina de quatro núcleos com 15&nbsp;GB de memória somou 100&nbsp;milhões de linhas de venda por ano em menos de meio segundo, lendo um Parquet de 450&nbsp;MB. É mais de onze vezes o histórico de cinco anos da Aurora. O código está no segundo exercício aberto, para você repetir.</p>
+<p>A decisão é recusar o cluster e ficar com um warehouse gerenciado, que é o mesmo caminho de <a href="../../arquitetura/principios/">Princípios na prática</a>. Ela tem um custo: se a empresa crescer muito, alguém terá de refazer a escolha. Dois cuidados deixam essa troca barata. Os dados ficam em arquivos Parquet, que qualquer motor lê, e três sinais avisam que chegou a hora:</p>
+<ul>
+<li>a carga da noite não termina na janela combinada, mesmo lendo só o que mudou;</li>
+<li>as consultas mais usadas não cabem na maior máquina disponível, já com partições e formato colunar;</li>
+<li>vários times disputam o mesmo motor na mesma hora, e a fila atrasa o trabalho.</li>
+</ul>
+
 <h2 id="resumo">Em resumo</h2>
 <div class="resumo"><ul>
 <li><strong>Big data é um limite relativo, não um tamanho fixo:</strong> começa quando volume, velocidade ou variedade superam o que uma máquina ou banco único processa com folga.</li>
@@ -196,13 +179,98 @@
 <li>Sistemas distribuídos trazem custo de rede (<em>shuffle</em>), falhas parciais e manutenção; adote apenas quando métricas reais de volume, latência ou concorrência exigirem.</li>
 </ul></div>
 
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Em qual destes casos o problema é de big data?</legend>
+<label><input type="radio" name="e1"><span>Uma clínica com 500&nbsp;GB no banco, em que o relatório do mês trava a agenda dos médicos</span><small>O relatório e a agenda disputam o mesmo banco. Separar as duas cargas resolve, como em <a href="../oltp-e-olap/">OLTP e OLAP</a>.</small></label>
+<label><input type="radio" name="e1"><span>Uma planilha com dois milhões de linhas que o Excel não abre</span><small>O Excel para em 1.048.576&nbsp;linhas por planilha. Um banco de dados num notebook abre esse arquivo sem esforço.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Uma plataforma de anúncios que recebe dois milhões de eventos por segundo e responde em 100 milissegundos</span><small>Aqui a velocidade passa do que uma máquina recebe e processa. Dividir a chegada entre várias máquinas deixa de ser opção e vira requisito.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um cluster de dez máquinas soma as vendas por cliente. Um único cliente concentra metade das linhas. O que acontece se o time dobrar o número de máquinas?</legend>
+<label><input type="radio" name="e2"><span>O tempo cai pela metade</span><small>Cairia se as linhas estivessem bem espalhadas. As linhas do cliente grande vão todas para a mesma máquina.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Quase nada muda, porque a máquina que recebeu o cliente grande continua com metade do trabalho</span><small>É o desbalanceamento de chave. Resolve somar por partes antes de juntar, ou tratar esse cliente à parte.</small></label>
+<label><input type="radio" name="e2"><span>A consulta falha, porque a chave não pode ir para mais de uma máquina</span><small>Ela pode ficar lenta e até estourar a memória. A quantidade de máquinas não é a causa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. No banco da Aurora, a média de temperatura do caminhão C1 dá −7,18&nbsp;°C, e nenhuma leitura de verdade passou perto disso. O sensor grava −999 quando falha, e isso aconteceu em 3 das 304 leituras. Qual V descreve o problema?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Veracidade</span><small>O número entrou no banco sem erro nenhum e está errado. Tirando as três leituras, a média sobe para 2,71&nbsp;°C.</small></label>
+<label><input type="radio" name="e3"><span>Variedade</span><small>O formato é sempre o mesmo, uma coluna numérica. O defeito está no valor.</small></label>
+<label><input type="radio" name="e3"><span>Volume</span><small>São 304&nbsp;linhas. Um defeito pequeno estraga a conta em qualquer escala.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um fornecedor mostra um teste em que o produto dele ganha por dez vezes, "com 1&nbsp;TB de dados". O que perguntar primeiro?</legend>
+<label><input type="radio" name="e4"><span>Quantas empresas já usam o produto</span><small>Ajuda a medir maturidade, mas não diz se o teste se parece com o seu caso.</small></label>
+<label><input type="radio" name="e4"><span>Se o produto roda em mais de uma nuvem</span><small>É uma boa pergunta sobre aprisionamento. O teste de velocidade continua sem explicação.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Quantos gigabytes cada consulta do teste leu de fato, e se já estavam na memória</span><small>Uma tabela de 1&nbsp;TB pode ter consultas que leem 2&nbsp;GB, já guardados em cache. Compare com as suas consultas e com a primeira execução, a fria.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Estime antes de contratar.</strong> Um aplicativo faz 2&nbsp;milhões de corridas por dia. Cada corrida gera uma linha de 400 bytes e um rastro de posições: uma a cada 5&nbsp;segundos, durante 15&nbsp;minutos em média, com 40 bytes cada. Quantos gigabytes por dia dá cada conjunto? O que você diria a quem propõe um cluster para tudo?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Conjunto</th><th>Linhas por dia</th><th>Tamanho por dia</th><th>Em um ano</th></tr>
+<tr><td><strong>Corridas</strong></td><td>2&nbsp;milhões</td><td>0,8&nbsp;GB</td><td>292&nbsp;GB e 730&nbsp;milhões de linhas</td></tr>
+<tr><td><strong>Posições</strong></td><td>2&nbsp;milhões × 180 = 360&nbsp;milhões</td><td>14,4&nbsp;GB</td><td>5,3&nbsp;TB e 131&nbsp;bilhões de linhas</td></tr>
+</table></div>
+<p>São dois problemas diferentes na mesma empresa. As corridas de um ano, em Parquet, cabem com folga numa máquina ou num warehouse pequeno, e respondem à maioria das perguntas do negócio.</p>
+<p>As posições já justificam pensar em distribuição, a depender do uso. Se a análise só precisa da distância e do tempo de cada corrida, calcule isso uma vez por dia e guarde junto da corrida. O rastro bruto vai para arquivos particionados por dia, e quase ninguém o lê inteiro. Muitas vezes, a resposta certa é um resumo calculado cedo, que tira o conjunto grande do caminho.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Meça o teto da sua máquina.</strong> Com Python e a biblioteca <code>duckdb</code> (<code>pip install duckdb</code>), gere 100&nbsp;milhões de linhas de venda num arquivo Parquet, some o total por ano e marque o tempo. Quantas vezes isso é maior do que o maior conjunto com que você já trabalhou?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import os
+import time
+
+import duckdb
+
+duckdb.sql("""
+COPY (
+  SELECT
+    DATE '2021-01-01'
+      + (i // 55000)::INT AS dia,
+    i % 5000 AS cliente,
+    i % 300 AS produto,
+    1 + i % 24 AS quantidade,
+    (i * 7919 % 20000 + 100) / 100
+      AS preco
+  FROM range(100_000_000) t(i)
+) TO 'vendas.parquet'
+""")
+print(os.path.getsize("vendas.parquet"))
+
+inicio = time.time()
+print(duckdb.sql("""
+SELECT
+  year(dia) AS ano,
+  sum(quantidade * preco) AS total
+FROM 'vendas.parquet'
+GROUP BY ano ORDER BY ano
+"""))
+print(time.time() - inicio, "segundos")</pre>
+
+<p>Na máquina deste site, com quatro núcleos e 15&nbsp;GB de memória, o arquivo ficou com 450&nbsp;MB e a soma levou entre 0,4 e 0,5&nbsp;segundo. Gerar os dados levou uns dez.</p>
+<p>Esses dados são inventados e se repetem muito, então comprimem melhor do que vendas de verdade. O disco também ajuda: na segunda leitura o arquivo já está na memória do sistema. Para uma medida justa do seu caso, troque o arquivo por uma tabela sua.</p>
+</details>
+</div>
+
 <h2 id="pensar">Para pensar</h2>
 <ol>
-<li>Por que definir big data como "acima de 1 terabyte" funcionava em 2005, mas hoje induz a escolhas erradas de arquitetura?</li>
-<li>Escolha um negócio real (loja, clínica ou app de entregas) e avalie seus dados nos 3 Vs originais: qual deles apertaria primeiro se a empresa crescesse dez vezes?</li>
-<li>Um time recebe 30 GB diários de eventos, mas 95% dos painéis leem apenas os últimos 30 dias agregados. Ele precisa administrar um cluster Spark próprio? Justifique.</li>
-<li>Por que fazer um <code>JOIN</code> distribuído com troca de dados pela rede (<em>shuffle</em>) é tão mais caro do que executar o mesmo cruzamento na memória de uma única máquina?</li>
-<li>Que argumentos técnicos e financeiros você usaria para simplificar uma plataforma que hoje paga um cluster distribuído ocioso para processar poucos gigabytes?</li>
+<li>Por que definir big data como "acima de 1 terabyte" funcionava em 2005, mas hoje induz a escolhas erradas de arquitetura?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Em 2005, 1&nbsp;TB não cabia em nenhum disco à venda, porque o primeiro desse tamanho saiu em 2007. O número coincidia com o limite de uma máquina comum. Hoje uma máquina alugada por hora lê 1&nbsp;TB de Parquet em minutos. Quem segue o número antigo monta um cluster para um problema que já não existe.</p></details></li>
+<li>Escolha um negócio real (loja, clínica ou app de entregas) e avalie seus dados nos 3 Vs originais: qual deles apertaria primeiro se a empresa crescesse dez vezes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Em loja e clínica, quase sempre a variedade: cada filial ou aparelho novo traz um formato. Volume dez vezes maior costuma caber na mesma máquina. No app de entregas, a posição dos entregadores faz o volume e a velocidade crescerem primeiro.</p></details></li>
+<li>Um time recebe 30 GB diários de eventos, mas 95% dos painéis leem apenas os últimos 30 dias agregados. Ele precisa administrar um cluster Spark próprio? Justifique.
+<details class="resposta"><summary>Uma resposta possível</summary><p>Dificilmente. São uns 900&nbsp;GB por mês antes de comprimir, e os painéis leem um resumo bem menor. Um lote diário soma os 30&nbsp;GB do dia numa máquina e atualiza a tabela agregada. O bruto fica em arquivos particionados por dia. Se um dia for preciso reler o ano inteiro, um serviço sob demanda resolve por algumas horas.</p></details></li>
+<li>Por que fazer um <code>JOIN</code> distribuído com troca de dados pela rede (<em>shuffle</em>) é tão mais caro do que executar o mesmo cruzamento na memória de uma única máquina?
+<details class="resposta"><summary>Uma resposta possível</summary><p>As linhas com a mesma chave precisam se encontrar na mesma máquina. Para isso, cada uma separa as próprias linhas, grava, envia pela rede e espera a mais lenta. Numa máquina só, esse encontro é uma consulta à memória. O cluster compensa quando os dados não cabem em uma máquina, ou quando dividir a leitura economiza mais tempo do que a troca gasta.</p></details></li>
+<li>Que argumentos técnicos e financeiros você usaria para simplificar uma plataforma que hoje paga um cluster distribuído ocioso para processar poucos gigabytes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Mostre três medidas: quantos gigabytes as consultas leem, quantas horas por dia o cluster trabalha e quanto custa por mês, somando as horas de quem cuida dele. Depois rode as mesmas consultas numa máquina só e compare o tempo. Se o resultado for parecido, a proposta se paga em meses, e o risco é baixo quando os dados já estão em formato aberto.</p></details></li>
 </ol>
 
 <h2 id="fontes">Fontes</h2>

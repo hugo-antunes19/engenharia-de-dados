@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingestão de eventos</title>
+<meta name="description" content="Receber eventos sem parar e gravá-los sem perder nem travar, juntando em lotes, escolhendo o tamanho dos arquivos, segurando os picos e separando o que veio com defeito.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#recebi">Quando dizer recebi</a></li>
+    <li><a href="#lote">Juntar antes de gravar</a></li>
+    <li><a href="#arquivos">O tamanho dos arquivos</a></li>
+    <li><a href="#pico">Quando chega demais</a></li>
+    <li><a href="#defeito">O evento com defeito</a></li>
+    <li><a href="#vigiar">O que vigiar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ingestão · uma torneira que não fecha</div>
+<h1>Ingestão de eventos</h1>
+<p class="lead">Uma carga da madrugada tem começo, fim e hora para consertar. Um fluxo de eventos não tem nenhum dos três: enquanto você troca o programa, eles continuam chegando. Esta aula trata das decisões de quem fica do lado de dentro da porta: quando dizer "recebi", quantos eventos juntar antes de gravar e o que fazer quando chega mais do que você aguenta.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="recebi">Quando dizer "recebi"</h2>
+<p>Do outro lado há um aplicativo, um site ou um sensor. Ele manda um evento e espera uma resposta. A partir do "recebi", ele esquece. Se você responder e perder, ninguém mais tem o dado.</p>
+<figure class="fig quadros" aria-label="O que se perde conforme a hora em que você responde">
+<div class="palco">
+<div><p class="raia">1. Responder antes de guardar</p>
+<div class="fluxo"><div class="caixa"><b>Evento</b>chega</div><div class="caixa ambar" data-passo="chega"><b>Memória</b>só aqui</div><div class="caixa" data-passo="grava"><b>Disco</b>ainda não</div></div>
+
+<p>A resposta já foi. Se o programa cair agora, o evento some e o remetente acha que deu certo.</p></div>
+<div><p class="raia">2. Guardar e depois responder</p>
+<div class="fluxo"><div class="caixa"><b>Evento</b>chega</div><div class="caixa verde" data-passo="grava"><b>Disco</b>guardado</div><div class="caixa" data-passo="avisa"><b>Resposta</b>recebi</div></div>
+
+<p>Se cair antes de guardar, o remetente não recebe resposta e manda de novo.</p></div>
+<div><p class="raia">3. Cair entre guardar e responder</p>
+<div class="fluxo"><div class="caixa"><b>Evento</b>ev-81 de novo</div><div class="caixa ambar" data-passo="grava"><b>Disco</b>ev-81 duas vezes</div></div>
+
+<p>O evento estava salvo e a resposta não saiu. O remetente repete.</p></div>
+</div>
+<figcaption>Guardar primeiro troca a perda por repetição, e repetição tem conserto.</figcaption>
+</figure>
+
+<p>A regra é guardar primeiro, em algum lugar que sobreviva a uma queda, e responder depois. O preço está no terceiro quadro: alguns eventos chegam duas vezes. Isso se chama entrega <strong>ao menos uma vez</strong>, e o conserto é descartar o que tem o mesmo identificador. Por isso cada evento precisa nascer com um, criado por quem o gerou. A aula de <a href="../../geracao/eventos-e-logs/#campos">Eventos e logs</a> mostra os campos que não podem faltar.</p>
+<p>"Guardado" tem graus. O Kafka, sistema de mensageria muito usado para isso, deixa você escolher. Sem esperar confirmação nenhuma, é mais rápido e pode perder. Esperando só a máquina principal, perde se ela cair logo em seguida. Esperando todas as cópias em dia, é o mais seguro, e é o padrão hoje.</p>
+<h2 id="lote">Juntar antes de gravar</h2>
+<p>Gravar com segurança significa esperar o disco confirmar. Essa espera custa quase o mesmo para um evento ou para cem:</p>
+<div class="tw"><table>
+<tr><th>Eventos por gravação</th><th>Eventos por segundo</th><th>Tempo de cada gravação</th></tr>
+<tr><td><strong>1</strong></td><td>10&nbsp;mil</td><td>0,10&nbsp;ms</td></tr>
+<tr><td><strong>10</strong></td><td>90&nbsp;mil</td><td>0,11&nbsp;ms</td></tr>
+<tr><td><strong>100</strong></td><td>756&nbsp;mil</td><td>0,13&nbsp;ms</td></tr>
+<tr><td><strong>1.000</strong></td><td>1,6&nbsp;milhão</td><td>0,62&nbsp;ms</td></tr>
+</table></div>
+<p>Medimos num disco rápido. Num banco do outro lado da rede, cada gravação leva alguns milissegundos, e a diferença entre 1 e 100 fica maior.</p>
+<p>Por isso quase toda ingestão tem um <strong>acumulador</strong> (<em>buffer</em>): os eventos esperam na memória e saem juntos. Ele solta o lote quando a primeira de duas condições acontece: <strong>juntou o bastante</strong> ou <strong>passou tempo demais</strong>. A primeira cuida das horas cheias. A segunda, da madrugada, quando um evento sozinho esperaria horas pelos companheiros.</p>
+<pre class="trace">class Acumulador:
+    def __init__(self, grava,
+                 maximo, espera):
+        self.grava = grava
+        self.maximo = maximo
+        self.espera = espera
+        self.itens = []
+        self.desde = None
+
+    def recebe(self, evento, agora):
+        if not self.itens:
+            self.desde = agora
+        self.itens.append(evento)
+        self.confere(agora)
+
+    def confere(self, agora):
+        if not self.itens:
+            return
+        cheio = (len(self.itens)
+                 &gt;= self.maximo)
+        velho = (agora - self.desde
+                 &gt;= self.espera)
+        if cheio or velho:
+            self.grava(self.itens)
+            self.itens = []
+
+lotes = []
+a = Acumulador(
+    lambda x: lotes.append(len(x)),
+    maximo=100, espera=60)
+for i in range(250):       <span class="c"># hora cheia</span>
+    a.recebe(i, agora=i // 50)
+a.confere(agora=30)  <span class="c"># nada ainda</span>
+a.confere(agora=64)  <span class="c"># passou 1 min</span>
+print(lotes)  <span class="c"># [100, 100, 50]</span></pre>
+
+<p>O <code>confere</code> precisa ser chamado também quando nada chega. É o erro clássico: conferir o tempo só ao receber. O último evento da noite fica preso até a manhã seguinte.</p>
+<p>Os serviços prontos têm as mesmas duas condições. O Firehose, da AWS, grava no armazenamento de objetos a cada 5&nbsp;MB ou 300&nbsp;segundos, por padrão, o que vier primeiro. O produtor do Kafka junta até 16&nbsp;KB ou 5 milésimos de segundo. A escala muda, a ideia é a mesma.</p>
+<p>Enquanto o lote está na memória, ele pode se perder. Então o "recebi" só sai depois que o lote foi gravado. Se o remetente não puder esperar, grave cada evento primeiro numa fila durável e junte depois, com calma.</p>
+<h2 id="arquivos">O tamanho dos arquivos</h2>
+<p>O destino costuma ser arquivos em <a href="../../armazenamento/formatos-de-arquivo/">Parquet</a>, e aí a pressa cobra outro preço. O mesmo dia de leituras, gravado com esperas diferentes:</p>
+<div class="tw"><table>
+<tr><th>Um arquivo a cada</th><th>Arquivos por dia</th><th>Tamanho total</th></tr>
+<tr><td><strong>Evento</strong></td><td>28.800</td><td>46&nbsp;MB</td></tr>
+<tr><td><strong>Minuto</strong></td><td>1.440</td><td>2,8&nbsp;MB</td></tr>
+<tr><td><strong>10&nbsp;minutos</strong></td><td>144</td><td>0,38&nbsp;MB</td></tr>
+<tr><td><strong>Hora</strong></td><td>24</td><td>0,17&nbsp;MB</td></tr>
+</table></div>
+<p>Com um evento por arquivo, o dia ocupa 270 vezes mais que com um arquivo por hora. O Parquet guarda no fim de cada arquivo uma descrição das colunas, e aqui ela é maior que o dado. A compressão também precisa de repetição para funcionar. E quem consulta sente mais que o disco, porque cada arquivo é uma abertura.</p>
+<p>A escolha vem de uma pergunta: <strong>quanto tempo o dado pode esperar?</strong> Se a resposta é uma hora, um arquivo por hora. Se é um minuto, grave por minuto e rode depois uma tarefa que junta os pequenos num grande. Essa segunda etapa se chama compactação, e é assunto de <a href="../../formatos-de-tabela/manutencao/">Manutenção da tabela</a>.</p>
+<p>Organize por data de <strong>chegada</strong> nesta etapa. Ela nunca muda, e cada pasta fica pronta quando a hora passa. O evento atrasado, que aconteceu ontem e chegou hoje, entra na pasta de hoje com a data de ontem escrita dentro. Quem calcula por dia do acontecimento resolve depois, com as regras de <a href="../../streaming/#dados-atrasados">Dados atrasados</a>.</p>
+<h2 id="pico">Quando chega mais do que cabe</h2>
+<p>A média engana. Uma loja recebe 100 eventos por segundo em média e 2.000 na abertura de uma promoção. Se o seu programa grava 500 por segundo, sobram 1.500 a cada segundo. Em dez minutos são 900&nbsp;mil eventos esperando, uns 100&nbsp;MB de texto. Cabem na memória. Em três horas, não cabem, e o programa cai levando tudo.</p>
+<p>Há quatro coisas a fazer com o excesso, e toda ingestão escolhe uma, mesmo sem perceber:</p>
+<div class="tw"><table>
+<tr><th>O que fazer com o excesso</th><th>Serve quando</th><th>O que se paga</th></tr>
+<tr><td><strong>Guardar numa fila em disco</strong></td><td>O pico passa</td><td>Atraso até esvaziar</td></tr>
+<tr><td><strong>Pedir que o remetente espere</strong></td><td>O remetente sabe guardar</td><td>O problema muda de lugar</td></tr>
+<tr><td><strong>Descartar uma parte, contando</strong></td><td>Um a menos não faz falta</td><td>Precisão</td></tr>
+<tr><td><strong>Aumentar as máquinas</strong></td><td>O volume novo é permanente</td><td>Dinheiro, e minutos para subir</td></tr>
+</table></div>
+<p>Pedir que espere se chama <strong>contrapressão</strong> (<em>backpressure</em>). Um servidor faz isso respondendo 429 ou 503. O produtor do Kafka tem a sua versão: quando o acumulador de 32&nbsp;MB enche, o envio passa a bloquear, e depois de um tempo dá erro. Assim o programa não cresce até derrubar a máquina.</p>
+<p>O que nunca serve é uma lista sem limite na memória. Ela parece funcionar em todos os testes, porque nenhum teste dura três horas.</p>
+<h3>Quanto leva para esvaziar</h3>
+<p>Depois do pico, a fila só diminui com a folga. Se restaram 900&nbsp;mil eventos, chegam 100 por segundo e você grava 500, a folga é de 400: são 2.250&nbsp;segundos, quase 40&nbsp;minutos. Com capacidade de 110, levaria um dia inteiro. É por isso que se compra capacidade para esvaziar, e não só para acompanhar a média.</p>
+<h2 id="defeito">O evento com defeito</h2>
+<p>Um em cada dez mil vem com a data em branco ou o texto cortado. Se o programa parar nele, tudo atrás espera. Se o ignorar, você perde sem saber.</p>
+<p>A saída é separar. O evento ruim vai para um lugar próprio, com o texto original, o motivo e a hora, e o fluxo segue. Esse lugar tem o nome de <strong>fila de mensagens com erro</strong> (<em>dead-letter queue</em>), e a aula de <a href="../../mensageria/#mensagens-com-erro">Mensagens com erro</a> trata dela em detalhe. Aqui bastam duas regras:</p>
+<ul>
+<li><strong>Separe erro do dado de erro do destino.</strong> Data em branco é do dado: tentar de novo dá no mesmo. Banco fora do ar é do destino: mandar para a fila de erro despejaria nela o fluxo inteiro. Nesse caso, pare e insista.</li>
+<li><strong>Conte.</strong> Dois por dia é normal. Dois mil em uma hora significa que o aplicativo mudou o formato, e alguém precisa saber em minutos.</li>
+</ul>
+<p>Valide pouco na entrada: o texto abre, tem identificador, tem data. As regras de negócio ficam para depois, quando houver como corrigir e reprocessar.</p>
+<div class="nota"><b>Guarde o evento como chegou, mesmo que use só três campos dele.</b> A versão nova do seu programa vai querer o quarto. Sem o original, a história dele começa hoje. <em>(opinião deste site)</em></div>
+
+<h3>Trocar o programa sem fechar a porta</h3>
+<p>Cedo ou tarde você vai publicar uma versão nova. Com um único coletor, isso é uma interrupção de alguns segundos ou minutos, e quem manda precisa aguentar. Com dois atrás de um mesmo endereço, troca-se um de cada vez, e a porta nunca fecha. Quando há uma fila durável na frente, nem isso é preciso: a fila recebe, e quem grava pode parar para atualizar.</p>
+<p>Antes de desligar, o programa deve soltar o que está no acumulador. O sistema avisa que vai encerrá-lo e dá alguns segundos. Quem ignora esse aviso perde o último lote em toda publicação.</p>
+<h2 id="vigiar">O que vigiar</h2>
+<p>Uma carga diária avisa quando falha. Um fluxo pode estar de pé e inútil. Quatro números mostram a saúde dele:</p>
+<ol>
+<li><strong>Atraso do mais velho.</strong> Há quanto tempo espera o evento mais antigo ainda não gravado? É o número que interessa a quem usa. Dez minutos crescendo é pior que vinte estáveis.</li>
+<li><strong>Eventos por minuto</strong>, comparados com a mesma hora da semana passada. Zero às 15h de uma terça é um defeito. Às 3h, talvez não.</li>
+<li><strong>Quantos foram para a fila de erro.</strong></li>
+<li><strong>Quantos repetidos foram descartados.</strong> Um salto indica que as respostas não estão chegando ao remetente.</li>
+</ol>
+<p>O segundo merece cuidado, porque silêncio parece paz. Um fluxo parado não gera erro, só ausência. É preciso um alerta para "nada chegou em dez minutos", e ele só funciona se você souber em que horas isso é normal.</p>
+<h2 id="aurora">Na Aurora: caminhões a cada dez minutos</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos. Os caminhões refrigerados medem a temperatura a cada dois minutos, e a leitura fica no site do fornecedor do rastreador. Numa entrega em novembro de 2025, <a href="../../../aurora/#caminhao">a temperatura subiu e ninguém soube a tempo</a>.</p>
+<p>Suponha 40 caminhões rodando das 6h às 18h: 20 leituras por minuto, 14.400 em 12&nbsp;horas. Com os equipamentos ligados o dia todo, as 28.800 da medição. É pouquíssimo. O maior cuidado aqui é não montar uma estrutura de rede social para 20 eventos por minuto.</p>
+<p>A decisão tem três partes:</p>
+<ol>
+<li><strong>Buscar, em vez de receber.</strong> Um programa pergunta à API do fornecedor, a cada dez minutos, o que chegou desde a última vez, com 15&nbsp;minutos de folga. Não há servidor exposto nem o risco de perder o que veio enquanto ele estava fora.</li>
+<li><strong>Gravar em dois lugares.</strong> A última leitura de cada caminhão vai para uma tabela pequena, que o painel da Tânia lê. Todas vão para um arquivo por dia.</li>
+<li><strong>Descartar as repetidas</strong> pelo par caminhão e hora da leitura. No dia 13/11 há 611 leituras recebidas e 602 diferentes.</li>
+</ol>
+<p>A folga merece atenção. Naquele dia, o caminhão C2 ficou sem sinal, e 20 leituras chegaram juntas às 14:38. Se a busca usasse a hora da <strong>medição</strong>, com 15&nbsp;minutos de folga, as mais antigas ficariam de fora. Ela usa a hora do <strong>recebimento</strong>, que sempre anda para a frente.</p>
+<p>O custo é o atraso de até dez minutos, e a carne não espera tanto. Por isso o alarme de temperatura fica dentro da cabine, no próprio aparelho, e não depende de nada disso. A plataforma serve para a pergunta seguinte: em que rotas isso se repete?</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Guarde em disco e só então responda. O efeito colateral é a repetição, que se resolve pelo identificador.</li>
+<li>Junte eventos em lotes, com limite de quantidade e de tempo. Confira o tempo mesmo sem receber nada.</li>
+<li>Escolha o tamanho do arquivo pelo atraso que o uso tolera. Muitos arquivos pequenos ocupam mais e leem pior.</li>
+<li>Decida antes o que fazer no pico: enfileirar, pedir espera, descartar ou crescer.</li>
+<li>Separe o evento com defeito, com o motivo, e conte quantos são.</li>
+<li>Vigie o atraso do mais velho e o silêncio.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um coletor responde "recebi" e guarda os eventos na memória, gravando a cada minuto. O que acontece quando ele reinicia numa atualização?</legend>
+<label><input type="radio" name="e1"><span>Os remetentes mandam de novo os eventos do último minuto.</span><small>Eles receberam a confirmação e já esqueceram.</small></label>
+<label><input type="radio" name="e1"><span>Os eventos ficam na fila de erro.</span><small>Eles não tinham defeito e nunca chegaram a lugar nenhum além da memória.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os eventos do último minuto se perdem.</span><small>Confirme só depois de gravar, ou grave cada um numa fila durável antes de confirmar.</small></label>
+<label><input type="radio" name="e1"><span>Os eventos são gravados duas vezes.</span><small>Seria assim se ele gravasse antes e caísse antes de responder.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O acumulador solta o lote com 500 eventos ou 60&nbsp;segundos. Às 23h chega o último evento do dia, e ele só aparece no destino às 6h12. Onde está o defeito?</legend>
+<label><input type="radio" name="e2"><span>O limite de 500 está alto.</span><small>O limite de tempo existe justamente para quando faltam eventos.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O tempo só é conferido quando chega um evento novo.</span><small>Às 6h12 chegou o primeiro da manhã, e só então alguém olhou o relógio. Um temporizador próprio resolve.</small></label>
+<label><input type="radio" name="e2"><span>O limite de 60&nbsp;segundos está baixo.</span><small>Aumentá-lo atrasaria todos.</small></label>
+<label><input type="radio" name="e2"><span>O destino estava fora do ar.</span><small>Então haveria erro e novas tentativas, e o atraso não terminaria exatamente com o próximo evento.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O banco de destino fica fora do ar por 20&nbsp;minutos. Qual comportamento é o melhor?</legend>
+<label><input type="radio" name="e3"><span>Mandar os eventos desse período para a fila de erro.</span><small>Eles estão perfeitos. A fila de erro ficaria com 20&nbsp;minutos de fluxo bom para alguém separar.</small></label>
+<label><input type="radio" name="e3"><span>Descartar e registrar a quantidade.</span><small>Pode servir para telemetria sem importância. Como regra geral, é perda evitável.</small></label>
+<label><input type="radio" name="e3"><span>Acumular na memória até o banco voltar.</span><small>Funciona até a memória acabar. Vinte minutos hoje podem ser três horas amanhã.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Parar de ler, insistir com espera crescente e deixar os eventos na fila durável.</span><small>Nada se perde, e o atraso é visível para quem vigia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma tabela recebe um arquivo por minuto e as consultas ficaram lentas. O painel é atualizado de hora em hora. O que fazer?</legend>
+<label><input type="radio" name="e4"><span>Aumentar as máquinas da consulta.</span><small>Elas abririam os mesmos 1.440 arquivos por dia, por um preço maior.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Gravar um arquivo por hora.</span><small>O uso já espera uma hora. O minuto não beneficia ninguém e multiplica os arquivos por 60.</small></label>
+<label><input type="radio" name="e4"><span>Gravar um arquivo por evento, para ficarem menores.</span><small>Pioraria muito: cada arquivo tem um custo fixo de abertura e de descrição.</small></label>
+<label><input type="radio" name="e4"><span>Trocar Parquet por JSON.</span><small>Os arquivos continuariam muitos, e a leitura por coluna seria perdida.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Dimensione o pico.</strong> Um aplicativo gera 300 eventos por segundo em média. Numa promoção de 30&nbsp;minutos, chega a 3.000. Seu gravador faz 1.000 por segundo. Cada evento tem 500 bytes. Quantos eventos se acumulam, quanto espaço ocupam e em quanto tempo a fila esvazia? O que você recomendaria?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">sobra: 3.000 - 1.000 = 2.000/s
+2.000 x 1.800 s      = 3,6 milhões
+3,6 mi x 500 bytes   = 1,8 GB
+folga: 1.000 - 300   = 700/s
+3,6 mi / 700         = 5.143 s
+                     = 1 h 26 min</pre>
+
+<p>A fila chega a 1,8&nbsp;GB, o que pede disco e não memória. O último evento da promoção só é gravado quase uma hora e meia depois do fim dela.</p>
+<p>Se ninguém olha o resultado durante a promoção, está ótimo: uma fila durável e um alerta que saiba que o atraso é esperado. Se a equipe acompanha as vendas ao vivo, dobrar os gravadores antes do início reduz a sobra para 1.000 por segundo e a espera para uns 18&nbsp;minutos (1,8&nbsp;milhão a uma folga de 1.700 por segundo). Como a promoção tem data, dá para aumentar na véspera e voltar no dia seguinte.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Descarte os repetidos.</strong> Acrescente ao acumulador da aula o descarte de eventos com o mesmo identificador. Depois pense: por quanto tempo é preciso lembrar dos identificadores já vistos?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">class SemRepetir:
+    def __init__(self, lembra):
+        self.lembra = lembra
+        self.vistos = {}
+
+    def novo(self, ident, agora):
+        corte = agora - self.lembra
+        self.vistos = {
+            k: t for k, t
+            in self.vistos.items()
+            if t &gt;= corte}
+        if ident in self.vistos:
+            return False
+        self.vistos[ident] = agora
+        return True
+
+s = SemRepetir(lembra=3600)
+print(s.novo("ev-1", 0))     <span class="c"># True</span>
+print(s.novo("ev-1", 30))    <span class="c"># False</span>
+print(s.novo("ev-1", 9000))  <span class="c"># True</span></pre>
+
+<p>A terceira chamada mostra o limite: depois de uma hora ele esqueceu, e o repetido passa. Lembrar de todos para sempre encheria a memória.</p>
+<p>O prazo deve cobrir o maior tempo em que o remetente ainda tenta de novo. E, como sempre haverá um caso além dele, faça o descarte definitivo no destino, onde a tabela guarda todos os identificadores. O daqui economiza trabalho. O de lá garante.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se o seu coletor caísse agora por dez minutos, os remetentes guardariam os eventos ou os perderiam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o site perde, porque o navegador fecha. O sistema de pagamentos guarda e tenta por três dias. A resposta decide qual dos dois precisa de um coletor reserva.</p></details></li>
+<li>Algum fluxo seu grava a cada minuto um dado que as pessoas olham uma vez por dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o de estoque das lojas. Passar para um arquivo por hora diminuiria a conta de consulta, e ninguém perceberia.</p></details></li>
+<li>Como você ficaria sabendo que um fluxo parou às 14h de um sábado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: na segunda, por um gráfico com um buraco. Um alerta de silêncio, desligado de madrugada, contaria no próprio sábado.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Gwen Shapira, Todd Palino, Rajini Sivaram e Krit Petty, <em>Kafka: The Definitive Guide</em>, 2ª edição (O'Reilly, 2021), sobre o que o produtor espera antes de considerar gravado.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch07.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 7, sobre dados atrasados, filas de erro e tamanho das mensagens.</li>
+<li><span class="tp">Documentação</span>Apache Kafka 4.1, configurações do produtor (<code>acks</code>, <code>linger.ms</code>, <code>batch.size</code> e <code>buffer.memory</code>), no <a href="https://archive.apache.org/dist/kafka/4.1.0/">pacote oficial</a>.</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://docs.aws.amazon.com/firehose/latest/APIReference/API_CreateDeliveryStream.html">CreateDeliveryStream</a> e <a href="https://docs.aws.amazon.com/firehose/latest/dev/create-destination.html">destinos do Firehose</a>, com os limites de 5&nbsp;MB e 300&nbsp;segundos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições usam 28.800 leituras simuladas, um dia de 40 caminhões, e foram feitas por este site em dezembro de 2026. Os números valem pela proporção. Links conferidos na mesma época.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ingestão</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

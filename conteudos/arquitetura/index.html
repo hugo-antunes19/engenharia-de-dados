@@ -8,6 +8,13 @@
 <link rel="stylesheet" href="../../assets/base.css">
 <link rel="stylesheet" href="../../assets/pagina.css">
 <script src="../../assets/fundo.js"></script>
+<style>
+.camada { padding: 16px; border-width: 2px; border-radius: 14px; }
+.camada .camada { margin: 14px 6% 6px; background: var(--fundo); }
+.camada .camada .camada { background: var(--painel); }
+.camada.ambar > b { color: var(--ambar); }
+@media screen and (max-width: 760px) { .camada { padding: 14px 10px 10px; } .camada .camada { margin: 12px 0 0; } }
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -22,7 +29,9 @@
     <li><a href="#critica">Outras definições</a></li>
     <li><a href="#diagnostico">Descobrindo a arquitetura de um cliente</a></li>
     <li><a href="#padroes">Padrões de arquitetura</a></li>
+    <li><a href="#aurora">Caso: um pedido, três desenhos</a></li>
     <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
     <li><a href="#pensar">Para pensar</a></li>
     <li><a href="#alem">Para ir além</a></li>
     <li><a href="#fontes">Fontes</a></li>
@@ -59,24 +68,13 @@
 <p>A regra é a operacional vir primeiro. Uma arquitetura técnica sofisticada que não atende a um "o quê" claro é desperdício. Um "o quê" sem arquitetura técnica é só desejo.</p>
 
 <h2 id="camadas">Arquitetura de dados × arquitetura de engenharia de dados</h2>
-<p>São círculos concêntricos:</p>
-<figure class="fig">
-<svg viewBox="0 0 720 330" role="img" aria-labelledby="cam-t">
-<title id="cam-t">Três círculos concêntricos: arquitetura corporativa por fora, arquitetura de dados no meio e arquitetura de engenharia de dados no centro</title>
-<g text-anchor="middle">
-<ellipse cx="360" cy="168" rx="340" ry="150" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
-<ellipse cx="360" cy="185" rx="240" ry="112" fill="var(--fundo)" stroke="var(--ambar)" stroke-width="2"/>
-<ellipse cx="360" cy="205" rx="140" ry="70" fill="var(--painel)" stroke="var(--verde)" stroke-width="2.5"/>
-<text x="360" y="44" font-size="17" font-weight="700" fill="var(--texto)">Arquitetura corporativa</text>
-<text x="360" y="64" font-size="12.5" fill="var(--suave)">negócio, aplicações, tecnologia e dados da empresa inteira</text>
-<text x="360" y="100" font-size="16" font-weight="700" fill="var(--ambar)">Arquitetura de dados</text>
-<text x="360" y="119" font-size="11" fill="var(--suave)">origens, modelagem corporativa, governança, retenção, segurança</text>
-<text x="360" y="200" font-size="15" font-weight="700" fill="var(--texto)">Arquitetura de</text>
-<text x="360" y="219" font-size="15" font-weight="700" fill="var(--texto)">engenharia de dados</text>
-<text x="360" y="239" font-size="12" fill="var(--suave)">ingestão → armazenamento →</text>
-<text x="360" y="254" font-size="12" fill="var(--suave)">transformação → disponibilização</text>
-</g>
-</svg>
+<p>Uma fica dentro da outra:</p>
+<figure class="fig" aria-label="Três camadas, uma dentro da outra: arquitetura corporativa por fora, arquitetura de dados no meio e arquitetura de engenharia de dados no centro">
+<div class="caixa verde destaque camada"><b>Arquitetura corporativa</b>negócio, aplicações, tecnologia e dados da empresa inteira
+  <div class="caixa ambar camada"><b>Arquitetura de dados</b>origens, modelagem corporativa, governança, retenção, segurança
+    <div class="caixa verde camada"><b>Arquitetura de engenharia de dados</b>ingestão → armazenamento → transformação → disponibilização</div>
+  </div>
+</div>
 <figcaption>Cada camada é parte da de fora. A arquitetura de engenharia de dados é a parte que o engenheiro de dados constrói diretamente.</figcaption>
 </figure>
 <ul>
@@ -109,8 +107,8 @@
 <p>O livro propõe princípios inspirados no <em>AWS Well-Architected Framework</em> e nos cinco princípios <em>cloud-native</em> do Google Cloud. Agrupados e resumidos:</p>
 <table>
 <tr><th>Princípio</th><th>O que significa na prática</th></tr>
-<tr><td><strong>Decisões reversíveis</strong></td><td>Prefira formatos abertos, componentes trocáveis e contratos claros entre as partes. Uma decisão difícil de desfazer merece muito mais análise.</td></tr>
-<tr><td><strong>Baixo acoplamento</strong></td><td>Uma peça deve poder mudar sem quebrar as outras. Se trocar a ferramenta de BI obriga a reescrever a ingestão, o acoplamento está alto.</td></tr>
+<tr><td><strong><a href="escolha-de-tecnologias/#sair">Decisões reversíveis</a></strong></td><td>Prefira formatos abertos, componentes trocáveis e contratos claros entre as partes. Uma decisão difícil de desfazer merece muito mais análise.</td></tr>
+<tr><td><strong><a href="acoplamento/">Baixo acoplamento</a></strong></td><td>Uma peça deve poder mudar sem quebrar as outras. Se trocar a ferramenta de BI obriga a reescrever a ingestão, o acoplamento está alto.</td></tr>
 <tr><td><strong>Planejar para a falha</strong></td><td>Tudo falha uma hora. Defina quanto tempo dá para ficar fora do ar e quanto dado dá para perder, e desenhe para isso.</td></tr>
 <tr><td><strong>Escalar para cima e para baixo</strong></td><td>Crescer quando o volume cresce e encolher (e parar de pagar) quando cai.</td></tr>
 <tr><td><strong>Componentes comuns bem escolhidos</strong></td><td>Reaproveitar o que serve a vários times (armazenamento de objetos, orquestrador, catálogo) em vez de cada time montar o seu.</td></tr>
@@ -155,7 +153,7 @@
 
 <div class="passo"><h3>7. Desenhe e registre</h3>
 <p>Monte <strong>um diagrama de caixas e setas</strong> (origens → movimentação → armazenamento → transformação → consumo) e uma <strong>lista de decisões</strong>, cada uma com o porquê (se alguém souber) e o risco. Só então dê nome ao padrão encontrado.</p>
-<div class="q">Um formato simples para registrar decisões é o <strong>ADR</strong> (<em>Architecture Decision Record</em>): contexto, decisão, alternativas consideradas e consequências.</div></div>
+<div class="q">Um formato simples para registrar decisões é o <strong>ADR</strong> (<em>Architecture Decision Record</em>): contexto, decisão, alternativas consideradas e consequências. A aula <a href="registro-de-decisoes/">Registro de decisões</a> traz um exemplo inteiro.</div></div>
 
 <h3>Perguntas que destravam a conversa</h3>
 <ul>
@@ -195,6 +193,18 @@
 <div><b>Modern data stack</b>Ferramentas gerenciadas na nuvem combinadas por função. <span class="soon">em breve</span></div>
 </div>
 
+<h2 id="aurora">Na Aurora: um pedido, três desenhos</h2>
+<p>Otávio, o diretor financeiro da <a href="../../aurora/">Distribuidora Aurora</a>, e Renato, o gerente comercial, <a href="../../aurora/#faturamento">calculam o faturamento de jeitos diferentes</a>. A parte operacional cabe numa frase: os dois precisam do mesmo número, com as vendas até ontem, todo dia às 8h. Três desenhos técnicos atendem a essa frase, e a diferença entre eles é o lugar onde a regra mora.</p>
+<div class="tw"><table>
+<tr><th>Desenho</th><th>Se a empresa trocar a ferramenta de painéis</th><th>Prazo</th></tr>
+<tr><td><strong>A regra vira uma medida no arquivo do Power BI, e Renato passa a usar o painel</strong></td><td>A regra precisa ser reescrita</td><td>Dias</td></tr>
+<tr><td><strong>A regra vira uma tabela no warehouse, escrita em SQL versionado, e os dois leem dela</strong></td><td>Nada muda: a ferramenta nova lê a mesma tabela</td><td>Semanas</td></tr>
+<tr><td><strong>O fornecedor do ERP cria o cálculo dentro do sistema</strong></td><td>Nada muda</td><td>Depende do fornecedor, e a planilha de devoluções fica de fora</td></tr>
+</table></div>
+<p>A escolha é a segunda. A regra fica fora das ferramentas, com histórico de quem mudou o quê, e qualquer painel futuro parte dela.</p>
+<p>O preço é a espera: a primeira opção estaria pronta na sexta-feira. Por isso ela entra como remendo, com prazo para sair. Renato começa a usar o painel já nesta semana, e a medida é apagada quando a tabela existir. Sem essa data, a empresa ficaria com a regra em dois lugares, que é o problema de onde ela partiu.</p>
+<p>Também vale registrar o que faria a decisão ser revista. Se alguma área precisar do faturamento no mesmo dia, a carga noturna não basta, e o desenho volta para a mesa.</p>
+
 <h2 id="resumo">Em resumo</h2>
 <div class="resumo"><ul>
 <li>Arquitetura de dados é um conjunto de <strong>decisões</strong> sobre como os dados atendem às necessidades da organização, e não uma ferramenta.</li>
@@ -204,12 +214,75 @@
 <li>Todo cliente já tem uma arquitetura, decidida ou acidental. Para descobri-la, comece pelo consumo e siga os números até a origem.</li>
 </ul></div>
 
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual frase descreve uma arquitetura?</legend>
+<label><input type="radio" name="e1"><span>"Usamos Snowflake, dbt e Power BI."</span><small>É a lista de compras. Duas empresas com essa lista podem ter arquiteturas opostas.</small></label>
+<label><input type="radio" name="e1"><span>"Nossos dados estão todos na nuvem."</span><small>Diz onde os servidores ficam. Não diz por onde o dado passa nem por quê.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>"Copiamos as notas de madrugada para um banco à parte, porque o número só é lido às 8h e ler o ERP de dia atrapalha as vendas."</span><small>Tem o caminho, o horário e o motivo. Dá para discordar dela, e é isso que permite melhorar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas decisões é a mais difícil de desfazer?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Usar o CNPJ como número inteiro na chave de todas as tabelas e na API que os clientes consomem</span><small>A escolha se espalha por tabelas, consultas e sistemas de outras empresas. Em julho de 2026 a Receita passou a emitir CNPJ com letras, e quem tinha feito isso precisou mudar tudo de uma vez.</small></label>
+<label><input type="radio" name="e2"><span>Agendar a carga para as 2h</span><small>Muda-se numa linha de configuração, e o efeito aparece na noite seguinte.</small></label>
+<label><input type="radio" name="e2"><span>Escolher uma ferramenta de painéis que lê tabelas prontas</span><small>Trocar dá trabalho, mas as regras estão nas tabelas e continuam valendo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O marketing e o financeiro discordam do que é um cliente ativo. Em que camada está o problema?</legend>
+<label><input type="radio" name="e3"><span>Na engenharia de dados, porque o SQL dá dois resultados</span><small>O SQL faz o que pediram a ele. Pediram duas coisas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Na arquitetura de dados, porque falta uma definição com dono</span><small>Decidir o significado é da organização. A engenharia implementa a definição depois que ela existe.</small></label>
+<label><input type="radio" name="e3"><span>Na arquitetura corporativa, porque envolve duas áreas</span><small>Ela é a camada mais larga e cobre processos e aplicações. O significado de um dado fica na camada de dentro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Para trocar a ferramenta de painéis, a empresa teria de reescrever quarenta cálculos que só existem dentro dela. Qual princípio foi ignorado?</legend>
+<label><input type="radio" name="e4"><span>Planejar para a falha</span><small>Nada falhou. O problema aparece quando alguém quer mudar uma peça.</small></label>
+<label><input type="radio" name="e4"><span>Escalar para cima e para baixo</span><small>Volume e uso não entram nessa história.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Baixo acoplamento</span><small>Uma peça não pode ser trocada sem mexer nas regras que outra peça deveria guardar. Tirar os cálculos do painel resolve a troca e acaba com as cópias.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Falta uma pergunta no requisito.</strong> Renato pede que <a href="../../aurora/#acesso">cada representante veja só as vendas da própria carteira</a>. Escreva o requisito operacional e uma decisão técnica que o atenda. Depois, use o <a href="../../aurora/#banco">banco da Aurora</a> para medir um detalhe que o pedido deixou de fora: o representante Jonas saiu em agosto de 2025, e os clientes dele passaram para colegas. De quanto são as vendas que esses colegas herdaram?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Requisito operacional: cada representante consulta as vendas da própria carteira, e o gerente consulta todas, com dados até a véspera.</p>
+<p>Decisão técnica: um relatório só, sobre a tabela de vendas, com um filtro por linha ligado ao usuário. Um arquivo separado para cada um dos 110 representantes também atenderia, e daria 110 envios para conferir.</p>
+<pre class="trace"><span class="k">SELECT</span>
+  hoje.nome,
+  count(*) <span class="k">AS</span> pedidos,
+  round(sum(p.valor), 2) <span class="k">AS</span> valor
+<span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+<span class="k">JOIN</span> erp_clientes <span class="k">AS</span> c
+  <span class="k">USING</span> (cliente_id)
+<span class="k">JOIN</span> erp_representantes <span class="k">AS</span> hoje
+  <span class="k">ON</span> hoje.representante_id
+   = c.representante_id
+<span class="k">WHERE</span> p.representante_id
+   &lt;&gt; c.representante_id
+  <span class="k">AND</span> p.situacao = 'faturado'
+<span class="k">GROUP</span> <span class="k">BY</span> hoje.nome;</pre>
+
+<div class="tw"><table>
+<tr><th>Quem atende hoje</th><th>Pedidos vendidos por Jonas</th><th>Valor</th></tr>
+<tr><td><strong>Ivone Prado</strong></td><td>245</td><td>R$&nbsp;220.541,54</td></tr>
+<tr><td><strong>Lúcia Barreto</strong></td><td>129</td><td>R$&nbsp;96.176,81</td></tr>
+</table></div>
+<p>São R$&nbsp;316.718,35 sem resposta. "A própria carteira" pode ser a de quem vendeu ou a de quem atende agora. Se o filtro usar o vendedor do pedido, Ivone não enxerga o que seus clientes novos compravam. Se usar o cadastro, ela passa a ver vendas que não fez, e alguém pode somar comissão em cima disso.</p>
+<p>A técnica resolve qualquer um dos dois. Quem escolhe é Renato, e a pergunta precisa chegar a ele antes do primeiro relatório.</p>
+</details>
+</div>
+
 <h2 id="pensar">Para pensar</h2>
 <ol>
-<li>Escreva um requisito operacional e uma decisão técnica que o atenda para um caso que você conhece.</li>
-<li>Dê um exemplo de decisão de arquitetura fácil de reverter e outro de uma difícil. O que torna a segunda difícil?</li>
-<li>Num cliente onde dois relatórios mostram receitas diferentes, em qual passo do roteiro você espera encontrar a causa?</li>
-<li>Por que "nossa arquitetura é Snowflake" não responde à pergunta "qual é a arquitetura de vocês"?</li>
+<li>Escreva um requisito operacional e uma decisão técnica que o atenda para um caso que você conhece.
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma escola: "a coordenação precisa saber até as 10h quais alunos faltaram" é operacional. "A chamada do aplicativo é lida às 9h30 e vira uma lista por e-mail" é técnico. Para conferir o seu, troque a ferramenta em pensamento: a primeira frase deve continuar igual.</p></details></li>
+<li>Dê um exemplo de decisão de arquitetura fácil de reverter e outro de uma difícil. O que torna a segunda difícil?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Mudar o horário de uma carga é fácil. Apagar os arquivos brutos para economizar é difícil, porque o que foi apagado não volta. Três coisas costumam tornar uma decisão difícil: perda de dado, muita gente dependendo dela e gente de fora da empresa dependendo dela.</p></details></li>
+<li>Num cliente onde dois relatórios mostram receitas diferentes, em qual passo do roteiro você espera encontrar a causa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>No segundo, quando você segue cada número até a origem e vê onde os caminhos se separam. O quinto confirma, ao mostrar a regra escrita em cada lugar. Se os dois caminhos forem iguais, procure no quarto: alguém pode estar lendo uma cópia velha.</p></details></li>
+<li>Por que "nossa arquitetura é Snowflake" não responde à pergunta "qual é a arquitetura de vocês"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Porque não diz de onde o dado vem, em que momento, com qual garantia nem para quê. Uma boa pergunta para continuar a conversa é "o que vocês teriam de refazer se saíssem dele?". A resposta mostra onde estão as decisões.</p></details></li>
 </ol>
 
 <h2 id="alem">Para ir além</h2>
@@ -230,6 +303,7 @@
 <li>DAMA International, <em>DAMA-DMBOK: Data Management Body of Knowledge</em>, 2ª ed., 2017. Capítulo de arquitetura de dados.</li>
 <li>The Open Group, <em>TOGAF Standard</em>.</li>
 <li>Martin Fowler, <em>Software Architecture Guide</em>.</li>
+<li>Receita Federal, <a href="https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/cnpj/cnpj-alfanumerico.pdf">perguntas e respostas sobre o CNPJ alfanumérico</a>, emitido desde julho de 2026, para o exercício sobre decisões difíceis de desfazer.</li>
 </ul>
 <p style="font-size:16px;color:var(--suave)">O roteiro de diagnóstico, os sinais e a leitura crítica são complementos deste site, não do livro.</p>
 

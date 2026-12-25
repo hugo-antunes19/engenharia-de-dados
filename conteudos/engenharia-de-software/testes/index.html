@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testes de código</title>
+<meta name="description" content="O que é um teste automático, como escolher os casos que acham defeito, como testar uma consulta SQL com dados inventados e o que nenhum teste de código consegue garantir.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#exemplo">Um erro escondido</a></li>
+    <li><a href="#primeiro">Escrever um teste</a></li>
+    <li><a href="#casos">Escolher os casos</a></li>
+    <li><a href="#sql">Testar uma consulta SQL</a></li>
+    <li><a href="#tamanho">O tamanho do teste</a></li>
+    <li><a href="#dado">O que não dá para testar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · testes</div>
+<h1>Testes de código</h1>
+<p class="lead">Seis linhas de Python leem o valor de uma devolução. A soma das 87 devoluções do ano deu R$&nbsp;144.180,65. O certo é R$&nbsp;50.572,19. O programa não deu erro, e o número errado parecia possível. Esta aula mostra como escrever, em poucos minutos, uma verificação que teria mostrado o problema antes de alguém ver o total.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="exemplo">O erro que o total não mostra</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, as devoluções são <a href="../../../aurora/#planilha">digitadas numa planilha</a>. O valor chega como texto, e a função abaixo o transforma em número:</p>
+<pre class="trace">from decimal import Decimal
+
+def para_valor(texto):
+    limpo = texto.strip(" R$")
+    limpo = limpo.replace(".", "")
+    limpo = limpo.replace(",", ".")
+    return Decimal(limpo)</pre>
+
+<p>Ela tira o ponto dos milhares e troca a vírgula por ponto. Com <code>R$ 3.186,00</code>, devolve <code>3186.00</code>, como deveria.</p>
+<p>Acontece que 8 das 87&nbsp;linhas foram digitadas no formato americano, como <code>84.48</code>. A função tira o ponto e devolve 8448, cem vezes mais. Quem escreveu testou com dois ou três valores do começo da planilha, e nenhum era desses.</p>
+<p>Conferir à mão tem este limite: a gente confere o caso em que pensou, uma vez, no dia em que escreveu.</p>
+<h2 id="primeiro">Escrever um teste</h2>
+<div class="def">Um <strong>teste automático</strong> é um pequeno programa que chama o seu código com uma entrada conhecida e compara o resultado com o esperado.</div>
+
+<p>Em Python, a ferramenta mais usada é o <code>pytest</code>. Um teste é uma função com nome começando em <code>test_</code>, num arquivo <code>test_valores.py</code>:</p>
+<pre class="trace">from decimal import Decimal
+
+from valores import para_valor
+
+def test_formato_americano():
+    valor = para_valor("84.48")
+    assert valor == Decimal("84.48")</pre>
+
+<p>São três partes: preparar a entrada, chamar o código e conferir. A palavra <code>assert</code> quer dizer "isto tem de ser verdade". Ao rodar <code>pytest</code>, o defeito aparece com os dois valores lado a lado:</p>
+<pre class="trace">E  assert Decimal('8448')
+E      == Decimal('84.48')
+1 failed in 0.01s</pre>
+
+<figure class="fig quadros" aria-label="Um defeito vira um teste e nunca mais volta calado">
+<div class="palco">
+<div><p class="raia">1. O defeito aparece</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>84.48 vira 8448</b>alguém nota o total</div><div class="caixa"><b>Teste novo</b>reproduz o caso</div><div class="caixa ambar"><b>Falha</b>prova que o teste enxerga o defeito</div></div>
+
+<p>Escreva o teste antes de corrigir. Se ele passar com o código errado, está testando outra coisa.</p></div>
+<div><p class="raia">2. A correção</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Código corrigido</b>só tira o ponto se houver vírgula</div><div class="caixa verde"><b>Passa</b>o caso novo e os antigos</div></div>
+
+<p>A conferência inclui os casos que já funcionavam. Uma correção que quebra o que estava bom é comum.</p></div>
+<div><p class="raia">3. Seis meses depois</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Outra pessoa</b>simplifica a função</div><div class="caixa ambar"><b>Falha</b>o mesmo teste avisa</div><div class="caixa verde"><b>Ajuste</b>antes de publicar</div></div>
+
+<p>Quem mexe não precisa saber da história da planilha. O teste sabe.</p></div>
+</div>
+<figcaption>O teste fica no repositório, ao lado do código.</figcaption>
+</figure>
+
+<p>A função corrigida tira o ponto só quando há vírgula:</p>
+<pre class="trace">def para_valor(texto):
+    limpo = texto.strip(" R$")
+    if "," in limpo:
+        limpo = limpo.replace(".", "")
+        limpo = limpo.replace(",", ".")
+    return Decimal(limpo)</pre>
+
+<h2 id="casos">Escolher os casos</h2>
+<p>Um caso comum não basta, e cem casos comuns também não. Procure os que são <strong>diferentes</strong> entre si:</p>
+<div class="tw"><table>
+<tr><th>Tipo de caso</th><th>Pergunta</th><th>Aqui</th></tr>
+<tr><td><strong>Comum</strong></td><td>O que chega quase sempre?</td><td><code>148,96</code></td></tr>
+<tr><td><strong>Borda</strong></td><td>Vazio, zero, o primeiro, o último?</td><td><code>0,00</code></td></tr>
+<tr><td><strong>Variação</strong></td><td>De que outro jeito isso aparece?</td><td><code>R$ 148,96</code>, <code>84.48</code></td></tr>
+<tr><td><strong>Inválido</strong></td><td>O que tem de ser recusado?</td><td><code>ver com Tânia</code></td></tr>
+<tr><td><strong>Já deu errado</strong></td><td>O que nos pegou antes?</td><td><code>84.48</code></td></tr>
+</table></div>
+<p>O <code>pytest</code> deixa pôr vários casos na mesma função:</p>
+<pre class="trace">@pytest.mark.parametrize("texto, certo", [
+    ("148,96", "148.96"),
+    ("R$ 148,96", "148.96"),
+    ("3.186,00", "3186.00"),
+    ("84.48", "84.48"),
+])
+def test_converte(texto, certo):
+    valor = para_valor(texto)
+    assert valor == Decimal(certo)</pre>
+
+<p>O caso inválido também se testa. O que se espera é o erro, e não um número qualquer:</p>
+<pre class="trace">def test_recusa_texto():
+    with pytest.raises(ArithmeticError):
+        para_valor("ver com Tânia")</pre>
+
+<h3>O que faz um teste durar</h3>
+<p>Um teste vai ser lido por alguém com pressa, no dia em que falhar. Quatro cuidados ajudam essa pessoa:</p>
+<ul>
+<li><strong>O nome diz o caso.</strong> <code>test_recusa_texto</code> explica a falha antes de abrir o arquivo. <code>test_3</code> não explica nada.</li>
+<li><strong>Um motivo para falhar.</strong> Se um teste confere valor, data e nome, a primeira falha esconde as outras.</li>
+<li><strong>Nada de relógio nem de sorteio.</strong> Um teste que usa a data de hoje passa em março e falha em 1º de abril. Entregue a data como parâmetro.</li>
+<li><strong>Sozinho ou em grupo, dá na mesma.</strong> Se só passa depois de outro, os dois dividem alguma coisa que não deveriam, em geral uma tabela.</li>
+</ul>
+<h3>Cobertura não é qualidade</h3>
+<p>Existe uma medida, a <strong>cobertura</strong> (coverage), que diz quantas linhas do código rodaram durante os testes. Rodamos a função errada com um único teste, o de <code>148,96</code>. Ele passou, e a cobertura foi de 100%. Todas as linhas rodaram, e o defeito continuou lá.</p>
+<p>Cobertura baixa mostra o que ninguém testou. Cobertura alta não prova nada. Martin Fowler, que escreve sobre o assunto há décadas, diz que desconfia de quem exibe 100%.</p>
+<h3>Deixar a máquina procurar</h3>
+<p>Há bibliotecas que inventam as entradas. Você descreve uma <strong>propriedade</strong>, algo que vale sempre, e elas tentam derrubá-la. Aqui, "escrever um valor com ponto e ler de volta dá o mesmo valor":</p>
+<pre class="trace">@given(st.integers(0, 10**9))
+def test_ida_e_volta(centavos):
+    v = Decimal(centavos) / 100
+    assert para_valor(f"{v:.2f}") == v</pre>
+
+<p>A Hypothesis achou a falha na versão errada em menos de um segundo e mostrou o menor exemplo que conseguiu: um centavo, <code>0.01</code>, que virava 1. Vale o esforço em conversões e cálculos de data, em que os casos estranhos são muitos.</p>
+<h2 id="sql">Testar uma consulta SQL</h2>
+<p>Boa parte da lógica em dados está em SQL, e SQL se testa do mesmo jeito: entrada conhecida, resultado esperado. A entrada são tabelas pequenas, criadas na hora num banco em memória.</p>
+<p>A aula de <a href="../revisao-de-codigo/">Revisão de código</a> mostrou uma consulta de faturamento que perdia o mês em que ainda não houve devolução. Quatro linhas inventadas bastam para pegar isso:</p>
+<div class="tw"><table>
+<tr><th>Tabela</th><th>Data</th><th>Situação</th><th>Valor</th></tr>
+<tr><td><strong>Nota 1</strong></td><td>10/03</td><td>emitida</td><td>500</td></tr>
+<tr><td><strong>Nota 2</strong></td><td>20/03</td><td>cancelada</td><td>900</td></tr>
+<tr><td><strong>Nota 3</strong></td><td>02/04</td><td>emitida</td><td>300</td></tr>
+<tr><td><strong>Devolução</strong></td><td>25/03</td><td></td><td>80</td></tr>
+</table></div>
+<p>Cada linha está ali por um motivo. A cancelada testa o filtro, a devolução testa o desconto e a nota de abril testa o mês sem devolução. Os valores são redondos para a conta sair de cabeça: março dá 420 e abril, 300.</p>
+<pre class="trace">def test_faturado_por_mes(banco):
+    linhas = banco.execute(SQL)
+    assert dict(linhas) == {
+        "2025-03": 420,
+        "2025-04": 300,
+    }</pre>
+
+<p>O <code>banco</code> é uma <strong>fixture</strong>, uma função do <code>pytest</code> que prepara o cenário e o entrega a quem pedir. Com o <code>JOIN</code> comum, o teste falhou e disse o que faltava:</p>
+<pre class="trace">E  Right contains 1 more item:
+E  {'2025-04': 300}</pre>
+
+<p>Dois cuidados. Rode o teste no <strong>mesmo banco</strong> que será usado, ou no mais parecido que der, porque cada um tem um dialeto. O teste acima usa SQLite, e uma consulta escrita para o BigQuery pode nem rodar nele. E leia a consulta do arquivo <code>.sql</code> de verdade, sem copiar o texto para dentro do teste, ou a cópia vai envelhecer sozinha. O dbt, ferramenta de <a href="../../transformacao/">transformação em SQL</a>, tem esse tipo de teste desde a versão 1.8.</p>
+<h2 id="tamanho">O tamanho do teste</h2>
+<p>Os testes desta aula rodam em centésimos de segundo e usam uma peça só. Outros juntam mais peças:</p>
+<div class="tw"><table>
+<tr><th>Teste</th><th>O que roda</th><th>O que acha</th><th>Custo</th></tr>
+<tr><td><strong>De unidade</strong></td><td>Uma função ou consulta, com dado inventado</td><td>Regra errada, caso esquecido</td><td>Milésimos de segundo</td></tr>
+<tr><td><strong>De integração</strong></td><td>O código com o banco ou o arquivo de verdade</td><td>Tipo, formato, permissão</td><td>Segundos</td></tr>
+<tr><td><strong>De ponta a ponta</strong></td><td>O pipeline inteiro, num ambiente à parte</td><td>Configuração, ordem das etapas</td><td>Minutos, e falha por motivos alheios</td></tr>
+</table></div>
+<p>O livro <em>Software Engineering at Google</em> sugere uma proporção aproximada de 80%, 15% e 5%, muitos pequenos e poucos grandes. A figura famosa é a <strong>pirâmide de testes</strong>. A razão é prática: o teste pequeno é rápido e aponta a linha do defeito, e o grande só diz que algo está errado.</p>
+<div class="nota"><b>Em dados, a fatia do meio cresce.</b> Muitos defeitos moram na passagem entre as peças: a coluna que mudou de nome, a data que virou texto, o decimal com vírgula. Uma carga pequena, com um arquivo real guardado no repositório e um banco de verdade, costuma achar mais do que dez testes de funções triviais. <em>(opinião deste site)</em></div>
+
+<p>O tempo também conta. Testes que levam meio minuto são rodados a cada mudança. Quando passam de dez, as pessoas deixam para depois, e o defeito é achado mais tarde. Se a soma crescer, separe os lentos num grupo à parte.</p>
+<h3>Quando o código depende do mundo</h3>
+<p>Um teste que chama a API da transportadora falha quando a internet cai, e falha sem o seu código ter mudado. Teste que falha à toa ensina a equipe a ignorar testes.</p>
+<p>Há quem troque a API por um <strong>dublê</strong> (test double), um objeto que finge ser ela e devolve uma resposta fixa. Funciona, e tem uma saída mais simples: separar quem busca de quem interpreta.</p>
+<pre class="trace">texto = baixa(url)  <span class="c"># fala com o mundo</span>
+linhas = le(texto)  <span class="c"># só texto e regra</span></pre>
+
+<p>A função <code>le</code> recebe texto e devolve linhas. O teste entrega três linhas de um arquivo antigo, sem rede nem dublê. A maior parte das regras cabe do lado dela. A aula <a href="../codigo-de-pipeline/">Código de pipeline</a> organiza um programa inteiro assim.</p>
+<h2 id="dado">Código certo, dado errado</h2>
+<p>Um pipeline pode falhar sem ninguém ter mexido no código. A origem mandou o arquivo vazio, a transportadora trocou o cabeçalho, alguém digitou o ano 2015. Nenhum teste desta aula pega isso, porque todos usam dados inventados.</p>
+
+<div class="duo">
+<div><b>Teste de código</b>Roda quando o <strong>código</strong> muda, com dados inventados. Responde: a regra está escrita certo?</div>
+<div><b>Teste de dados</b>Roda a cada <strong>carga</strong>, com os dados do dia. Responde: o que chegou é aceitável?</div>
+</div>
+
+<p>Um não substitui o outro. O segundo tem uma aula própria, <a href="../../qualidade/#testes-de-dados">Testes de dados</a>.</p>
+<p>E nenhum dos dois diz se a regra é a certa. Se o financeiro quer a devolução no mês em que voltou e a consulta usa o mês da nota, os testes passam, porque quem os escreveu entendeu errado também. Por isso vale mostrar os casos do teste a quem conhece o negócio. A tabela de quatro linhas ali em cima qualquer pessoa do financeiro consegue ler.</p>
+<h2 id="aurora">Na Aurora: três testes antes de trinta</h2>
+<p>Suponha que a Aurora tenha umas quarenta consultas e nenhum teste. Testar tudo levaria semanas, e metade do esforço iria para listagens simples que nunca falharam. A ordem escolhida segue o <strong>estrago possível</strong>:</p>
+<ol>
+<li><strong>A leitura da planilha de devoluções.</strong> Cinco casos de valor e quatro de data. Já errou, e entra no fechamento.</li>
+<li><strong>A consulta de faturamento.</strong> Quatro casos: nota cancelada, mês sem devolução, devolução que cruza a virada do mês e mês sem nota nenhuma.</li>
+<li><strong>O frete por formato de arquivo.</strong> Um caso para cada um dos três cabeçalhos, com linhas copiadas de arquivos reais.</li>
+</ol>
+<p>O resto entra por uma regra: <strong>todo defeito encontrado vira um teste antes de ser corrigido</strong>. Assim a proteção cresce onde o problema aparece.</p>
+<p>O custo é de cerca de um dia para os três primeiros. Há também um custo que volta: quando a regra muda, o teste precisa mudar. Suponha que Sônia, analista financeira, decida que a devolução por validade vencida não desconta mais do faturamento. O teste do desconto falha, como deve, e alguém atualiza o valor esperado. A mudança da regra fica registrada no mesmo commit que mudou a consulta.</p>
+<p>O que fica de fora é o painel em si. Conferir se um gráfico mostra o número certo exigiria abrir a tela, e a escolha foi por uma olhada semanal. Se um dia um filtro do painel esconder uma cidade, nenhum desses testes vai avisar.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um teste chama o código com entrada conhecida e compara o resultado com o esperado.</li>
+<li>Escolha casos diferentes: comum, borda, variação, inválido e o que já deu errado.</li>
+<li>Consulta SQL se testa com tabelas pequenas, num banco igual ao de produção.</li>
+<li>Muitos testes pequenos, alguns de integração, poucos de ponta a ponta.</li>
+<li>Teste de código não vê o dado do dia nem sabe se a regra é a certa.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Os testes de uma função cobrem 100% das linhas e passam. O que dá para concluir?</legend>
+<label><input type="radio" name="e1"><span>Que a função está certa</span><small>A versão errada desta aula tinha 100% de cobertura com um teste só, e multiplicava valores por cem.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Que todas as linhas rodaram pelo menos uma vez nos casos escolhidos</span><small>É só isso que a cobertura mede. Os casos que ninguém pensou continuam sem teste.</small></label>
+<label><input type="radio" name="e1"><span>Que não vale a pena escrever mais testes</span><small>Pode valer muito, se faltar um tipo de caso. Olhe a lista de casos, e não a porcentagem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um teste chama a API da transportadora e falha umas duas vezes por semana, por queda de rede. Qual é a melhor saída?</legend>
+<label><input type="radio" name="e2"><span>Repetir o teste até passar</span><small>Esconde o sintoma e deixa tudo mais lento. O teste continua dependendo de algo que não é seu.</small></label>
+<label><input type="radio" name="e2"><span>Apagar o teste</span><small>A regra de leitura ficaria sem proteção.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Testar a leitura com uma resposta guardada em arquivo e separar a chamada de rede</span><small>A regra fica protegida por um teste rápido e estável. A conexão em si é acompanhada em produção.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Na consulta de faturamento, para que serve a nota de 02/04 na tabela de teste?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Para criar um mês com venda e sem nenhuma devolução</span><small>Foi esse caso que o <code>JOIN</code> comum perdia. Cada linha do cenário existe para testar uma situação.</small></label>
+<label><input type="radio" name="e3"><span>Para ter mais linhas e deixar o teste realista</span><small>Volume não ajuda. Quatro linhas bem escolhidas acham mais que mil parecidas.</small></label>
+<label><input type="radio" name="e3"><span>Para conferir a soma do ano</span><small>O teste compara mês a mês. O total do ano poderia até esconder a falta de abril.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A carga da noite terminou sem erro e gravou zero linhas, porque o arquivo veio vazio. Todos os testes de código passaram. O que faltou?</legend>
+<label><input type="radio" name="e4"><span>Mais testes de unidade</span><small>Eles rodam com dados inventados, no dia em que o código muda. O problema aconteceu no dado de hoje.</small></label>
+<label><input type="radio" name="e4"><span>Mais cobertura</span><small>O código fez o que devia com um arquivo vazio.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Um teste de dados, que confira a quantidade de linhas a cada carga</span><small>"Chegou menos do que o normal" só se descobre olhando o que chegou.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. O valor ambíguo.</strong> A função corrigida recebe <code>"1.500"</code>. O que ela devolve, e o que a pessoa que digitou provavelmente queria dizer? Escreva o teste que decide o caso e mude a função para passar nele, sem quebrar os outros.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Ela devolve <code>Decimal("1.500")</code>, um real e cinquenta. Quem digitou no Brasil quase certamente quis dizer mil e quinhentos. Nenhuma das 87&nbsp;linhas tem esse formato hoje, então o defeito está esperando.</p>
+<p>A saída mais segura é recusar o que tem duas leituras, em vez de escolher uma:</p>
+<pre class="trace">import re
+
+AMBIGUO = re.compile(r"\d{1,3}\.\d{3}")
+
+def para_valor(texto):
+    limpo = texto.strip(" R$")
+    if AMBIGUO.fullmatch(limpo):
+        raise ArithmeticError(
+            f"valor ambíguo: {texto!r}"
+        )
+    if "," in limpo:
+        limpo = limpo.replace(".", "")
+        limpo = limpo.replace(",", ".")
+    return Decimal(limpo)</pre>
+
+<pre class="trace">def test_recusa_valor_ambiguo():
+    with pytest.raises(ArithmeticError):
+        para_valor("1.500")</pre>
+
+<p><code>3.186,00</code> e <code>84.48</code> continuam passando, porque nenhum dos dois casa com o padrão inteiro. O preço é alguém ter de olhar a linha recusada. Para dinheiro, vale a pena.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que defeito já voltou depois de corrigido, no seu trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Ele é o primeiro candidato a teste. Escreva o caso que o reproduz, veja falhar com a versão antiga do código e deixe no repositório. Se não der para escrever, descubra o que impede: costuma ser código misturado com leitura de arquivo ou banco.</p></details></li>
+<li>Que regra importante da sua área não tem nenhum exemplo escrito?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Peça a quem conhece a regra uma tabela de cinco linhas, com entrada e resultado. Muitas vezes a conversa sobre a quinta linha mostra que duas pessoas pensavam diferente. Essa tabela vira o teste.</p></details></li>
+<li>Se só coubesse um teste no seu projeto, qual seria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pense no número que mais gente usa para decidir, e em como ele já esteve errado. Um teste de integração que roda a conta principal com vinte linhas conhecidas costuma ser a melhor primeira escolha.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://abseil.io/resources/swe-book"><em>Software Engineering at Google</em></a> (O'Reilly, 2020), aberto no site. Capítulos 11 a 14: visão geral, com a proporção de 80, 15 e 5, testes de unidade, dublês e testes maiores.</li>
+<li><span class="tp">Livro</span><em>The Pragmatic Programmer</em>, de David Thomas e Andrew Hunt (2ª ed., 2019), tópicos 41, <em>Test to Code</em>, e 42, <em>Property-Based Testing</em>.</li>
+<li><span class="tp">Artigo</span>Ham Vocke, <a href="https://martinfowler.com/articles/practical-test-pyramid.html"><em>The Practical Test Pyramid</em></a> (2018). Leia junto o texto de Martin Fowler sobre <a href="https://martinfowler.com/articles/2021-test-shapes.html">as outras formas propostas</a>, que mostra como parte da discussão vem de nomes diferentes para a mesma coisa.</li>
+<li><span class="tp">Artigo</span>Martin Fowler, <a href="https://martinfowler.com/bliki/TestCoverage.html"><em>Test Coverage</em></a>.</li>
+<li><span class="tp">Documentação</span>pytest: <a href="https://docs.pytest.org/en/stable/how-to/parametrize.html">vários casos na mesma função</a> e <a href="https://docs.pytest.org/en/stable/how-to/fixtures.html">fixtures</a>. dbt: <a href="https://docs.getdbt.com/docs/build/unit-tests">testes de unidade</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Todos os testes desta aula foram executados por este site com Python 3.13 e pytest, e os totais foram calculados no banco da Aurora. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Engenharia de software</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
