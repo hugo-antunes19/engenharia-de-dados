@@ -8,6 +8,23 @@
 <link rel="stylesheet" href="../../assets/base.css">
 <link rel="stylesheet" href="../../assets/pagina.css">
 <script src="../../assets/fundo.js"></script>
+<style>
+/* a volta do ciclo: linha tracejada por cima das etapas no computador e ao lado delas no celular */
+.ciclo { display: flex; flex-direction: column; margin-bottom: 26px; }
+.ciclo .retorno { order: -1; margin: 0 0 36px; color: var(--ambar); font-size: 15px; line-height: 1.4; text-align: center; }
+.ciclo .fluxo { position: relative; }
+.ciclo .fluxo::before, .ciclo .fluxo::after { content: ""; position: absolute; }
+.ciclo .fluxo::before { left: calc(11% - 6px); bottom: calc(100% + 3px); width: 12px; height: 9px; background: var(--ambar); clip-path: polygon(0 0, 100% 0, 50% 100%); }
+.ciclo .fluxo::after { left: 11%; right: 11%; bottom: calc(100% + 11px); height: 18px; border: 2px dashed var(--ambar); border-bottom: 0; border-radius: 12px 12px 0 0; }
+.ciclo .caixa::after { content: ""; position: absolute; left: 50%; top: calc(100% + 3px); height: 22px; border-left: 2px dashed var(--verde); }
+@media screen and (max-width: 760px) {
+  .ciclo { padding-right: 24px; }
+  .ciclo .retorno { order: 0; margin: 16px 0 0; }
+  .ciclo .fluxo::before { inset: 26px -13px auto auto; width: 9px; height: 12px; clip-path: polygon(100% 0, 100% 100%, 0 50%); }
+  .ciclo .fluxo::after { inset: 31px -23px 31px auto; width: 10px; height: auto; border: 2px dashed var(--ambar); border-left: 0; border-radius: 0 12px 12px 0; }
+  .ciclo .caixa::after { display: none; }
+}
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -22,7 +39,9 @@
     <li><a href="#visoes">Outras visões</a></li>
     <li><a href="#assuntos">Assuntos deste tema</a></li>
     <li><a href="#areas">O que atravessa o ciclo</a></li>
+    <li><a href="#aurora">Caso: por onde começar</a></li>
     <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
     <li><a href="#pensar">Para pensar</a></li>
     <li><a href="#alem">Para ir além</a></li>
     <li><a href="#fontes">Fontes</a></li>
@@ -42,40 +61,18 @@
 <p>Vale uma distinção que o livro também faz. O <strong>ciclo de vida do dado</strong> é mais amplo: inclui decisões de negócio, arquivamento legal, descarte. O <strong>ciclo de vida da engenharia de dados</strong> é a parte desse caminho em que o engenheiro atua, desde pegar o dado na origem até deixá-lo pronto para ser usado.</p>
 
 <h2 id="mapa">O mapa</h2>
-<figure class="fig">
-<svg viewBox="0 0 720 300" role="img" aria-labelledby="mapa-t">
-<title id="mapa-t">Fluxo do ciclo de vida: geração, ingestão, transformação e disponibilização, com armazenamento como base comum a todas e uma seta de retorno da disponibilização para a geração</title>
-<defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--verde)"/></marker>
-<marker id="ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0L10,5L0,10z" fill="var(--ambar)"/></marker></defs>
-<g text-anchor="middle">
-  <g fill="var(--painel)" stroke="var(--verde)" stroke-width="2">
-    <rect x="20" y="70" width="140" height="70" rx="12"/>
-    <rect x="200" y="70" width="140" height="70" rx="12"/>
-    <rect x="380" y="70" width="140" height="70" rx="12"/>
-    <rect x="560" y="70" width="140" height="70" rx="12"/>
-  </g>
-  <g font-size="15.5" font-weight="700" fill="var(--texto)">
-    <text x="90" y="102">Geração</text><text x="270" y="102">Ingestão</text>
-    <text x="450" y="102">Transformação</text><text x="630" y="102">Disponibilização</text>
-  </g>
-  <g font-size="12" fill="var(--suave)">
-    <text x="90" y="124">sistemas de origem</text><text x="270" y="124">levar à plataforma</text>
-    <text x="450" y="124">limpar e modelar</text><text x="630" y="124">BI, ML, aplicações</text>
-  </g>
-  <g stroke="var(--verde)" stroke-width="2" marker-end="url(#ar)">
-    <line x1="162" y1="105" x2="196" y2="105"/><line x1="342" y1="105" x2="376" y2="105"/><line x1="522" y1="105" x2="556" y2="105"/>
-  </g>
-  <rect x="20" y="190" width="680" height="54" rx="12" fill="var(--realce)" stroke="var(--verde)" stroke-width="2"/>
-  <text x="360" y="215" font-size="17" font-weight="700" fill="var(--texto)">Armazenamento</text>
-  <text x="360" y="235" font-size="12.5" fill="var(--suave)">presente em todas as etapas: na origem, na chegada, entre transformações, na entrega</text>
-  <g stroke="var(--verde)" stroke-width="1.5" stroke-dasharray="4 4">
-    <line x1="90" y1="142" x2="90" y2="188"/><line x1="270" y1="142" x2="270" y2="188"/><line x1="450" y1="142" x2="450" y2="188"/><line x1="630" y1="142" x2="630" y2="188"/>
-  </g>
-  <path d="M630,68 C630,20 90,20 90,66" fill="none" stroke="var(--ambar)" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ar2)"/>
-  <text x="360" y="20" font-size="12.5" fill="var(--ambar)">o dado servido volta a alimentar sistemas (reverse ETL, features, decisões)</text>
-  <text x="360" y="280" font-size="12.5" fill="var(--suave)">Segurança, governança, modelagem, arquitetura, orquestração, DataOps e engenharia de software atravessam tudo isso</text>
-</g>
-</svg>
+<figure class="fig" aria-label="Fluxo do ciclo de vida: geração, ingestão, transformação e disponibilização, com armazenamento como base comum a todas e uma seta de retorno da disponibilização para a geração">
+<div class="ciclo">
+  <div class="fluxo">
+    <div class="caixa verde"><b>Geração</b>sistemas de origem</div>
+    <div class="caixa verde"><b>Ingestão</b>levar à plataforma</div>
+    <div class="caixa verde"><b>Transformação</b>limpar e modelar</div>
+    <div class="caixa verde"><b>Disponibilização</b>BI, ML, aplicações</div>
+  </div>
+  <p class="retorno">o dado servido volta a alimentar sistemas (reverse ETL, features, decisões)</p>
+</div>
+<div class="caixa verde destaque"><b>Armazenamento</b>presente em todas as etapas: na origem, na chegada, entre transformações, na entrega</div>
+<p class="apoio">Segurança, governança, modelagem, arquitetura, orquestração, DataOps e engenharia de software atravessam tudo isso</p>
 <figcaption>O livro lista cinco etapas: geração, armazenamento, ingestão, transformação e disponibilização. Aqui o armazenamento aparece como base comum, e não como um passo da sequência. A razão está na <a href="#critica">leitura crítica</a>.</figcaption>
 </figure>
 
@@ -88,7 +85,7 @@
 <p>A característica mais importante da geração é que o engenheiro de dados <em>quase nunca controla a origem</em>. Quem mantém o banco do e-commerce é o time de produto, e ele pode renomear uma coluna amanhã sem avisar ninguém. Por isso, conhecer a origem (como ela grava, com que frequência, como ela muda) é metade do trabalho.</p>
 <p><b>Na Aurora:</b> os pedidos nascem no ERP e na loja online, que é mantida por uma agência externa. Como os dois não conversam, <a href="../../aurora/#loja">alguém digita cada pedido da loja de novo</a>. As devoluções nascem numa planilha.</p>
 <div class="q"><b>Perguntas típicas:</b> qual o volume e a frequência? O esquema muda, e alguém avisa quando muda? Dá para ler sem atrapalhar o sistema em produção? Existe registro de alterações (CDC) ou só o estado atual?</div>
-<div class="mais">Página própria: geração e sistemas de origem <span class="soon">em breve</span></div>
+<div class="mais">Página própria: <a href="../geracao/">sistemas de origem</a></div>
 </div>
 
 <div class="etapa" id="armazenamento">
@@ -97,7 +94,7 @@
 <p>Uma ideia útil é a <strong>temperatura do dado</strong>. Dado <em>quente</em> é acessado o tempo todo e precisa de leitura rápida. Dado <em>frio</em> quase nunca é lido e pode ir para um armazenamento barato e lento. Muito do custo de uma plataforma vem de guardar dado frio como se fosse quente.</p>
 <p><b>Na Aurora:</b> a tabela dos relatórios é apagada e refeita toda noite. É simples, mas <a href="../../aurora/#sem-historico">o passado some</a>: ninguém consegue mostrar o faturamento de março como ele foi apresentado em abril.</p>
 <div class="q"><b>Perguntas típicas:</b> quem vai ler isso, com que frequência e com que latência? Por quanto tempo precisa ser guardado? O formato aguenta o volume dos próximos anos? Quanto custa guardar e quanto custa ler?</div>
-<div class="mais">Página própria: armazenamento <span class="soon">em breve</span> · ligado a <a href="../internos-de-bancos/indexacao-e-consultas/">internos de bancos</a></div>
+<div class="mais">Página própria: <a href="../armazenamento/">armazenamento</a> · ligado a <a href="../internos-de-bancos/indexacao-e-consultas/">internos de bancos</a></div>
 </div>
 
 <div class="etapa" id="ingestao">
@@ -106,7 +103,7 @@
 <p>As decisões centrais são duas. <strong>Lote ou fluxo contínuo</strong> (<em>batch</em> ou <em>streaming</em>): ler tudo de hora em hora ou receber cada evento assim que acontece. E <strong>empurrar ou puxar</strong> (<em>push</em> ou <em>pull</em>): a origem manda o dado ou a plataforma vai buscar.</p>
 <p><b>Na Aurora:</b> uma carga copia as notas do ERP toda madrugada, às 2h. Ela <a href="../../aurora/#madrugada">falha cerca de uma vez por semana</a>, e quem percebe costuma ser alguém que abre o painel de manhã.</p>
 <div class="q"><b>Perguntas típicas:</b> quem consome precisa do dado em segundos ou serve no dia seguinte? O que acontece se a mesma carga rodar duas vezes (idempotência)? Como recuperar um dia que falhou?</div>
-<div class="mais">Página própria: ingestão <span class="soon">em breve</span> · ligado a orquestração</div>
+<div class="mais">Página própria: <a href="../ingestao/">ingestão</a> · ligado a orquestração</div>
 </div>
 
 <div class="etapa" id="transformacao">
@@ -182,9 +179,22 @@
 <div><b>Orquestração</b>Quem roda o quê, quando e em que ordem, e o que fazer quando falha. <span class="soon">em breve</span></div>
 <div><b>Segurança</b>Quem pode ver o quê: acesso, criptografia, mascaramento, LGPD. <span class="soon">em breve</span></div>
 <div><b>Governança</b>Catálogo, linhagem, qualidade e quem é dono de cada dado. <span class="soon">em breve</span></div>
-<div><b>Engenharia de software</b>Pipeline é código: versionamento, revisão, testes. <span class="soon">em breve</span></div>
+<div><b>Engenharia de software</b>Pipeline é código: versionamento, revisão, testes. <a href="../engenharia-de-software/">Ver página</a></div>
 <div><b>Internos de bancos</b>Como um banco de dados funciona por dentro. <a href="../internos-de-bancos/indexacao-e-consultas/">Ver conteúdos</a></div>
 </div>
+
+<h2 id="aurora">Na Aurora: por onde começar</h2>
+<p>Os problemas da Aurora se espalham pelas cinco etapas, e uma pessoa só não resolve todos ao mesmo tempo. Olhar etapa por etapa ajuda a escolher o primeiro.</p>
+<div class="tw"><table>
+<tr><th>Etapa</th><th>O problema</th><th>Se esperar três meses</th></tr>
+<tr><td><strong>Geração</strong></td><td><a href="../../aurora/#loja">Pedidos da loja digitados de novo</a></td><td>Continuam os erros, e a solução depende da agência</td></tr>
+<tr><td><strong>Armazenamento</strong></td><td><a href="../../aurora/#sem-historico">O passado é apagado toda noite</a></td><td>Perdem-se mais noventa noites de histórico, para sempre</td></tr>
+<tr><td><strong>Ingestão</strong></td><td><a href="../../aurora/#madrugada">A carga falha sem avisar</a></td><td>Mais umas treze manhãs com número velho</td></tr>
+<tr><td><strong>Transformação</strong></td><td><a href="../../aurora/#faturamento">Cada área calcula o faturamento de um jeito</a></td><td>A discussão se repete a cada fechamento</td></tr>
+<tr><td><strong>Disponibilização</strong></td><td><a href="../../aurora/#acesso">Todos veem as vendas de todos</a></td><td>O risco continua igual</td></tr>
+</table></div>
+<p>A última coluna decide. Quase tudo pode ser consertado depois, menos o histórico: uma noite que não foi copiada não volta. Então o primeiro passo é guardar, toda noite, uma cópia de cada origem com a data no nome, mesmo que ninguém use essas cópias ainda. O segundo é um aviso quando a carga falha, que leva um dia de trabalho.</p>
+<p>Essa ordem tem um custo político. Otávio contratou o projeto por causa do faturamento, e nas primeiras semanas ele não vai ver nada novo na tela. Por isso a conversa sobre a definição de faturamento começa em paralelo. Ela não depende de código, e é a parte que mais demora.</p>
 
 <h2 id="resumo">Em resumo</h2>
 <div class="resumo">
@@ -197,12 +207,69 @@
 </ul>
 </div>
 
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Às 9h, o painel mostra zero venda para ontem. O ERP tem as vendas, e a tabela que a carga da madrugada deveria preencher está vazia para esse dia. Em que etapa procurar?</legend>
+<label><input type="radio" name="e1"><span>Na geração, porque o dado nasce no ERP</span><small>As vendas estão lá. A origem fez a parte dela.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Na ingestão, porque a cópia não trouxe o dia</span><small>O dado existe na origem e não chegou ao destino. Comece pelo registro da carga: ela rodou, falhou ou leu cedo demais?</small></label>
+<label><input type="radio" name="e1"><span>Na disponibilização, porque é o painel que está errado</span><small>O painel mostrou exatamente o que a tabela tinha, ou seja, nada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Dois painéis leem a mesma tabela e mostram receitas diferentes para o mesmo mês. Qual é a causa mais provável?</legend>
+<label><input type="radio" name="e2"><span>A ingestão trouxe os dados em dobro para um deles</span><small>Os dois leem a mesma tabela. Se ela tivesse linhas repetidas, os dois errariam igual.</small></label>
+<label><input type="radio" name="e2"><span>O armazenamento devolveu versões diferentes</span><small>É raro, e desapareceria ao atualizar os dois painéis.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A regra de cálculo foi escrita dentro de cada painel</span><small>É uma regra de transformação no lugar errado. Escrita uma vez, antes dos painéis, ela daria o mesmo número nos dois.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Para economizar, um time apagou os arquivos brutos, porque "tudo já foi transformado". Seis meses depois, a regra de comissão muda e precisa valer desde janeiro. O que aquela limpeza custou?</legend>
+<label class="certa"><input type="radio" name="e3"><span>A chance de refazer o cálculo a partir do original</span><small>O resultado antigo foi feito com a regra antiga e pode não ter os campos que a nova pede. Resta voltar à origem, se ela ainda tiver os dados.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque a tabela transformada tem todas as informações</span><small>Ela tem o que a transformação de antes julgou necessário. É justamente isso que a regra nova muda.</small></label>
+<label><input type="radio" name="e3"><span>Só a velocidade das consultas</span><small>Consultas do dia a dia usam a tabela pronta. O bruto serve para os dias em que algo precisa ser refeito.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Siga um pedido pelas cinco etapas.</strong> No <a href="../../aurora/#banco">banco da Aurora</a>, siga o pedido W2038 da loja online: o que o cliente pediu, o que entrou no ERP, a nota e a devolução. Em que etapa o erro nasceu, e em quais ele ainda poderia ter sido percebido?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> itens
+<span class="k">FROM</span> loja_pedidos
+<span class="k">WHERE</span> numero = 'W2038';
+
+<span class="k">SELECT</span> p.feito_em, i.produto_id,
+       i.quantidade, i.nota_id
+<span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+<span class="k">JOIN</span> erp_itens_pedido <span class="k">AS</span> i
+  <span class="k">USING</span> (pedido_id)
+<span class="k">WHERE</span> p.pedido_loja = 'W2038';
+
+<span class="k">SELECT</span> *
+<span class="k">FROM</span> devolucoes
+<span class="k">WHERE</span> nota_id = 50172;</pre>
+
+<div class="tw"><table>
+<tr><th>Quando</th><th>O que aconteceu</th></tr>
+<tr><td><strong>24/01</strong></td><td>O cliente pede 3 caixas de manteiga na loja, num pedido de R$&nbsp;1.109,00</td></tr>
+<tr><td><strong>27/01</strong></td><td>Alguém digita o pedido no ERP com 30 caixas</td></tr>
+<tr><td><strong>28/01</strong></td><td>A nota sai com R$&nbsp;4.295,00</td></tr>
+<tr><td><strong>30/01</strong></td><td>Voltam 27 caixas, no valor de R$&nbsp;3.186,00</td></tr>
+<tr><td><strong>03/02</strong></td><td>A devolução entra na planilha, e o total de janeiro muda em fevereiro</td></tr>
+</table></div>
+<p>O erro nasceu na geração, quando uma pessoa copiou o pedido de um sistema para outro. A ingestão trouxe o número errado sem falhar em nada.</p>
+<p>Duas etapas ainda podiam ter percebido. A ingestão, se lesse também a loja e comparasse os dois totais: R$&nbsp;1.109,00 de um lado e R$&nbsp;4.295,00 do outro. E a transformação, com um teste que apontasse pedidos muito maiores que a média do cliente. Nenhuma das duas consertaria o pedido. O aviso teria chegado antes do caminhão.</p>
+</details>
+</div>
+
 <h2 id="pensar">Para pensar</h2>
 <ol>
-<li>Pense num relatório que você usa no trabalho ou nos estudos. De que sistema de origem vêm os dados? Quem é dono desse sistema?</li>
-<li>Por que a ingestão costuma ser a etapa que mais quebra, se ela "só" move dados?</li>
-<li>Num pipeline ELT, a etapa de transformação acontece onde? O que muda em relação ao ETL clássico?</li>
-<li>Dê um exemplo de dado que deveria ser <em>descartado</em> em algum momento. Qual etapa do ciclo do livro cuida disso?</li>
+<li>Pense num relatório que você usa no trabalho ou nos estudos. De que sistema de origem vêm os dados? Quem é dono desse sistema?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta parar em "vem do BI", siga perguntando de onde o BI lê. É comum passar por duas ou três cópias até chegar a um sistema com dono, e descobrir que o dono nem sabe que o relatório existe.</p></details></li>
+<li>Por que a ingestão costuma ser a etapa que mais quebra, se ela "só" move dados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Porque ela depende de coisas que o time não controla: a rede, a senha que expira, o sistema que ficou fora do ar e a coluna que mudou de nome. As outras etapas trabalham com dados que já estão em casa.</p></details></li>
+<li>Num pipeline ELT, a etapa de transformação acontece onde? O que muda em relação ao ETL clássico?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Dentro do warehouse, em SQL, depois que o dado bruto foi carregado. No ETL, um servidor à parte transforma antes de gravar. O bruto guardado permite refazer contas antigas, e a conta do processamento passa para o warehouse. Veja <a href="etl-e-elt/">ETL e ELT</a>.</p></details></li>
+<li>Dê um exemplo de dado que deveria ser <em>descartado</em> em algum momento. Qual etapa do ciclo do livro cuida disso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O currículo de quem não foi contratado, ou o telefone de um cliente que pediu para sair. O livro não tem uma etapa para isso: o descarte aparece dentro de armazenamento e de segurança. O DAMA-DMBOK trata o descarte como o fim do ciclo, com dono e prazo. Veja <a href="../armazenamento/quente-e-frio/">Dados quentes e frios</a>.</p></details></li>
 </ol>
 
 <h2 id="alem">Para ir além</h2>
