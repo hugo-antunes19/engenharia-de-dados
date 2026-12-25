@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Computação separada</title>
+<meta name="description" content="O que muda quando os dados ficam em um lugar e as máquinas que calculam ficam em outro. Ligar, desligar, isolar cargas, o papel do cache e como a conta chega.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#junto">O dado mora na máquina</a></li>
+    <li><a href="#separado">Separando os dois</a></li>
+    <li><a href="#cache">O papel do cache</a></li>
+    <li><a href="#conta">Como a conta chega</a></li>
+    <li><a href="#limites">O que ela não resolve</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Motores analíticos · guardar de um lado, calcular do outro</div>
+<h1>Computação separada</h1>
+<p class="lead">O fechamento do mês precisa de dez vezes mais capacidade do que um dia comum. Num servidor próprio, ou você compra para o pior dia e deixa quase tudo parado nos outros, ou compra para o dia comum e sofre no fechamento. Os warehouses na nuvem oferecem uma terceira opção: os dados ficam quietos num lugar, e as máquinas são ligadas e desligadas ao redor deles. Esta aula mostra como isso funciona, o que se perde e por que a fatura às vezes assusta.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="junto">Quando o dado mora na máquina</h2>
+<p>No desenho mais antigo de <a href="../consulta-em-paralelo/">consulta em paralelo</a>, cada máquina guarda um pedaço da tabela no próprio disco e calcula sobre ele. O nome é <em>shared-nothing</em>, nada compartilhado. A vantagem é a distância: o disco está ali ao lado.</p>
+<p>O preço aparece quando algo muda.</p>
+<ul>
+<li><strong>Mais capacidade de cálculo.</strong> Entram duas máquinas. Elas chegam vazias, e uma parte dos dados precisa se mudar para lá. Em tabelas grandes, isso leva horas.</li>
+<li><strong>Mais espaço.</strong> O disco encheu, e o processador está folgado. Compra-se uma máquina inteira para usar o disco dela.</li>
+<li><strong>Menos capacidade.</strong> Ninguém consulta à noite. As máquinas não podem ser desligadas, porque os dados estão nelas.</li>
+<li><strong>Duas equipes.</strong> A carga e os painéis disputam os mesmos processadores. Se uma aperta, a outra sente.</li>
+</ul>
+<p>As quatro situações têm a mesma causa. Guardar e calcular crescem em ritmos diferentes, e ali só se compram juntos.</p>
+<h2 id="separado">O dado de um lado, as máquinas do outro</h2>
+<p>A alternativa põe a tabela inteira num <a href="../../armazenamento/arquivo-bloco-e-objeto/">armazenamento de objetos</a>, acessível pela rede. As máquinas que calculam não são donas de nada. Pegam emprestados os arquivos de que precisam, respondem e podem sumir.</p>
+<div class="def"><strong>Computação separada do armazenamento</strong> é o desenho em que os dados ficam num serviço compartilhado, e os conjuntos de máquinas que os leem podem ser criados, aumentados e desligados sem mover a tabela.</div>
+
+<figure class="fig" aria-label="Três conjuntos de máquinas sobre a mesma tabela">
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Tabelas</b>arquivos no armazenamento de objetos</div><div class="caixa"><b>Carga</b>ligada das 2h às 3h</div><div class="caixa"><b>Painel</b>ligado no horário comercial</div><div class="caixa ambar"><b>Fechamento</b>grande, dois dias por mês</div></div>
+<figcaption>Os três leem os mesmos arquivos. Desligar um não afeta os outros.</figcaption>
+</figure>
+
+<p>No Snowflake, cada conjunto se chama <em>virtual warehouse</em>. O artigo de 2016 em que a empresa descreve o sistema dá nome ao desenho: vários clusters, dados compartilhados. A documentação garante que um conjunto não usa os recursos do outro. É o que resolve a disputa entre carga e painel.</p>
+<p>O BigQuery vai mais longe e esconde as máquinas. Você manda o SQL, e o serviço empresta unidades de cálculo, os <em>slots</em>, pelo tempo da consulta. O Redshift, que nasceu com disco e processador juntos, passou a oferecer máquinas com armazenamento cobrado à parte e uma versão sem servidor.</p>
+<h3>Alguém precisa saber onde está cada coisa</h3>
+<p>Se nenhuma máquina é dona da tabela, falta um lugar que responda "quais arquivos formam a tabela de vendas agora, e o que há em cada um?". Essa terceira camada fica ligada o tempo todo. No Snowflake ela se chama <em>cloud services</em> e cuida também de permissões, do planejamento das consultas e dos resultados guardados.</p>
+<p>É ela que permite a um conjunto recém-ligado trabalhar no primeiro segundo: ele recebe a lista de arquivos e começa. E é por ela que duas cargas ao mesmo tempo não deixam a tabela pela metade. Em formatos abertos, quem faz esse papel é o <a href="../../formatos-de-tabela/catalogo-de-tabelas/">catálogo de tabelas</a>.</p>
+<h3>A rede ficou boa o bastante</h3>
+<p>A ideia parece ruim à primeira vista: trocar um disco ao lado por um serviço do outro lado da rede. O Google passou por isso. Quando a equipe do Dremel tentou tirar os dados dos discos locais, no começo, as consultas ficaram cerca de dez vezes mais lentas. Foi preciso mexer no formato dos arquivos, na forma de ler os metadados e na antecipação das leituras. No fim, segundo o artigo de 2020, a versão separada superou a antiga em tempo de resposta e em volume.</p>
+<p>Três coisas tornaram isso possível fora do Google. As redes dos datacenters ficaram muito mais rápidas. Os <a href="../../armazenamento/formatos-de-arquivo/">formatos por coluna</a> fazem cada consulta pedir poucos bytes. E o cache cobre a repetição.</p>
+<h2 id="cache">O cache faz a conta fechar</h2>
+<p>As máquinas que calculam têm disco próprio, rápido e pequeno. Ele guarda cópias dos arquivos usados há pouco. A segunda pessoa que abre o painel lê do disco local, e a rede descansa.</p>
+<p>Um estudo de 2020, com cerca de 70&nbsp;milhões de consultas do Snowflake em 14&nbsp;dias, mediu o efeito. O espaço de cache equivalia, em média, a 0,1% dos dados guardados, e mesmo assim atendia de 60% a 80% das leituras, conforme o tipo de consulta. Pouca coisa é consultada muitas vezes, e o resto quase nunca, o mesmo padrão da aula <a href="../../armazenamento/quente-e-frio/">Dados quentes e frios</a>.</p>
+<div class="nota">O cache é uma cópia descartável. Quando o conjunto de máquinas é desligado, ele se perde, e a primeira consulta depois de religar busca tudo de novo. A documentação do Snowflake diz isso com todas as letras.</div>
+
+<p>Nasce daí uma tensão. Desligar rápido economiza máquina parada. Desligar rápido demais joga o cache fora e deixa a próxima pessoa esperando. As recomendações do próprio fornecedor variam com o uso: pelo menos 10&nbsp;minutos de espera para painéis, cerca de 5 para exploração, desligamento imediato para tarefas agendadas.</p>
+<h3>O cache de resultados</h3>
+<p>Além desse, muitos serviços guardam o <strong>resultado</strong> da consulta. Se alguém manda o mesmo SQL e a tabela não mudou, a resposta volta pronta. No BigQuery, uma consulta atendida por esse cache não é cobrada. A aula <a href="../../desempenho-e-custo/#reuso-de-resultados">Reuso de resultados</a> cuida do assunto.</p>
+<h2 id="conta">Como a conta chega</h2>
+<p>Com as máquinas separadas do dado, o preço também se separa. O armazenamento é cobrado por volume e por mês, e costuma ser a parte menor. A computação segue um de dois modelos:</p>
+
+<div class="duo">
+<div><b>Por tempo ligado</b>Você escolhe o tamanho e paga enquanto o conjunto estiver ligado, com consulta ou sem. Snowflake e Redshift Serverless cobram por segundo, com mínimo de 60&nbsp;segundos a cada partida.</div>
+<div><b>Por volume lido</b>Você paga pelos bytes que a consulta percorre, e as máquinas não aparecem. O BigQuery cobra assim no modo sob demanda, a 6,25 dólares por tebibyte lido (1.024 gigabytes), com o primeiro de cada mês grátis.</div>
+</div>
+
+<p>O mesmo hábito tem custos opostos nos dois. Uma consulta <code>SELECT *</code> numa tabela enorme é cara no segundo modelo, mesmo que termine rápido. Uma ferramenta que faz uma perguntinha a cada dois minutos é barata no segundo e cara no primeiro, porque o conjunto nunca desliga.</p>
+<h3>Fazendo a conta do desligamento</h3>
+<p>No Snowflake, o menor tamanho gasta 1 crédito por hora, e cada degrau dobra: 2, 4, 8. Suponha um painel com 40 consultas por dia, espalhadas entre 8h e 18h, de 3&nbsp;segundos cada. Elas chegam a mais de 10&nbsp;minutos umas das outras.</p>
+<div class="tw"><table>
+<tr><th>Desliga após</th><th>Tempo ligado por dia</th><th>Créditos por dia</th></tr>
+<tr><td><strong>Nunca, das 8h às 18h</strong></td><td>10 h</td><td>10,0</td></tr>
+<tr><td><strong>10&nbsp;minutos parado</strong></td><td>6,7 h</td><td>6,7</td></tr>
+<tr><td><strong>1&nbsp;minuto parado</strong></td><td>0,7 h</td><td>0,7</td></tr>
+</table></div>
+<p>Trabalho de verdade foram dois minutos. Tudo o mais é espera paga. Com 1&nbsp;minuto, porém, todas as 40 consultas encontram o cache vazio. Se cada uma passar de 3 para 8&nbsp;segundos, o custo mal se mexe, e a experiência piora. É uma escolha, e só quem conhece o uso pode fazê-la.</p>
+<h3>Tamanho e preço nem sempre andam juntos</h3>
+<p>Dobrar o tamanho dobra o preço por hora. Se a consulta cair pela metade do tempo, o custo fica igual, e a resposta chega antes. Isso acontece enquanto o trabalho se divide bem. Quando para de se dividir, a máquina maior só custa mais:</p>
+<div class="tw"><table>
+<tr><th>Tamanho</th><th>Créditos por hora</th><th>Tempo da carga</th><th>Créditos gastos</th></tr>
+<tr><td><strong>P</strong></td><td>2</td><td>60 min</td><td>2,0</td></tr>
+<tr><td><strong>M</strong></td><td>4</td><td>30 min</td><td>2,0</td></tr>
+<tr><td><strong>G</strong></td><td>8</td><td>18 min</td><td>2,4</td></tr>
+<tr><td><strong>GG</strong></td><td>16</td><td>15 min</td><td>4,0</td></tr>
+</table></div>
+<p>Os tempos são um exemplo inventado, com a forma que se encontra na prática. A melhor escolha é o M: mesmo preço do P, metade da espera. Descobrir o ponto pede medir a sua carga em dois ou três tamanhos, assunto de <a href="../../desempenho-e-custo/#tamanho-das-maquinas">Tamanho das máquinas</a>.</p>
+<h2 id="limites">O que a separação não resolve</h2>
+<p><strong>A primeira consulta é lenta.</strong> Máquinas recém-ligadas não têm nada em cache. Um painel que precisa responder em menos de um segundo, para milhares de pessoas, pede outro desenho, com dados já perto do cálculo.</p>
+<p><strong>Gravações pequenas continuam ruins.</strong> O armazenamento de objetos troca arquivos inteiros. Alterar uma linha obriga a reescrever um arquivo ou a anotar a mudança ao lado, como mostra <a href="../../formatos-de-tabela/atualizar-e-apagar/">Atualizar e apagar</a>. Um sistema de pedidos não deve morar ali.</p>
+<p><strong>Elástico só para quem usa.</strong> O mesmo estudo de 2020 traz um dado curioso, repetido em aulas sobre o artigo: por volta de 20% dos clientes mudavam o tamanho dos seus conjuntos. A maioria escolhia um e deixava. Quem não ajusta paga pela possibilidade sem aproveitar.</p>
+<p><strong>Isolamento não organiza ninguém.</strong> Criar um conjunto por equipe resolve a disputa por máquina e multiplica o número de coisas ligadas. Dez conjuntos meio vazios custam mais que três cheios.</p>
+<h3>Quando muitos clientes dividem as mesmas máquinas</h3>
+<p>Nos serviços que escondem as máquinas, a sua consulta roda ao lado das consultas de outras empresas. O nome é <strong>multitenant</strong> (vários inquilinos). O fornecedor separa os dados por permissão e reparte a capacidade. Para você, isso traz duas consequências: o tempo de uma mesma consulta varia, conforme o movimento do prédio, e existem limites por projeto. O BigQuery sob demanda, por exemplo, limita cada projeto a cerca de 2&nbsp;mil slots simultâneos.</p>
+<p>O termo volta quando a sua empresa oferece painéis aos próprios clientes. Aí os inquilinos são eles, e a pergunta passa a ser se um pode ver o dado do outro. A aula <a href="../../seguranca/#linhas-e-colunas">Linhas e colunas</a> trata dessa parte.</p>
+<h2 id="aurora">Na Aurora: um conjunto só, que dorme</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. Hoje a carga e os relatórios pesados consultam <a href="../../../aurora/#erp-travado">o mesmo banco que grava os pedidos</a>, e num fechamento de mês o ERP já travou. O plano da empresa é um warehouse gerenciado, alimentado por uma cópia do ERP.</p>
+<p>Com ele, o ERP sai da linha de tiro no primeiro dia. Quem monta o painel não consegue mais travar quem digita pedido, porque são máquinas diferentes. Esse é o ganho principal, e viria com qualquer warehouse, separado por dentro ou não.</p>
+<p>Resta decidir quantos conjuntos criar. A proposta de um fornecedor poderia ter três: carga, painel e fechamento. Vale olhar o relógio:</p>
+<figure class="fig" aria-label="O dia do warehouse, com uma carga curta de madrugada e consultas de manhã">
+<div class="fluxo em-pe"><div class="caixa"><b>5h</b>carga da noite</div><div class="caixa" data-passo="pausa"><b>6h</b>conferências e alerta</div><div class="caixa verde" data-passo="pausa"><b>8h às 9h</b>painel, reunião e gerentes</div><div class="caixa" data-passo="segue"><b>9h às 18h</b>consultas esparsas</div><div class="caixa ambar" data-passo="mensal"><b>Fechamento</b>as mesmas consultas, por dois dias</div></div>
+<figcaption>A carga e o painel não se encontram. Não há disputa para separar.</figcaption>
+</figure>
+
+<p>A empresa inteira produz uns 145&nbsp;mil itens de nota por mês. É pouco dado para um motor desses. A decisão:</p>
+<ul>
+<li><strong>Um conjunto</strong>, no menor tamanho oferecido, para tudo.</li>
+<li><strong>Desligamento após 5&nbsp;minutos.</strong> As consultas da manhã vêm juntas e aproveitam o cache. À tarde, ele dorme quase o tempo todo.</li>
+<li><strong>Um teto mensal de gasto</strong>, com aviso a 80%, definido no dia da contratação. Otávio, da diretoria financeira, precisa saber o pior caso antes de assinar.</li>
+</ul>
+<p>O custo da escolha é conhecido. Se uma pessoa rodar uma consulta pesada às 8h30, todos esperam. Ela seria reaberta em duas situações: a fila aparecer nos registros por mais de uma semana, ou alguém precisar explorar anos de dados no horário do painel. Criar o segundo conjunto leva minutos e não move dado nenhum. Essa facilidade é o melhor argumento para começar pequeno.</p>
+<div class="nota"><b>Contrate o limite junto com o serviço.</b> Um servidor próprio, quando não aguenta, fica lento. Um serviço elástico, quando não aguenta, cresce e cobra. O limite de gasto faz o papel que antes era da máquina. <em>(opinião deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Com o dado na máquina, guardar e calcular só crescem juntos. Separados, cada um tem o seu ritmo e o seu preço.</li>
+<li>Vários conjuntos de máquinas podem ler a mesma tabela sem disputar recursos.</li>
+<li>O cache local compensa a distância. Ele some quando o conjunto desliga.</li>
+<li>Quem cobra por tempo pune máquina ociosa. Quem cobra por volume lido pune consulta descuidada.</li>
+<li>Comece com um conjunto pequeno e um teto de gasto. Acrescentar é rápido e não move os dados.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma empresa usa um cluster em que cada máquina guarda parte da tabela. O disco está em 90%, e os processadores, em 15%. O que a separação mudaria?</legend>
+<label><input type="radio" name="e1"><span>Os processadores passariam a trabalhar mais</span><small>O trabalho é o mesmo. O que muda é não precisar comprar processador para ganhar espaço.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Seria possível aumentar só o armazenamento, e até reduzir as máquinas</span><small>É o caso típico em que os dois crescem em ritmos diferentes.</small></label>
+<label><input type="radio" name="e1"><span>O disco encheria mais devagar</span><small>O volume de dados não depende de onde ele mora.</small></label>
+<label><input type="radio" name="e1"><span>Nada, porque o gargalo é o disco</span><small>O gargalo é espaço em disco, exatamente o que passa a ser comprado à parte.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um warehouse cobra por segundo, com mínimo de 60 a cada partida, e desliga após 1&nbsp;minuto parado. Um monitor faz uma consulta de 1&nbsp;segundo a cada 90&nbsp;segundos, o dia todo. Quanto tempo é cobrado?</legend>
+<label><input type="radio" name="e2"><span>Cerca de 1% do dia, porque cada consulta dura 1&nbsp;segundo</span><small>Essa é a parte útil. A espera antes do desligamento também conta.</small></label>
+<label><input type="radio" name="e2"><span>Só os 60&nbsp;segundos mínimos, uma vez</span><small>O mínimo vale a cada partida, e há uma partida a cada 90&nbsp;segundos.</small></label>
+<label><input type="radio" name="e2"><span>Zero, porque o resultado vem do cache</span><small>Só se a tabela não mudasse e o resultado fosse reaproveitado. O enunciado não garante isso.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Perto de dois terços do dia, porque cada consulta mantém o conjunto ligado por uns 61&nbsp;segundos</span><small>São 61 de cada 90. Juntar as consultas do monitor numa só, a cada 15&nbsp;minutos, derruba a conta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O serviço cobra por bytes lidos. Qual mudança reduz mais a conta?</legend>
+<label><input type="radio" name="e3"><span>Trocar para um conjunto de máquinas menor</span><small>Nesse modelo ninguém escolhe máquina, e o tamanho não entra no preço.</small></label>
+<label><input type="radio" name="e3"><span>Desligar o serviço à noite</span><small>Sem consulta não há cobrança. À noite já não se paga computação.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Filtrar pela coluna de partição e pedir só as colunas usadas</span><small>O preço segue o que é percorrido. Ler um mês e quatro colunas, em vez de tudo, muda a conta por ordens de grandeza.</small></label>
+<label><input type="radio" name="e3"><span>Acrescentar <code>LIMIT 100</code> no fim</span><small>O limite corta o que é mostrado. Em geral a leitura já aconteceu, e a cobrança também.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A carga das 6h passou a atrasar o painel das 7h, no mesmo conjunto de máquinas. Qual é a primeira opção a considerar?</legend>
+<label><input type="radio" name="e4"><span>Copiar as tabelas para um segundo warehouse</span><small>Duplicaria os dados e criaria o trabalho de mantê-los iguais. A separação existe para evitar isso.</small></label>
+<label><input type="radio" name="e4"><span>Voltar para um servidor próprio</span><small>A disputa continuaria, sem a opção de ligar outro conjunto.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Dar à carga um conjunto próprio, ligado só enquanto ela roda</span><small>Os dois leem as mesmas tabelas e deixam de disputar. O custo extra é o tempo da carga, que já era pago.</small></label>
+<label><input type="radio" name="e4"><span>Aumentar o tempo de cache do painel</span><small>O problema é falta de capacidade na mesma hora. Dados novos chegam às 6h, e o cache antigo não serviria.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escolha o tempo de desligamento.</strong> Um conjunto gasta 2 créditos por hora. Ele atende um painel com 12 consultas, uma a cada 5&nbsp;minutos, das 8h às 9h, e mais 6 consultas, uma por hora, das 10h às 15h. Cada consulta dura 10&nbsp;segundos com cache e 30 sem. Calcule os créditos por dia com desligamento após 1&nbsp;minuto e após 10&nbsp;minutos. Qual você escolheria?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Após 1&nbsp;minuto.</strong> Todas as 18 consultas encontram o conjunto desligado e sem cache. Cada uma ocupa 30&nbsp;segundos mais 60 de espera, 90 ao todo. São 18 vezes 90, ou 1.620&nbsp;segundos, 0,45&nbsp;hora. Custo: <strong>0,9 crédito</strong>.</p>
+<p><strong>Após 10&nbsp;minutos.</strong> De manhã, o intervalo entre consultas é menor que a espera, e o conjunto não desliga. A última consulta sai às 8h55. Contando dela até o desligamento, são uns 65&nbsp;minutos ligados. À tarde, cada uma das 6 consultas chega fria e ocupa 30&nbsp;segundos mais 10&nbsp;minutos: 63&nbsp;minutos. Total de 128&nbsp;minutos, 2,1&nbsp;horas. Custo: <strong>4,3 créditos</strong>.</p>
+<div class="tw"><table>
+<tr><th>Desliga após</th><th>Créditos por dia</th><th>Espera de manhã</th></tr>
+<tr><td><strong>1&nbsp;minuto</strong></td><td>0,9</td><td>30 s em todas</td></tr>
+<tr><td><strong>10&nbsp;minutos</strong></td><td>4,3</td><td>10 s, menos a primeira</td></tr>
+</table></div>
+<p>A diferença é de 3,4 créditos por dia para poupar 20&nbsp;segundos em 11 consultas. Se o painel abre durante uma reunião, pode valer. Uma terceira saída costuma ganhar das duas: desligar em 1&nbsp;minuto e deixar o resultado do painel <a href="../visoes-materializadas/">pronto de véspera</a>, para a consulta não depender do cache.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No seu trabalho, quem disputa máquina com quem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Liste as três cargas mais pesadas e os horários. Muitas vezes a disputa existe só entre 7h e 9h, e mudar o horário de uma tarefa resolve sem gastar nada. Se as duas precisam da mesma hora, aí sim dois conjuntos fazem sentido.</p></details></li>
+<li>Você sabe quanto custou a consulta mais cara do mês passado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Os serviços guardam um histórico de consultas, com tempo e bytes lidos. Ordene por custo e olhe as dez primeiras. É comum uma tarefa agendada que ninguém mais usa aparecer na lista.</p></details></li>
+<li>Se o preço por hora dobrasse amanhã, o que você desligaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A resposta mostra o que está ligado por costume. Ambientes de teste, conjuntos criados para um projeto que acabou e painéis atualizados de hora em hora sem leitor são os candidatos de sempre.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch06.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 6, sobre armazenamento.</li>
+<li><span class="tp">Artigo</span><a href="https://www.cs.cmu.edu/%7E15721-f24/papers/Snowflake.pdf"><em>The Snowflake Elastic Data Warehouse</em></a>, de Benoit Dageville e colegas (SIGMOD, 2016), com o desenho de vários clusters e dados compartilhados.</li>
+<li><span class="tp">Artigo</span><a href="https://www.usenix.org/conference/nsdi20/presentation/vuppalapati"><em>Building An Elastic Query Engine on Disaggregated Storage</em></a>, de Midhul Vuppalapati e colegas (NSDI, 2020), com as medidas de cache. O dado dos 20% vem de <a href="https://pages.cs.wisc.edu/~yxy/cs839-f23/slides/L5-1-snowflake-nsdi.pdf">slides de aula</a> sobre o artigo.</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol13/p3461-melnik.pdf"><em>Dremel: A Decade of Interactive SQL Analysis at Web Scale</em></a>, de Sergey Melnik e colegas (VLDB, 2020), sobre a saída dos discos locais.</li>
+<li><span class="tp">Documentação</span>Snowflake: <a href="https://docs.snowflake.com/en/user-guide/cost-understanding-compute">custo de computação</a> e <a href="https://docs.snowflake.com/en/user-guide/performance-query-warehouse-cache">cache do warehouse</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://cloud.google.com/bigquery/pricing">Preços do BigQuery</a> e <a href="https://docs.aws.amazon.com/redshift/latest/mgmt/serverless-billing-on-demand.html">cobrança do Redshift Serverless</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas de crédito são exemplos deste site, com as regras de cobrança publicadas pelos fornecedores. Preços e links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Motores analíticos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

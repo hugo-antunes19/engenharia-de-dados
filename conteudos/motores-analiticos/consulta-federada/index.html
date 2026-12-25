@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consulta federada</title>
+<meta name="description" content="Consultar dados que continuam nos sistemas de origem, o que o motor consegue empurrar para eles, o que acaba viajando pela rede e quando copiar é melhor.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#definicao">Um SQL, vários donos</a></li>
+    <li><a href="#empurrar">Empurrar para a origem</a></li>
+    <li><a href="#juntar">Juntar dois lugares</a></li>
+    <li><a href="#custo">O que o atalho custa</a></li>
+    <li><a href="#decidir">Federar ou copiar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Motores analíticos · consultar sem copiar</div>
+<h1>Consulta federada</h1>
+<p class="lead">Os pedidos da loja estão num banco, os clientes, em outro, e a pergunta precisa dos dois: quanto a loja vendeu por cidade? O caminho conhecido é copiar tudo para um lugar e juntar lá. Alguns motores oferecem um atalho: escreva um SQL só, com tabelas dos dois bancos, e deixe que eles busquem o necessário. Funciona, às vezes muito bem. Esta aula mostra o que acontece por baixo e onde o atalho termina.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="definicao">Um SQL, vários donos</h2>
+<div class="def"><strong>Consulta federada</strong> é uma consulta que lê dados guardados em sistemas diferentes, cada um com o seu dono, sem copiá-los antes para um lugar comum.</div>
+
+<p>Quem faz a ligação é um <strong>conector</strong>. Ele traduz: apresenta a tabela remota como se fosse local, com nomes e tipos de coluna, e transforma o pedido do motor na língua da origem. Há conectores para outros bancos, para arquivos e para APIs.</p>
+<figure class="fig" aria-label="O motor recebe um SQL, conversa com duas origens e junta em casa">
+<div class="leque junta" style="--n:2"><div class="caixa"><b>Banco da loja</b>pedidos</div><div class="caixa"><b>Banco do ERP</b>clientes</div><div class="caixa verde"><b>Motor</b>junta e responde</div></div>
+<figcaption>Os dados continuam onde estão. Só o que a pergunta pede atravessa a rede, se tudo correr bem.</figcaption>
+</figure>
+
+<p>O Trino é o exemplo mais conhecido de motor feito para isso. Ele vem do Presto, criado no Facebook, cujo artigo de 2019 se chama <em>SQL on Everything</em>. O Trino não guarda tabela nenhuma: só tem coordenador, trabalhadores e conectores. Outros motores acrescentaram a função. O BigQuery consulta bancos Cloud SQL com <code>EXTERNAL_QUERY</code>. O PostgreSQL tem o <code>postgres_fdw</code>. O DuckDB se liga a um PostgreSQL com <code>ATTACH</code>.</p>
+<h3>Parente próximo: tabela externa</h3>
+<p>Ler arquivos Parquet num armazenamento de objetos, sem carregá-los, também dispensa a cópia. A diferença está no outro lado. Um arquivo é passivo, e o motor faz todo o trabalho. Um banco de origem tem o próprio motor, os próprios usuários e a própria carga. É dele que vêm as vantagens e os problemas desta aula.</p>
+<h2 id="empurrar">Empurrar o trabalho para a origem</h2>
+<p>Suponha que a pergunta seja o total vendido em dezembro. Há dois jeitos de respondê-la à distância. No primeiro, a origem manda todos os pedidos, e o motor filtra e soma. No segundo, o motor manda a pergunta pronta, e a origem devolve um número.</p>
+<p>O segundo se chama <strong><em>pushdown</em></strong>, empurrar para baixo. O motor tenta empurrar filtros, escolha de colunas, somas e até junções. Quando consegue, a rede quase não trabalha.</p>
+<p>Ligamos dois bancos PostgreSQL e pedimos a soma de dezembro numa tabela remota de 274.400 pedidos. Duas consultas com a mesma resposta:</p>
+<pre class="trace"><span class="k">SELECT</span> sum(total)
+<span class="k">FROM</span> pedidos_loja
+<span class="k">WHERE</span> criado_em &gt;= '2025-12-01';</pre>
+
+<pre class="trace"><span class="k">SELECT</span> sum(total)
+<span class="k">FROM</span> pedidos_loja
+<span class="k">WHERE</span> to_char(criado_em, 'YYYY-MM')
+      = '2025-12';</pre>
+
+<div class="tw"><table>
+<tr><th></th><th>Primeira</th><th>Segunda</th></tr>
+<tr><td><strong>O que a origem recebeu</strong></td><td>a soma com o filtro</td><td>"mande data e total"</td></tr>
+<tr><td><strong>Linhas na rede</strong></td><td>1</td><td>274.400</td></tr>
+<tr><td><strong>Tempo</strong></td><td>12&nbsp;ms</td><td>368&nbsp;ms</td></tr>
+</table></div>
+<p>Os bancos estavam na mesma máquina. Entre duas cidades, a segunda ficaria bem pior.</p>
+<h3>Por que a segunda não foi empurrada</h3>
+<p>O motor só empurra o que ele tem certeza de que daria o mesmo resultado do outro lado. O texto produzido por <code>to_char</code> depende de configurações, como o fuso horário da sessão, e a do banco remoto pode ser outra. Na dúvida, ele traz as linhas e calcula em casa. A documentação do <code>postgres_fdw</code> dá a regra: só vão operadores e funções nativos, ou de extensões declaradas, e que sejam imutáveis, isto é, que devolvam sempre o mesmo resultado para a mesma entrada.</p>
+<p>A cautela é correta. Bancos diferentes discordam em detalhes, como ordenar letras com acento, comparar maiúsculas e tratar vazio. Um filtro empurrado para uma origem que compara textos de outro jeito traria linhas erradas, sem aviso.</p>
+<p>No BigQuery, a regra é mais estreita. Só consultas da forma <code>SELECT * FROM tabela</code> têm filtros e colunas empurrados. O caminho garantido é escrever o filtro dentro do texto que vai para a origem.</p>
+<div class="nota"><b>Olhe o plano, sempre.</b> No PostgreSQL, <code>EXPLAIN VERBOSE</code> mostra a linha <em>Remote SQL</em>, com o texto exato mandado à origem. Se ela não tem o seu filtro, a tabela inteira está viajando.</div>
+
+<h3>Três hábitos que ajudam o motor</h3>
+<p>Escreva o filtro sobre a coluna pura: <code>data &gt;= '2025-12-01'</code> no lugar de uma função em volta da data. Peça só as colunas que vai usar, porque cada uma viaja. E teste a consulta com um filtro bem estreito antes de abrir o período inteiro. Se um dia demora o mesmo que um ano, o filtro não chegou à origem.</p>
+<h2 id="juntar">Juntar o que mora em dois lugares</h2>
+<p>Se as duas tabelas estão na mesma origem, a junção pode ser empurrada inteira. Quando moram em sistemas diferentes, nenhum deles vê o par, e o motor precisa trazer pelo menos um lado.</p>
+<p>A pergunta da abertura, vendas da loja por cidade, com os pedidos em um banco e os clientes em outro:</p>
+<figure class="fig quadros" aria-label="A mesma pergunta, com menos linhas na rede">
+<div class="palco">
+<div><p class="raia">1. Trazer tudo e juntar</p>
+<div class="fluxo"><div class="caixa"><b>Banco da loja</b>274.400 pedidos</div><div class="caixa ambar"><b>Rede</b>274.400&nbsp;linhas</div><div class="caixa"><b>Motor</b>junta com 120 clientes e soma</div></div>
+
+<p>É o que acontece quando se escreve a junção direta. Levou 312 milissegundos.</p></div>
+<div><p class="raia">2. Somar na origem primeiro</p>
+<div class="fluxo"><div class="caixa"><b>Banco da loja</b>soma por CNPJ</div><div class="caixa verde"><b>Rede</b>95&nbsp;linhas</div><div class="caixa"><b>Motor</b>junta com 120 clientes e soma</div></div>
+
+<p>A subconsulta com <code>GROUP BY cnpj</code> foi empurrada. A loja somou, e só os subtotais viajaram. Levou 39 milissegundos.</p></div>
+</div>
+<figcaption>O motor deste teste não fez a troca sozinho. Quem reescreveu a consulta foi a pessoa.</figcaption>
+</figure>
+
+<p>É a <a href="../consulta-em-paralelo/#dois-tempos">agregação parcial</a> de novo, com uma diferença: entre máquinas do mesmo motor ela é automática. Entre sistemas, depende do conector e do otimizador, e muitas vezes de você.</p>
+<h3>O outro caminho: mandar a lista</h3>
+<p>Quando o filtro está no lado pequeno, dá para fazer o contrário. "Pedidos dos clientes de Pedra Miúda" pode virar uma lista de CNPJs mandada para a loja, que devolve só os pedidos deles. O Trino chama a técnica de <strong>filtro dinâmico</strong>. Funciona bem com dezenas de valores e mal com milhões.</p>
+<h3>A armadilha não mudou</h3>
+<p>Federar não protege dos erros comuns de <a href="../../sql/juncoes/">junção</a>. A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, tem uma loja online e um ERP. Na região Serra, em 2025, a loja registrou 686 pedidos. Juntando com o cadastro do ERP pelo CNPJ, saem 799&nbsp;linhas, porque alguns CNPJs têm dois cadastros. O total passa de R$&nbsp;562.824,58 para R$&nbsp;646.284,28. Os dois sistemas estavam corretos, cada um a seu modo. O erro nasceu no encontro.</p>
+<h2 id="custo">O que o atalho custa</h2>
+<p><strong>A origem trabalha.</strong> Cada consulta federada é uma consulta a mais no sistema que atende clientes. Uma soma de anos de pedidos, às 11h, num banco que grava vendas, repete o problema que levou as empresas a separar <a href="../../ciclo-de-vida/oltp-e-olap/">operação e análise</a>. A documentação do BigQuery avisa que a origem pode não estar preparada para consultas analíticas.</p>
+<p><strong>A mais lenta manda.</strong> A resposta espera por todas as origens. Se uma está em manutenção, a consulta falha, mesmo que o dado dela fosse um detalhe. Com cinco origens que funcionam 99% do tempo cada, a chance de todas responderem é de 95%.</p>
+<p><strong>Não há foto única.</strong> O motor lê a loja às 10h00 e o ERP às 10h02. Um pedido digitado no intervalo aparece de um lado e falta no outro. Numa cópia noturna, o corte pode ser o mesmo para todos.</p>
+<p><strong>O passado não existe.</strong> A federação vê o estado de agora. O representante que saiu em agosto já foi trocado no cadastro. Só quem copiou tem a <a href="../../modelagem-dimensional/historico-de-mudancas/">história</a>.</p>
+<p><strong>A permissão fica fora de vista.</strong> O conector entra na origem com uma conta. Se ela enxerga tudo, quem consulta pelo motor pode enxergar tudo. A própria documentação do BigQuery recomenda dar a essa conta só leitura, porque o serviço não garante que a consulta externa não altere nada.</p>
+<p><strong>A conta não aparece antes.</strong> Em serviços que cobram por volume, a estimativa costuma não valer para consultas externas. E o tráfego entre regiões tem preço próprio.</p>
+<h2 id="decidir">Federar ou copiar</h2>
+<p>As duas coisas convivem. A escolha se faz por uso, e seis perguntas costumam bastar:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Aponta para federar</th><th>Aponta para copiar</th></tr>
+<tr><td><strong>Com que frequência?</strong></td><td>uma vez, ou raramente</td><td>todo dia</td></tr>
+<tr><td><strong>Quanto dado cruza a rede?</strong></td><td>pouco, depois do filtro</td><td>a tabela quase toda</td></tr>
+<tr><td><strong>Precisa do passado?</strong></td><td>não</td><td>sim</td></tr>
+<tr><td><strong>A origem aguenta?</strong></td><td>há folga ou uma réplica</td><td>é o banco dos pedidos</td></tr>
+<tr><td><strong>Qual idade é aceitável?</strong></td><td>de agora</td><td>de ontem</td></tr>
+<tr><td><strong>Alguém publica o número?</strong></td><td>não</td><td>sim</td></tr>
+</table></div>
+<p>As duas últimas podem brigar: um número de agora <strong>e</strong> publicado. Aí a saída costuma ser copiar com mais frequência, e não federar.</p>
+
+<div class="cols">
+<div><b>Combina bem</b>Explorar uma origem antes de decidir se vale trazê-la. Conferir se a cópia bate com o original. Buscar um cadastro pequeno. Migrar aos poucos, com parte das tabelas em cada lado.</div>
+<div><b>Combina mal</b>Painel aberto por muita gente. Junção de duas tabelas grandes de sistemas diferentes. Relatório que precisa dar o mesmo número amanhã.</div>
+</div>
+
+<p>Existe quem proponha a federação como arquitetura: em vez de um warehouse, uma camada que consulta tudo na origem. O nome comercial é <strong>virtualização de dados</strong>. A promessa é acabar com as cópias. Na prática, as cópias voltam pela porta dos fundos, porque o produto guarda resultados em cache para aguentar o uso, e cache é cópia. Joe Reis e Matt Housley tratam de federação e virtualização ao lado das visões materializadas, que é um bom lugar para elas: técnicas de consulta, que complementam o armazenamento.</p>
+<h2 id="aurora">Na Aurora: conferir a cópia sem travar o ERP</h2>
+<p>Os pedidos da <a href="../../../aurora/">Aurora</a> nascem em dois sistemas: o ERP, em SQL Server, e a <a href="../../../aurora/#loja">loja online</a>, em PostgreSQL, mantida por uma agência. Alguém sugere pular as cópias e consultar os dois direto. "O número sai na hora e não precisa de carga."</p>
+<p>A ideia tropeça no ponto mais sensível da empresa. Relatórios pesados já consultam o banco que grava os pedidos, e num fechamento <a href="../../../aurora/#erp-travado">ele travou com todo mundo trabalhando</a>. Um painel federado faria isso a cada abertura. E a Aurora precisa do passado, que a federação não guarda.</p>
+<p>A decisão tem duas partes. O painel e o fechamento leem o warehouse, alimentado por cópias noturnas. A consulta federada fica com três usos, sempre contra a réplica de leitura do ERP, e nunca contra o principal:</p>
+
+<div class="etapa"><h3>Conhecer uma origem nova</h3>
+<p>Antes de escrever a carga da loja, olhar tabelas, tipos e valores vazios por uma semana. Se os dados não servirem, nada foi construído.</p></div>
+
+<div class="etapa"><h3>Conferir a cópia</h3>
+<p>Toda madrugada, comparar contagem e soma da origem com as da cópia. São duas linhas na rede, porque a origem soma sozinha.</p></div>
+
+<div class="etapa"><h3>Tirar uma dúvida pontual</h3>
+<p>"Este pedido já entrou no ERP?" envolve uma linha. Copiar para isso não faria sentido.</p></div>
+
+<p>A conferência é o melhor uso, e vale ver a forma dela. A origem recebe a soma já filtrada:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*)   <span class="k">AS</span> pedidos,
+  sum(total) <span class="k">AS</span> valor
+<span class="k">FROM</span> loja_remota.pedidos
+<span class="k">WHERE</span> criado_em &gt;= '2025-12-01'
+  <span class="k">AND</span> criado_em &lt;  '2026-01-01';</pre>
+
+<p>Na região Serra, a loja registrou 67 pedidos em dezembro, no valor de R$&nbsp;57.726,10, contando o mês pela hora de Londres, que é como a loja grava. Se a cópia mostrar 67 e o mesmo valor, ela está completa. Se mostrar 66, falta uma linha, e a carga é refeita antes das 6h. A escolha do fuso precisa ser a mesma dos dois lados, senão a conferência acusa uma falta que não existe.</p>
+<p>O custo: uma conta de leitura em cada origem, com senha para guardar e trocar, e um acordo com a agência sobre horário e limite de consultas. A agência pode dizer não, e então a conferência usa a API, com um total por dia.</p>
+<div class="nota"><b>Federe para decidir, copie para publicar.</b> A consulta direta é ótima enquanto a pergunta ainda está sendo formulada. Quando ela vira rotina, o tempo economizado na carga reaparece como lentidão na origem. <em>(opinião deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A consulta federada lê sistemas diferentes com um SQL só. Conectores fazem a tradução.</li>
+<li>O desempenho depende do que é empurrado para a origem. Um filtro mal escrito traz a tabela inteira.</li>
+<li>Para juntar dois sistemas, reduza cada lado antes. Some na origem ou mande a lista de chaves.</li>
+<li>O preço é carga na origem, dependência de todas as partes, nenhuma foto única e nenhum passado.</li>
+<li>Serve para explorar, conferir e tirar dúvidas. O que vira rotina merece cópia.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma consulta federada com <code>WHERE upper(cidade) = 'SANTA LÍVIA'</code> demora muito. O plano mostra que a origem recebeu só <code>SELECT cidade, total</code>. O que aconteceu?</legend>
+<label><input type="radio" name="e1"><span>A origem está sem índice em cidade</span><small>Um índice só ajudaria se o filtro chegasse lá. Ele não chegou.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O filtro não foi empurrado, e a tabela inteira veio pela rede</span><small>O texto mandado à origem não tem <code>WHERE</code>. Teste <code>cidade = 'Santa Lívia'</code> e confira o plano outra vez.</small></label>
+<label><input type="radio" name="e1"><span>O motor guardou o resultado em cache</span><small>Se fosse cache, seria rápido, e a origem não receberia nada.</small></label>
+<label><input type="radio" name="e1"><span>A conta do conector não tem permissão de filtrar</span><small>Permissão controla o que se lê. Quem pode ler pode filtrar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destes casos mais combina com uma consulta federada?</legend>
+<label><input type="radio" name="e2"><span>O painel de vendas, aberto por 60 pessoas toda manhã</span><small>São 60 consultas na origem por algo que uma cópia responde.</small></label>
+<label><input type="radio" name="e2"><span>Um relatório anual comparando a carteira de clientes de cada mês</span><small>A origem só tem a carteira de hoje. O passado precisa ter sido copiado.</small></label>
+<label><input type="radio" name="e2"><span>Juntar 500&nbsp;milhões de cliques do site com 80&nbsp;milhões de pedidos do ERP</span><small>Dois lados grandes, em sistemas diferentes. A rede levaria quase tudo.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Verificar, uma vez, se os códigos de um sistema recém-comprado casam com os seus</span><small>Pergunta única, resposta pequena, antes de decidir construir qualquer coisa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um relatório federado lê quatro sistemas, e cada um fica disponível 99,5% do tempo, com falhas independentes. Qual é a disponibilidade do relatório?</legend>
+<label><input type="radio" name="e3"><span>99,5%, a do mais fraco</span><small>Seria assim se as falhas acontecessem sempre juntas.</small></label>
+<label><input type="radio" name="e3"><span>99,9%, porque um sistema cobre o outro</span><small>Nenhum cobre. O relatório precisa dos quatro ao mesmo tempo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Cerca de 98%, o produto das quatro</span><small>0,995 elevado a 4 dá 0,980. São mais de sete dias por ano sem relatório.</small></label>
+<label><input type="radio" name="e3"><span>99,5% dividido por quatro</span><small>Daria um relatório quase sempre fora do ar, o que não corresponde ao caso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que um motor às vezes deixa de empurrar um filtro que a origem saberia executar?</legend>
+<label><input type="radio" name="e4"><span>Porque a origem cobra por filtro</span><small>A origem não cobra por operação desse tipo. A decisão é do motor.</small></label>
+<label><input type="radio" name="e4"><span>Porque filtros só funcionam depois da junção</span><small>Filtrar antes é possível e desejável.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque não tem certeza de que o resultado seria idêntico nos dois lados</span><small>Fuso, idioma e regras de comparação variam. Trazer as linhas é mais lento e seguro.</small></label>
+<label><input type="radio" name="e4"><span>Porque empurrar exige gravar na origem</span><small>Um filtro é leitura. Não grava nada.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Reduza antes de juntar.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, imagine que <code>loja_pedidos</code> está num sistema remoto e <code>erp_clientes</code>, no seu. Escreva a venda da loja por cidade de forma que poucas linhas viajem e que o total seja o correto, R$&nbsp;562.824,58. Quantas linhas cruzariam a rede?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>A loja soma por CNPJ, e o cadastro é reduzido a uma linha por CNPJ antes da junção:</p>
+<pre class="trace"><span class="k">WITH</span> loja <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    cnpj,
+    count(*)   <span class="k">AS</span> pedidos,
+    sum(total) <span class="k">AS</span> valor
+  <span class="k">FROM</span> loja_pedidos
+  <span class="k">GROUP</span> <span class="k">BY</span> cnpj
+),
+cliente <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    cnpj,
+    min(cidade) <span class="k">AS</span> cidade
+  <span class="k">FROM</span> erp_clientes
+  <span class="k">GROUP</span> <span class="k">BY</span> cnpj
+)
+<span class="k">SELECT</span>
+  cidade,
+  sum(pedidos) <span class="k">AS</span> pedidos,
+  round(sum(valor), 2) <span class="k">AS</span> valor
+<span class="k">FROM</span> loja
+<span class="k">JOIN</span> cliente <span class="k">USING</span> (cnpj)
+<span class="k">GROUP</span> <span class="k">BY</span> cidade
+<span class="k">ORDER</span> <span class="k">BY</span> valor <span class="k">DESC</span>;</pre>
+
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Pedidos</th><th>Valor (em R$)</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>282</td><td>222.012,42</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>181</td><td>160.694,70</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>132</td><td>107.063,40</td></tr>
+<tr><td><strong>São Brás da Serra</strong></td><td>51</td><td>43.165,80</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>40</td><td>29.888,26</td></tr>
+</table></div>
+<p>São 686 pedidos, e a soma fecha. Cruzariam a rede 95&nbsp;linhas, uma por CNPJ que comprou na loja, no lugar de 686.</p>
+<p>O <code>min(cidade)</code> escolhe uma cidade quando há dois cadastros. Aqui ele não esconde nada, porque nenhum CNPJ aparece em duas cidades. Confira isso antes de usar o recurso em outros dados:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> cnpj
+  <span class="k">FROM</span> erp_clientes
+  <span class="k">GROUP</span> <span class="k">BY</span> cnpj
+  <span class="k">HAVING</span> count(<span class="k">DISTINCT</span> cidade) &gt; 1
+);</pre>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que consulta do seu trabalho junta dois sistemas à mão, numa planilha?
+<details class="resposta"><summary>Uma resposta possível</summary><p>É uma boa candidata a teste federado: a pergunta existe, o volume é pequeno e alguém conhece o resultado certo. Se ela for repetida toda semana, o teste serve para desenhar a carga.</p></details></li>
+<li>Se todas as pessoas do time pudessem consultar a produção por um motor, o que você limitaria primeiro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tempo máximo por consulta, número de consultas simultâneas e o endereço: réplica, nunca o principal. Depois, colunas com dados pessoais. Vale registrar quem consultou o quê.</p></details></li>
+<li>Quais números precisam ser iguais amanhã?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tudo o que é apresentado, pago ou entregue a alguém de fora. Uma consulta direta à origem dá outro valor quando a origem muda, e ninguém consegue refazer o de ontem. Esses números pedem cópia com data.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, com uma seção sobre visões materializadas, federação e virtualização.</li>
+<li><span class="tp">Artigo</span><a href="https://trino.io/Presto_SQL_on_Everything.pdf"><em>Presto: SQL on Everything</em></a>, de Raghav Sethi e colegas (ICDE, 2019), o motor que virou o Trino.</li>
+<li><span class="tp">Documentação</span>Trino: <a href="https://trino.io/docs/current/optimizer/pushdown.html"><em>pushdown</em></a> e o <a href="https://trino.io/docs/current/connector/postgresql.html">conector PostgreSQL</a>. O filtro dinâmico está descrito num <a href="https://trino.io/blog/2019/06/30/dynamic-filtering">texto de 2019</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/current/postgres-fdw.html"><code>postgres_fdw</code></a> no PostgreSQL, com a regra do que é enviado à origem.</li>
+<li><span class="tp">Documentação</span>BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/federated-queries-intro">consultas federadas</a>, com limites e avisos sobre leitura.</li>
+<li><span class="tp">Documentação</span><a href="https://duckdb.org/docs/2.0/core_extensions/postgres/overview">Extensão PostgreSQL</a> do DuckDB, com o <code>ATTACH</code>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os planos e os tempos vieram de dois bancos PostgreSQL 16 ligados por este site, com os pedidos da loja repetidos quatrocentas vezes. As somas usam o banco da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Motores analíticos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

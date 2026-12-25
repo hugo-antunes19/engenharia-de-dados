@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consulta em paralelo</title>
+<meta name="description" content="Como um motor analítico divide uma consulta entre várias máquinas, o que cada uma calcula, o que precisa viajar pela rede e por que algumas contas não se dividem.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#papeis">Quem faz o quê</a></li>
+    <li><a href="#dois-tempos">Somar em dois tempos</a></li>
+    <li><a href="#juntar">O que não se junta</a></li>
+    <li><a href="#juncao">Junções</a></li>
+    <li><a href="#plano">Ler o plano</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Motores analíticos · dividir e juntar</div>
+<h1>Consulta em paralelo</h1>
+<p class="lead">Some as vendas de cinco anos de uma rede nacional, e a resposta chega em três segundos. Nenhum disco lê tão rápido, e nenhum processador soma tanto sozinho. O motor repartiu o trabalho entre dezenas de máquinas e juntou os pedaços. Esta aula mostra como ele reparte, o que ele manda de um lado para o outro e quais contas dão errado quando alguém tenta juntar os pedaços por conta própria.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="papeis">Quem faz o quê</h2>
+<p>Um motor analítico distribuído tem dois papéis. O <strong>coordenador</strong> recebe o SQL, monta o plano, reparte as tarefas e devolve a resposta. Os <strong>trabalhadores</strong> (<em>workers</em>) leem os dados e calculam. Os nomes mudam de produto para produto, e a divisão é quase sempre essa. A documentação do Trino, um motor aberto, descreve os dois com essas palavras.</p>
+<div class="def"><strong>Processamento paralelo massivo</strong> (<em>massively parallel processing</em>, MPP) é dividir uma única consulta entre muitas máquinas que trabalham ao mesmo tempo, cada uma sobre a sua parte dos dados.</div>
+
+<p>Repare em "uma única consulta". Um site com dez servidores atende dez pessoas ao mesmo tempo, e cada pedido corre inteiro em um deles. Aqui, um pedido só ocupa as dez máquinas, e a resposta depende de todas. São problemas diferentes, com o mesmo nome na conversa.</p>
+<p>O coordenador divide o plano em <strong>estágios</strong> (<em>stages</em>). Dentro de um estágio, cada máquina trabalha sem falar com as outras. Entre um estágio e o próximo, as linhas mudam de máquina. Uma soma por cidade segue este caminho:</p>
+<figure class="fig" aria-label="Uma soma por cidade, da leitura à resposta">
+<div class="fluxo em-pe"><div class="caixa"><b>Ler e filtrar</b>cada máquina abre os seus arquivos</div><div class="caixa verde" data-passo="local"><b>Somar a sua parte</b>um total por cidade em cada máquina</div><div class="caixa ambar" data-passo="rede"><b>Trocar</b>os totais da mesma cidade vão para a mesma máquina</div><div class="caixa verde" data-passo="local"><b>Somar os totais</b>um número por cidade</div><div class="caixa"><b>Responder</b>o coordenador entrega</div></div>
+<figcaption>Só a etapa "Trocar" usa a rede. É nela que uma consulta costuma perder tempo.</figcaption>
+</figure>
+
+<h3>De onde vêm os pedaços</h3>
+<p>A leitura já nasce dividida. Uma tabela grande são muitos arquivos, e cada arquivo tem <a href="../../armazenamento/linha-e-coluna/#grupos">grupos de linhas</a>. O coordenador faz a lista e distribui: a máquina 1 fica com os arquivos A e B, a 2, com C e D. O Trino chama cada pedaço de <em>split</em>. No Snowflake, a unidade é uma partição pequena criada automaticamente.</p>
+<p>Isso impõe um teto. Uma tabela guardada em um arquivo só, com um grupo só, dá trabalho para uma máquina, e as outras esperam. A documentação do DuckDB traz a regra para uma máquina: ele divide o trabalho por grupos de 122.880&nbsp;linhas, e por isso precisa de umas 490&nbsp;mil linhas para ocupar quatro núcleos.</p>
+<h2 id="dois-tempos">Somar em dois tempos</h2>
+<p>A forma ingênua de somar por cidade seria mandar todas as linhas de Santa Lívia para uma máquina, todas as de Alto Cedro para outra, e somar lá. Funciona, e a rede carrega a tabela inteira.</p>
+<p>O que os motores fazem é a <strong>agregação parcial</strong>. Cada máquina soma o que tem e envia só o subtotal. Para ver o efeito, pegamos os dados da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. São os 10.530 itens de pedido da região Serra em 2025, repartidos entre quatro máquinas imaginárias. A conta soma caixas por produto. São 22 produtos:</p>
+<div class="tw"><table>
+<tr><th>Estratégia</th><th>Linhas que passam pela rede</th></tr>
+<tr><td><strong>Mandar cada item</strong></td><td>até 10.530</td></tr>
+<tr><td><strong>Somar antes e mandar o subtotal</strong></td><td>88</td></tr>
+</table></div>
+<p>São 4 máquinas vezes 22 produtos. O tamanho da tabela saiu da conta: com dez bilhões de itens, continuariam sendo 88&nbsp;linhas.</p>
+<p>O artigo do Dremel, de 2010, descreve esse arranjo em forma de árvore. O Dremel é o motor interno do Google que deu origem ao BigQuery. As folhas leem, os níveis do meio juntam subtotais, a raiz responde. Assim, a raiz recebe pouca coisa mesmo com milhares de folhas.</p>
+<h3>Quando somar antes não ajuda</h3>
+<p>O ganho depende de quantos grupos existem. Somando por cliente, os pedidos viram 417 subtotais para 120 cadastros. Ainda vale. Agora some por número de pedido: cada grupo tem um ou poucos itens, quase nenhum é juntado na origem, e a rede leva quase tudo.</p>
+<p>Por isso uma consulta com <code>GROUP BY</code> numa coluna de poucos valores voa, e a mesma consulta com uma coluna quase única se arrasta, embora as duas leiam os mesmos bytes. Se o relatório agrupa por pedido e depois só mostra o total por mês, há um agrupamento sobrando.</p>
+<h2 id="juntar">Contas que não se juntam</h2>
+<p>Subtotais de soma podem ser somados. Com outras contas é preciso cuidado, e o erro aparece fora dos motores também: em planilhas, em painéis e em tabelas de resumo.</p>
+<p>Imagine cinco máquinas, cada uma com os pedidos de uma cidade. Cada uma calcula a sua média de valor por pedido:</p>
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Pedidos</th><th>Média</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>1.119</td><td>R$&nbsp;787,38</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>754</td><td>R$&nbsp;923,50</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>497</td><td>R$&nbsp;860,32</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>250</td><td>R$&nbsp;804,24</td></tr>
+<tr><td><strong>São Brás da Serra</strong></td><td>202</td><td>R$&nbsp;942,24</td></tr>
+</table></div>
+<p>A média das cinco médias é R$&nbsp;863,53. A média verdadeira, dos 2.822 pedidos, é R$&nbsp;849,17. A primeira conta deu a São Brás, com 202 pedidos, o mesmo peso de Santa Lívia, com 1.119.</p>
+<p>O motor acerta porque nunca manda a média. Cada máquina envia <strong>dois</strong> números, a soma e a quantidade, e a divisão acontece uma vez, no fim. Jim Gray e colegas separaram as contas em três famílias, em 1997, num artigo sobre cubos de dados:</p>
+
+<div class="cols">
+<div><b>Juntam direto</b>Soma, contagem, mínimo e máximo. O subtotal de cada parte basta. O nome no artigo é <em>distributive</em>.</div>
+<div><b>Juntam com um resumo</b>Média é soma e contagem. Desvio padrão pede um terceiro número. O resumo tem tamanho fixo. O nome é <em>algebraic</em>.</div>
+<div><b>Não juntam</b>Mediana e contagem de distintos. Nenhum resumo de tamanho fixo dá a resposta exata. O nome é <em>holistic</em>.</div>
+</div>
+
+<h3>Contar distintos</h3>
+<p>Cada máquina sabe quantos clientes viu, e somar essas contagens repete quem apareceu em mais de uma. Na Serra, dividindo os pedidos não cancelados entre quatro máquinas pelo resto da divisão do número, elas contam 119, 114, 116 e 119 cadastros de cliente. A soma dá 468. Existem 120.</p>
+<p>Para acertar, a máquina precisa mandar a <strong>lista</strong> de clientes, e com milhões de clientes a lista pesa. A saída mais usada é aceitar um erro pequeno. Um <strong>esboço</strong> (<em>sketch</em>) é um resumo de tamanho fixo que estima quantos valores distintos passaram por ele, e dois esboços podem ser unidos. O algoritmo mais conhecido é o HyperLogLog. No BigQuery, <code>HLL_COUNT.INIT</code> cria o esboço e <code>HLL_COUNT.MERGE</code> une vários.</p>
+<p>O detalhe que pega muita gente está na documentação do próprio BigQuery: <code>APPROX_COUNT_DISTINCT</code> também é aproximada, só que devolve o número final, e número final não se une a nada. Quem quer guardar o parcial de cada dia precisa guardar o esboço.</p>
+<h2 id="juncao">Juntar tabelas que moram longe</h2>
+<p>Numa <a href="../../sql/juncoes/">junção</a>, a linha de um lado precisa encontrar o par do outro lado, e os dois podem estar em máquinas diferentes. Há duas maneiras de promover o encontro.</p>
+<figure class="fig quadros" aria-label="Duas formas de juntar itens e produtos em quatro máquinas">
+<div class="palco">
+<div><p class="raia">1. Os dados como estão</p>
+<div class="leque" style="--n:4"><div class="caixa"><b>Itens</b>10.530&nbsp;linhas, em quatro partes</div><div class="caixa"><b>Máquina 1</b>itens</div><div class="caixa"><b>Máquina 2</b>itens e os produtos</div><div class="caixa"><b>Máquina 3</b>itens</div><div class="caixa"><b>Máquina 4</b>itens</div></div>
+
+<p>Os 10.530 itens estão divididos em quatro partes. Os 22 produtos cabem em uma folha. Um item da máquina 3 precisa do nome de um produto que ela não tem.</p></div>
+<div><p class="raia">2. Copiar a tabela pequena</p>
+<div class="leque" style="--n:4"><div class="caixa verde"><b>Produtos</b>22&nbsp;linhas</div><div class="caixa"><b>Máquina 1</b>recebe tudo</div><div class="caixa"><b>Máquina 2</b>recebe tudo</div><div class="caixa"><b>Máquina 3</b>recebe tudo</div><div class="caixa"><b>Máquina 4</b>recebe tudo</div></div>
+
+<p>Cada máquina ganha uma cópia inteira dos produtos. Viajam 66&nbsp;linhas, as três cópias que faltavam. Os itens não saem do lugar.</p></div>
+<div><p class="raia">3. Redistribuir as duas</p>
+<div class="leque" style="--n:4"><div class="caixa ambar"><b>Itens</b>um destino por código de produto</div><div class="caixa"><b>Máquina 1</b>produtos A</div><div class="caixa"><b>Máquina 2</b>produtos B</div><div class="caixa"><b>Máquina 3</b>produtos C</div><div class="caixa"><b>Máquina 4</b>produtos D</div></div>
+
+<p>As duas tabelas são repartidas pelo código do produto, e os pares caem na mesma máquina. Na nossa simulação, 7.902 dos 10.530 itens trocaram de lugar.</p></div>
+</div>
+<figcaption>As duas dão a mesma resposta. A primeira custa 66&nbsp;linhas de rede, e a segunda, quase oito mil.</figcaption>
+</figure>
+
+<p>A primeira se chama <strong>junção por transmissão</strong> (<em>broadcast join</em>). A segunda, junção com redistribuição, ou <a href="../../processamento-distribuido/#shuffle">shuffle</a>. O motor escolhe pela <a href="../../internos-de-bancos/otimizador/">estimativa</a> do tamanho de cada lado. Se a tabela pequena cabe na memória de cada máquina, copiar ganha. Se as duas são grandes, redistribuir é o que resta.</p>
+<p>Erros de estimativa aparecem aqui de forma cara. O motor imagina que um filtro deixou mil linhas, decide copiar, e o resultado tinha 200&nbsp;milhões. Cada máquina tenta guardar tudo, e a consulta morre por falta de memória. Estatísticas em dia evitam boa parte desses casos.</p>
+<p>O lado prático cabe em uma frase: filtre e agregue <strong>antes</strong> de juntar. Uma tabela que chega pequena à junção pode ser copiada. A aula <a href="../../processamento-distribuido/#juncoes-distribuidas">Junções distribuídas</a> continua o assunto, com o caso em que um valor concentra quase todas as linhas.</p>
+<h2 id="plano">Ler o plano sem se perder</h2>
+<p>Todo motor mostra o plano com <code>EXPLAIN</code> ou numa tela. Os nomes variam, e quatro perguntas servem para qualquer um:</p>
+
+<div class="etapa"><h3>Quanto foi lido?</h3>
+<p>Procure bytes ou linhas na leitura. Se uma consulta de março leu o ano todo, o problema está no filtro ou na <a href="../../armazenamento/particoes-e-ordenacao/">partição</a>, e nenhuma máquina a mais conserta.</p></div>
+
+<div class="etapa"><h3>Quanto viajou?</h3>
+<p>Procure <code>Exchange</code>, <code>Shuffle</code> ou <code>Repartition</code>. Compare o volume com o lido. Se quase tudo viajou, tente reduzir antes da troca.</p></div>
+
+<div class="etapa"><h3>Alguém ficou para trás?</h3>
+<p>Compare o tempo médio com o máximo de cada estágio. Se a média é 2&nbsp;segundos e o máximo, 60, uma máquina recebeu dados demais.</p></div>
+
+<div class="etapa"><h3>Faltou memória?</h3>
+<p>Procure "spill" ou "bytes gravados em disco". Uma ordenação que não coube na memória continua no disco, e fica mais lenta.</p></div>
+
+<p>A terceira pergunta explica uma decepção comum. Dobrar o número de máquinas não ajuda quando uma só segura todas as outras. A aula <a href="../../sistemas-distribuidos/por-que-distribuir/#perdas">Por que distribuir</a> mostra as contas: a parte que não se divide limita o ganho, e a resposta espera pela mais lenta.</p>
+<h3>Se uma máquina cai no meio</h3>
+<p>Há duas escolas. O Trino, por padrão, falha a consulta inteira, e a pessoa roda de novo. Existe um modo que guarda os resultados intermediários fora das máquinas e refaz só a parte perdida, com <code>retry-policy</code>. O preço é gravar o que antes ficava na memória.</p>
+<p>Para uma consulta de cinco segundos, recomeçar é mais barato que se proteger. Para uma carga de três horas, perder tudo no fim dói. Por isso muita empresa usa um motor interativo para perguntas e outro, tolerante a falhas, para as cargas longas. O tema <a href="../../processamento-distribuido/">Processamento distribuído</a> trata do segundo.</p>
+<h2 id="aurora">Na Aurora: doze contagens que não somam</h2>
+<p>A <a href="../../../aurora/">Aurora</a> não precisa de várias máquinas: na aula <a href="../../sistemas-distribuidos/por-que-distribuir/#aurora">Por que distribuir</a>, a proposta de um cluster foi recusada. As regras desta aula valem lá mesmo assim, porque a empresa também divide contas e junta pedaços. A divisão é no tempo.</p>
+<p>O caso é a <a href="../../../aurora/#cliente-ativo">briga sobre cliente ativo</a>. Suponha que o painel guarde, a cada mês, quantos clientes compraram. Na região Serra, em 2025, contando CNPJs com pedido não cancelado:</p>
+<dl class="barras"><dt>Janeiro</dt><dd style="--p:0.932">96</dd><dt>Abril</dt><dd style="--p:0.981">101</dd><dt>Julho</dt><dd style="--p:1.000">103</dd><dt>Outubro</dt><dd style="--p:0.874">90</dd><dt>Dezembro</dt><dd style="--p:0.874">90</dd></dl>
+
+<p>Alguém pede o total do ano e soma a coluna. As doze contagens somam 1.162. A região tem 114 clientes. Quem comprou todo mês entrou doze vezes.</p>
+<p>Tirar a média também não responde. Ela dá 97 e diz quantos clientes compram num mês típico. É um número útil, com outro nome.</p>
+<p>A decisão é guardar a parte que se junta. Em vez de <code>clientes = 96</code>, a tabela mensal guarda uma linha por mês e por CNPJ:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> cliente_mes <span class="k">AS</span>
+<span class="k">SELECT</span>
+  substr(p.feito_em, 1, 7) <span class="k">AS</span> mes,
+  c.cnpj,
+  count(*)     <span class="k">AS</span> pedidos,
+  sum(p.valor) <span class="k">AS</span> valor
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> erp_clientes c
+  <span class="k">ON</span> c.cliente_id = p.cliente_id
+<span class="k">WHERE</span> p.situacao &lt;&gt; 'cancelado'
+<span class="k">GROUP</span> <span class="k">BY</span> mes, c.cnpj;</pre>
+
+<p>São 1.162&nbsp;linhas para a Serra. Dela saem o mês, o trimestre e o ano, com <code>count(DISTINCT cnpj)</code>, sem voltar aos pedidos. Para a empresa inteira, com 5&nbsp;mil clientes, seriam no máximo 60&nbsp;mil linhas por ano.</p>
+<p>O custo é uma tabela maior que doze números, e a obrigação de contar sempre a partir dela. Um esboço ocuparia menos e daria uma resposta aproximada. Com 5&nbsp;mil clientes não há o que economizar, e um painel que diz "113 ou 115" abriria outra discussão. Com 50&nbsp;milhões de visitantes de um site, a escolha seria a contrária.</p>
+<div class="nota"><b>Guarde o que se junta, mostre o que se lê.</b> Em qualquer tabela de resumo, prefira soma e quantidade a média, e a lista ou o esboço à contagem de distintos. A divisão fica para a hora de exibir. <em>(opinião deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um coordenador divide a consulta em estágios. Dentro deles, cada máquina trabalha sozinha. Entre eles, os dados viajam.</li>
+<li>A agregação parcial manda subtotais. O tráfego passa a depender do número de grupos, e não do número de linhas.</li>
+<li>Soma, contagem, mínimo e máximo se juntam direto. Média precisa de soma e quantidade. Mediana e distintos exigem a lista ou uma aproximação.</li>
+<li>Numa junção, copiar a tabela pequena evita mover a grande. O motor escolhe pela estimativa de tamanho.</li>
+<li>No plano, veja quanto foi lido, quanto viajou, se alguém ficou para trás e se faltou memória.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela de resumo guarda, por dia, o valor médio dos pedidos. O gerente quer a média do mês. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Tirar a média das médias diárias</span><small>Um dia com 5 pedidos pesaria tanto quanto um com 300. O resultado erra, e o erro muda de mês para mês.</small></label>
+<label><input type="radio" name="e1"><span>Somar as médias e dividir pelos pedidos do mês</span><small>Mistura duas contas. Para usar a quantidade, seria preciso ter multiplicado cada média pelos pedidos do seu dia.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Guardar soma e quantidade por dia, e dividir o total das somas pelo total das quantidades</span><small>São dois números que se somam sem perda. A divisão acontece uma vez, no fim.</small></label>
+<label><input type="radio" name="e1"><span>Usar a mediana das médias</span><small>Continua ignorando o peso dos dias e ainda responde a outra pergunta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma consulta junta uma tabela de 4&nbsp;bilhões de vendas com uma de 300 lojas. Qual plano você espera ver?</legend>
+<label><input type="radio" name="e2"><span>As duas redistribuídas pelo código da loja</span><small>Moveria bilhões de linhas para encontrar 300. Se aparecer, desconfie da estimativa de tamanho.</small></label>
+<label><input type="radio" name="e2"><span>As vendas copiadas para todas as máquinas</span><small>É a cópia do lado errado. Cada máquina teria de guardar a tabela inteira.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A tabela de lojas copiada para todas as máquinas</span><small>São 300&nbsp;linhas por máquina. As vendas ficam onde estão, e quase nada viaja.</small></label>
+<label><input type="radio" name="e2"><span>Tudo enviado ao coordenador</span><small>Ele viraria o gargalo, e as outras máquinas ficariam paradas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A tabela tem 2&nbsp;bilhões de linhas. <code>GROUP BY estado</code> responde em 4&nbsp;segundos, e <code>GROUP BY numero_<wbr>do_<wbr>pedido</code>, em 90. As duas leem as mesmas colunas de tamanho parecido. Por quê?</legend>
+<label><input type="radio" name="e3"><span>O número do pedido é um texto mais longo</span><small>O enunciado diz que o tamanho é parecido. A diferença de vinte vezes vem de outro lugar.</small></label>
+<label><input type="radio" name="e3"><span>O motor não usa paralelismo na segunda</span><small>Usa. As máquinas leem ao mesmo tempo nas duas consultas.</small></label>
+<label><input type="radio" name="e3"><span>Estado tem índice</span><small>Motores analíticos quase nunca usam índices desse tipo, e a consulta lê a tabela toda de qualquer forma.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Com poucos grupos, cada máquina manda alguns subtotais. Com um grupo por pedido, quase todas as linhas viajam</span><small>A agregação parcial só encolhe o que se repete dentro da mesma máquina.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Num estágio com 40 máquinas, o tempo médio é 3&nbsp;segundos, e o máximo, 180. Qual é o próximo passo?</legend>
+<label><input type="radio" name="e4"><span>Dobrar para 80 máquinas</span><small>Quem demora 180&nbsp;segundos continuará com a mesma pilha de dados. A resposta espera por ela.</small></label>
+<label><input type="radio" name="e4"><span>Aumentar o tempo limite da consulta</span><small>Ela termina, só que tarde. O limite esconderia o sintoma.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Ver que valor da chave concentrou linhas naquela máquina</span><small>Uma distância dessas entre média e máximo indica dados desiguais. Um cliente gigante ou uma chave vazia são os suspeitos comuns.</small></label>
+<label><input type="radio" name="e4"><span>Rodar de novo mais tarde</span><small>Se fosse uma máquina lenta por acaso, ajudaria. Com dados desiguais, o resultado se repete.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Calcule a média em dois tempos.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, finja que cada cidade é uma máquina. Escreva uma consulta em que cada "máquina" devolve só o necessário e o passo final calcula a média dos pedidos. Compare com a média das médias e com a conta direta. Depois diga o que mudaria se a pergunta fosse a mediana.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>A primeira parte da consulta é o trabalho local, e a segunda, o do coordenador:</p>
+<pre class="trace"><span class="k">WITH</span> parcial <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    c.cidade,
+    sum(p.valor) <span class="k">AS</span> soma,
+    count(*)     <span class="k">AS</span> qtd
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">JOIN</span> erp_clientes c
+    <span class="k">ON</span> c.cliente_id = p.cliente_id
+  <span class="k">GROUP</span> <span class="k">BY</span> c.cidade
+)
+<span class="k">SELECT</span>
+  round(sum(soma) / sum(qtd), 2)
+    <span class="k">AS</span> certa,
+  round(avg(soma / qtd), 2)
+    <span class="k">AS</span> das_medias
+<span class="k">FROM</span> parcial;</pre>
+
+<p>Saem 849,17 e 863,53. A conta direta confirma a primeira:</p>
+<pre class="trace"><span class="k">SELECT</span> round(avg(valor), 2)
+<span class="k">FROM</span> erp_pedidos;</pre>
+
+<p>Cada cidade mandou dois números, e 2.822 pedidos viraram dez valores na rede.</p>
+<p>Com a mediana, nenhum par de números serve. A mediana de cada cidade não diz onde cai a do conjunto. Restam mandar todos os valores ordenados ou usar um esboço que aproxima percentis.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que números do seu trabalho são guardados já divididos, como média, taxa ou percentual?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure colunas com "médio", "%" ou "taxa" em tabelas de resumo e planilhas mensais. Para cada uma, pergunte se alguém já tirou a média da coluna. Se sim, o número apresentado está errado, em geral por pouco, e por isso ninguém percebeu. A correção é guardar as duas partes.</p></details></li>
+<li>Qual é a consulta mais lenta que você conhece, e o que ela move?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Abra o plano e compare linhas lidas com linhas trocadas. Muitas vezes há uma junção feita antes do filtro, ou um agrupamento por uma coluna quase única que ninguém usa no resultado.</p></details></li>
+<li>Em que situação a sua empresa aceitaria uma contagem aproximada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Audiência de um site, pessoas alcançadas por uma campanha e volume de eventos costumam aceitar. Faturamento, imposto e contagem de clientes numa reunião de diretoria, não. Vale escrever ao lado do número que ele é uma estimativa.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, sobre consultas, modelagem e transformação.</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol13/p3461-melnik.pdf"><em>Dremel: A Decade of Interactive SQL Analysis at Web Scale</em></a>, de Sergey Melnik e colegas (VLDB, 2020). A equipe revê o artigo de 2010 e conta o que virou o BigQuery.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/cs/0701155"><em>Data Cube</em></a>, de Jim Gray e colegas (1997), com a divisão das contas em distributivas, algébricas e holísticas.</li>
+<li><span class="tp">Documentação</span><a href="https://trino.io/docs/current/overview/concepts.html">Conceitos do Trino</a>, sobre coordenador, estágios e <em>splits</em>, e <a href="https://trino.io/docs/current/admin/fault-tolerant-execution.html">execução tolerante a falhas</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.cloud.google.com/bigquery/docs/reference/standard-sql/hll_functions">Funções HyperLogLog++</a> do BigQuery, e o <a href="https://duckdb.org/docs/2.0/guides/performance/how_to_tune_workloads">guia de ajuste</a> do DuckDB, com a conta dos grupos por núcleo.</li>
+<li><span class="tp">Curso</span><a href="https://15721.courses.cs.cmu.edu/spring2024/">CMU 15-721, Advanced Database Systems</a>, da Carnegie Mellon, com aulas sobre bancos analíticos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas por máquina foram simuladas por este site com o banco da Aurora (região Serra, 2025). A leitura do plano e as decisões da última seção também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Motores analíticos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

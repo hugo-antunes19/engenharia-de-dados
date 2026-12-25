@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Execução vetorizada</title>
+<meta name="description" content="Por que calcular um lote de valores por vez é mais rápido que uma linha por vez, qual é o tamanho certo do lote e o que o seu código faz para perder esse ganho.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#linha">Linha por linha</a></li>
+    <li><a href="#lote">Um lote por vez</a></li>
+    <li><a href="#tamanho">O tamanho do lote</a></li>
+    <li><a href="#compilar">Compilar a consulta</a></li>
+    <li><a href="#seu-codigo">No seu código</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Motores analíticos · um lote por vez</div>
+<h1>Execução vetorizada</h1>
+<p class="lead">Dois bancos leem os mesmos dez milhões de linhas, já na memória, e fazem a mesma multiplicação. Um termina em 0,41&nbsp;segundo, e o outro, em 0,04, usando um núcleo só. Disco não explica, porque ninguém tocou nele. A diferença está em quantas linhas cada um pega por vez. Esta aula mostra por que isso pesa tanto e como o seu próprio código pode jogar o ganho fora.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="linha">O custo de perguntar linha por linha</h2>
+<p>O jeito clássico de executar uma consulta foi descrito por Goetz Graefe no sistema Volcano, em 1994. Cada operação do plano (ler, filtrar, multiplicar, somar) é uma peça com um botão "próxima linha". A soma aperta o botão da multiplicação, que aperta o do filtro, que aperta o da leitura. Uma linha sobe, e tudo recomeça.</p>
+<figure class="fig" aria-label="A linha sobe por quatro operações, e o pedido desce de novo">
+<div class="fluxo"><div class="caixa"><b>Ler</b>uma linha</div><div class="caixa" data-passo="próx."><b>Filtrar</b>dia menor que 90?</div><div class="caixa" data-passo="próx."><b>Multiplicar</b>quantidade x preço</div><div class="caixa verde" data-passo="próx."><b>Somar</b>guarda o total</div></div>
+<figcaption>Com dez milhões de linhas, são dezenas de milhões de chamadas para fazer uma conta trivial em cada uma.</figcaption>
+</figure>
+
+<p>O desenho tem qualidades. Cada peça é simples, dá para encaixá-las em qualquer ordem, e a memória usada é a de uma linha. Quando o dado vinha do disco, a leitura demorava tanto que o resto não aparecia na conta.</p>
+<p>Com o dado na memória, o resto aparece. Para multiplicar dois números, o processador gasta uma fração de nanossegundo. Para descobrir <strong>qual</strong> operação fazer, ir até a peça certa, conferir se há mais linhas e voltar, gasta várias vezes mais. O trabalho útil vira minoria.</p>
+<h3>O que o processador gosta de fazer</h3>
+<p>Três características das máquinas atuais explicam por que o vaivém custa caro:</p>
+<ul>
+<li><strong>Adiantar serviço.</strong> O processador começa as próximas instruções antes de terminar a atual. Se precisa adivinhar para onde o programa vai e erra, joga fora o que adiantou.</li>
+<li><strong>Buscar perto.</strong> Dados na <a href="../../armazenamento/disco-e-memoria/">memória rápida interna</a>, o cache, chegam muito antes dos que estão na memória comum.</li>
+<li><strong>Fazer várias contas de uma vez.</strong> Existem instruções que multiplicam oito números por outros oito num passo só. O nome é SIMD, <em>single instruction, multiple data</em> (uma instrução, vários dados).</li>
+</ul>
+<p>Um laço curto sobre uma lista de números aproveita as três coisas. Uma linha com campos de tipos variados, visitada por quatro peças, não aproveita nenhuma.</p>
+<h2 id="lote">Um lote por vez</h2>
+<p>A mudança é pequena no papel. O botão passa a devolver um lote. A leitura entrega mil quantidades, mil preços e mil datas, cada coluna numa lista. O filtro percorre a lista de datas inteira e anota as posições que passaram. A multiplicação percorre essas posições. A soma, também.</p>
+<div class="def"><strong>Execução vetorizada</strong> é processar as consultas em lotes de valores da mesma coluna, chamados <strong>vetores</strong>, em vez de uma linha por vez.</div>
+
+<p>A decisão de qual operação fazer continua existindo. Ela é tomada uma vez por lote, e o custo se divide por mil. Dentro do lote, sobra um laço curto sobre valores do mesmo tipo, que é o que o processador faz melhor. Por isso o método combina com <a href="../../armazenamento/linha-e-coluna/">dados guardados por coluna</a>: a lista já vem pronta do arquivo.</p>
+<p>O filtro merece atenção. Ele não copia os valores que passaram para uma lista nova. Produz um <strong>vetor de seleção</strong>, com as posições aprovadas, e as peças seguintes consultam essa lista:</p>
+<figure class="fig quadros" aria-label="Um lote de seis linhas passa pelo filtro, pela conta e pela soma">
+<div class="palco">
+<div><p class="raia">1. O lote chega em colunas</p>
+<div class="blocos" style="--n:6"><span>12</span><span>95</span><span>40</span><span>200</span><span>8</span><span>91</span></div>
+
+<p>São os dias do ano de seis vendas. As quantidades e os preços vieram em outras duas listas, na mesma ordem. O filtro pede dia menor que 90.</p></div>
+<div><p class="raia">2. O filtro anota posições</p>
+<div class="blocos" style="--n:6"><span class="lido">12</span><span>95</span><span class="lido">40</span><span>200</span><span class="lido">8</span><span>91</span></div>
+
+<p>Passaram as posições 1, 3 e 5. As listas de quantidade e preço não foram tocadas.</p></div>
+<div><p class="raia">3. A conta visita só as aprovadas</p>
+<div class="blocos" style="--n:3"><span class="lido">2</span></div>
+
+<p>A multiplicação usa a lista de posições e grava três resultados: 20, 30 e 20.</p></div>
+<div><p class="raia">4. A soma fecha o lote</p>
+<div class="blocos" style="--n:1"><span class="lido">70</span></div>
+
+<p>O lote inteiro virou um número, somado ao total acumulado. O próximo lote pode reaproveitar o mesmo espaço da memória.</p></div>
+</div>
+<figcaption>Cada operação olha para uma ou duas listas e percorre o lote de ponta a ponta antes de passar adiante.</figcaption>
+</figure>
+
+<h2 id="tamanho">Que tamanho deve ter o lote</h2>
+<p>Se mil é melhor que um, por que não a tabela inteira? A ideia foi tentada. O MonetDB, criado na Holanda, processava colunas inteiras por operação. Evitava o vaivém e ganhava dos bancos por linha. O problema aparecia no meio do caminho: cada operação gravava na memória um resultado do tamanho da tabela, e a máquina passava o tempo transportando esses intermediários.</p>
+<p>Em 2005, Peter Boncz, Marcin Zukowski e Niels Nes publicaram o X100, um motor que ficava no meio-termo, com lotes pequenos o bastante para caber no cache. No teste deles, uma soma com filtro bem conhecida, a consulta 1 do TPC-H:</p>
+<figure class="fig" aria-label="Coluna inteira por vez, 3,7 segundos. Em lotes, 0,60. Programa escrito à mão, 0,22">
+<dl class="barras"><dt>Coluna inteira (MonetDB)</dt><dd style="--p:1.000">3.700&nbsp;ms</dd><dt>Lotes (X100)</dt><dd style="--p:0.162">600&nbsp;ms</dd><dt>Programa em C, à mão</dt><dd style="--p:0.059">220&nbsp;ms</dd></dl>
+<figcaption>Tempos do artigo de 2005, na máquina dos autores. O programa à mão só sabe fazer aquela conta.</figcaption>
+</figure>
+
+<h3>Medindo em uma máquina de hoje</h3>
+<p>Escrevemos os dois estilos em C, com 20&nbsp;milhões de linhas na memória: filtrar por data, multiplicar e somar.</p>
+<div class="tw"><table>
+<tr><th>Tamanho do lote</th><th>Tempo</th></tr>
+<tr><td><strong>Linha por linha</strong></td><td>0,15 s</td></tr>
+<tr><td><strong>1</strong></td><td>0,12 s</td></tr>
+<tr><td><strong>4</strong></td><td>0,06 s</td></tr>
+<tr><td><strong>256</strong></td><td>0,04 s</td></tr>
+<tr><td><strong>2.048</strong></td><td>0,07 s</td></tr>
+<tr><td><strong>Tudo de uma vez</strong></td><td>0,07 s</td></tr>
+</table></div>
+<p>O lote de 1 mostra que listas, sozinhas, não ajudam. O ganho vem de dividir o custo da chamada, e com 4 ele já apareceu. Depois de 256, o tempo sobe um pouco e para de mudar.</p>
+<p>A distância entre "2.048" e "tudo de uma vez" deu zero, e a teoria previa um castigo para o lote gigante. Dois motivos prováveis: a conta é curta, com um só resultado intermediário, e esta máquina de servidor tem 260&nbsp;MB de cache, compartilhado com outras. Numa consulta com dez operações, ou num notebook, o intermediário grande pesaria mais. Fica o lembrete de que "o tamanho ideal" muda com a máquina e com a conta.</p>
+<p>O DuckDB usa 2.048 valores por vetor. O número é um acordo entre consultas simples e complexas, em máquinas variadas, e não pretende ser o melhor em cada caso.</p>
+<h2 id="compilar">A outra escola: fabricar o programa</h2>
+<p>Existe outro caminho para fugir do vaivém. O motor lê o SQL e escreve, na hora, um programa só para aquela consulta, com um laço que faz tudo de uma vez. O programa é traduzido para a linguagem do processador e executado. O nome é <strong>compilação de consultas</strong>.</p>
+
+<div class="duo">
+<div><b>Lotes</b>As peças já vêm prontas e otimizadas. A consulta começa sem espera, e é fácil medir quanto cada operação demorou. Entre uma peça e outra, os resultados passam pela memória.</div>
+<div><b>Programa sob medida</b>Os valores ficam nos registradores do processador até o fim da conta. Há uma espera inicial para fabricar o programa, e investigar um problema é mais difícil.</div>
+</div>
+
+<p>Um grupo que reunia pessoas dos dois lados construiu as duas versões dentro do mesmo sistema e comparou, em 2018. A conclusão: ambas são rápidas, e a diferença costuma ser pequena. A compilada leva vantagem em contas pesadas. A de lotes lida melhor com esperas de memória, comuns nas junções grandes.</p>
+<p>Para quem usa o motor, a escolha entre as duas escolas quase nunca importa. A que importa é entre uma delas e a execução linha por linha. Daniel Abadi e colegas já tinham mostrado, em 2008, que um banco que guarda por coluna e processa linha por linha <a href="../../armazenamento/linha-e-coluna/#resto-do-ganho">fica com só uma parte do ganho</a>.</p>
+<h2 id="seu-codigo">Como o seu código desfaz o ganho</h2>
+<p>O motor trabalha em lotes. A pessoa escreve uma função que recebe uma linha, e o motor é obrigado a voltar ao jeito antigo. Isso acontece todos os dias com Python.</p>
+<p>Pegamos 2,1&nbsp;milhões de itens e uma regra simples: valor é quantidade vezes preço, com 5% de desconto a partir de dez caixas. A mesma conta, escrita de cinco formas:</p>
+<div class="tw"><table>
+<tr><th>Como foi escrito</th><th>Tempo</th></tr>
+<tr><td><strong>pandas, <code>iterrows</code></strong></td><td>cerca de 24 s</td></tr>
+<tr><td><strong>pandas, <code>itertuples</code></strong></td><td>0,8 s</td></tr>
+<tr><td><strong>DuckDB chamando função Python</strong></td><td>0,2 s</td></tr>
+<tr><td><strong>pandas, contas com colunas</strong></td><td>0,02 s</td></tr>
+<tr><td><strong>DuckDB, só SQL</strong></td><td>0,004 s</td></tr>
+</table></div>
+<p>O primeiro tempo foi projetado a partir de 100&nbsp;mil linhas. Todas dão o mesmo total. Entre a pior e a melhor há uma distância de milhares de vezes, no mesmo computador.</p>
+<p>O <code>iterrows</code> monta um objeto completo para cada linha antes de olhar para ela. Já a conta com colunas parece igual ao SQL, e é parecida por dentro:</p>
+<pre class="trace">bruto = df.quantidade * df.preco
+corte = df.quantidade &gt;= 10
+valor = bruto * (1 - 0.05 * corte)</pre>
+
+<p>Nenhum <code>for</code>, nenhum <code>if</code>. A condição virou uma coluna de verdadeiro ou falso, que vale 1 ou 0 na multiplicação.</p>
+<h3>Funções próprias dentro do motor</h3>
+<p>Muitos motores aceitam uma função sua no meio do SQL, a UDF (<em>user-defined function</em>, função definida pelo usuário). A forma mais comum recebe um valor e devolve um valor. É a linha por linha outra vez, com um pedágio extra: sair do motor, entrar no Python e voltar. No nosso teste, a função deixou a consulta umas 50 vezes mais lenta que o <code>CASE WHEN</code> equivalente.</p>
+<p>Existe o formato que recebe o lote inteiro. Ele costuma ajudar quando a conta usa uma biblioteca que já trabalha com listas. Não é garantia: na nossa regra, a versão em lotes demorou 0,5&nbsp;segundo e perdeu da simples, porque a conversão custou mais que a conta. Meça antes de reescrever.</p>
+<p>Há ainda um segundo prejuízo, menos visível. O motor não enxerga dentro da função. Se ela esconde um filtro, ele não consegue <a href="../../armazenamento/particoes-e-ordenacao/">pular arquivos</a> com base nele.</p>
+
+<div class="sinais">
+<div class="bom"><b>Escreva no motor</b><ul>
+<li>Contas entre colunas, condições, datas e textos simples</li>
+<li>Agregações e classificações, com <a href="../../sql/funcoes-de-janela/">funções de janela</a></li>
+<li>Regras que cabem num <code>CASE WHEN</code></li>
+</ul></div>
+<div class="ruim"><b>Aceite a função própria</b><ul>
+<li>Validar um código com regra de dígitos</li>
+<li>Chamar um modelo ou uma biblioteca que não existe em SQL</li>
+<li>Volumes pequenos, em que segundos não importam</li>
+</ul></div>
+</div>
+
+<h2 id="aurora">Na Aurora: a etapa nova da carga das 2h</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. Toda madrugada, uma carga refaz a tabela dos relatórios. Em 2025 ela gravou, em média, 2.135.580&nbsp;linhas por noite, em 31,8&nbsp;minutos. E <a href="../../../aurora/#madrugada">falhou 54 vezes</a>.</p>
+<p>Suponha que Você, na engenharia de dados, precise acrescentar o valor líquido, com aquela regra de desconto. O rascunho em Python com <code>iterrows</code> funciona com as mil linhas de teste. Com a carga de uma noite, seriam uns 24&nbsp;segundos no computador onde medimos.</p>
+<p>Vinte e quatro segundos somados a meia hora não assustam ninguém, e esse é um bom momento para decidir com calma. O que está em jogo é outra coisa:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th><code>iterrows</code></th><th>SQL</th></tr>
+<tr><td><strong>Tempo por noite</strong></td><td>cerca de 24 s</td><td>menos de 1 s</td></tr>
+<tr><td><strong>Refazer 2025 inteiro, 311 cargas</strong></td><td>cerca de 2 h</td><td>segundos</td></tr>
+<tr><td><strong>Onde fica a regra</strong></td><td>num arquivo Python</td><td>junto das outras regras</td></tr>
+<tr><td><strong>Quem consegue conferir</strong></td><td>quem lê Python</td><td>Nelson, que cuida do ERP</td></tr>
+</table></div>
+<p>A segunda linha mostra quando o tempo pesa: no dia em que a regra muda e é preciso refazer o passado. A última pesa mais. O combinado da empresa é que uma mudança em número publicado tenha dois acordos: Nelson confere o SQL, e Sônia, do financeiro, confere os valores. Uma regra em Python deixaria o primeiro de fora.</p>
+<p>A decisão é escrever a regra em SQL, dentro da consulta que já existe:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  pedido_id,
+  item,
+  quantidade * preco_unitario
+    * <span class="k">CASE</span>
+        <span class="k">WHEN</span> quantidade &gt;= 10
+        <span class="k">THEN</span> 0.95
+        <span class="k">ELSE</span> 1
+      <span class="k">END</span> <span class="k">AS</span> valor_liquido
+<span class="k">FROM</span> erp_itens_pedido;</pre>
+
+<p>O custo é abrir mão de testar a regra como uma função isolada, que é o ponto forte do Python. O teste passa a ser uma tabela pequena com casos conhecidos: 9 caixas sem desconto, 10 com, quantidade vazia. A aula <a href="../../engenharia-de-software/testes/">Testes</a> mostra como montar.</p>
+<div class="nota"><b>Não otimize por reflexo.</b> Se o script em Python roda uma vez por mês sobre três mil linhas da planilha de devoluções, deixe como está. A reescrita custa uma tarde e economiza um piscar de olhos. <em>(opinião deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Processar linha por linha gasta mais tempo decidindo o que fazer do que fazendo.</li>
+<li>A execução vetorizada passa lotes de valores da mesma coluna. A decisão é tomada uma vez por lote.</li>
+<li>Lotes pequenos demais pagam o vaivém. Grandes demais geram intermediários que não cabem no cache. O DuckDB usa 2.048.</li>
+<li>Compilar a consulta é outra forma de evitar o vaivém, com desempenho parecido.</li>
+<li>Um laço por linha ou uma função própria devolvem o motor ao jeito antigo. Prefira contas com colunas inteiras.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um banco guarda os dados por coluna, mas o motor pede uma linha por vez a cada operação. O que esperar numa soma com filtro?</legend>
+<label><input type="radio" name="e1"><span>O mesmo desempenho de um motor em lotes, porque lê só as colunas usadas</span><small>A leitura melhora. O cálculo continua pagando uma chamada por linha em cada operação.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Um ganho na leitura, com o cálculo ainda lento</span><small>Guardar por coluna e calcular em lotes são duas melhorias separadas. Aqui só existe a primeira.</small></label>
+<label><input type="radio" name="e1"><span>Um resultado pior que o de um banco por linha</span><small>Ler menos colunas já costuma ajudar em consultas de análise. O que falta é a segunda parte do ganho.</small></label>
+<label><input type="radio" name="e1"><span>Um erro, porque os dois estilos não combinam</span><small>Combinam, só que mal. O motor remonta cada linha a partir das colunas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Por que os motores não usam lotes do tamanho da tabela inteira?</legend>
+<label><input type="radio" name="e2"><span>Porque o SQL limita o número de linhas por operação</span><small>O SQL não fala em lotes. Eles são uma decisão interna do motor.</small></label>
+<label><input type="radio" name="e2"><span>Porque a soma perderia precisão</span><small>A ordem das somas pode mudar os últimos dígitos, e isso acontece com qualquer tamanho de lote.</small></label>
+<label><input type="radio" name="e2"><span>Porque lotes grandes não podem ser divididos entre núcleos</span><small>Podem. O motor reparte a tabela entre os núcleos antes de formar os lotes.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Porque cada operação gravaria um intermediário enorme, fora do cache</span><small>Foi o que limitou o MonetDB original e motivou os lotes pequenos do X100.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma consulta aplica uma função Python em 50&nbsp;milhões de linhas e demora 20&nbsp;minutos. A função troca "SP" por "São Paulo", e assim por diante, para 27 estados. Qual é a melhor saída?</legend>
+<label><input type="radio" name="e3"><span>Aumentar a máquina</span><small>O custo é por linha e quase todo na função. Uma máquina maior ajuda pouco e cobra sempre.</small></label>
+<label><input type="radio" name="e3"><span>Reescrever a função para receber lotes</span><small>Melhora, e ainda converte 50&nbsp;milhões de textos para o Python e de volta.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Criar uma tabela com 27&nbsp;linhas e fazer uma junção</span><small>O motor sabe juntar com tabela pequena, em lotes e sem sair dele. A lista também fica visível para quem precisar corrigir.</small></label>
+<label><input type="radio" name="e3"><span>Limitar a consulta a um estado por vez</span><small>São 27 consultas lentas no lugar de uma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um colega diz: "o motor X compila as consultas, então é mais rápido que o Y, que usa lotes". O que responder?</legend>
+<label><input type="radio" name="e4"><span>Está certo, compilar sempre vence</span><small>Em contas pesadas costuma vencer por pouco. Em junções grandes, a de lotes leva vantagem.</small></label>
+<label><input type="radio" name="e4"><span>Está errado, lotes sempre vencem</span><small>Depende da consulta. Nenhuma das duas ganha em tudo.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>As duas técnicas têm desempenho parecido. Compare os dois com as suas consultas</span><small>Foi o que mostrou o estudo de 2018, com as duas dentro do mesmo sistema. Outras diferenças entre os produtos pesam mais.</small></label>
+<label><input type="radio" name="e4"><span>Tanto faz, porque o tempo está todo no disco</span><small>Com dados em cache ou na memória, o cálculo aparece, como mostram as medições desta aula.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça o preço da linha por linha.</strong> Com Python e o pacote <code>duckdb</code>, crie um milhão de vendas e some o valor com desconto de duas formas: um laço e uma consulta. Quantas vezes uma é mais rápida que a outra? Depois troque o laço por uma função registrada no motor e veja onde ela fica.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import time
+import duckdb
+
+con = duckdb.connect()
+con.execute("""
+  CREATE TABLE v AS
+  SELECT
+    1 + i % 30 AS qtd,
+    4 + i % 190 AS preco
+  FROM range(1000000) t(i)
+""")
+
+def mede(nome, faz):
+    t = time.perf_counter()
+    total = faz()
+    s = time.perf_counter() - t
+    print(nome, round(total, 2),
+          round(s * 1000), "ms")
+
+def liquido(q, p):
+    v = q * p
+    return v * 0.95 if q &gt;= 10 else v
+
+def laco():
+    r = con.execute("SELECT * FROM v")
+    linhas = r.fetchall()
+    return sum(liquido(q, p)
+               for q, p in linhas)
+
+def em_sql():
+    return con.execute("""
+      SELECT sum(qtd * preco
+        * CASE WHEN qtd &gt;= 10
+          THEN 0.95 ELSE 1 END)::DOUBLE
+      FROM v
+    """).fetchone()[0]
+
+mede("laço", laco)
+mede("sql", em_sql)</pre>
+
+<p>Os dois totais são iguais. No nosso computador, o SQL levou 13 milissegundos, e o laço, 187, somando a viagem das linhas até o Python e a conta. A proporção muda com a máquina.</p>
+<p>Para a terceira forma, registre a função com <code>con.create_function</code> e use-a no <code>SELECT</code>. Ela costuma ficar no meio: não traz as linhas para fora, mas ainda chama o Python uma vez por linha.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Onde, no seu código, existe um laço sobre as linhas de uma tabela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure <code>iterrows</code>, <code>apply</code> com uma função própria e cursores em procedimentos do banco. Para cada um, veja se a regra cabe em contas com colunas. A maioria cabe. As que não cabem costumam depender da linha anterior, e aí uma função de janela resolve.</p></details></li>
+<li>Que função própria as pessoas chamam dentro das consultas da sua empresa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se for uma regra de negócio, considere uma tabela de apoio ou uma expressão no próprio SQL. Além do tempo, a regra deixa de ser uma caixa fechada para quem só lê a consulta.</p></details></li>
+<li>Você já escolheu uma ferramenta por um gráfico de desempenho? Quem fez o teste?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Comparações publicadas por quem vende o produto escolhem a consulta, o tamanho e a configuração. Dez consultas suas, com os seus dados, dizem mais. Repita cada uma algumas vezes e anote a versão usada.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026), capítulo 4, sobre armazenamento e leitura para análise.</li>
+<li><span class="tp">Artigo</span><a href="https://ir.cwi.nl/pub/16497/"><em>MonetDB/X100: Hyper-Pipelining Query Execution</em></a>, de Peter Boncz, Marcin Zukowski e Niels Nes (CIDR, 2005), a origem dos lotes.</li>
+<li><span class="tp">Artigo</span><a href="https://ir.cwi.nl/pub/28470/28470.pdf"><em>Everything You Always Wanted to Know About Compiled and Vectorized Queries But Were Afraid to Ask</em></a>, de Timo Kersten e colegas (VLDB, 2018), com a comparação no mesmo sistema.</li>
+<li><span class="tp">Artigo</span><a href="https://15721.courses.cs.cmu.edu/spring2016/papers/graefe-ieee1994.pdf"><em>Volcano, an Extensible and Parallel Query Evaluation System</em></a>, de Goetz Graefe (IEEE, 1994), o modelo de uma linha por vez.</li>
+<li><span class="tp">Documentação</span><a href="https://www.duckdb.org/docs/lts/internals/vector">Formato de execução</a> do DuckDB, com o tamanho dos vetores.</li>
+<li><span class="tp">Curso</span><a href="https://15721.courses.cs.cmu.edu/spring2024/">CMU 15-721, Advanced Database Systems</a>, com aulas sobre vetorização e compilação.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos por este site em uma máquina de quatro núcleos, com DuckDB 2.0.1, SQLite, Python e um programa em C. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Motores analíticos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

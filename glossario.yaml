@@ -23,6 +23,13 @@
   resumo: Lugar em que eventos esperam para serem gravados juntos, até completar uma quantidade ou um tempo.
   onde: [ingestao/ingestao-de-eventos]
 
+- id: agregacao-parcial
+  termo: Agregação parcial
+  nome: partial aggregation
+  categoria: Processamento
+  resumo: Somar ou contar em cada máquina antes de mandar pela rede. Só o subtotal de cada grupo viaja.
+  onde: [motores-analiticos/consulta-em-paralelo]
+
 - id: ambiente-virtual
   termo: Ambiente virtual
   nome: virtual environment
@@ -145,6 +152,13 @@
   resumo: Conjuntos de dados que ultrapassam a capacidade de armazenamento ou processamento de uma única máquina em volume, velocidade ou variedade — exigindo sistemas distribuídos.
   onde: [ciclo-de-vida/big-data, processamento-distribuido/do-mapreduce-ao-spark]
 
+- id: broadcast-join
+  termo: Junção por transmissão
+  nome: broadcast join
+  categoria: Processamento
+  resumo: Junção em que a tabela pequena é copiada para todas as máquinas, e a grande não sai do lugar.
+  onde: [motores-analiticos/consulta-em-paralelo]
+
 - id: buffer-pool
   termo: Buffer pool
   nome: reservatório de páginas na memória
@@ -157,7 +171,7 @@
   nome: cópia de uso rápido
   categoria: Armazenamento
   resumo: Cópia, em lugar rápido, do que foi lido há pouco. Explica por que a segunda execução de uma consulta costuma ser bem mais rápida que a primeira.
-  onde: [armazenamento/disco-e-memoria, internos-de-bancos/paginas-e-memoria]
+  onde: [armazenamento/disco-e-memoria, internos-de-bancos/paginas-e-memoria, motores-analiticos/computacao-separada]
 
 - id: caderno-de-controle
   termo: Caderno de controle
@@ -240,7 +254,7 @@
   termo: Cluster
   categoria: Arquitetura
   resumo: Conjunto de máquinas que trabalham juntas e são tratadas como um sistema só. Cada máquina é um nó.
-  onde: [sistemas-distribuidos/por-que-distribuir]
+  onde: [sistemas-distribuidos/por-que-distribuir, motores-analiticos/consulta-em-paralelo]
 
 - id: codificacao
   termo: Codificação
@@ -289,6 +303,13 @@
   resumo: Reescrever os bytes ocupando menos espaço, sem perder nada. Gasta processador e economiza leitura, como fazem gzip, Snappy e Zstandard.
   onde: [armazenamento/compressao]
 
+- id: computacao-separada
+  termo: Computação separada do armazenamento
+  nome: separation of compute and storage
+  categoria: Arquitetura
+  resumo: Desenho em que os dados ficam num serviço compartilhado, e as máquinas que calculam podem ser ligadas, aumentadas e desligadas sem mover a tabela.
+  onde: [motores-analiticos/computacao-separada]
+
 - id: concessao
   termo: Concessão
   nome: lease
@@ -323,6 +344,13 @@
   categoria: Conceito
   resumo: Garantia de que o sistema se comporta como se houvesse uma cópia só. Depois de uma gravação, toda leitura mostra o valor novo.
   onde: [sistemas-distribuidos/consistencia]
+
+- id: consulta-federada
+  termo: Consulta federada
+  nome: federated query
+  categoria: Processamento
+  resumo: Consulta que lê dados em sistemas diferentes, sem copiá-los antes para um lugar comum.
+  onde: [motores-analiticos/consulta-federada]
 
 - id: contrapressao
   termo: Contrapressão
@@ -533,6 +561,13 @@
   resumo: Uma coisa do negócio sobre a qual se guardam dados, como cliente, pedido ou consulta.
   onde: [modelagem/niveis]
 
+- id: esboco
+  termo: Esboço
+  nome: sketch
+  categoria: Processamento
+  resumo: Resumo de tamanho fixo que estima uma conta cara, como a de valores distintos, e que pode ser unido a outros. O HyperLogLog é o mais conhecido.
+  onde: [motores-analiticos/consulta-em-paralelo]
+
 - id: escala-vertical-e-horizontal
   termo: Escala vertical e horizontal
   nome: scale up, scale out
@@ -574,6 +609,13 @@
   categoria: Conceito
   resumo: Deixar o sistema antigo e o novo calcularem o mesmo resultado por um tempo, para comparar e explicar cada diferença antes da troca.
   onde: [arquitetura/migracoes]
+
+- id: execucao-vetorizada
+  termo: Execução vetorizada
+  nome: vectorized execution
+  categoria: Processamento
+  resumo: Processar lotes de valores da mesma coluna, em vez de uma linha por vez.
+  onde: [motores-analiticos/execucao-vetorizada]
 
 - id: expandir-e-contrair
   termo: Expandir e contrair
@@ -827,12 +869,33 @@
   resumo: Plataforma montada com serviços de nuvem prontos, um para cada etapa, em volta de um data warehouse.
   onde: [padroes-de-arquitetura/modern-data-stack]
 
+- id: motor-analitico
+  termo: Motor analítico
+  nome: query engine
+  categoria: Processamento
+  resumo: Programa que recebe uma consulta sobre muitos dados, monta um plano, lê o necessário e calcula o resultado. Pode ser separado de quem guarda os dados.
+  onde: [motores-analiticos/consulta-em-paralelo, motores-analiticos/motores-locais]
+
+- id: motor-local
+  termo: Motor local
+  nome: in-process engine
+  categoria: Processamento
+  resumo: Motor analítico que roda inteiro em uma máquina, dentro do seu programa, como o DuckDB.
+  onde: [motores-analiticos/motores-locais]
+
 - id: mpp
   termo: MPP
   nome: Massively Parallel Processing — processamento massivamente paralelo
   categoria: Processamento
   resumo: Arquitetura de banco analítico que divide os dados e o trabalho de uma consulta entre dezenas ou centenas de máquinas em paralelo e depois junta o resultado em segundos.
   onde: [motores-analiticos/consulta-em-paralelo, ciclo-de-vida/oltp-e-olap]
+
+- id: multitenant
+  termo: Multitenant
+  nome: multitenancy
+  categoria: Arquitetura
+  resumo: Sistema em que vários clientes, os inquilinos, dividem as mesmas máquinas, com os dados separados por permissão.
+  onde: [motores-analiticos/computacao-separada]
 
 - id: mvcc
   termo: MVCC
@@ -959,6 +1022,13 @@
   resumo: Pedido para juntar uma mudança ao ramo principal, com a diferença e o motivo, para outra pessoa ler antes. No GitLab, chama-se merge request.
   onde: [engenharia-de-software/revisao-de-codigo]
 
+- id: pushdown
+  termo: Pushdown
+  nome: predicate pushdown
+  categoria: Processamento
+  resumo: Mandar filtros, colunas ou somas para quem guarda o dado, de modo que só o necessário viaje.
+  onde: [motores-analiticos/consulta-federada]
+
 - id: quorum
   termo: Quórum
   nome: quorum
@@ -1076,6 +1146,13 @@
   resumo: Transformar um registro da memória em bytes para gravar ou mandar pela rede. Desserializar é o caminho de volta.
   onde: [armazenamento/formatos-de-arquivo]
 
+- id: simd
+  termo: SIMD
+  nome: single instruction, multiple data
+  categoria: Processamento
+  resumo: Instruções do processador que fazem a mesma conta em vários valores de uma vez.
+  onde: [motores-analiticos/execucao-vetorizada]
+
 - id: sistema-de-origem
   termo: Sistema de origem
   nome: source system
@@ -1153,6 +1230,13 @@
   resumo: Marca que o banco põe numa linha ou tabela em uso, para que ninguém a mude no meio. Quem quer gravar espera.
   onde: [geracao/bancos-transacionais, internos-de-bancos/concorrencia]
 
+- id: udf
+  termo: Função definida pelo usuário
+  nome: user-defined function, UDF
+  categoria: Processamento
+  resumo: Função sua chamada dentro do SQL. Quando recebe um valor por vez, desfaz o ganho do cálculo em lotes.
+  onde: [motores-analiticos/execucao-vetorizada]
+
 - id: upsert
   termo: Upsert
   nome: update + insert
@@ -1186,7 +1270,14 @@
   nome: visão
   categoria: Processamento
   resumo: Consulta guardada no banco com um nome. Lida como tabela, é recalculada a cada uso. A versão materializada guarda o resultado.
-  onde: [sql/ctes, arquitetura/acoplamento, modelagem/one-big-table]
+  onde: [sql/ctes, arquitetura/acoplamento, modelagem/one-big-table, motores-analiticos/visoes-materializadas]
+
+- id: visao-materializada
+  termo: Visão materializada
+  nome: materialized view
+  categoria: Processamento
+  resumo: Consulta cujo resultado o banco guarda em disco e sabe refazer. Responde rápido e pode estar desatualizada.
+  onde: [motores-analiticos/visoes-materializadas]
 
 - id: wal
   termo: WAL

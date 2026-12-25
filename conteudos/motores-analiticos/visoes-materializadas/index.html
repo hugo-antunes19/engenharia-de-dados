@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Visões materializadas</title>
+<meta name="description" content="Guardar o resultado de uma consulta em vez de recalculá-lo, as formas de mantê-lo atualizado, quais contas aceitam atualização por partes e quando não vale a pena.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tres">Três jeitos de guardar</a></li>
+    <li><a href="#envelhece">O resultado envelhece</a></li>
+    <li><a href="#incremental">Atualizar por partes</a></li>
+    <li><a href="#quem">Quem atualiza</a></li>
+    <li><a href="#quando">Quando não vale</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Motores analíticos · o resultado pronto</div>
+<h1>Visões materializadas</h1>
+<p class="lead">O mesmo painel é aberto quarenta vezes por dia, e quarenta vezes o banco percorre os mesmos milhões de linhas para chegar aos mesmos 22 números. A saída óbvia é guardar os 22 números. A pergunta difícil vem depois: quem os corrige quando uma nota é cancelada?</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tres">Três jeitos de guardar uma consulta</h2>
+<p>Uma <strong>visão</strong> (<em>view</em>) guarda o texto da consulta. Quem lê a visão dispara o cálculo, sempre com o dado do momento. Uma <strong>tabela de resumo</strong> guarda o resultado, e alguém precisa escrever a tarefa que a refaz. A <strong>visão materializada</strong> fica entre as duas.</p>
+<div class="def"><strong>Visão materializada</strong> é uma consulta cujo resultado o banco guarda em disco, ligado à definição, de modo que ele próprio saiba refazê-lo.</div>
+
+<div class="tw"><table>
+<tr><th></th><th>Visão</th><th>Visão materializada</th><th>Tabela de resumo</th></tr>
+<tr><td><strong>Guarda</strong></td><td>o texto</td><td>o texto e o resultado</td><td>o resultado</td></tr>
+<tr><td><strong>Leitura</strong></td><td>recalcula</td><td>lê pronto</td><td>lê pronto</td></tr>
+<tr><td><strong>Frescor</strong></td><td>sempre atual</td><td>depende do banco</td><td>depende da sua tarefa</td></tr>
+<tr><td><strong>Quem atualiza</strong></td><td>ninguém precisa</td><td>o banco</td><td>você</td></tr>
+</table></div>
+<p>Para medir a diferença, usamos as notas da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. Repetimos mil vezes, no PostgreSQL, as notas da região Serra em 2025, até chegar a 2,9&nbsp;milhões, e pedimos quantidade e valor por mês e situação:</p>
+<figure class="fig" aria-label="Recalcular leva 294 milissegundos. Ler o resultado pronto, 0,1">
+<dl class="barras"><dt>Recalcular</dt><dd style="--p:1.000">294&nbsp;ms</dd><dt>Refazer o resultado guardado</dt><dd style="--p:0.993">292&nbsp;ms</dd><dt>Ler o resultado guardado</dt><dd style="--p:0.000">0,1&nbsp;ms</dd></dl>
+<figcaption>O resultado tem 22&nbsp;linhas. Refazê-lo custa o mesmo que a consulta, porque é a consulta.</figcaption>
+</figure>
+
+<p>A barra do meio é a que se esquece. Materializar não elimina o trabalho. Muda a hora em que ele acontece e quantas vezes ele se repete. Se o painel abre 40 vezes e o dado muda uma vez por noite, 40 cálculos viram um. Se o dado muda a cada minuto e o painel abre uma vez por dia, 1 cálculo vira 1.440.</p>
+<h2 id="envelhece">O resultado envelhece</h2>
+<p>Depois de criar a visão, inserimos 1.500 notas novas de R$&nbsp;100,00, com data de dezembro, e perguntamos o total do mês dos dois jeitos:</p>
+<div class="tw"><table>
+<tr><th>Pergunta feita a</th><th>Dezembro</th></tr>
+<tr><td><strong>Visão materializada</strong></td><td>R$&nbsp;259.646.610,00</td></tr>
+<tr><td><strong>Tabela de notas</strong></td><td>R$&nbsp;259.796.610,00</td></tr>
+</table></div>
+<p>Faltam exatos R$&nbsp;150&nbsp;mil, e nenhuma mensagem avisa. No PostgreSQL é assim que funciona: a visão só muda quando alguém executa <code>REFRESH MATERIALIZED VIEW</code>. Um relatório que lê a visão e outro que lê a tabela vão discordar, e quem está na reunião não sabe qual dos dois olhou para onde.</p>
+<figure class="fig quadros" aria-label="Um dia na vida de uma visão materializada">
+<div class="palco">
+<div><p class="raia">1. O resultado acabou de ser refeito</p>
+<div class="fluxo"><div class="caixa"><b>Notas</b>2.900.000</div><div class="caixa verde"><b>Visão</b>soma de todas</div></div>
+
+<p>Os dois lados batem. Qualquer pessoa pode ler um ou outro.</p></div>
+<div><p class="raia">2. Chegam notas novas</p>
+<div class="fluxo"><div class="caixa ambar"><b>Notas</b>2.901.500</div><div class="caixa"><b>Visão</b>soma de 2.900.000</div></div>
+
+<p>A tabela andou, e a visão ficou. A partir daqui há duas respostas para a mesma pergunta.</p></div>
+<div><p class="raia">3. A atualização roda</p>
+<div class="fluxo"><div class="caixa"><b>Notas</b>2.901.500</div><div class="caixa ambar" data-passo="refresh"><b>Visão</b>recalculando</div></div>
+
+<p>No modo simples, quem tenta ler a visão nesse momento espera. O modo <code>CONCURRENTLY</code> calcula ao lado, compara e aplica só as diferenças.</p></div>
+<div><p class="raia">4. De volta ao começo</p>
+<div class="fluxo"><div class="caixa"><b>Notas</b>2.901.500</div><div class="caixa verde"><b>Visão</b>soma de todas</div></div>
+
+<p>Batem de novo, até a próxima nota.</p></div>
+</div>
+<figcaption>O intervalo entre a segunda e a quarta etapa é a defasagem. Ela precisa ter dono e tamanho conhecidos.</figcaption>
+</figure>
+
+<p>O modo concorrente exige um índice único na visão, para ele saber qual linha corresponde a qual. No nosso teste, demorou quase o mesmo que o simples, 311 milissegundos.</p>
+<h3>Mostre a idade do número</h3>
+<p>A defasagem é aceitável em quase todo relatório. O que cria confusão é ela ser invisível. Guarde ao lado do resultado a hora em que foi calculado e exiba no painel: "vendas até ontem, 23h59". O aviso custa uma coluna.</p>
+<h3>Conferir o que está guardado</h3>
+<p>A comparação que fizemos com dezembro pode virar rotina. Uma consulta calcula o total direto na origem, outra lê o resultado pronto, e a diferença deve ser zero logo depois da atualização:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  (<span class="k">SELECT</span> sum(valor) <span class="k">FROM</span> notas)
+  - (<span class="k">SELECT</span> sum(valor) <span class="k">FROM</span> resumo)
+    <span class="k">AS</span> diferenca;</pre>
+
+<p>Rode uma vez por dia, depois da carga. Ela custa o que o resumo economizou em uma leitura, e pega tanto a atualização que não rodou quanto a que rodou pela metade. A aula <a href="../../qualidade/#reconciliacao">Reconciliação</a> amplia a ideia.</p>
+<h2 id="incremental">Atualizar só o que mudou</h2>
+<p>Refazer 2,9&nbsp;milhões de linhas para acrescentar 1.500 é desperdício. A <strong>manutenção incremental</strong> calcula só o efeito das linhas novas e soma ao que já estava pronto. Na mesma máquina:</p>
+<div class="tw"><table>
+<tr><th>Estratégia</th><th>Tempo</th></tr>
+<tr><td><strong>Refazer tudo</strong></td><td>292&nbsp;ms</td></tr>
+<tr><td><strong>Refazer só dezembro</strong></td><td>26&nbsp;ms</td></tr>
+<tr><td><strong>Calcular só as 1.500 novas</strong></td><td>0,8&nbsp;ms</td></tr>
+</table></div>
+<p>A segunda linha usa um índice pela data, que levou 0,7&nbsp;segundo para ser criado e ocupa espaço. O tempo das três cresce com coisas diferentes: a primeira, com a história inteira; a segunda, com o tamanho do mês; a terceira, com o que chegou.</p>
+<h3>Nem toda conta aceita</h3>
+<p>A divisão em famílias da aula <a href="../consulta-em-paralelo/#juntar">Consulta em paralelo</a> reaparece, com uma exigência a mais. Ali bastava juntar pedaços. Aqui também é preciso <strong>desfazer</strong> um pedaço, porque notas são canceladas.</p>
+<div class="tw"><table>
+<tr><th>Conta</th><th>Chegou uma linha</th><th>Uma linha foi cancelada</th></tr>
+<tr><td><strong>Soma e contagem</strong></td><td>soma</td><td>subtrai</td></tr>
+<tr><td><strong>Média</strong></td><td>atualiza soma e contagem</td><td>idem</td></tr>
+<tr><td><strong>Máximo</strong></td><td>compara</td><td>pode exigir reler tudo</td></tr>
+<tr><td><strong>Distintos</strong></td><td>precisa da lista</td><td>precisa da lista com contagem</td></tr>
+</table></div>
+<p>O caso do máximo surpreende. Se a maior nota do mês é cancelada, a visão sabe que perdeu o primeiro lugar e não sabe quem era o segundo. Só relendo.</p>
+<p>Os produtos refletem isso nas regras deles. No Snowflake, a visão materializada só pode consultar uma tabela, sem junções. No Redshift, a atualização por partes aceita junções internas e não aceita as externas nem <code>DISTINCT</code> dentro da conta. Nos dois casos, a lista de proibições é longa e muda com o tempo: leia a página da versão que você usa antes de desenhar a solução.</p>
+<h3>O meio do caminho: refazer um pedaço</h3>
+<p>Entre refazer tudo e somar só o novo, existe a opção mais usada na prática: escolher um trecho da história e recalculá-lo inteiro. "Os últimos 30&nbsp;dias, toda noite" acerta inserções, correções e cancelamentos recentes sem precisar saber o que mudou. Rodar duas vezes dá o mesmo resultado, qualidade que a soma do que chegou não tem.</p>
+<p>Escolher o tamanho do trecho é escolher o que se aceita perder. Um cancelamento de nota com 45&nbsp;dias passaria despercebido, e por isso a rotina costuma ter um complemento mais raro, como refazer o ano uma vez por mês. A aula <a href="../../transformacao/#modelos-incrementais">Modelos incrementais</a> trata dessas escolhas nas tabelas que você mesmo mantém.</p>
+<h2 id="quem">Quem atualiza, e quando</h2>
+<p>Cada banco tomou uma decisão diferente. Conhecer a do seu evita surpresas:</p>
+
+<div class="etapa"><h3>PostgreSQL: sua tarefa</h3>
+<p>O banco não atualiza nada sozinho. Você agenda o <code>REFRESH</code>, e ele refaz tudo. A previsibilidade é boa, e o custo é o de uma consulta inteira.</p></div>
+
+<div class="etapa"><h3>BigQuery: prazo aproximado</h3>
+<p>Ele tenta começar a atualização em até 5&nbsp;minutos depois de uma mudança, sem garantir o prazo, e no máximo uma vez a cada 30&nbsp;minutos por padrão. Quando possível, a leitura junta o resultado pronto com as linhas novas e sai atual. A opção <code>max_staleness</code> aceita dado mais velho em troca de custo menor.</p></div>
+
+<div class="etapa"><h3>Snowflake: sempre atual</h3>
+<p>Um serviço em segundo plano mantém a visão, e a leitura completa o que faltar. Você paga o armazenamento e a computação dessa manutenção, que aparece na fatura mesmo se ninguém consultar.</p></div>
+
+<h3>O banco que troca a consulta por você</h3>
+<p>Alguns otimizadores fazem um truque: a pessoa consulta a tabela de notas, e o banco percebe que a resposta já está numa visão materializada. Ele lê a visão, sem que o SQL mude. O nome é <strong>reescrita da consulta</strong>. BigQuery e Snowflake fazem isso, com restrições. O PostgreSQL não faz, e lá é preciso escrever o nome da visão.</p>
+<p>O truque é cômodo e tem um efeito colateral. Uma mudança inocente na consulta, como agrupar por dia em vez de mês, deixa de casar com a visão, e o tempo pula de um segundo para cinquenta sem explicação aparente. O plano mostra qual foi lida.</p>
+<h2 id="quando">Quando não materializar</h2>
+<p>Cada resultado guardado é uma cópia a mais para manter certa. Antes de criar um, passe por quatro perguntas:</p>
+
+<div class="etapa"><h3>A consulta original já foi arrumada?</h3>
+<p>Muita lentidão vem de ler colunas e meses que ninguém pediu. Um filtro na partição não envelhece. Veja <a href="../../desempenho-e-custo/#ler-menos-dados">Ler menos dados</a>.</p></div>
+
+<div class="etapa"><h3>Ela é lida mais vezes do que o dado muda?</h3>
+<p>Divida as leituras por dia pelas atualizações por dia. Perto de 1, não há ganho.</p></div>
+
+<div class="etapa"><h3>O resultado é bem menor que a origem?</h3>
+<p>Vinte e duas linhas no lugar de milhões, sim. Um "resumo" com uma linha por pedido tem quase o tamanho do original.</p></div>
+
+<div class="etapa"><h3>Alguém aceita a defasagem por escrito?</h3>
+<p>Se a resposta for "tem que ser na hora", a visão comum é mais honesta.</p></div>
+
+<p>Existe também o excesso. Dez painéis geram dez visões parecidas, por mês, por mês e cidade, por mês e categoria. Uma só, no detalhe de dia, cidade e categoria, atende as dez, e a soma final custa quase nada. É a mesma lógica de escolher o <a href="../../modelagem-dimensional/grao/">grão</a> de um fato.</p>
+<p>E há a mudança de regra. Quando a definição de "venda" muda, a visão comum passa a responder com a regra nova no mesmo instante. A materializada precisa ser recriada e recalculada desde o começo, e enquanto isso o painel mostra a regra velha. Em tabelas grandes, planeje essa troca como uma pequena migração: crie a nova ao lado, compare e só então mude o nome.</p>
+<p>Um limite que nenhum produto resolve: visões que dependem de visões. Se a primeira atrasa, a segunda é refeita com dado velho e parece em dia. A partir de duas camadas, a ordem precisa ser controlada, e isso é trabalho de <a href="../../orquestracao/#dags">orquestração</a>.</p>
+<h2 id="aurora">Na Aurora: já existe uma, feita à mão</h2>
+<p>A <a href="../../../aurora/">Aurora</a> tem uma tabela de relatórios, <code>rel.vendas_consolidadas</code>, que um procedimento refaz toda madrugada. É uma visão materializada artesanal, com atualização completa. E mostra três fraquezas do gênero:</p>
+<ul>
+<li>A atualização falhou 54 vezes em 2025. Em 43, alguém descobriu ao abrir o painel, porque a tabela velha <a href="../../../aurora/#madrugada">continua respondendo</a>.</li>
+<li>Ela é <a href="../../../aurora/#sem-historico">apagada e refeita</a>. O faturamento de março, como foi apresentado em abril, não existe mais.</li>
+<li>O tempo cresce com a história. A carga de janeiro levou, em média, 26,6&nbsp;minutos, e a de dezembro, 37,4, e a tabela passou de 2,3&nbsp;milhões de linhas.</li>
+</ul>
+<p>Com o warehouse novo, a pergunta é o que guardar pronto. A resposta sai das quatro perguntas:</p>
+<div class="tw"><table>
+<tr><th>Resultado</th><th>Decisão</th><th>Motivo</th></tr>
+<tr><td><strong>Vendas por item</strong></td><td>visão comum</td><td>a empresa tem 1,7&nbsp;milhão de itens por ano, e o motor lê isso em bem menos de um segundo</td></tr>
+<tr><td><strong>Painel de vendas</strong></td><td>visão comum</td><td>a mesma consulta, com filtro</td></tr>
+<tr><td><strong>Fechamento de meses encerrados</strong></td><td>tabela gravada uma vez</td><td>precisa ficar <strong>parada</strong>, com a data do fechamento</td></tr>
+<tr><td><strong>Mês corrente</strong></td><td>visão comum</td><td>muda com devoluções e cancelamentos</td></tr>
+</table></div>
+<p>Nenhuma visão materializada, por enquanto. O fechamento parece uma, e é o oposto dela: uma visão materializada quer acompanhar a origem, e o fechamento existe para não mudar. Se uma nota de março for cancelada em maio, o número assinado em abril fica como estava, e a diferença aparece no mês em que aconteceu.</p>
+<p>O custo da decisão: cada abertura do painel recalcula. Ela será revista se o painel passar de 5&nbsp;segundos na maioria das manhãs. A primeira candidata é uma visão por dia, cidade e categoria. Na Serra, foram 251&nbsp;dias de venda em 2025, e o resumo por dia teria algumas milhares de linhas.</p>
+<p>O que muda já é a defesa contra a tabela velha. O painel mostra "dados até" e a carga grava a hora em que terminou, o que valeria mesmo sem trocar de banco.</p>
+<div class="nota"><b>Meça antes de guardar.</b> Resultados prontos entraram na rotina quando o banco levava minutos. Num motor por coluna, muita consulta que "precisava" de resumo responde em menos de um segundo. Refaça a medição antes de levar a tabela antiga para o lugar novo. <em>(opinião deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A visão guarda a consulta. A visão materializada guarda também o resultado, e o banco sabe refazê-lo.</li>
+<li>Materializar muda a hora e o número de vezes do cálculo. Compensa quando se lê bem mais do que se altera.</li>
+<li>O resultado envelhece em silêncio. Mostre a hora em que foi calculado.</li>
+<li>Atualizar por partes é barato para soma e contagem. Máximo e distintos dão trabalho quando algo é desfeito.</li>
+<li>Cada banco tem regras próprias sobre quem atualiza, com que prazo e que consultas aceita.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um painel é aberto 3 vezes por dia. A tabela por trás recebe linhas o dia todo, e o painel precisa estar atual. Vale criar uma visão materializada atualizada a cada 5&nbsp;minutos?</legend>
+<label><input type="radio" name="e1"><span>Sim, porque ler pronto é sempre mais rápido</span><small>A leitura é. Só que seriam 288 atualizações por dia para servir 3 leituras.</small></label>
+<label><input type="radio" name="e1"><span>Sim, desde que a atualização seja concorrente</span><small>O modo concorrente evita espera na leitura. O número de cálculos continua o mesmo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Não. A visão comum calcula 3 vezes e sai sempre atual</span><small>Lê-se menos do que se altera. Se as 3 leituras forem lentas, melhore a consulta primeiro.</small></label>
+<label><input type="radio" name="e1"><span>Não, porque visões materializadas não aceitam dados novos</span><small>Aceitam, na próxima atualização.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A visão guarda o maior valor de nota de cada mês. A maior nota de março foi cancelada. O que uma atualização por partes consegue fazer?</legend>
+<label><input type="radio" name="e2"><span>Subtrair o valor da nota cancelada do máximo</span><small>Subtrair funciona com soma. Um máximo menos um valor não significa nada.</small></label>
+<label><input type="radio" name="e2"><span>Manter o valor, porque a nota existiu</span><small>Depende da regra do negócio, e nesse caso o cancelamento nem deveria chegar à visão.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Descobrir que o máximo caiu, e reler março para achar o novo</span><small>O resultado guardado não contém o segundo colocado. É preciso voltar às notas do mês.</small></label>
+<label><input type="radio" name="e2"><span>Usar a média como aproximação</span><small>A média responde a outra pergunta e não indica o maior valor.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. No PostgreSQL, o relatório que lê a visão mostra R$&nbsp;150&nbsp;mil a menos que o que lê a tabela. Qual é a primeira hipótese?</legend>
+<label><input type="radio" name="e3"><span>A visão foi criada com um filtro errado</span><small>Possível, mas a diferença teria aparecido no primeiro dia.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A visão não foi atualizada depois das últimas cargas</span><small>O PostgreSQL só refaz quando alguém pede. Compare a hora da última atualização com a da última carga.</small></label>
+<label><input type="radio" name="e3"><span>O índice único descartou linhas repetidas</span><small>O índice da visão serve ao modo concorrente. Ele não apaga linhas da conta.</small></label>
+<label><input type="radio" name="e3"><span>O arredondamento acumulou diferença</span><small>Arredondamento produz centavos. R$&nbsp;150&nbsp;mil redondos têm cara de linhas que faltam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A diretoria quer que o faturamento de março, apresentado em abril, nunca mude. Como guardar?</legend>
+<label><input type="radio" name="e4"><span>Numa visão comum, com filtro em março</span><small>Ela recalcula a cada leitura, e um cancelamento de maio mudaria março.</small></label>
+<label><input type="radio" name="e4"><span>Numa visão materializada com atualização automática</span><small>Ela acompanha a origem, que é o que se quer evitar.</small></label>
+<label><input type="radio" name="e4"><span>Numa visão materializada sem atualização</span><small>Funciona até alguém executar o <code>REFRESH</code> sem saber. A garantia depende da memória das pessoas.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Numa tabela, gravada uma vez, com a data do fechamento</span><small>O número fica registrado como foi apresentado. Correções entram como linhas novas, com a própria data.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Mantenha um resumo por partes.</strong> Trabalhe numa cópia do <a href="../../../aurora/#banco">banco da Aurora</a>. Crie um resumo com notas e valor por mês, contando só notas emitidas até 30 de dezembro. Depois acrescente o dia 31 sem refazer o resumo e confira com a conta completa. O que falta para o método aguentar um cancelamento?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Primeiro, o resumo até o dia 30:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> resumo <span class="k">AS</span>
+<span class="k">SELECT</span>
+  substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+  count(*)   <span class="k">AS</span> notas,
+  sum(valor) <span class="k">AS</span> valor
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">AND</span> emitida_em &lt; '2025-12-31'
+<span class="k">GROUP</span> <span class="k">BY</span> mes;</pre>
+
+<p>O dia 31 entra como soma, mexendo em uma linha só:</p>
+<pre class="trace"><span class="k">UPDATE</span> resumo
+<span class="k">SET</span>
+  notas = notas + (
+    <span class="k">SELECT</span> count(*)
+    <span class="k">FROM</span> erp_notas_fiscais
+    <span class="k">WHERE</span> situacao = 'emitida'
+      <span class="k">AND</span> emitida_em &gt;= '2025-12-31'),
+  valor = valor + (
+    <span class="k">SELECT</span> sum(valor)
+    <span class="k">FROM</span> erp_notas_fiscais
+    <span class="k">WHERE</span> situacao = 'emitida'
+      <span class="k">AND</span> emitida_em &gt;= '2025-12-31')
+<span class="k">WHERE</span> mes = '2025-12';</pre>
+
+<pre class="trace"><span class="k">SELECT</span> notas, round(valor, 2)
+<span class="k">FROM</span> resumo
+<span class="k">WHERE</span> mes = '2025-12';</pre>
+
+<p>Saem 294 notas e R$&nbsp;259.646,61, iguais à conta completa. O dia 31 trouxe 18 notas e R$&nbsp;17.452,24.</p>
+<p>Dois problemas continuam. Rodar o <code>UPDATE</code> duas vezes soma o dia 31 em dobro, então é preciso registrar até onde o resumo foi. E uma nota de novembro cancelada hoje não aparece em "notas do dia". Para isso, a origem teria de avisar que a linha mudou, como faz a <a href="../../ingestao/cdc/">captura de mudanças</a>. Refazer os últimos 30&nbsp;dias toda noite resolve os dois casos com menos cuidado, e é o que a Aurora adotou para as notas.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais tabelas de resumo existem no seu trabalho, e quem garante que estão em dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure nomes com "resumo", "consolidado", "agg" ou "mensal". Para cada uma, descubra a tarefa que a refaz e a hora da última vez. É comum achar uma que parou meses atrás e continua sendo lida.</p></details></li>
+<li>Que relatório lento foi resolvido com uma cópia quando bastava um filtro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare as linhas lidas com as linhas usadas. Se o relatório mostra três meses e lê cinco anos, a cópia escondeu o problema e acrescentou outro, o da atualização.</p></details></li>
+<li>Onde você precisa do oposto, um número que nunca mais mude?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Fechamentos, comissões pagas, relatórios entregues a clientes e obrigações fiscais. Eles pedem uma foto com data, e não um resultado que se atualiza. Misturar os dois na mesma tabela é uma fonte antiga de discussão.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, com uma seção sobre visões materializadas, federação e virtualização.</li>
+<li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/current/sql-refreshmaterializedview.html"><code>REFRESH MATERIALIZED VIEW</code></a> no PostgreSQL, com as regras do modo concorrente.</li>
+<li><span class="tp">Documentação</span>BigQuery: <a href="https://docs.cloud.google.com/bigquery/docs/materialized-views-intro">introdução</a> e <a href="https://docs.cloud.google.com/bigquery/docs/materialized-views-manage">atualização e defasagem</a> de visões materializadas.</li>
+<li><span class="tp">Documentação</span>Snowflake: <a href="https://docs.snowflake.com/en/user-guide/views-materialized">visões materializadas</a>, com limites e custo de manutenção.</li>
+<li><span class="tp">Documentação</span>Redshift: <a href="https://docs.aws.amazon.com/redshift/latest/dg/materialized-view-refresh.html">atualização de visões materializadas</a>, com o que pode ser feito por partes.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/cs/0701155"><em>Data Cube</em></a>, de Jim Gray e colegas (1997), sobre as famílias de contas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos por este site em PostgreSQL 16, com as notas da Aurora repetidas mil vezes. As contas usam o banco da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Motores analíticos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
