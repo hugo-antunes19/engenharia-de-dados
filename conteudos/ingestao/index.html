@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingestão</title>
+<meta name="description" content="Trazer o dado da origem para a plataforma, em lote ou em fluxo contínuo, com as decisões que toda carga toma, os defeitos que passam sem erro e um molde para a primeira carga.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é ingerir</a></li>
+    <li><a href="#decisoes">Cinco decisões</a></li>
+    <li><a href="#origens">Uma técnica por origem</a></li>
+    <li><a href="#calado">O que falha calado</a></li>
+    <li><a href="#molde">Um molde</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#ordem">Por onde começar</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ingestão · visão geral</div>
+<h1>Ingestão</h1>
+<p class="lead">Copiar uma tabela de um lugar para outro parece a parte fácil da engenharia de dados. A primeira cópia é. A centésima, numa madrugada em que a rede caiu, a origem mudou uma coluna e metade das linhas já tinha entrado, é outra história. Este tema trata do caminho entre a origem e a plataforma, e de como fazê-lo aguentar a centésima vez.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é ingerir</h2>
+<p><strong>Ingestão</strong> (<em>ingestion</em>) é mover o dado de onde ele nasce para onde será guardado e trabalhado. Ela termina quando o dado está do seu lado, inteiro, com registro de onde veio e quando.</p>
+<figure class="fig" aria-label="O caminho da ingestão, da origem até a cópia guardada">
+<div class="fluxo em-pe"><div class="caixa"><b>Origem</b>banco, API, arquivo, evento</div><div class="caixa" data-passo="pede"><b>Leitura</b>tudo ou só o que mudou</div><div class="caixa ambar" data-passo="checa"><b>Conferência</b>veio inteiro? mudou de forma?</div><div class="caixa verde" data-passo="grava"><b>Cópia bruta</b>como chegou, com data</div></div>
+<figcaption>A conferência fica antes da gravação, porque depois dela o erro já virou número.</figcaption>
+</figure>
+
+<p>O que vem depois, limpar, juntar e calcular, é <a href="../transformacao/">Transformação</a>. Manter as duas separadas tem uma vantagem prática. Se a regra de cálculo estava errada, você refaz a conta sobre a cópia, sem voltar à origem, que talvez já tenha apagado o dado. Essa ordem, carregar primeiro e transformar depois, é o ELT da aula <a href="../ciclo-de-vida/etl-e-elt/">ETL e ELT</a>.</p>
+<p>A exceção são os dados que não deveriam sair da origem. Um CPF de que ninguém precisa se corta na leitura, antes de gravar.</p>
+<h2 id="decisoes">Cinco decisões que toda carga toma</h2>
+<p>Toda carga responde a cinco perguntas, mesmo que ninguém as tenha feito em voz alta:</p>
+<p><strong>1. Quanto trazer?</strong> A tabela inteira ou só o que mudou. A inteira é mais lenta e se conserta sozinha. A parcial é rápida e perde exclusões. Comece pela inteira e só mude quando ela não couber. As duas estão comparadas, com medições, em <a href="completa-e-incremental/">Carga completa e incremental</a>.</p>
+<p><strong>2. Com que frequência?</strong> Uma vez por dia, a cada dez minutos ou sem parar. A resposta vem da decisão que o dado apoia, e não da ferramenta disponível. Um painel lido às 8h precisa de uma carga por noite. Quem tem um minuto para agir precisa de <a href="ingestao-de-eventos/">eventos</a>.</p>
+<p><strong>3. Você busca ou recebe?</strong> Buscar deixa o ritmo com você e permite pedir de novo. Receber traz mais rápido e exige estar sempre de pé. Muitos sistemas usam os dois: recebem na hora e, à noite, buscam para conferir.</p>
+<p><strong>4. Como gravar?</strong> Acrescentar, trocar um pedaço ou juntar pela chave. Acrescentar é o mais simples e o que duplica quando a carga roda duas vezes. Prefira trocar um período inteiro sempre que der.</p>
+<p><strong>5. O que fazer com o inesperado?</strong> Uma coluna nova, um arquivo pela metade, zero linhas onde sempre houve mil. Parar, separar ou seguir com aviso. Decidir isso num dia calmo é melhor que decidir às 7h40 com o painel vazio.</p>
+<p>Escreva as cinco respostas no começo do programa, em comentário. Quem abrir o arquivo daqui a um ano, talvez você, começa por elas.</p>
+<h3>Lote, microlote e fluxo</h3>
+<p>A frequência muda mais do que o relógio. Ela muda o tipo de problema que você terá:</p>
+<div class="tw"><table>
+<tr><th>Ritmo</th><th>Como falha</th><th>Como se conserta</th></tr>
+<tr><td><strong>Lote, uma vez por dia</strong></td><td>Para, e o dia fica faltando</td><td>Roda de novo</td></tr>
+<tr><td><strong>Microlote, a cada minutos</strong></td><td>Uma execução atropela a seguinte</td><td>Trava, e uma folga na leitura</td></tr>
+<tr><td><strong>Fluxo contínuo</strong></td><td>Atrasa aos poucos</td><td>Mais capacidade, com ele no ar</td></tr>
+</table></div>
+<p>O <strong>lote</strong> é o mais fácil de entender e de consertar, porque tem começo e fim. O <strong>microlote</strong> é a mesma carga, pequena e repetida. Atende quase todo pedido de "tempo real" que não envolve uma máquina reagindo sozinha. O <strong>fluxo</strong> nunca termina, e por isso precisa de alguém disponível fora do horário. A comparação completa está em <a href="../ciclo-de-vida/batch-e-streaming/">Batch e streaming</a>.</p>
+<p>Subir um degrau multiplica o trabalho de manter, e o dado só fica mais novo. Suba quando alguém puder dizer o que fará com os minutos ganhos.</p>
+<h3>Onde a cópia vai parar</h3>
+<p>O destino da ingestão costuma ser um destes dois. Uma <strong>pasta de objetos</strong>, com arquivos separados por origem e data, é barata, aceita qualquer formato e serve de reserva para refazer tudo. Uma <strong>área bruta no banco analítico</strong>, com uma tabela por origem, permite consultar em SQL no mesmo minuto. Muitas equipes usam as duas: o arquivo como prova, a tabela como ponto de partida.</p>
+<p>Nos dois casos, a área bruta é só da carga. Quando um analista monta um relatório direto nela, a próxima mudança na origem quebra o relatório. O acesso das pessoas começa na camada seguinte, onde os nomes são seus e a forma só muda quando você decide.</p>
+<h2 id="origens">Cada origem pede uma técnica</h2>
+<div class="tw"><table>
+<tr><th>De onde vem</th><th>O cuidado principal</th><th>Aula</th></tr>
+<tr><td><strong>Banco, uma vez por dia</strong></td><td>Descobrir o que mudou sem pular nada</td><td><a href="completa-e-incremental/">Completa e incremental</a></td></tr>
+<tr><td><strong>Banco, com cada mudança</strong></td><td>Não encher o disco da origem</td><td><a href="cdc/">Captura de mudanças</a></td></tr>
+<tr><td><strong>API de outra empresa</strong></td><td>Páginas, limites e retomada</td><td><a href="extracao-de-apis/">Extração de APIs</a></td></tr>
+<tr><td><strong>Arquivos numa pasta</strong></td><td>Não carregar duas vezes</td><td><a href="ingestao-de-arquivos/">Ingestão de arquivos</a></td></tr>
+<tr><td><strong>Eventos sem parar</strong></td><td>Guardar antes de responder, juntar em lotes</td><td><a href="ingestao-de-eventos/">Ingestão de eventos</a></td></tr>
+</table></div>
+<p>Duas aulas atravessam todas as linhas. <a href="mudanca-de-esquema/">Mudança de esquema</a> trata do dia em que a origem muda de forma. <a href="conectores/">Conectores prontos ou código próprio</a> ajuda a decidir se você escreve a carga ou usa uma ferramenta.</p>
+<p>Repare que a tabela fala de cuidados, e não de produtos. Spark, Airbyte, Kafka e um script de 50&nbsp;linhas enfrentam os mesmos problemas. Muda quem os resolve e quanto você enxerga do que foi feito.</p>
+<h2 id="calado">O que dá errado sem dar erro</h2>
+<p>Uma carga que para no meio é um problema resolvido: há uma mensagem, e alguém olha. Os casos caros são os que terminam bem:</p>
+<ul>
+<li><strong>Repetir.</strong> A carga caiu depois de gravar e antes de anotar. Rodou de novo, e o dia entrou em dobro.</li>
+<li><strong>Pular.</strong> Uma linha foi gravada na origem com hora anterior à da última leitura. Nas medições deste site, 61 de 6.810&nbsp;linhas nunca chegaram.</li>
+<li><strong>Esvaziar.</strong> Uma coluna mudou de nome, e o valor passou a entrar vazio. A soma diminui e continua sendo um número.</li>
+<li><strong>Encolher.</strong> A API devolveu 200 com uma lista vazia, porque a permissão venceu.</li>
+</ul>
+<p>Os quatro têm a mesma defesa: comparar com alguma coisa. Com a contagem da origem, com a soma de um dia fechado ou, no mínimo, com o que costuma vir. Três números por carga já pegam quase tudo: quantas linhas, qual o total e qual a data mais recente. Guarde-os numa tabela, uma linha por execução. Em dois meses, você sabe o que é normal.</p>
+<div class="nota"><b>A pergunta "rodou?" quase não ajuda. Pergunte "o que chegou?".</b> Um painel de cargas todo verde convive bem com dados errados. <em>(opinião deste site)</em></div>
+
+<h2 id="molde">Um molde para a primeira carga</h2>
+<p>Quase toda carga em lote cabe neste desenho: ler, conferir, gravar tudo ou nada e registrar.</p>
+<pre class="trace">import sqlite3
+from datetime import date
+
+origem = sqlite3.connect("aurora.db")
+destino = sqlite3.connect("copia.db")
+destino.executescript("""
+CREATE TABLE IF NOT EXISTS clientes (
+  cliente_id INTEGER, nome TEXT,
+  cidade TEXT, copiado_em TEXT);
+CREATE TABLE IF NOT EXISTS execucoes (
+  dia TEXT, tabela TEXT,
+  linhas INTEGER);
+""")
+
+def ultima():
+    q = destino.execute(
+        "SELECT linhas FROM execucoes"
+        " ORDER BY rowid DESC LIMIT 1")
+    achou = q.fetchone()
+    return achou[0] if achou else 0
+
+def carrega(hoje):
+    linhas = origem.execute(
+        "SELECT cliente_id, nome,"
+        " cidade FROM erp_clientes"
+    ).fetchall()
+    minimo = 0.8 * ultima()
+    if not linhas or (
+            len(linhas) &lt; minimo):
+        raise SystemExit(
+            f"só {len(linhas)} linhas")
+    with destino:
+        destino.execute(
+            "DELETE FROM clientes"
+            " WHERE copiado_em = ?",
+            (hoje,))
+        destino.executemany(
+            "INSERT INTO clientes"
+            " VALUES (?, ?, ?, ?)",
+            [(*x, hoje)
+             for x in linhas])
+        destino.execute(
+            "INSERT INTO execucoes"
+            " VALUES (?, ?, ?)",
+            (hoje, "clientes",
+             len(linhas)))
+    return len(linhas)
+
+hoje = date.today().isoformat()
+print(carrega(hoje))  <span class="c"># 120</span>
+print(carrega(hoje))  <span class="c"># 120, de novo</span></pre>
+
+<p>Quatro coisas para notar. A leitura termina antes de o destino ser tocado. A conferência usa a execução anterior como régua. A gravação apaga o dia e o escreve de novo dentro de uma transação, então rodar duas vezes não duplica. E cada linha carrega a data da cópia, o que faz da tabela um histórico: dá para saber em que cidade o cliente estava em março.</p>
+<p>O molde tem limite. Ele lê tudo para a memória, o que serve para milhares de linhas, e não para centenas de milhões. A aula de <a href="../geracao/bancos-transacionais/#fatias">Bancos de sistemas</a> mostra como ler em fatias.</p>
+<h2 id="aurora">Na Aurora: seis cargas e uma rotina</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a>, a distribuidora fictícia dos exemplos deste site, já tem uma carga. Ela roda às 2h, lê o banco do ERP e grava uma tabela de vendas. Em 2025, falhou 54 vezes, e em 43 delas alguém só soube ao abrir o painel. Só uma pessoa sabe recomeçá-la.</p>
+<p>O plano mexe em poucas coisas, nesta ordem:</p>
+<div class="tw"><table>
+<tr><th>Mudança</th><th>O que ela resolve</th></tr>
+<tr><td><strong>Gravar trocando o dia inteiro</strong></td><td>Rodar de novo deixa de ser arriscado</td></tr>
+<tr><td><strong>Registrar linhas, total e horário</strong></td><td>A falta aparece em número</td></tr>
+<tr><td><strong>Avisar às 6h se algo faltou</strong></td><td>Quem abre o painel deixa de ser o alarme</td></tr>
+<tr><td><strong>Separar por origem</strong></td><td>A planilha com defeito não derruba o ERP</td></tr>
+<tr><td><strong>Guardar o que chegou, com data</strong></td><td>Dá para refazer e comparar</td></tr>
+</table></div>
+<p>A primeira é a mais importante e a menos visível. Enquanto rodar duas vezes duplicar vendas, só o autor da carga tem coragem de recomeçá-la. Depois da mudança, qualquer pessoa com as instruções pode fazê-lo.</p>
+<p>O que ficou de fora foi discutido. Nada de tempo real: o painel é lido uma vez por dia, de manhã. Nenhuma ferramenta nova, porque seis origens pequenas e particulares cabem em scripts. O custo assumido é manter seis programas, estimado em seis horas por mês. Se passar disso por três meses, a decisão volta à mesa.</p>
+<h2 id="ordem">Por onde começar</h2>
+<p>Comece por <a href="completa-e-incremental/">Carga completa e incremental</a>. As ideias de marca, folga e repetição voltam em todas as outras. Depois siga a origem que você tem na mão: <a href="ingestao-de-arquivos/">Ingestão de arquivos</a> ou <a href="extracao-de-apis/">Extração de APIs</a>. <a href="mudanca-de-esquema/">Mudança de esquema</a> vale para todos e deve vir antes de a primeira carga ir ao ar. <a href="cdc/">CDC</a> e <a href="ingestao-de-eventos/">eventos</a> podem esperar até haver uma necessidade que a carga diária não atenda. <a href="conectores/">Conectores</a> faz mais sentido depois que você sabe o que está comprando.</p>
+<p>Em seguida, dois caminhos: <a href="../orquestracao/">Orquestração</a>, para as cargas rodarem na ordem e na hora, e <a href="../formatos-de-tabela/">Formatos de tabela</a>, para o lugar onde elas gravam.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Ingestão termina quando o dado está do seu lado, inteiro, com registro de origem e data.</li>
+<li>Toda carga decide quanto trazer, com que frequência, quem inicia, como gravar e o que fazer com o inesperado.</li>
+<li>Os defeitos caros não dão erro: repetir, pular, esvaziar e encolher.</li>
+<li>Leia, confira, grave tudo ou nada e registre. Rodar de novo precisa ser seguro.</li>
+<li>Registre linhas, total e data mais recente de cada execução.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga acrescenta as vendas de ontem a uma tabela. Ela falhou no fim, depois de gravar, e alguém a rodou de novo. O que há na tabela?</legend>
+<label><input type="radio" name="e1"><span>As vendas de ontem uma vez, porque o banco recusa repetidas.</span><small>Só se houver uma chave única definida. Uma tabela comum aceita.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>As vendas de ontem duas vezes.</span><small>Trocar o dia inteiro, em vez de acrescentar, torna a segunda execução inofensiva.</small></label>
+<label><input type="radio" name="e1"><span>Nada, porque a falha desfez tudo.</span><small>Seria assim se a gravação e o registro estivessem na mesma transação.</small></label>
+<label><input type="radio" name="e1"><span>Metade das vendas de ontem.</span><small>A gravação tinha terminado. A falha veio depois.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A diretoria pede "os dados em tempo real". O painel é aberto na reunião das 8h30. Qual a primeira resposta?</legend>
+<label><input type="radio" name="e2"><span>Montar uma captura de mudanças no ERP.</span><small>É a técnica mais cara do tema, para um uso diário.</small></label>
+<label><input type="radio" name="e2"><span>Rodar a carga a cada cinco minutos.</span><small>O ERP seria consultado 288 vezes por dia para uma leitura.</small></label>
+<label><input type="radio" name="e2"><span>Dizer que não é possível.</span><small>É possível. Falta saber se é útil.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Perguntar que decisão muda se o dado tiver cinco minutos em vez de seis horas.</span><small>Se nenhuma mudar, a carga da madrugada atende, e o esforço vai para fazê-la nunca falhar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A carga de clientes trouxe 14&nbsp;linhas, quando sempre traz 5&nbsp;mil. Todas as etapas terminaram sem erro. O que o programa deveria fazer?</legend>
+<label><input type="radio" name="e3"><span>Gravar, porque a origem é a fonte da verdade.</span><small>A origem pode ter respondido com uma permissão reduzida ou um filtro errado.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Parar, manter a versão de ontem e avisar.</span><small>Cadastro de clientes não encolhe 99% numa noite. Uma versão velha é melhor que uma vazia.</small></label>
+<label><input type="radio" name="e3"><span>Tentar de novo até vir o número certo.</span><small>Pode ajudar uma vez. Sem limite, ele esconde o problema.</small></label>
+<label><input type="radio" name="e3"><span>Completar com os dados de ontem o que faltou.</span><small>Misturaria duas versões, e ninguém saberia qual linha é de quando.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Preencha a ficha de uma carga.</strong> Escolha uma carga que você conhece, ou imagine a do cardápio de um restaurante que muda toda semana. Responda às cinco decisões em uma linha cada e diga qual falha calada é a mais provável.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Para o cardápio, que uma pessoa mantém numa planilha:</p>
+<ol>
+<li><strong>Quanto trazer:</strong> tudo. São 80 pratos.</li>
+<li><strong>Frequência:</strong> uma vez por dia, às 5h. Ele muda uma vez por semana, e a carga diária conserta uma falha sem ninguém intervir.</li>
+<li><strong>Buscar ou receber:</strong> buscar, porque a planilha não avisa.</li>
+<li><strong>Como gravar:</strong> trocar a cópia do dia, guardando as anteriores para saber o preço de cada época.</li>
+<li><strong>O inesperado:</strong> menos de 60 pratos ou preço vazio para a carga e avisa a gerente.</li>
+</ol>
+<p>A falha calada mais provável é um preço digitado como "38" em vez de "38,90", ou 3.890 sem a vírgula. A contagem não pega. Uma comparação com a semana anterior pega: nenhum preço deveria mudar mais de 30% de uma vez.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quem, além de você, conseguiria rodar de novo a sua carga principal amanhã às 7h?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: ninguém, porque é preciso apagar o dia à mão antes. Fazer o programa apagar sozinho tirou esse passo das instruções, e agora duas pessoas conseguem.</p></details></li>
+<li>Que dado a sua empresa traz com mais frequência do que usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a cotação do dólar, de minuto em minuto, para um relatório mensal que usa a média do mês.</p></details></li>
+<li>Se você pudesse registrar um único número por carga, qual seria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a data mais recente dentro do dado. Ela mostra a origem parada, a permissão vencida e a carga que rodou sem trazer nada.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch07.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 7, inteiro sobre ingestão.</li>
+<li><span class="tp">Livro</span>James Densmore, <a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/"><em>Data Pipelines Pocket Reference</em></a> (O'Reilly, 2021), capítulos 4 e 5, com código para extrair e carregar.</li>
+<li><span class="tp">Livro</span>Bartosz Konieczny, <a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch02.html"><em>Data Engineering Design Patterns</em></a> (O'Reilly, 2025), capítulo 2, com os padrões de ingestão e o que cada um deixa a desejar.</li>
+<li><span class="tp">Livro</span>Gwen Shapira e outros, <em>Kafka: The Definitive Guide</em>, 2ª edição (O'Reilly, 2021), para quem vai receber eventos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O molde de carga e as decisões da Aurora são deste site. O código foi executado. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

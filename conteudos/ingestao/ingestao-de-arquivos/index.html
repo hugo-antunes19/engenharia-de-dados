@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ingestão de arquivos</title>
+<meta name="description" content="Descobrir quais arquivos são novos, não carregar o mesmo duas vezes, lidar com correções e arquivos pela metade, e guardar o original para refazer tudo quando precisar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#novos">Quais são novos</a></li>
+    <li><a href="#caderno">O caderno em código</a></li>
+    <li><a href="#de-novo">O mesmo arquivo de novo</a></li>
+    <li><a href="#metade">O arquivo pela metade</a></li>
+    <li><a href="#original">Guardar o original</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ingestão · uma pasta e muitas entregas</div>
+<h1>Ingestão de arquivos</h1>
+<p class="lead">Chega um arquivo por semana numa pasta. Carregar o primeiro é fácil. No terceiro mês aparecem as perguntas: qual já foi carregado? O de sexta veio de novo na segunda, é repetido ou corrigido? E o que está sendo copiado neste segundo, já posso ler? Esta aula responde a essas perguntas com um caderno de controle e poucas regras.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="novos">Quais são novos</h2>
+<p>O programa olha a pasta e vê 53 arquivos. Ontem havia 52. Descobrir qual é o novo tem quatro soluções comuns:</p>
+<div class="tw"><table>
+<tr><th>Como saber o que é novo</th><th>Onde falha</th></tr>
+<tr><td><strong>Mover o carregado para outra pasta</strong></td><td>A queda entre carregar e mover repete o arquivo</td></tr>
+<tr><td><strong>Data de modificação maior que a última</strong></td><td>Um arquivo atrasado ou copiado com a data antiga fica de fora</td></tr>
+<tr><td><strong>O próximo nome da sequência</strong></td><td>Uma semana sem arquivo trava ou pula</td></tr>
+<tr><td><strong>Caderno com o que já foi carregado</strong></td><td>Precisa ser gravado junto com os dados</td></tr>
+</table></div>
+<p>A quarta é a que dura. O <strong>caderno de controle</strong> (<em>manifest</em>) é uma tabela com uma linha por arquivo carregado: nome, tamanho, impressão digital, quantidade de linhas e hora. Arquivo que não está nela é novo, venha com a data que vier.</p>
+<p>Grave o caderno e os dados na <strong>mesma transação</strong>. Ou entram os dois, ou nenhum. Não sobra um instante em que os dados entraram e o caderno não sabe.</p>
+<h2 id="caderno">O caderno em código</h2>
+<p>Este programa carrega a pasta inteira do frete. Rodar de novo não muda nada:</p>
+<pre class="trace">import hashlib
+import sqlite3
+from pathlib import Path
+
+b = sqlite3.connect("frete.db")
+b.executescript("""
+CREATE TABLE IF NOT EXISTS caderno (
+  nome TEXT PRIMARY KEY,
+  digital TEXT, linhas INTEGER);
+CREATE TABLE IF NOT EXISTS bruto (
+  arquivo TEXT, n INTEGER,
+  linha TEXT,
+  PRIMARY KEY (arquivo, n));
+""")
+
+def carrega(caminho):
+    conteudo = caminho.read_bytes()
+    digital = hashlib.sha256(
+        conteudo).hexdigest()
+    nome = caminho.name
+    antes = b.execute(
+        "SELECT digital FROM caderno"
+        " WHERE nome = ?", (nome,)
+    ).fetchone()
+    if antes == (digital,):
+        return "igual"
+    texto = conteudo.decode("utf-8")
+    dados = texto.splitlines()[1:]
+    with b:
+        b.execute("DELETE FROM bruto"
+                  " WHERE arquivo = ?",
+                  (nome,))
+        b.executemany(
+            "INSERT INTO bruto"
+            " VALUES (?, ?, ?)",
+            [(nome, i, x) for i, x
+             in enumerate(dados, 1)])
+        b.execute(
+            "REPLACE INTO caderno"
+            " VALUES (?, ?, ?)",
+            (nome, digital, len(dados)))
+    if antes:
+        return "trocado"
+    return "novo"
+
+pasta = Path("frete").glob("*.csv")
+pasta = sorted(pasta)
+for vez in (1, 2):
+    fim = [carrega(a) for a in pasta]
+    n = b.execute(
+        "SELECT count(*) FROM bruto")
+    n = n.fetchone()[0]
+    print(vez, set(fim), n)
+<span class="c"># 1 {'novo'} 591</span>
+<span class="c"># 2 {'igual'} 591</span></pre>
+
+<p><strong>A impressão digital.</strong> <code>sha256</code> resume o conteúdo em 64 letras. Um byte diferente muda o resumo inteiro. É ela que separa "o mesmo arquivo de novo" de "uma versão corrigida com o mesmo nome". A data e o tamanho enganam: trocar 19,77 por 17,79 não muda o tamanho.</p>
+<p><strong>A troca por arquivo.</strong> Antes de inserir, o programa apaga as linhas daquele arquivo. Se ele voltar corrigido, com menos linhas, as antigas saem. Repetir a carga dá sempre no mesmo resultado.</p>
+<p><strong>O nome e a linha em cada registro.</strong> Quando alguém perguntar de onde saiu um frete de R$&nbsp;900, a resposta é "arquivo de 18 de julho, linha 7".</p>
+<p><strong>A linha guardada como texto.</strong> O programa não interpreta nada. Separar colunas e converter datas vem depois, em outra etapa. Assim, um formato novo quebra a interpretação e não impede o arquivo de entrar.</p>
+<h2 id="de-novo">O mesmo arquivo outra vez</h2>
+<p>Quem manda arquivos também erra, corrige e reenvia. São três situações, e o caderno distingue duas delas:</p>
+<figure class="fig quadros" aria-label="O que fazer quando um arquivo aparece de novo">
+<div class="palco">
+<div><p class="raia">1. Mesmo nome, mesmo conteúdo</p>
+<div class="fluxo"><div class="caixa"><b>2025-07-18.csv</b>digital a1f3</div><div class="caixa verde" data-passo="compara"><b>Caderno</b>já tem a1f3</div></div>
+
+<p>Alguém copiou a pasta de novo. Nada a fazer.</p></div>
+<div><p class="raia">2. Mesmo nome, conteúdo diferente</p>
+<div class="fluxo"><div class="caixa ambar"><b>2025-07-18.csv</b>digital 9c20</div><div class="caixa" data-passo="compara"><b>Caderno</b>tinha a1f3</div></div>
+
+<p>É uma correção. Troque as linhas desse arquivo e anote que houve troca.</p></div>
+<div><p class="raia">3. Outro nome, mesmas entregas</p>
+<div class="fluxo"><div class="caixa ambar"><b>correcao.csv</b>digital 77e4</div><div class="caixa" data-passo="compara"><b>Caderno</b>nome nunca visto</div></div>
+
+<p>O caderno diz que é novo, e as notas entram em dobro. Só o conteúdo revela.</p></div>
+</div>
+<figcaption>O terceiro caso precisa de uma chave do negócio. No frete, ela é o número da nota.</figcaption>
+</figure>
+
+<p>Para o terceiro, confira a chave depois de carregar. Nos 52 arquivos do frete, são 591&nbsp;linhas e 591 notas diferentes: cada nota aparece uma vez. Isso permite uma regra: se uma nota surgir em dois arquivos, pare e pergunte. Pode ser uma correção com outro nome ou uma segunda entrega de verdade, e nenhum programa adivinha qual das duas.</p>
+<p>As ferramentas prontas têm o mesmo caderno, com regras próprias que vale conhecer. No Snowflake, o comando de carga guarda por 64&nbsp;dias quais arquivos já entraram, e o Snowpipe, por 14. Passado o prazo, um arquivo reenviado pode entrar de novo. Os dois controles também não conversam por completo: o comando manual recarrega o que o Snowpipe já trouxe. No Auto Loader, da Databricks, o controle fica junto do ponto de retomada da carga, e a documentação alerta para arquivos sobrescritos, que podem ser lidos duas vezes.</p>
+<h2 id="metade">O arquivo que ainda não terminou</h2>
+<p>Copiar um arquivo grande leva minutos. Se a carga passar no meio, ela lê a primeira parte, grava, anota no caderno e segue feliz. As defesas dependem de quanto você manda no outro lado:</p>
+<ul>
+<li><strong>Renomear no fim.</strong> Quem envia usa <code>vendas.csv.parcial</code> e troca o nome quando acaba. A carga só olha <code>.csv</code>. Numa pasta comum, a troca de nome é instantânea.</li>
+<li><strong>Um arquivo que diz "pronto".</strong> Quando a entrega tem várias partes, a última é um arquivo vazio, em geral <code>_SUCCESS</code>. A carga espera por ele. O livro de Konieczny chama isso de <em>Readiness Marker</em>.</li>
+<li><strong>Esperar parar de crescer.</strong> Sem combinado nenhum, olhe o tamanho duas vezes, com um minuto entre elas. Se mudou, deixe para a próxima.</li>
+</ul>
+<p>No <a href="../../armazenamento/arquivo-bloco-e-objeto/">armazenamento de objetos</a>, um arquivo só aparece quando termina de subir, e o primeiro problema desaparece. O segundo continua: uma entrega de dez arquivos pode ter sete quando você olhar.</p>
+<h3>Saber que chegou</h3>
+<p>Há quem olhe a pasta de hora em hora e quem prefira ser avisado. Os serviços de nuvem avisam quando um objeto é criado. A documentação da AWS diz o que esperar desse aviso: ele é entregue ao menos uma vez, às vezes duas, e sem garantia de ordem. São as mesmas ressalvas dos <a href="../../geracao/apis/#garantias">webhooks</a>, com a mesma resposta: o aviso acelera, e uma passada diária pela pasta pega o que ele perdeu.</p>
+<p>Olhar a pasta tem um limite também. Listar 50 arquivos não custa nada. Listar cinco milhões leva minutos e é cobrado. Por isso se organiza por data, <code>frete/2025/07/</code>, e a rotina olha só os últimos meses.</p>
+<h3>Compactados, grandes e cortados</h3>
+<p>Um arquivo <code>.gz</code> economiza rede e traz uma vantagem escondida: se chegar cortado, não abre até o fim, e a leitura dá erro. Um CSV cortado na linha 4.000 é um CSV válido de 4.000&nbsp;linhas. Quando puder escolher, peça compactado, ou peça que a última linha traga a contagem.</p>
+<p>Arquivo grande não precisa caber na memória. O programa da aula lê tudo de uma vez, o que serve para alguns megabytes. Para vários gigabytes, leia linha por linha, calculando a impressão digital no mesmo passo, e grave em blocos dentro da mesma transação.</p>
+<p>O contrário, milhares de arquivos minúsculos, também cansa: cada um custa uma abertura e uma linha no caderno. Junte-os por hora ou por dia depois de guardar os originais. O limite de tamanho que faz diferença na leitura está em <a href="../../desempenho-e-custo/#arquivos-pequenos">Arquivos pequenos</a>.</p>
+<h3>A ordem importa?</h3>
+<p>Se cada arquivo traz entregas novas, tanto faz a ordem. Se traz a <strong>situação</strong> de um cadastro, importa muito: carregar o de segunda depois do de terça devolve o cliente ao endereço antigo. Processe em ordem de data do conteúdo, do mais antigo para o mais novo, e grave essa data em cada linha. Assim, uma linha mais velha nunca substitui uma mais nova, mesmo que chegue depois.</p>
+<p>A data do conteúdo raramente é a do arquivo. Um relatório gerado na segunda pode descrever a sexta. Procure-a dentro do arquivo ou no nome combinado com quem envia, e só em último caso use a hora da chegada.</p>
+<h2 id="original">Guardar o original</h2>
+<p>O arquivo recebido é a prova do que chegou. Guarde-o como veio, antes de abrir, num lugar em que ninguém edita. As vantagens aparecem com o tempo:</p>
+<ul>
+<li><strong>Refazer.</strong> Se em outubro você descobrir que o programa lia a data errada desde janeiro, conserta e reprocessa. Sem os originais, teria de pedir 40 arquivos a quem talvez não os tenha.</li>
+<li><strong>Provar.</strong> "Vocês mandaram 14&nbsp;linhas" encerra uma discussão.</li>
+<li><strong>Mudar de ideia.</strong> Uma coluna ignorada hoje pode ser útil amanhã.</li>
+</ul>
+<p>Os 52 arquivos do ano somam 24&nbsp;KB. Mesmo entregas mil vezes maiores custam centavos por mês. O que pesa é outra coisa: se houver nome, endereço ou telefone, o original guarda dado pessoal, e precisa de prazo para apagar e de pouca gente com acesso. O assunto está em <a href="../../privacidade/#retencao-e-descarte">Retenção e descarte</a>.</p>
+<p>Organize em três lugares, e cada um responde a uma pergunta:</p>
+<div class="tw"><table>
+<tr><th>Pasta</th><th>O que tem</th><th>Quem mexe</th></tr>
+<tr><td><code>recebidos/</code></td><td>O que chegou, à espera</td><td>Quem envia grava, a carga lê</td></tr>
+<tr><td><code>originais/<wbr>2025/<wbr>07/</code></td><td>Cópia intocada, com a data</td><td>Só a carga grava, uma vez</td></tr>
+<tr><td><code>recusados/</code></td><td>O que não passou na conferência</td><td>Uma pessoa olha</td></tr>
+</table></div>
+<p>A pasta de recusados é a que dá valor às outras duas, e precisa de um dono com nome. Um arquivo que falha não pode travar os seguintes nem sumir. Ele vai para lá com o motivo escrito ao lado, e o aviso leva o nome de quem deve olhar.</p>
+<div class="nota"><b>Uma pasta em que todos gravam vira depósito em um mês.</b> Dê a cada parceiro a sua, com permissão de gravar só nela. Além da ordem, evita que um leia a tabela de preços do outro. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o frete da sexta-feira</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora fictícia dos exemplos, a transportadora manda por e-mail um CSV por semana. Quem o recebe é Tânia, da logística. O objetivo é o custo de entrega por cidade, e o <a href="../../../aurora/#frete">formato mudou duas vezes em 2025</a>.</p>
+<p>O primeiro passo não é código: tirar o arquivo do e-mail de uma pessoa. A transportadora passa a gravar numa pasta só dela, e Tânia continua recebendo uma cópia, se quiser. Se a transportadora não topar, uma regra no correio salva o anexo na pasta.</p>
+<p>O desenho da carga tem quatro passos:</p>
+<ol>
+<li>Toda manhã, às 6h, ela olha a pasta. Quase sempre não há nada, e ela termina em um segundo.</li>
+<li>O que houver é copiado para <code>originais/</code>, com a data do nome.</li>
+<li>As linhas entram como texto, com o caderno.</li>
+<li>A interpretação lê o texto, reconhece o cabeçalho e converte. Se ele for desconhecido, só esse arquivo espera, e o painel mostra até que data o frete está completo.</li>
+</ol>
+<p>E a semana sem arquivo? Os 52 arquivos têm sempre sete dias entre um e outro. A regra é avisar Tânia na segunda, se a sexta não chegou. Ela liga para a transportadora. É o alerta mais útil da carga, porque a falta não provoca erro em lugar nenhum.</p>
+<p>O que foi deixado de fora: não há aviso automático de chegada nem fila. Um arquivo por semana não os justifica, e olhar a pasta todo dia custa menos que manter qualquer dos dois. O preço é um atraso de até um dia, para um número usado uma vez por mês.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um caderno com nome e impressão digital diz o que é novo, o que é repetido e o que foi corrigido.</li>
+<li>Grave o caderno e os dados na mesma transação, trocando as linhas arquivo por arquivo.</li>
+<li>Guarde em cada linha o arquivo e a posição de onde ela veio.</li>
+<li>Arquivo pela metade se evita com renomear no fim, marcador de pronto ou espera.</li>
+<li>Copie o original antes de abrir. Ele permite refazer e provar.</li>
+<li>Avise quando o arquivo esperado não vier. Nenhum erro mostra isso.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A carga considera novo todo arquivo com data de modificação posterior à última execução. Um parceiro copia para a pasta, na terça, um arquivo criado no domingo. A última execução foi na segunda. O que ocorre?</legend>
+<label><input type="radio" name="e1"><span>O arquivo é carregado duas vezes.</span><small>Ele não é carregado nem uma.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O arquivo é ignorado, sem erro.</span><small>Muitas cópias preservam a data original. Domingo é anterior a segunda, então ele parece velho.</small></label>
+<label><input type="radio" name="e1"><span>A carga falha por data inválida.</span><small>A data é válida, só é antiga.</small></label>
+<label><input type="radio" name="e1"><span>O arquivo é carregado com a data da terça.</span><small>Dependeria de a cópia trocar a data, o que nem sempre acontece.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Por que gravar o caderno de controle na mesma transação que os dados?</legend>
+<label><input type="radio" name="e2"><span>Para a carga terminar mais rápido.</span><small>A velocidade muda pouco. O motivo é outro.</small></label>
+<label><input type="radio" name="e2"><span>Para o caderno ocupar menos espaço.</span><small>O tamanho é igual nos dois casos.</small></label>
+<label><input type="radio" name="e2"><span>Para permitir duas cargas ao mesmo tempo.</span><small>Isso pede outra proteção, como uma trava por arquivo.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Para que uma queda não deixe dados gravados sem registro, nem registro sem dados.</span><small>Em transações separadas, sempre sobra um instante em que só um dos dois entrou.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O arquivo <code>2025-07-18.csv</code> chega de novo, com o mesmo nome, o mesmo tamanho e a impressão digital diferente. O que a carga deve fazer?</legend>
+<label><input type="radio" name="e3"><span>Ignorar, porque nome e tamanho são iguais.</span><small>Trocar um valor por outro com a mesma quantidade de dígitos mantém o tamanho.</small></label>
+<label><input type="radio" name="e3"><span>Somar as linhas às que já existem.</span><small>Todas as entregas da semana ficariam em dobro.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Trocar as linhas daquele arquivo pelas novas e registrar a troca.</span><small>É uma correção. O registro permite explicar por que o total mudou.</small></label>
+<label><input type="radio" name="e3"><span>Mandar para a pasta de recusados.</span><small>Seria prudente se correções fossem proibidas no acordo. No caso comum, elas são bem-vindas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma entrega diária tem dez arquivos. A carga começou com sete na pasta, e o total do dia ficou baixo. Qual combinado resolve?</legend>
+<label><input type="radio" name="e4"><span>Mandar arquivos menores.</span><small>Continuariam sendo dez, com a mesma chance de estarem incompletos.</small></label>
+<label><input type="radio" name="e4"><span>Rodar a carga uma hora mais tarde.</span><small>Ajuda até o dia em que o envio atrasar uma hora e dez.</small></label>
+<label><input type="radio" name="e4"><span>Conferir a impressão digital de cada um.</span><small>Os sete estavam perfeitos. O problema são os três que faltam.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Um último arquivo que diz que a entrega terminou, com a quantidade esperada.</span><small>A carga espera por ele e confere os dez antes de começar.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A correção que diminui.</strong> Com o código da aula, carregue os 52 arquivos. Depois simule uma correção: grave de novo <code>frete/2025-07-18.csv</code> sem a última linha e rode outra vez. Quantas linhas devem restar no total? O que aconteceria se o programa só inserisse, sem apagar antes?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Restam 590. A impressão digital muda, o programa apaga as linhas daquele arquivo e grava as que vieram, uma a menos.</p>
+<p>Sem o <code>DELETE</code>, há dois finais possíveis. Com a chave <code>(arquivo, n)</code>, a inserção falha na linha 1, porque ela já existe. Quem troca a inserção por "insira ou atualize" passa do erro para o silêncio: as linhas de 1 em diante são atualizadas, e a última, que não veio, continua lá. O total fica em 591, com uma entrega que a transportadora cancelou.</p>
+<p>É o mesmo ponto cego das exclusões na carga incremental. A troca do conjunto inteiro, aqui o arquivo, resolve sem precisar descobrir o que saiu.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Encontre o buraco.</strong> Escreva um trecho que receba os nomes dos arquivos e diga quais sextas-feiras faltam entre o primeiro e o último. Teste apagando dois nomes da lista.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from datetime import date, timedelta
+from pathlib import Path
+
+pasta = Path("frete").glob("*.csv")
+nomes = {a.stem for a in pasta}
+nomes -= {"2025-03-07", "2025-08-15"}
+
+dia = date.fromisoformat(min(nomes))
+fim = date.fromisoformat(max(nomes))
+faltam = []
+while dia &lt;= fim:
+    if dia.isoformat() not in nomes:
+        faltam.append(dia.isoformat())
+    dia += timedelta(days=7)
+print(faltam)
+<span class="c"># ['2025-03-07', '2025-08-15']</span></pre>
+
+<p>O programa monta a lista do que <strong>deveria</strong> existir e compara. Só assim se enxerga uma falta. Ele tem um limite: se faltar o arquivo mais recente, <code>max(nomes)</code> recua junto, e nada aparece. Para a carga de verdade, o fim deve ser a última sexta do calendário.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se um parceiro reenviasse hoje o mês passado inteiro, os seus números dobrariam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: sim, em duas das cinco cargas. As duas usam a data de modificação e inserem sem apagar. Testar isso com uma cópia da pasta leva uma hora.</p></details></li>
+<li>Você conseguiria refazer a carga de janeiro com os arquivos originais?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: não, porque a pasta de entrada é limpa todo mês. Copiar antes de limpar resolve daqui em diante.</p></details></li>
+<li>Que arquivo, se não chegasse, só seria notado no fechamento?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o de tarifas do cartão. A soma do mês fica menor e parece boa notícia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Bartosz Konieczny, <a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch02.html"><em>Data Engineering Design Patterns</em></a> (O'Reilly, 2025), capítulo 2, com os padrões <em>Readiness Marker</em> e <em>External Trigger</em>.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch07.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 7, sobre exportação e carga por arquivos.</li>
+<li><span class="tp">Documentação</span>Snowflake, <a href="https://docs.snowflake.com/en/user-guide/data-load-considerations-load">carga de dados</a>, com os prazos do registro de arquivos, e <a href="https://docs.snowflake.com/en/user-guide/data-load-snowpipe-intro">Snowpipe</a>.</li>
+<li><span class="tp">Documentação</span>Databricks, <a href="https://docs.databricks.com/aws/en/ingestion/cloud-object-storage/auto-loader/">Auto Loader</a>, a descoberta de arquivos como serviço.</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/EventNotifications.html">avisos de eventos do S3</a>, sobre entrega repetida e fora de ordem.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O código e as contagens usam os 52 arquivos de frete da Aurora (região Serra, 2025) e foram executados por este site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ingestão</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

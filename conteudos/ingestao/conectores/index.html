@@ -1,0 +1,259 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conectores prontos ou código próprio</title>
+<meta name="description" content="O que uma ferramenta de ingestão faz por você, o que ela deixa por sua conta, como se paga por ela e como decidir, origem por origem, entre usar um conector e escrever o próprio código.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-faz">O que um conector faz</a></li>
+    <li><a href="#jeitos">Quatro jeitos</a></li>
+    <li><a href="#preco">Como se paga</a></li>
+    <li><a href="#codigo">A conta do código</a></li>
+    <li><a href="#junto">O que vem junto</a></li>
+    <li><a href="#decidir">Um roteiro</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Ingestão · comprar, usar ou escrever</div>
+<h1>Conectores prontos ou código próprio</h1>
+<p class="lead">Trazer pedidos de uma loja virtual leva uma tarde de programação. Manter isso funcionando por três anos, com limite de uso, senha que vence e versão que muda, leva muitas tardes. Um conector pronto cobra para cuidar dessa parte. Esta aula ajuda a decidir quando vale pagar, quando vale escrever e quando a resposta é uma mistura.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-faz">O que um conector faz</h2>
+<p>Um <strong>conector</strong> é um programa pronto que sabe ler uma origem específica ou gravar num destino específico. Uma ferramenta de ingestão junta centenas deles, com agendamento, senhas e um painel. Você escolhe a origem, informa o acesso, marca as tabelas e define o horário.</p>
+<p>Por baixo, ele faz o que as outras aulas deste tema ensinam:</p>
+<ul>
+<li>percorre <a href="../extracao-de-apis/">páginas e limites</a>;</li>
+<li>lembra <a href="../completa-e-incremental/">onde parou</a> e traz só o que mudou;</li>
+<li>cria a tabela no destino e acompanha <a href="../mudanca-de-esquema/">mudanças de esquema</a>;</li>
+<li>tenta de novo quando falha e avisa quando desiste.</li>
+</ul>
+<p>O valor está menos no código do primeiro dia e mais nas manutenções. Quando a plataforma de anúncios desliga uma versão da API, o fabricante corrige uma vez para todos os clientes. No seu script, essa tarde é sua, em geral na semana errada.</p>
+<h3>O que continua com você</h3>
+<p>O conector copia. Ele não sabe que a nota cancelada precisa sair da soma, que o pedido de teste não conta ou que o fuso da loja é outro. Também não descobre que a origem mudou o significado de um campo. Alguém ainda precisa conferir se o total bate, combinar regras com quem cuida do sistema e arrumar o dado depois. Quem compra esperando se livrar disso se decepciona no primeiro fechamento.</p>
+<h2 id="jeitos">Quatro jeitos de resolver</h2>
+<p>Entre "comprar tudo" e "escrever tudo" há um meio do caminho que cresceu muito nos últimos anos:</p>
+<div class="tw"><table>
+<tr><th>Jeito</th><th>Exemplos</th><th>Você cuida de</th></tr>
+<tr><td><strong>Serviço contratado</strong></td><td>Fivetran, Airbyte Cloud, serviços da própria nuvem</td><td>Acesso, conta no fim do mês</td></tr>
+<tr><td><strong>Ferramenta aberta, na sua máquina</strong></td><td>Airbyte, Debezium, Meltano</td><td>Servidor, atualizações, falhas</td></tr>
+<tr><td><strong>Biblioteca dentro do seu código</strong></td><td>dlt</td><td>O programa e onde ele roda</td></tr>
+<tr><td><strong>Código próprio</strong></td><td>Python, SQL</td><td>Tudo</td></tr>
+</table></div>
+<p><strong>Serviço contratado</strong> é o caminho mais curto e o que menos se ajusta. Se a origem não está no catálogo, ou se falta um campo, você espera o fabricante.</p>
+<p><strong>Ferramenta aberta</strong> não cobra licença para uso interno, e isso costuma ser confundido com sair de graça. Alguém precisa instalar, atualizar e acordar quando ela para. Os conectores também variam: os das origens populares são bem cuidados, e os da comunidade às vezes foram escritos por uma pessoa que já mudou de emprego.</p>
+<p><strong>Biblioteca</strong> é a opção que muita gente não conhece. O dlt, por exemplo, é um pacote de Python. Você descreve a API, e ele cuida das páginas, da marca de onde parou, da criação da tabela e da junção pela chave. O programa continua seu, no seu repositório, com os seus testes. Serve bem a quem já programa e não quer reescrever a parte chata.</p>
+<p><strong>Código próprio</strong> compensa nos extremos: quando é tão simples que qualquer ferramenta seria exagero, ou tão particular que nenhuma atende.</p>
+<h2 id="preco">Como se paga</h2>
+<p>O preço de lista diz pouco. O que importa é <strong>o que faz a conta crescer</strong>.</p>
+<p>Nos serviços por volume, a unidade costuma ser a linha. A Fivetran cobra por <strong>linhas ativas no mês</strong> (<em>monthly active rows</em>): cada chave diferente que foi criada ou alterada conta uma vez, mesmo que mude 30 vezes. Pela documentação atual, linhas relidas sem mudança não contam. Outros cobram por gigabyte movido, por hora de processamento ou por quantidade de conectores.</p>
+<p>Suponha três tabelas de uma empresa média:</p>
+<div class="tw"><table>
+<tr><th>Tabela</th><th>Linhas no total</th><th>Mudam por mês</th><th>Peso na conta</th></tr>
+<tr><td><strong>Clientes</strong></td><td>5&nbsp;mil</td><td>300</td><td>Quase nada</td></tr>
+<tr><td><strong>Itens de nota</strong></td><td>1,7&nbsp;milhão</td><td>145&nbsp;mil</td><td>Moderado</td></tr>
+<tr><td><strong>Leituras de sensores</strong></td><td>10&nbsp;milhões</td><td>860&nbsp;mil</td><td>Domina</td></tr>
+</table></div>
+<p>A tabela que domina a conta é a que tem menos valor por linha. É comum descobrir isso no segundo mês. Três perguntas evitam o susto:</p>
+<ol>
+<li>Qual tabela mais cresce, e ela precisa mesmo passar por aqui?</li>
+<li>Uma atualização em massa na origem, como corrigir o cadastro inteiro, conta como mudança de todas as linhas?</li>
+<li>Quanto custaria com o triplo do volume?</li>
+</ol>
+<p>Um sistema que marca todas as linhas como alteradas toda noite, sem mudar nada, engana o conector que confia na data. Teste por duas semanas com o dado de verdade antes de assinar. A maioria dos fabricantes oferece esse período.</p>
+<h3>O preço de sair</h3>
+<p>Trocar de ferramenta custa em três lugares. O nome e o formato das tabelas criadas por ela aparecem em todas as suas consultas. O histórico foi acumulado com as regras dela. E as senhas estão lá dentro. A primeira parte dá para reduzir no primeiro dia: ponha uma camada de views com os seus nomes entre as tabelas do conector e os relatórios. Quando a ferramenta mudar, só as views mudam. A ideia é a mesma da aula de <a href="../../arquitetura/acoplamento/">Acoplamento</a>.</p>
+<h2 id="codigo">A conta do código próprio</h2>
+<p>O erro mais comum é comparar a mensalidade com as horas do primeiro dia. Suponha a hora em R$&nbsp;120, por três anos:</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Script</th><th>Conector</th></tr>
+<tr><td><strong>Para montar</strong></td><td>60&nbsp;horas</td><td>12&nbsp;horas</td></tr>
+<tr><td><strong>Por mês</strong></td><td>3&nbsp;horas</td><td>1&nbsp;hora</td></tr>
+<tr><td><strong>Horas em 36 meses</strong></td><td>168</td><td>48</td></tr>
+<tr><td><strong>Horas em reais</strong></td><td>20.160</td><td>5.760</td></tr>
+<tr><td><strong>Empata com assinatura de</strong></td><td>não se aplica</td><td>R$&nbsp;400 por mês</td></tr>
+</table></div>
+<p>Na montagem, a diferença é de 48&nbsp;horas. Na manutenção, de 72. Quem olha só a primeira linha subestima o script em mais da metade. A aula de <a href="../../arquitetura/escolha-de-tecnologias/">Escolha de tecnologias</a> desenvolve essa conta e mostra como ela vira conforme a hora de manutenção.</p>
+<p>E há o que não cabe na tabela. O script conhecido por uma pessoa só é um risco que aparece nas férias dela. O conector que ninguém sabe configurar também.</p>
+<h3>O mínimo de um código que dura</h3>
+<p>Quem escolhe escrever precisa incluir na conta o que o conector traria de fábrica. Este é o mínimo para um script não virar um problema em seis meses:</p>
+<ul>
+<li>rodar duas vezes sem duplicar;</li>
+<li>guardar onde parou e a resposta original;</li>
+<li>esperar e tentar de novo quando a falha é passageira;</li>
+<li>ler a senha de fora do código;</li>
+<li>avisar alguém quando falha <strong>e</strong> quando não traz nada;</li>
+<li>ter um teste com um exemplo de resposta guardado.</li>
+</ul>
+<p>As 60&nbsp;horas da tabela incluem isso. O script de uma tarde não inclui, e a diferença entre os dois é paga aos poucos, em geral de manhã cedo.</p>
+<h2 id="junto">O que vem junto com o pronto</h2>
+<p>O conector também tem defeitos próprios, que não aparecem na demonstração:</p>
+<p><strong>Tabelas demais.</strong> Um CRM popular tem centenas de objetos, e a opção "copiar tudo" é o padrão tentador. Cada tabela é cobrada, ocupa lugar na busca e pode ter dado pessoal. Comece pelas que respondem a uma pergunta que alguém fez.</p>
+<p><strong>O formato dele.</strong> Um pedido com itens dentro vira duas ou três tabelas, ligadas por chaves que o conector inventou. Funciona, e as suas consultas passam a depender dessas chaves.</p>
+<p><strong>Recargas inesperadas.</strong> Quando a chave ou a coluna de marca some da origem, o Airbyte pausa a conexão até alguém olhar. É a decisão prudente, e significa que o dado para de chegar. Em outras situações, a saída é recopiar a tabela inteira, o que leva horas numa tabela grande. Descubra no teste em que casos a sua ferramenta faz cada coisa.</p>
+<p><strong>Pouca visão do meio.</strong> Quando o total não bate, você tem o dado na origem, o dado no destino e um registro de execução. Se a ferramenta não guarda a resposta original, a investigação termina num chamado ao suporte. Pergunte antes se dá para ver a resposta bruta. E o teste de duas semanas deve incluir uma falha provocada: tire a permissão por uma hora e veja o que ela conta.</p>
+<h2 id="decidir">Um roteiro para decidir</h2>
+<p>A decisão é por origem, e não por empresa. Passe cada uma por estas perguntas, na ordem:</p>
+<figure class="fig quadros" aria-label="Quatro perguntas, da mais barata para a mais cara">
+<div class="palco">
+<div><p class="raia">1. A origem é comum?</p>
+<div class="fluxo"><div class="caixa"><b>Origem</b>CRM, anúncios, loja</div><div class="caixa verde" data-passo="sim"><b>Conector</b>alguém já fez</div></div>
+
+<p>Se milhares de empresas usam, o conector existe, foi testado e é mantido. Comece por ele.</p></div>
+<div><p class="raia">2. É um banco ou um arquivo simples?</p>
+<div class="fluxo"><div class="caixa"><b>Origem</b>tabela, CSV</div><div class="caixa verde" data-passo="sim"><b>Código</b>poucas linhas</div></div>
+
+<p>Uma consulta e uma gravação. Ferramenta e script dão quase o mesmo trabalho.</p></div>
+<div><p class="raia">3. A API é particular ou estranha?</p>
+<div class="fluxo"><div class="caixa"><b>Origem</b>sistema da casa</div><div class="caixa verde" data-passo="sim"><b>Biblioteca</b>você descreve</div></div>
+
+<p>Não há conector, e o trabalho repetido já está resolvido na biblioteca.</p></div>
+<div><p class="raia">4. Tem volume enorme ou regra incomum?</p>
+<div class="fluxo"><div class="caixa"><b>Origem</b>bilhões de linhas</div><div class="caixa ambar" data-passo="sim"><b>Projeto</b>com time próprio</div></div>
+
+<p>Aqui o código próprio se paga, desde que haja quem cuide dele.</p></div>
+</div>
+<figcaption>A maioria das empresas para na primeira ou na segunda pergunta.</figcaption>
+</figure>
+
+<p>Depois confira o conector escolhido com cinco testes que cabem numa tarde. Ele traz exclusões, ou só marca? O que faz com uma coluna nova? Dá para recarregar só um mês? A falha avisa quem? O dado passa por servidores do fabricante, e em que país?</p>
+<p>O último é decisivo quando há dados pessoais. Um serviço contratado que lê o seu CRM é alguém que trata dado pessoal em seu nome, e a LGPD pede contrato para isso. O tema tem uma aula própria, em <a href="../../privacidade/#lgpd">LGPD</a>.</p>
+<h3>Misturar é normal</h3>
+<p>É comum terminar com um serviço para as cinco origens comuns, uma biblioteca para as duas particulares e um SQL para o banco da casa. O que não pode variar é o entorno: os três gravam no mesmo lugar, com a mesma convenção de nomes, e avisam no mesmo canal. Sem isso, cada carga vira um mundo, e alguém precisa decorar três jeitos de descobrir se rodou.</p>
+<div class="nota"><b>Não construa uma plataforma de ingestão.</b> Escreva a terceira carga copiando a segunda, e só então extraia o que se repetiu. Quem começa pelo arcabouço genérico passa seis meses refazendo, com um usuário, o que já existe de graça. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: SQL e Python, com uma saída</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora fictícia dos exemplos, e a sua equipe de dados é uma pessoa. A primeira impressão é que ela deveria comprar tudo pronto. Origem por origem, o quadro muda:</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Tipo</th><th>Caminho</th></tr>
+<tr><td><strong>ERP</strong></td><td>Banco SQL Server na rede interna</td><td>SQL, toda noite</td></tr>
+<tr><td><strong>Loja online</strong></td><td>API simples, feita pela agência</td><td>Python, 60&nbsp;linhas</td></tr>
+<tr><td><strong>Planilha de devoluções</strong></td><td>Arquivo com datas em três formatos</td><td>Python, com quarentena</td></tr>
+<tr><td><strong>Frete</strong></td><td>CSV com formato que muda</td><td>Python, com lista de cabeçalhos</td></tr>
+<tr><td><strong>CRM</strong></td><td>Relatório semanal agendado</td><td>Python, quatro colunas</td></tr>
+<tr><td><strong>Sensores</strong></td><td>API do fornecedor</td><td>Python, a cada dez minutos</td></tr>
+</table></div>
+<p>Nenhuma das seis é uma origem popular em que o conector brilharia. As duas mais trabalhosas, a planilha e o frete, dão trabalho por causa do <strong>conteúdo</strong>, e isso nenhum conector resolve. O banco do ERP qualquer ferramenta lê, e uma consulta também.</p>
+<p>A decisão é escrever as seis, começando pelo ERP, com um arquivo comum para o que se repete: gravar o original, anotar no caderno, avisar. O custo foi aceito por escrito: o conhecimento fica numa pessoa. A contrapartida é o repositório <code>aurora-dados</code>, com instruções para recomeçar cada carga, escritas para que Nelson, do ERP, consiga segui-las sozinho.</p>
+<p>O que faria mudar de ideia também está escrito. Se os consertos passarem de seis horas por mês durante três meses, ou se a empresa contratar três ferramentas populares, como as de anúncios e de atendimento, a comparação é refeita. Se Bruna, do marketing, pedir os dados de anúncios, essa origem entra por um conector, e as outras seis continuam como estão.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um conector cuida de páginas, limites, marca e mudanças de versão. O significado do dado continua com você.</li>
+<li>Entre comprar e escrever existem as ferramentas abertas e as bibliotecas.</li>
+<li>Descubra o que faz a conta crescer e teste com o seu dado antes de assinar.</li>
+<li>Compare anos de manutenção, e não a primeira semana.</li>
+<li>Decida por origem: as comuns pedem conector, as simples pedem poucas linhas.</li>
+<li>Ponha os seus nomes entre o conector e os relatórios, para poder trocar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma empresa precisa dos dados de três plataformas de anúncios conhecidas. A equipe tem duas pessoas e nenhuma experiência com essas APIs. Qual o melhor começo?</legend>
+<label><input type="radio" name="e1"><span>Escrever as três integrações, para não depender de ninguém.</span><small>São três APIs que mudam de versão todo ano, e duas pessoas.</small></label>
+<label><input type="radio" name="e1"><span>Instalar uma ferramenta aberta em servidor próprio.</span><small>É viável, e acrescenta um servidor para duas pessoas cuidarem antes do primeiro número.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Testar um serviço contratado por duas semanas, com os dados reais.</span><small>As origens são populares, e o teste mostra a conta antes do contrato.</small></label>
+<label><input type="radio" name="e1"><span>Baixar os relatórios à mão toda semana.</span><small>Serve para descobrir quais colunas importam. Como rotina, falha nas primeiras férias.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A conta de um serviço que cobra por linhas alteradas triplicou num mês sem dados novos. Qual é a causa mais provável?</legend>
+<label><input type="radio" name="e2"><span>O serviço releu tabelas sem mudança.</span><small>No modelo por linhas ativas, reler o que não mudou normalmente não conta.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A origem corrigiu um campo de toda uma tabela grande.</span><small>Cada linha alterada conta. Uma atualização em massa equivale a uma tabela nova.</small></label>
+<label><input type="radio" name="e2"><span>Os relatórios foram consultados mais vezes.</span><small>A leitura do destino é cobrada pelo banco de destino, e não pela ingestão.</small></label>
+<label><input type="radio" name="e2"><span>As falhas aumentaram.</span><small>Novas tentativas da mesma linha contam a mesma chave.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destas tarefas continua sua depois de contratar um conector?</legend>
+<label><input type="radio" name="e3"><span>Percorrer as páginas da API.</span><small>É o trabalho básico dele.</small></label>
+<label><input type="radio" name="e3"><span>Tentar de novo quando a rede falha.</span><small>Também é dele, com espera crescente.</small></label>
+<label><input type="radio" name="e3"><span>Criar a coluna nova no destino.</span><small>A maioria cria, conforme a configuração.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Conferir se o total de vendas bate com o da origem.</span><small>Só você sabe qual número é o certo e qual regra se aplica.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um time quer evitar que a troca futura de ferramenta quebre 80 relatórios. O que fazer agora?</legend>
+<label><input type="radio" name="e4"><span>Escolher a ferramenta mais usada do mercado.</span><small>Reduz a chance de troca. Se ela ocorrer, os 80 relatórios quebram igual.</small></label>
+<label><input type="radio" name="e4"><span>Copiar as tabelas do conector para uma planilha.</span><small>Perde tipos, volume e histórico.</small></label>
+<label><input type="radio" name="e4"><span>Assinar por três anos.</span><small>Só adia, e pode sair mais caro.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Criar views com nomes próprios e apontar os relatórios para elas.</span><small>Na troca, muda-se o que há dentro das views, e os relatórios nem percebem.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quando o conector vence?</strong> Use a conta da aula: script com 60&nbsp;horas para montar, conector com 12&nbsp;horas para montar e 1 por mês, hora a R$&nbsp;120, três anos. O conector custa R$&nbsp;700 por mês. A partir de quantas horas mensais de manutenção do script ele compensa?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">conector: 48 h x 120     =  5.760
+          700 x 36       = 25.200
+          total          = 30.960
+
+script:   60 h x 120     =  7.200
+          sobra          = 23.760
+          23.760 / 120   =    198 h
+          198 / 36 meses =  5,5 h/mês</pre>
+
+<p>Acima de cinco horas e meia por mês, o conector sai mais barato. Uma API estável fica abaixo disso com folga. Uma que muda de versão e trava toda semana passa fácil.</p>
+<p>O número mais incerto da conta é justamente esse. Se já existe um script parecido, some o que ele consumiu nos últimos seis meses, olhando o histórico do repositório. É melhor que qualquer estimativa.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Compare sem se apaixonar.</strong> Monte uma tabela de decisão para trazer dados de um sistema de atendimento ao cliente popular, que guarda nome, e-mail e o texto das conversas. Considere os quatro jeitos da aula. Quais dois critérios pesam mais aqui?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Jeito</th><th>Prazo</th><th>Dado pessoal</th><th>Manutenção</th></tr>
+<tr><td><strong>Serviço contratado</strong></td><td>Dias</td><td>Passa por mais uma empresa</td><td>Baixa</td></tr>
+<tr><td><strong>Ferramenta aberta</strong></td><td>Semanas</td><td>Fica em casa</td><td>Média</td></tr>
+<tr><td><strong>Biblioteca</strong></td><td>Uma semana</td><td>Fica em casa, e dá para cortar campos</td><td>Média</td></tr>
+<tr><td><strong>Código próprio</strong></td><td>Semanas</td><td>Fica em casa, e dá para cortar campos</td><td>Alta</td></tr>
+</table></div>
+<p>Os critérios que pesam são o <strong>dado pessoal</strong> e <strong>quais campos são mesmo necessários</strong>. Se a pergunta é "quantos atendimentos por assunto", o texto das conversas não precisa sair do sistema de origem.</p>
+<p>Um conector que permita desmarcar colunas atende bem. Se ele só copiar tudo, a biblioteca vence, porque você escolhe o que pedir. Em qualquer caso, a melhor proteção é não trazer a conversa.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas horas por mês a sua equipe gasta consertando cargas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: ninguém sabia. Depois de anotar por seis semanas, eram onze, e oito vinham da mesma origem.</p></details></li>
+<li>Que ferramenta paga traz tabelas que ninguém consulta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: das 60 tabelas do CRM, os relatórios usam nove. Desmarcar as outras cortou a conta e diminuiu a exposição de dados pessoais.</p></details></li>
+<li>Se o fabricante do seu conector fechasse em 60&nbsp;dias, o que quebraria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: todas as consultas que usam os nomes de coluna dele. As views com nomes próprios levariam uma semana para fazer com calma, e um mês na correria.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch07.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 7. Os autores recomendam conector pronto sempre que existir, e guardar o esforço para o que diferencia a empresa.</li>
+<li><span class="tp">Livro</span>James Densmore, <a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/"><em>Data Pipelines Pocket Reference</em></a> (O'Reilly, 2021), fim do capítulo 5, com as alternativas abertas e comerciais.</li>
+<li><span class="tp">Documentação</span>Fivetran, <a href="https://fivetran.com/docs/core-concepts/usage-based-pricing">Usage-Based Pricing</a>, a definição de linha ativa pelo próprio fabricante.</li>
+<li><span class="tp">Documentação</span>Airbyte, <a href="https://docs.airbyte.com/platform/using-airbyte/core-concepts/sync-modes/incremental-append">Incremental Append</a>, para ver os limites de um conector descritos por quem o faz.</li>
+<li><span class="tp">Documentação</span>dlt, <a href="https://dlthub.com/docs/general-usage/incremental-loading">Incremental loading</a>, sobre carga incremental com biblioteca.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas usam uma empresa hipotética e estão marcadas como tal. Modelos de cobrança conferidos em dezembro de 2026. Confira os preços antes de decidir.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Ingestão</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
