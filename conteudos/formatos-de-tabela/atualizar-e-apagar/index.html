@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atualizar e apagar linhas</title>
+<meta name="description" content="Mudar uma linha dentro de um arquivo que não se altera, reescrevendo o arquivo inteiro ou anotando a mudança ao lado, com medições do custo de cada um e do que falta para apagar de verdade.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#imutavel">O arquivo que não se altera</a></li>
+    <li><a href="#reescrever">Reescrever</a></li>
+    <li><a href="#anotar">Anotar</a></li>
+    <li><a href="#compactar">A junção periódica</a></li>
+    <li><a href="#apagar-de-verdade">Apagar de verdade</a></li>
+    <li><a href="#escolher">Como escolher</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Formatos de tabela · reescrever ou anotar</div>
+<h1>Atualizar e apagar linhas</h1>
+<p class="lead">Apagar uma linha de uma tabela de 10&nbsp;milhões parece trabalho pequeno. No nosso teste, com os dados em 20 arquivos Parquet, apagar 100&nbsp;linhas espalhadas obrigou a gravar de novo os 20: 80&nbsp;MB para tirar 100&nbsp;linhas. Existe outro jeito, que gravou pouco mais de 1&nbsp;KB e passou a conta para quem lê. Esta aula é sobre escolher quem paga.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="imutavel">O arquivo que não se altera</h2>
+<p>Num banco transacional, atualizar uma linha é ir até a página dela no disco e trocar o conteúdo. Um arquivo Parquet não permite isso, por dois motivos. O dado está comprimido em blocos, por coluna, e mudar um valor muda o tamanho de tudo o que vem depois. E o armazenamento de objetos, onde esses arquivos costumam morar, só grava objetos inteiros.</p>
+<p>Resta escolher entre dois caminhos, que têm nomes em inglês usados em toda a documentação:</p>
+<ul>
+<li><strong>Reescrever ao gravar</strong> (<em>copy-on-write</em>): copia-se o arquivo inteiro com a linha mudada, e a cópia passa a valer no lugar dele.</li>
+<li><strong>Juntar ao ler</strong> (<em>merge-on-read</em>): grava-se uma anotação pequena, "ignore a linha 4.017 deste arquivo", e cada leitura aplica as anotações.</li>
+</ul>
+<figure class="fig" aria-label="Os dois jeitos de apagar uma linha de um arquivo">
+<div class="leque" style="--n:2"><div class="caixa"><b>Apagar a linha 4.017</b>do arquivo A</div><div class="caixa verde"><b>Reescrever</b>grava A2 sem a linha e troca A por A2</div><div class="caixa ambar"><b>Anotar</b>mantém A e grava um aviso ao lado</div></div>
+<figcaption>No primeiro, a gravação é cara e a leitura não muda. No segundo, é o contrário.</figcaption>
+</figure>
+
+<p>Em ambos, a mudança só vale quando o <a href="../tabela-sobre-arquivos/">registro da tabela</a> é trocado. Quem lê nunca encontra uma alteração pela metade.</p>
+<p>Atualizar é apagar e acrescentar. A linha velha some por um dos dois jeitos, e a nova entra num arquivo novo. Por isso o resto da aula fala mais de apagar.</p>
+<h2 id="reescrever">Reescrever: a conta é do arquivo, não da linha</h2>
+<p>O custo de reescrever depende de quantos <strong>arquivos</strong> foram tocados. A quantidade de linhas quase não importa. Isso produz resultados que surpreendem:</p>
+<div class="tw"><table>
+<tr><th>O que se apaga</th><th>Linhas</th><th>Arquivos tocados</th><th>Regravado</th></tr>
+<tr><td><strong>Uma linha</strong></td><td>1</td><td>1 de 20</td><td>4,1&nbsp;MB</td></tr>
+<tr><td><strong>100&nbsp;linhas espalhadas</strong></td><td>100</td><td>20 de 20</td><td>80,4&nbsp;MB</td></tr>
+<tr><td><strong>Um cliente</strong></td><td>1.978</td><td>20 de 20</td><td>80,4&nbsp;MB</td></tr>
+</table></div>
+<p>Apagar 100&nbsp;linhas e apagar 1.978 custou o mesmo. Nos dois casos, todo arquivo tinha pelo menos uma linha atingida, e os 20 foram refeitos.</p>
+<p>A relação entre o que se mudou e o que se gravou é a <a href="../../../glossario/#amplificacao-de-escrita">amplificação de escrita</a>. Aqui, a mudança de um cliente atingiu 0,02% das linhas e regravou 100% da tabela.</p>
+<p>A distribuição das linhas decide. Se a tabela estivesse ordenada por cliente, as 1.978&nbsp;linhas dele estariam em um ou dois arquivos. Com as notas da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos, vimos o mesmo efeito em escala menor. Tirar 38 notas canceladas refez 10 dos 12 arquivos mensais, porque os cancelamentos estavam em dez meses.</p>
+<p>Correções que seguem a organização dos arquivos são baratas. Trocar um dia inteiro numa tabela separada por dia mexe só naquele dia. É por isso que a troca de um período, mostrada em <a href="../../ingestao/completa-e-incremental/">Carga completa e incremental</a>, combina tão bem com esses formatos.</p>
+<h3>O que some no meio do caminho</h3>
+<p>O custo da reescrita não fica só na gravação. Cada arquivo refeito cria uma versão nova da tabela, e a antiga continua ocupando espaço até a limpeza. Se a tabela de 80&nbsp;MB for refeita todo dia por causa de algumas linhas, em uma semana ela ocupa mais de 500&nbsp;MB.</p>
+<p>E há a disputa. Enquanto um programa refaz um arquivo, outro pode querer mudar uma linha diferente do mesmo arquivo. As linhas não se chocam, mas o arquivo sim, e um dos dois terá de refazer o trabalho. Quanto maior o arquivo, maior a chance.</p>
+<h2 id="anotar">Anotar: a conta chega na leitura</h2>
+<p>Repetimos as mesmas exclusões gravando só a lista de posições a ignorar:</p>
+<div class="tw"><table>
+<tr><th>O que se apaga</th><th>Reescrever</th><th>Anotar</th></tr>
+<tr><td><strong>Uma linha</strong></td><td>4,1&nbsp;MB</td><td>395 bytes</td></tr>
+<tr><td><strong>100&nbsp;linhas espalhadas</strong></td><td>80,4&nbsp;MB</td><td>1,2&nbsp;KB</td></tr>
+<tr><td><strong>Um cliente</strong></td><td>80,4&nbsp;MB</td><td>10,3&nbsp;KB</td></tr>
+</table></div>
+<p>A diferença é enorme, e o trabalho não sumiu. Ele foi adiado. Toda leitura, a partir de agora, precisa abrir a anotação e descontar as linhas. Medimos a soma de uma coluna nos 10&nbsp;milhões de linhas, com quantidades crescentes de exclusões anotadas:</p>
+<dl class="barras"><dt>Sem anotações</dt><dd style="--p:0.120">14&nbsp;ms</dd><dt>100 anotadas</dt><dd style="--p:0.205">24&nbsp;ms</dd><dt>100&nbsp;mil anotadas</dt><dd style="--p:0.462">54&nbsp;ms</dd><dt>1&nbsp;milhão anotadas</dt><dd style="--p:1.000">117&nbsp;ms</dd></dl>
+
+<p>Com um décimo da tabela anotado, a consulta demorou oito vezes mais. Quem fez a exclusão já foi embora. Quem paga é o painel aberto 200 vezes por dia.</p>
+<p>Os números são de uma máquina só, com um método simples de descontar. Um motor preparado para isso faz melhor. A direção é a mesma em todos: anotação acumulada deixa a leitura mais lenta.</p>
+<h3>Os três tipos de anotação</h3>
+<p>A forma do aviso mudou com o tempo, e os nomes aparecem nas configurações:</p>
+<ul>
+<li><strong>Por posição.</strong> Um arquivo com pares "arquivo, número da linha". Foi o primeiro jeito do Iceberg, na versão 2 da especificação.</li>
+<li><strong>Por mapa</strong> (<em>deletion vector</em>). Um mapa compacto por arquivo de dados, com um sinal ligado para cada linha apagada. O Delta usa esse, e o Iceberg o adotou na versão 3, no lugar do anterior. Cada arquivo de dados tem no máximo um mapa, então a leitura não precisa juntar vários.</li>
+<li><strong>Por igualdade.</strong> Em vez da posição, uma condição: "ignore toda linha com <code>id = 5</code>". Quem grava nem precisa procurar onde a linha está, e por isso agrada a quem grava em fluxo contínuo. Em troca, a leitura tem de comparar linha por linha.</li>
+</ul>
+<p>O terceiro é o mais barato para gravar e o mais caro para ler. Uma tabela alimentada em fluxo com exclusões por igualdade, sem limpeza, fica mais lenta a cada dia.</p>
+<h2 id="compactar">A junção que põe tudo em ordem</h2>
+<p>As anotações não precisam ficar para sempre. De tempos em tempos, uma tarefa lê os arquivos com suas anotações e grava arquivos limpos. É a <strong>compactação</strong>. A tabela volta a ser rápida, e a reescrita que foi adiada acontece, agora de uma vez.</p>
+<figure class="fig quadros" aria-label="O ciclo de uma tabela que anota">
+<div class="palco">
+<div><p class="raia">1. De manhã</p>
+<div class="fluxo"><div class="caixa verde"><b>Arquivos</b>limpos</div></div>
+
+<p>A leitura abre só os dados.</p></div>
+<div><p class="raia">2. Ao longo do dia</p>
+<div class="fluxo"><div class="caixa"><b>Arquivos</b>os mesmos</div><div class="caixa ambar"><b>Anotações</b>crescendo</div></div>
+
+<p>Cada mudança grava pouco. Cada leitura desconta um pouco mais.</p></div>
+<div><p class="raia">3. À noite</p>
+<div class="fluxo"><div class="caixa"><b>Arquivos e anotações</b>juntados</div><div class="caixa verde" data-passo="grava"><b>Arquivos novos</b>limpos</div></div>
+
+<p>A compactação paga a reescrita uma vez, por todas as mudanças do dia.</p></div>
+</div>
+<figcaption>Cem mudanças no mesmo arquivo custam uma reescrita, em vez de cem.</figcaption>
+</figure>
+
+<p>O ganho está no agrupamento. Se um arquivo recebe cem alterações por dia, reescrever a cada uma dá cem cópias. Anotar e juntar à noite dá uma. Se ele recebe uma alteração por semana, anotar só complicou.</p>
+<p>Quando compactar? Um bom sinal é a proporção de linhas anotadas. No nosso teste, 1% das linhas (100&nbsp;mil em 10&nbsp;milhões) já quadruplicou o tempo. Muitas equipes juntam por horário, toda noite, porque é simples de vigiar. Outras juntam quando a proporção passa de um limite, o que evita trabalho nas tabelas quietas.</p>
+<p>Compacte primeiro as partições recentes, onde as mudanças se concentram. Um mês de dois anos atrás quase nunca tem anotação, e refazê-lo não melhora nada.</p>
+<p>Lembra bastante a árvore LSM, descrita em <a href="../../internos-de-bancos/lsm/">LSM</a>: gravar rápido, em pedaços, e arrumar depois. A tarefa de arrumar está em <a href="../manutencao/">Manutenção de tabelas</a>.</p>
+<h2 id="apagar-de-verdade">Apagar de verdade</h2>
+<p>Uma pessoa pede que seus dados sejam apagados, um direito previsto na LGPD. Você roda <code>DELETE</code>, a consulta não a encontra mais, e o caso parece encerrado.</p>
+<p>Não está. Depois do comando, os dados dela ainda existem em até três lugares:</p>
+<ol>
+<li><strong>No arquivo original, com uma anotação ao lado.</strong> Se a tabela anota, o nome e o CPF continuam gravados. Qualquer programa que abra o Parquet direto os lê.</li>
+<li><strong>Nos arquivos das versões antigas.</strong> Se a tabela reescreve, a cópia nova está limpa, mas a velha fica guardada pelo prazo da <a href="../versoes-da-tabela/">volta no tempo</a>.</li>
+<li><strong>Nas cópias.</strong> Backups, tabelas derivadas e o arquivo que alguém baixou.</li>
+</ol>
+<figure class="fig" aria-label="O que falta fazer depois do comando de apagar">
+<div class="fluxo em-pe"><div class="caixa"><b>DELETE</b>some das consultas</div><div class="caixa ambar" data-passo="força"><b>Reescrita</b>tira a linha dos arquivos atuais</div><div class="caixa ambar" data-passo="espera o prazo"><b>Limpeza</b>apaga as versões antigas</div><div class="caixa verde"><b>Apagado</b>desta tabela</div></div>
+<figcaption>No Delta com mapas de exclusão, a reescrita se pede com REORG e a limpeza com VACUUM.</figcaption>
+</figure>
+
+<p>Só depois da limpeza a linha deixa de existir naquela tabela. Com o prazo padrão de 7&nbsp;dias do Delta, um pedido atendido hoje se completa em pouco mais de uma semana, se a limpeza estiver mesmo rodando. Vale responder à pessoa com esse prazo, e registrar a data em que terminou. O processo inteiro, com as cópias, é assunto de <a href="../../privacidade/#pedidos-de-exclusao">Pedidos de exclusão</a>.</p>
+<h2 id="escolher">Como escolher</h2>
+<p>A pergunta que organiza a escolha é: <strong>quantas leituras acontecem entre duas alterações?</strong></p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Caminho</th><th>Por quê</th></tr>
+<tr><td><strong>Carga noturna, painel o dia todo</strong></td><td>Reescrever</td><td>Uma gravação paga por centenas de leituras</td></tr>
+<tr><td><strong>Alterações a cada minuto</strong></td><td>Anotar e juntar à noite</td><td>Reescrever a cada minuto não daria tempo</td></tr>
+<tr><td><strong>Mudança de um período inteiro</strong></td><td>Reescrever, por troca</td><td>Só toca nos arquivos do período</td></tr>
+<tr><td><strong>Poucas linhas, muito espalhadas</strong></td><td>Anotar</td><td>Evita refazer a tabela por quase nada</td></tr>
+</table></div>
+<p>Os padrões ajudam a começar. O Iceberg vem configurado para reescrever em exclusões, atualizações e junções, com uma opção separada para cada uma. O Hudi pede a escolha na criação da tabela, com o tipo <em>Copy-on-Write</em> ou <em>Merge-on-Read</em>. No Delta, os mapas de exclusão são uma propriedade da tabela, e alguns ambientes, como o Databricks, podem ligá-la por conta própria. Veja como está a sua antes de tirar conclusões de um teste.</p>
+<p>Antes de anotar, confira quem mais lê a tabela. Uma ferramenta antiga pode não entender os mapas. O comportamento correto dela é recusar a leitura. O perigoso é a que lê os Parquet direto, ignora o registro e traz de volta as linhas apagadas.</p>
+<div class="nota"><b>Na dúvida, comece reescrevendo.</b> É o caminho com menos peças: não há anotações para acumular nem compactação para esquecer. Troque quando a gravação não couber no tempo disponível. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: trocar o período</h2>
+<p>Três coisas mudam no passado da Aurora. Notas são canceladas até três dias depois da emissão. Devoluções chegam em até sete dias. E, de vez em quando, um <a href="../../../aurora/#faturamento">faturamento</a> é corrigido depois de o financeiro conferir.</p>
+<p>O volume da empresa inteira é de 40&nbsp;mil notas por mês, com cerca de 145&nbsp;mil itens. Suponha que os itens fossem para uma tabela Delta, separados por mês. Um mês pesaria poucos megabytes.</p>
+<p>Vale anotar em vez de reescrever? As mudanças vêm uma vez por noite, na carga, e o painel é consultado o dia inteiro. São os dois sinais de que reescrever é melhor. Além disso, as alterações se concentram nos últimos 30&nbsp;dias, que ocupam um ou dois arquivos.</p>
+<p>A decisão é nem usar <code>MERGE</code> por linha para as notas. A carga troca os últimos 30&nbsp;dias por inteiro:</p>
+<pre class="trace"><span class="k">DELETE</span> <span class="k">FROM</span> notas
+<span class="k">WHERE</span> emitida_em &gt;= '2026-02-10';
+
+<span class="k">INSERT</span> <span class="k">INTO</span> notas
+<span class="k">SELECT</span> * <span class="k">FROM</span> notas_da_carga;</pre>
+
+<p>Em um banco, as duas linhas ficam na mesma transação. Em Delta, há um modo de gravação que faz a troca numa publicação só, com a condição do período. O resultado é igual mesmo que a carga rode duas vezes, e não é preciso descobrir o que mudou.</p>
+<p>O preço dessa simplicidade é o que ficou para trás. Uma nota cancelada depois de 40&nbsp;dias não seria corrigida por essa carga. É por isso que a Aurora faz uma carga completa por mês, no segundo domingo, e compara as somas. A decisão muda se alguém precisar ver o cancelamento no mesmo minuto. Hoje ninguém pediu.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um arquivo Parquet não se altera no meio. Ou se reescreve inteiro, ou se anota a mudança ao lado.</li>
+<li>Reescrever custa pelos arquivos tocados. Cem linhas espalhadas podem refazer a tabela toda.</li>
+<li>Anotar grava quase nada e deixa cada leitura mais lenta até a compactação.</li>
+<li>Muitas leituras por alteração pedem reescrita. Muitas alterações por leitura pedem anotação.</li>
+<li><code>DELETE</code> tira a linha das consultas. Para tirá-la do disco faltam a reescrita e a limpeza das versões.</li>
+<li>Quando dá, troque um período inteiro: é barato e pode ser repetido.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela tem 500 arquivos. Uma atualização muda 500&nbsp;linhas, uma em cada arquivo, e a tabela reescreve ao gravar. Quanto é regravado?</legend>
+<label><input type="radio" name="e1"><span>500&nbsp;linhas.</span><small>Não se grava uma linha isolada dentro de um arquivo existente.</small></label>
+<label><input type="radio" name="e1"><span>Um arquivo novo com as 500&nbsp;linhas.</span><small>Isso cobre as linhas novas, mas as antigas continuariam nos 500 arquivos.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os 500 arquivos, ou seja, a tabela toda.</span><small>O custo segue os arquivos tocados. Se as 500&nbsp;linhas estivessem juntas, talvez fosse um só.</small></label>
+<label><input type="radio" name="e1"><span>Nada, só o registro muda.</span><small>O registro muda no fim, depois que os arquivos novos existem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela recebe alterações a cada minuto e usa anotações. Um mês depois, as consultas estão cinco vezes mais lentas. Qual é a causa mais provável?</legend>
+<label><input type="radio" name="e2"><span>A tabela cresceu cinco vezes.</span><small>Em um mês é pouco provável, e o crescimento seria fácil de ver na contagem de linhas.</small></label>
+<label><input type="radio" name="e2"><span>As versões antigas são lidas em toda consulta.</span><small>Elas ocupam espaço, mas não entram na leitura da versão atual.</small></label>
+<label><input type="radio" name="e2"><span>O formato Parquet não aceita tantas alterações.</span><small>O arquivo nem é alterado.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>As anotações se acumularam, e a compactação não está rodando.</span><small>Cada leitura desconta todas elas. É o primeiro lugar para olhar numa tabela desse tipo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Você apagou os dados de uma pessoa com <code>DELETE</code> numa tabela Delta com mapas de exclusão. Quem ainda consegue lê-los?</legend>
+<label><input type="radio" name="e3"><span>Ninguém, porque a transação foi concluída.</span><small>A transação garante o que as consultas veem. O arquivo continua com o conteúdo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Quem abrir o arquivo Parquet direto ou consultar uma versão antiga.</span><small>Faltam a reescrita dos arquivos e a limpeza depois do prazo.</small></label>
+<label><input type="radio" name="e3"><span>Só quem tiver um backup.</span><small>Backups também, mas os arquivos da própria tabela ainda têm os dados.</small></label>
+<label><input type="radio" name="e3"><span>Qualquer consulta, até a compactação.</span><small>As consultas pela tabela já respeitam o mapa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um painel é consultado mil vezes por dia, e a tabela muda uma vez, de madrugada. Qual caminho combina?</legend>
+<label><input type="radio" name="e4"><span>Anotar, porque a gravação é mais rápida.</span><small>Economiza alguns minutos às 3h e atrasa mil leituras.</small></label>
+<label><input type="radio" name="e4"><span>Anotar por igualdade, porque é o mais barato de gravar.</span><small>É também o mais caro de ler.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Reescrever, porque uma gravação serve a mil leituras.</span><small>O custo aparece uma vez, num horário em que ninguém espera.</small></label>
+<label><input type="radio" name="e4"><span>Tanto faz, porque o resultado é o mesmo.</span><small>O resultado é igual, e o tempo e o custo não são.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça os dois caminhos.</strong> Com DuckDB e um arquivo Parquet de 2&nbsp;milhões de linhas, compare o tamanho gravado ao apagar um cliente reescrevendo o arquivo e ao anotar as posições. Precisa de <code>pip install duckdb</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import os
+import duckdb
+
+b = duckdb.connect()
+b.execute("SELECT setseed(0.5)")
+b.execute("""
+  COPY (
+    SELECT i AS item,
+      (random() * 5000)::INT
+        AS cliente,
+      round(random() * 900, 2)
+        AS valor
+    FROM range(2000000) t(i)
+  ) TO 'itens.parquet'""")
+
+b.execute("""
+  COPY (
+    SELECT * FROM 'itens.parquet'
+    WHERE cliente &lt;&gt; 77
+  ) TO 'limpo.parquet'""")
+
+b.execute("""
+  COPY (
+    SELECT file_row_number AS pos
+    FROM read_parquet(
+      'itens.parquet',
+      file_row_number = true)
+    WHERE cliente = 77
+  ) TO 'fora.parquet'""")
+
+a = os.path.getsize("limpo.parquet")
+f = os.path.getsize("fora.parquet")
+print("reescrever é maior",
+      a // f &gt; 1000)
+
+s1 = b.execute("""
+  SELECT count(*)
+  FROM 'limpo.parquet'""").fetchone()
+s2 = b.execute("""
+  SELECT count(*)
+  FROM read_parquet('itens.parquet',
+       file_row_number = true) i
+  ANTI JOIN 'fora.parquet' f
+    ON i.file_row_number = f.pos
+  """).fetchone()
+print("mesma resposta", s1 == s2)</pre>
+
+<p>O arquivo reescrito é mais de mil vezes maior que a anotação, para apagar umas 400&nbsp;linhas, e as duas leituras contam o mesmo número. A segunda precisa de um <code>ANTI JOIN</code> em toda consulta, para sempre, ou até alguém juntar os dois.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escolha para três tabelas.</strong> Para cada uma, diga se reescreveria ou anotaria: (a) saldo de estoque, alterado a cada venda e consultado por um painel de hora em hora; (b) cadastro de clientes, 114&nbsp;linhas, trocado toda noite; (c) histórico de cinco anos de vendas, em que se corrige um valor antigo por mês.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a) Anotar</strong>, com compactação várias vezes ao dia, se precisar mesmo ser uma tabela sobre arquivos. São muitas alterações para cada leitura. Vale perguntar antes se o saldo não deveria ficar no banco transacional, com uma cópia de hora em hora para o painel. Provavelmente é a melhor resposta.</p>
+<p><strong>(b) Reescrever.</strong> São 114&nbsp;linhas num arquivo minúsculo. Qualquer sofisticação custa mais que a troca inteira.</p>
+<p><strong>(c) Reescrever</strong>, se as vendas estiverem separadas por mês. A correção toca um arquivo de 60. Se não estiverem separadas, uma única linha ainda toca um arquivo só. A frequência é tão baixa que anotar só deixaria uma pendência para a leitura descontar o mês inteiro.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas linhas mudam, por dia, na sua maior tabela, e em quantos arquivos ou partições elas caem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: 2&nbsp;mil linhas em 90&nbsp;dias de partições. Descobrimos que a carga refazia três meses por causa de 40&nbsp;linhas.</p></details></li>
+<li>Se alguém pedisse hoje para ser apagado, em quantos lugares o nome dele ficaria depois do <code>DELETE</code>?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: em quatro. A versão antiga da tabela, a camada bruta, uma planilha exportada e o ambiente de testes.</p></details></li>
+<li>Alguma ferramenta sua lê os arquivos direto, sem passar pela tabela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: um script antigo que abre <code>*.parquet</code>. Ele somaria linhas apagadas sem nenhum erro.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/spec/">Table Spec</a>, sobre exclusões por posição, por mapa e por igualdade. Os padrões de gravação foram conferidos no código da versão 1.12.0.</li>
+<li><span class="tp">Documentação</span>Apache Hudi, <a href="https://hudi.apache.org/docs/table_types/">Table &amp; Query Types</a>, com os dois tipos de tabela.</li>
+<li><span class="tp">Documentação</span>Databricks, <a href="https://docs.databricks.com/aws/en/ldp/gdpr">Delete records from Delta Lake tables</a>, sobre a sequência de apagar, reescrever e limpar.</li>
+<li><span class="tp">Artigo</span>Apache Iceberg, <a href="https://iceberg.apache.org/blog/flink-convert-equality-deletes-to-deletion-vectors/">Converting Equality Deletes to Deletion Vectors</a>, sobre o custo de ler exclusões por igualdade.</li>
+<li><span class="tp">Livro</span>Shiran, Hughes e Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024), parte 1, sobre gravação e desempenho.</li>
+<li><span class="tp">Pesquisa</span>Jain e outros, <a href="https://lhbench.cs.berkeley.edu/">LHBench</a> (CIDR, 2023). Num teste com o Hudi, juntar ao ler acelerou a gravação em 1,3 vez e deixou a consulta seguinte 3,2 vezes mais lenta. Alguns autores são da Databricks.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições são deste site, com 10&nbsp;milhões de linhas em Parquet e as notas da Aurora. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Formatos de tabela</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

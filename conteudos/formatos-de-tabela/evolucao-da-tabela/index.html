@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Evolução da tabela</title>
+<meta name="description" content="Como acrescentar, renomear e apagar colunas ou mudar as partições de uma tabela grande sem reescrever os arquivos, e quais mudanças ainda obrigam a refazer tudo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#registro">Mudar só o registro</a></li>
+    <li><a href="#numero">Colunas têm número</a></li>
+    <li><a href="#tipos">Mudar o tipo</a></li>
+    <li><a href="#particoes">Mudar as partições</a></li>
+    <li><a href="#limites">O que obriga a reescrever</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Formatos de tabela · mudar sem reescrever</div>
+<h1>Evolução da tabela</h1>
+<p class="lead">Uma tabela tem três anos e dois mil arquivos. Alguém decide que <code>valor</code> deveria se chamar <code>valor_bruto</code>. Refazer dois mil arquivos por causa de um nome seria absurdo, e deixar o nome errado para sempre também. Os formatos de tabela permitem uma terceira saída: mudar o registro e não tocar nos dados. Ela funciona para mais coisas do que parece, e não funciona para algumas que importam.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="registro">Mudar o registro, e não os arquivos</h2>
+<p>Numa pasta de arquivos Parquet, cada arquivo traz dentro de si a lista das suas colunas. Se em julho a coluna mudou de nome, há arquivos com <code>valor</code> e outros com <code>valor_bruto</code>, e cabe a quem lê descobrir que são a mesma.</p>
+<p>Um <a href="../tabela-sobre-arquivos/">formato de tabela</a> guarda o esquema também no registro, fora dos arquivos. O esquema do registro é o oficial. Na leitura, a ferramenta abre cada arquivo e traduz o que está nele para o formato oficial.</p>
+<figure class="fig" aria-label="O esquema do registro traduz arquivos gravados em épocas diferentes">
+<div class="leque junta" style="--n:2"><div class="caixa"><b>Arquivo de janeiro</b>nota_id, valor</div><div class="caixa"><b>Arquivo de agosto</b>nota_id, valor_bruto, canal</div><div class="caixa verde"><b>Esquema oficial</b>nota_id, valor_bruto, canal</div></div>
+<figcaption>Nenhum dos dois arquivos foi reescrito. Na consulta, as linhas de janeiro aparecem com <code>canal</code> vazio.</figcaption>
+</figure>
+
+<p>Isso transforma a mudança numa operação de instantes, qualquer que seja o tamanho da tabela. Na nossa tabela de teste, renomeamos uma coluna e criamos outra. O total continuou em R$&nbsp;2.352.264,87, e a coluna nova apareceu vazia nas 2.900&nbsp;linhas. A pasta de dados continuou com os mesmos sete arquivos. Só nasceram dois arquivos pequenos de metadados, um para cada mudança.</p>
+<p>Em SQL, a mudança tem a cara de um banco comum:</p>
+<pre class="trace"><span class="k">ALTER</span> <span class="k">TABLE</span> notas
+<span class="k">RENAME</span> <span class="k">COLUMN</span> valor <span class="k">TO</span> valor_bruto;
+
+<span class="k">ALTER</span> <span class="k">TABLE</span> notas
+<span class="k">ADD</span> <span class="k">COLUMN</span> canal STRING;</pre>
+
+<h2 id="numero">Colunas têm número</h2>
+<p>Traduzir nomes parece simples até alguém apagar uma coluna e criar outra com o mesmo nome. Imagine a coluna <code>desconto</code>, em reais, apagada em março. Em junho criam <code>desconto</code> de novo, agora em porcentagem.</p>
+<p>Se a tradução for <strong>pelo nome</strong>, os arquivos antigos têm uma coluna <code>desconto</code>, e a tabela também. A ferramenta junta as duas. O exemplo abaixo mostra o que sai ao ler dois Parquet desse jeito:</p>
+<pre class="trace">nota  desconto
+   1      10.0    &lt;- reais, de janeiro
+   2       5.0    &lt;- reais, de janeiro
+   3       0.1    &lt;- fração, de junho</pre>
+
+<p>O dado que tinha sido apagado voltou, misturado com outro que significa outra coisa. Não há erro nenhum.</p>
+<p>O Iceberg evita isso dando um <strong>número</strong> a cada coluna no momento em que ela é criada. O número não muda nunca e não se repete. A nossa tabela, depois das mudanças, ficou assim:</p>
+<pre class="trace">1: nota_id      long
+2: emitida_em   date
+3: situacao     string
+4: valor_bruto  double
+5: canal        string</pre>
+
+<p>Renomear troca o texto ao lado do 4. Os arquivos antigos também guardam o número 4, e a leitura casa um com o outro. Apagar uma coluna aposenta o número. A <code>desconto</code> de junho nasceria com outro, e a de janeiro ficaria esquecida nos arquivos antigos, sem reaparecer.</p>
+<p>O Delta nasceu casando pelo nome e ganhou depois um recurso parecido, o <strong>mapeamento de colunas</strong> (<em>column mapping</em>). Sem ele ligado, renomear ou apagar uma coluna exige reescrever a tabela. Ligá-lo é uma mudança de versão do protocolo: ferramentas antigas deixam de conseguir ler a tabela. Confira quem lê antes de ligar.</p>
+<div class="nota"><b>Conferir é barato.</b> Antes de confiar numa ferramenta, faça o teste numa tabela pequena: crie uma coluna, grave, apague, crie outra com o mesmo nome e leia. Se o valor antigo voltar, você sabe com o que está lidando.</div>
+
+<h3>A ordem das colunas</h3>
+<p>Com as colunas identificadas por número, a posição também deixa de importar para os dados. Dá para mover <code>canal</code> para o lado de <code>situacao</code> só no registro. É uma comodidade para quem olha a tabela. Quem copia o resultado por posição, com um <code>INSERT ... SELECT *</code>, sente a troca na hora: os valores caem na coluna vizinha e, se os tipos combinarem, sem erro. Escreva os nomes das colunas nas cargas.</p>
+<h2 id="tipos">Tipos: só o que cabe</h2>
+<p>Mudar o tipo sem reescrever só funciona quando todo valor antigo cabe no novo. A especificação do Iceberg lista os casos aceitos, e são poucos:</p>
+<div class="tw"><table>
+<tr><th>De</th><th>Para</th><th>Observação</th></tr>
+<tr><td><code>int</code></td><td><code>long</code></td><td>Inteiro para inteiro maior</td></tr>
+<tr><td><code>float</code></td><td><code>double</code></td><td>Mais precisão</td></tr>
+<tr><td><code>decimal(9,2)</code></td><td><code>decimal(12,<wbr>2)</code></td><td>Só aumenta a quantidade de dígitos</td></tr>
+<tr><td><code>date</code></td><td><code>timestamp</code></td><td>Só na versão 3 da especificação</td></tr>
+</table></div>
+<p>O Delta tem um recurso equivalente, o <em>type widening</em>, com alguns casos a mais. Um deles, de inteiro para decimal, não é aceito pelo Iceberg versão 2. Isso importa se a mesma tabela é oferecida aos dois.</p>
+<p>O que <strong>não</strong> está na lista ensina mais. De texto para número, não dá: o arquivo antigo pode conter <code>"n/d"</code>. De <code>decimal(9,2)</code> para <code>decimal(9,4)</code>, também não no Iceberg: os centavos antigos precisariam ser convertidos. De <code>double</code> para <code>decimal</code> seria arredondar, e arredondar é uma decisão.</p>
+<p>Nesses casos, o caminho é o mesmo de um banco, em três passos. Crie uma coluna nova do tipo certo. Preencha a partir da antiga, com a conversão escrita e testada. Quando ninguém mais usar a antiga, apague. A aula <a href="../../arquitetura/migracoes/">Migrações</a> trata dessa convivência, e <a href="../../sql/nulos-e-tipos/">Nulos e tipos</a>, das conversões.</p>
+<h2 id="particoes">Partições também mudam</h2>
+<p>Separar uma tabela em <a href="../../armazenamento/particoes-e-ordenacao/">partições</a> significa dividir os arquivos por um valor, como o mês. Em pastas comuns, a divisão está no caminho: <code>notas/mes=2025-07/</code>. Trocar de mês para dia obriga a mover e regravar tudo, e as consultas que filtravam por <code>mes</code> quebram.</p>
+<p>O Iceberg trata a divisão como mais um item do registro. Ela pode mudar, e cada arquivo lembra com qual regra foi gravado. Testamos com as notas da Aurora: o primeiro semestre dividido por ano e o segundo, por mês.</p>
+<figure class="fig quadros" aria-label="A mesma tabela com duas regras de divisão">
+<div class="palco">
+<div><p class="raia">1. Regra 1: por ano</p>
+<div class="fluxo"><div class="caixa"><b>Jan a jun</b>1 arquivo, 1.386 notas</div></div>
+
+<p>A tabela era pequena, e um arquivo bastava.</p></div>
+<div><p class="raia">2. A regra muda</p>
+<div class="fluxo"><div class="caixa"><b>Jan a jun</b>regra 1</div><div class="caixa verde"><b>Daqui em diante</b>regra 2, por mês</div></div>
+
+<p>Nada é movido. A regra nova vale para o que for gravado depois.</p></div>
+<div><p class="raia">3. Seis meses depois</p>
+<div class="fluxo"><div class="caixa"><b>Jan a jun</b>1 arquivo</div><div class="caixa verde"><b>Jul a dez</b>6 arquivos, um por mês</div></div>
+
+<p>As duas regras convivem na mesma tabela.</p></div>
+<div><p class="raia">4. Uma consulta de dezembro</p>
+<div class="fluxo"><div class="caixa"><b>Jan a jun</b>pulado</div><div class="caixa"><b>Jul a nov</b>pulados</div><div class="caixa verde" data-passo="abre"><b>Dezembro</b>1 arquivo</div></div>
+
+<p>A ferramenta aplica a cada parte a regra dela.</p></div>
+</div>
+<figcaption>O teste confirmou: a consulta de dezembro abriu um arquivo dos sete.</figcaption>
+</figure>
+
+<p>Consultar março também abre um arquivo só, mas é o do semestre inteiro, com 1.386 notas para achar 237. A regra nova não melhora o passado. Se as consultas antigas importam, reescreva aquela parte com a regra atual, numa noite tranquila. É opcional, e pode ser feito aos poucos.</p>
+<h3>A divisão escondida</h3>
+<p>Há outra vantagem nesse desenho. Em pastas comuns, quem consulta precisa saber que existe a coluna <code>mes</code> e filtrar por ela. Quem filtra só por <code>emitida_em</code> lê tudo sem saber.</p>
+<p>No Iceberg, a tabela sabe que a divisão é "o mês de <code>emitida_em</code>". Basta filtrar pela data:</p>
+<pre class="trace"><span class="k">SELECT</span> sum(valor_bruto)
+<span class="k">FROM</span> notas
+<span class="k">WHERE</span> emitida_em &gt;= <span class="k">DATE</span> '2025-12-01';</pre>
+
+<p>A ferramenta deduz sozinha quais meses interessam. O nome disso é <strong>particionamento oculto</strong> (<em>hidden partitioning</em>). Como nenhuma consulta cita a partição, trocá-la não quebra consulta nenhuma. É o que torna a mudança de regra viável na prática.</p>
+<p>Existe um cuidado. A dedução só funciona se o filtro estiver escrito sobre a própria coluna. Uma condição como <code>strftime(emitida_<wbr>em, '%Y-%m') = '2025-12'</code> esconde a data dentro de um texto, e muitos motores desistem de deduzir. O resultado sai certo e a tabela inteira é lida. Filtre por intervalo de datas.</p>
+<p>O Delta segue outro caminho para o mesmo incômodo. A partição clássica dele não muda sem reescrita. Em tabelas novas, a recomendação da Databricks é o <em>liquid clustering</em>, que agrupa as linhas por colunas escolhidas e permite trocar essas colunas depois.</p>
+<h2 id="limites">O que ainda obriga a reescrever</h2>
+<p>"Evolução sem reescrita" virou frase de propaganda, e convém saber onde ela para:</p>
+<ul>
+<li><strong>Preencher a coluna nova no passado.</strong> Ela nasce vazia. Se o valor pode ser calculado para as linhas antigas, alguém tem de calculá-lo e gravar.</li>
+<li><strong>Trocar para um tipo que não cabe.</strong> Texto para número, número para menos casas.</li>
+<li><strong>Melhorar a divisão ou a ordem do que já existe.</strong> A regra nova só vale dali em diante.</li>
+<li><strong>Mudar o significado.</strong> Se <code>valor</code> passa a ser sem imposto, nenhum registro resolve. É outra coluna, com outro nome.</li>
+</ul>
+<p>Este último merece destaque. A facilidade de mudar convida a mudar demais. Uma tabela lida por oito relatórios é um compromisso com oito leitores. O formato aceita o <code>RENAME</code> em um segundo, e os oito quebram no mesmo segundo. O registro protege os dados. As consultas escritas com o nome antigo, só uma conversa protege.</p>
+<p>Por isso, para tabelas compartilhadas, vale a mesma regra das origens, descrita em <a href="../../ingestao/mudanca-de-esquema/">Mudança de esquema</a>: publique as duas colunas por um tempo, avise e retire a antiga com data marcada. Outra saída é oferecer uma visão com os nomes estáveis e deixar a tabela mudar por baixo.</p>
+<h3>Deixar a tabela mudar sozinha</h3>
+<p>As bibliotecas também podem acrescentar colunas durante a gravação. No Delta, a opção se chama <code>mergeSchema</code>, ou <code>schema_mode="merge"</code> na biblioteca Python. Quando o dado traz uma coluna desconhecida, a tabela a cria.</p>
+<p>Sem a opção, o Delta recusa a gravação. No teste, uma carga com uma coluna diferente recebeu <code>SchemaMismatchError</code>, e nada foi gravado. Esse é um bom padrão. Ligue a evolução automática na camada bruta, onde o objetivo é não perder nada. Na camada que alimenta relatórios, deixe desligada. Um erro de digitação no nome de uma coluna criaria outra, quase igual, e as duas ficariam preenchidas pela metade.</p>
+<h2 id="aurora">Na Aurora: três mudanças em um ano</h2>
+<p>Os <a href="../../../aurora/#frete">arquivos de frete</a> da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos, mudaram duas vezes em 2025. Em julho, o valor trocou de nome e de formato. Em outubro, entrou o peso. Vamos passar cada mudança pela tabela de fretes, supondo que ela fosse Iceberg:</p>
+<div class="tw"><table>
+<tr><th>Mudança na origem</th><th>Na tabela</th><th>Reescreve?</th></tr>
+<tr><td><code>valor_frete</code> virou <code>vl_frete</code></td><td>Nada: a carga traduz para o nome da casa</td><td>Não</td></tr>
+<tr><td><code>peso_kg</code> apareceu</td><td><code>ADD COLUMN</code>, vazia nos meses anteriores</td><td>Não</td></tr>
+<tr><td><code>nota</code> virou <code>nf</code></td><td>Nada, pelo mesmo motivo</td><td>Não</td></tr>
+</table></div>
+<p>Só uma das três chegou à tabela. As outras pararam na carga, porque os nomes da tabela são escolha da Aurora, e não da transportadora. Uma tabela que muda de nome toda vez que a origem muda empurra o problema para todos os que a leem.</p>
+<p>Para os 445 fretes dos arquivos anteriores a outubro, a coluna do peso fica vazia. Tânia, da logística, precisa saber disso para não calcular o frete por quilo do ano inteiro. A decisão foi escrever na descrição da coluna: "informado a partir de 29/09/2025".</p>
+<p>E a divisão por partições? A tabela de fretes teria umas 600&nbsp;linhas por ano na região Serra. Não há o que dividir. Mesmo a de itens de nota da empresa inteira, com cerca de 1,7&nbsp;milhão de linhas por ano, caberia em poucos arquivos. A decisão é ordenar por data e não particionar. Se um dia o volume crescer cem vezes, o formato permite começar a dividir dali em diante, e essa é uma boa razão para não decidir agora.</p>
+<p>O que a Aurora usa hoje é uma tabela comum de banco, que aceita <code>ADD COLUMN</code> do mesmo jeito. O ganho do formato de tabela está no volume. Numa tabela que se refaz em dois minutos, reescrever não assusta ninguém.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O esquema oficial fica no registro. Na leitura, cada arquivo antigo é traduzido para ele.</li>
+<li>O Iceberg dá um número a cada coluna, e por isso renomear é seguro e uma coluna apagada não volta.</li>
+<li>No Delta, renomear e apagar sem reescrita dependem do mapeamento de colunas ligado.</li>
+<li>O tipo só muda sem reescrita quando todo valor antigo cabe no novo.</li>
+<li>No Iceberg, a regra de partição pode mudar, e vale só para o que for gravado depois.</li>
+<li>O formato aceita a mudança em um segundo. Os relatórios que usam o nome antigo precisam de aviso e prazo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Você acrescenta a coluna <code>canal</code> a uma tabela Iceberg com dois mil arquivos. O que acontece com os dados antigos?</legend>
+<label><input type="radio" name="e1"><span>Os dois mil arquivos são regravados com a coluna vazia.</span><small>É o que o formato evita.</small></label>
+<label><input type="radio" name="e1"><span>As consultas antigas falham até a coluna ser preenchida.</span><small>A coluna que falta no arquivo é lida como vazia.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Nada muda nos arquivos, e a coluna aparece vazia nas linhas antigas.</span><small>O registro ganhou um esquema novo, e a tradução acontece na leitura.</small></label>
+<label><input type="radio" name="e1"><span>As linhas antigas recebem o valor mais comum.</span><small>Nenhum formato inventa valores. Um padrão só existe se alguém o declarar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela casa colunas pelo nome. A coluna <code>status</code> foi apagada em janeiro e recriada em maio com outros códigos. O que uma consulta do ano inteiro devolve em <code>status</code>?</legend>
+<label><input type="radio" name="e2"><span>Vazio antes de maio.</span><small>Seria o certo, e é o que acontece quando a coluna tem número próprio.</small></label>
+<label><input type="radio" name="e2"><span>Um erro de coluna duplicada.</span><small>Cada arquivo tem uma só, e por isso nada acusa.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Os códigos antigos nas linhas até janeiro e os novos a partir de maio.</span><small>O nome é igual, então os arquivos velhos voltam a aparecer. Com número por coluna, isso não acontece.</small></label>
+<label><input type="radio" name="e2"><span>Só as linhas de maio em diante.</span><small>As outras linhas continuam na tabela.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destas mudanças o Iceberg faz sem reescrever arquivos?</legend>
+<label><input type="radio" name="e3"><span><code>string</code> para <code>int</code>, se todos os textos forem números.</span><small>O formato não tem como garantir isso para todos os arquivos.</small></label>
+<label><input type="radio" name="e3"><span><code>decimal(10,2)</code> para <code>decimal(10,4)</code>.</span><small>Muda as casas decimais, e os valores gravados precisariam ser convertidos.</small></label>
+<label><input type="radio" name="e3"><span><code>double</code> para <code>decimal(12,2)</code>.</span><small>Exige arredondar.</small></label>
+<label class="certa"><input type="radio" name="e3"><span><code>int</code> para <code>long</code>.</span><small>Todo inteiro cabe no inteiro maior. Na leitura, basta interpretar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma tabela Iceberg era dividida por mês e passou a ser dividida por dia. As consultas filtram por <code>emitida_em</code>. O que precisa mudar nelas?</legend>
+<label><input type="radio" name="e4"><span>Trocar o filtro para a coluna <code>dia</code>.</span><small>Não existe uma coluna de partição para citar.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Nada.</span><small>A tabela sabe como derivar a partição a partir da data. É a vantagem de a divisão ficar escondida.</small></label>
+<label><input type="radio" name="e4"><span>Acrescentar os dois filtros, mês e dia.</span><small>Seria preciso se a divisão estivesse no caminho das pastas.</small></label>
+<label><input type="radio" name="e4"><span>Refazer a tabela antes de consultar.</span><small>As duas regras convivem.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Mude uma tabela de verdade.</strong> Crie uma tabela Iceberg com as notas da Aurora divididas por ano, mude a divisão para mês no meio do caminho e veja quantos arquivos uma consulta de dezembro abre. Precisa de <code>pip install "pyiceberg[sql-sqlite,<wbr>pyarrow,<wbr>pyiceberg-core]"</code> e do <a href="../../../aurora/#banco">banco da Aurora</a>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+from datetime import date
+from pathlib import Path
+import pyarrow as pa
+from pyiceberg.catalog.sql import (
+    SqlCatalog)
+from pyiceberg.transforms import (
+    MonthTransform, YearTransform)
+
+b = sqlite3.connect("aurora.db")
+r = b.execute("""
+    SELECT nota_id, emitida_em, valor
+    FROM erp_notas_fiscais""")
+r = [(i, date.fromisoformat(d[:10]), v)
+     for i, d, v in r]
+
+def tabela(linhas):
+    i, d, v = zip(*linhas)
+    return pa.table({"nota_id": i,
+        "emitida_em": d, "valor": v})
+
+casa = Path("lago").resolve()
+casa.mkdir(exist_ok=True)
+cat = SqlCatalog("local",
+    uri=f"sqlite:///{casa}/cat.db",
+    warehouse=f"file://{casa}")
+cat.create_namespace("erp")
+t = cat.create_table("erp.notas",
+    schema=tabela(r).schema)
+
+with t.update_spec() as regra:
+    regra.add_field("emitida_em",
+        YearTransform(), "ano")
+meio = date(2025, 7, 1)
+t.append(tabela(
+    [x for x in r if x[1] &lt; meio]))
+
+with t.update_spec() as regra:
+    regra.remove_field("ano")
+    regra.add_field("emitida_em",
+        MonthTransform(), "mes")
+t.append(tabela(
+    [x for x in r if x[1] &gt;= meio]))
+
+def abertos(filtro="true"):
+    s = t.scan(row_filter=filtro)
+    return len(list(s.plan_files()))
+
+print(len(t.inspect.files()))
+print(abertos(
+    "emitida_em &gt;= '2025-12-01'"))
+
+with t.update_schema() as e:
+    e.rename_column(
+        "valor", "valor_bruto")
+print(t.schema())</pre>
+
+<p>Saem 7 arquivos ao todo e 1 aberto para dezembro. No esquema final, <code>valor_bruto</code> continua com o número 3, o mesmo que <code>valor</code> tinha.</p>
+<p>Olhe a pasta <code>lago/erp/notas/metadata</code>: há um <code>.metadata.json</code> para cada mudança, inclusive as que não gravaram dado nenhum. Cada um é uma versão do registro.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Planeje uma troca de tipo.</strong> A coluna <code>quantidade</code> é <code>int</code> e passará a aceitar frações, porque a empresa começou a vender por quilo. Dez relatórios usam a tabela. Escreva os passos.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Inteiro para decimal não está na lista de trocas livres do Iceberg versão 2, então é preciso uma coluna nova.</p>
+<ol>
+<li>Criar <code>quantidade_kg_un</code>, ou outro nome que diga a unidade, do tipo <code>decimal(12,3)</code>. Aproveite para criar <code>unidade</code>, porque 2 caixas e 2 quilos não podem ser somados.</li>
+<li>Mudar a carga para preencher as duas colunas. A antiga recebe o valor inteiro, enquanto só houver produtos por unidade.</li>
+<li>Preencher o passado: <code>UPDATE</code> com a conversão, um mês por vez, conferindo a soma de cada mês antes e depois. Isso reescreve arquivos.</li>
+<li>Avisar os dez relatórios, com data. Começar a venda por quilo só depois que os que somam quantidade tiverem mudado.</li>
+<li>Conferir quem ainda lê a coluna antiga, pelo histórico de consultas, e apagá-la.</li>
+</ol>
+<p>O passo que costuma ser esquecido é o da unidade. A mudança de tipo era o pedido, e o problema de verdade é que a soma deixou de fazer sentido.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que coluna da sua tabela principal tem um nome que engana? O que impede a troca?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: <code>dt_venda</code>, que guarda a data da nota. Impede a falta de uma lista de quem usa. Uma visão com o nome certo seria um começo.</p></details></li>
+<li>Se você renomeasse uma coluna agora, quem descobriria primeiro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: o financeiro, no dia 1º, ao abrir uma planilha ligada direto na tabela.</p></details></li>
+<li>A divisão da sua tabela ainda combina com as consultas de hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: ela é por dia de carga, porque era o mais fácil. Todo mundo filtra por data da venda e lê a tabela inteira.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/docs/latest/evolution/">Evolution</a> e <a href="https://iceberg.apache.org/docs/latest/partitioning/">Partitioning</a>, sobre colunas numeradas, troca de partição e particionamento oculto.</li>
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/spec/">Table Spec</a>, com a lista das trocas de tipo permitidas em cada versão.</li>
+<li><span class="tp">Documentação</span>Delta Lake, <a href="https://docs.delta.io/latest/delta-type-widening.html">Type widening</a>, e Databricks, <a href="https://docs.databricks.com/aws/en/data-engineering/schema-evolution">Schema evolution</a>, sobre mapeamento de colunas e evolução automática.</li>
+<li><span class="tp">Livro</span>Shiran, Hughes e Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/ch01.html"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024), capítulo 1, sobre o que motivou o desenho.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch07.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 7, sobre avisar quem usa o dado antes de mudar o esquema.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A evolução de colunas e de partições foi testada por este site numa tabela Iceberg com as notas da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Formatos de tabela</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

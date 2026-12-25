@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formatos de tabela</title>
+<meta name="description" content="Como arquivos soltos num data lake passam a se comportar como tabelas de um banco, o que se ganha, o que passa a ser trabalho seu e quando não vale a pena.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#problema">O problema que resolvem</a></li>
+    <li><a href="#camadas">Quem é quem</a></li>
+    <li><a href="#ganhos">O que se ganha</a></li>
+    <li><a href="#custos">O que passa a ser seu</a></li>
+    <li><a href="#precisa">Você precisa de um?</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#ordem">Por onde seguir</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Formatos de tabela · visão geral</div>
+<h1>Formatos de tabela</h1>
+<p class="lead">Guardar dados em arquivos custa pouco e serve a qualquer ferramenta. Guardar num banco dá segurança: a gravação entra inteira, dá para corrigir uma linha, ninguém lê pela metade. Durante muito tempo foi preciso escolher. Os formatos de tabela juntam os dois, com uma peça pequena entre os arquivos e quem os lê. Este tema mostra essa peça por dentro, e também o trabalho que ela dá.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="problema">O problema que eles resolvem</h2>
+<p>Imagine o faturamento de um ano numa pasta, com um arquivo por mês. Para ler, é ótimo. Agora corrija uma nota de março. Arquivos num armazenamento de objetos não se alteram no meio, então você grava um março novo e apaga o antigo. Quem somar o ano entre uma coisa e outra encontra dois marços, ou nenhum.</p>
+<p>Esse intervalo é a raiz de quase tudo. Dele saem os totais errados que ninguém reproduz, a regra de não consultar durante a carga e o medo de mexer no passado.</p>
+<p>A solução é um <strong>registro</strong> que lista os arquivos que valem agora. Grava-se o arquivo novo com calma e, no fim, troca-se o registro, de uma vez:</p>
+<figure class="fig" aria-label="A mudança acontece no registro, e não na pasta">
+<div class="fluxo em-pe"><div class="caixa"><b>Arquivos novos</b>gravados, ainda invisíveis</div><div class="caixa verde" data-passo="troca"><b>Registro</b>passa a apontar para eles</div><div class="caixa" data-passo="leem"><b>Leituras</b>antes veem o velho, depois veem o novo</div></div>
+<figcaption>Não existe um instante em que alguém veja a troca pela metade.</figcaption>
+</figure>
+
+<p>Tudo o que este tema ensina é consequência dessa ideia. O funcionamento do registro, com um programa de vinte linhas que o imita, está em <a href="tabela-sobre-arquivos/">Tabela sobre arquivos</a>. É a aula para começar.</p>
+<h2 id="camadas">Quem é quem</h2>
+<p>Os nomes desta área se misturam, em parte porque os fornecedores têm interesse em misturá-los. São cinco camadas, e cada uma responde a uma pergunta:</p>
+<div class="tw"><table>
+<tr><th>Camada</th><th>Pergunta</th><th>Exemplos</th></tr>
+<tr><td><strong>Armazenamento</strong></td><td>Onde os bytes ficam?</td><td>S3, Google Cloud Storage, disco</td></tr>
+<tr><td><strong>Formato de arquivo</strong></td><td>Como um arquivo é por dentro?</td><td>Parquet, ORC, Avro</td></tr>
+<tr><td><strong>Formato de tabela</strong></td><td>Quais arquivos formam a tabela?</td><td>Delta, Iceberg, Hudi</td></tr>
+<tr><td><strong>Catálogo</strong></td><td>Onde está o registro de cada tabela?</td><td>Glue, Polaris, Unity Catalog</td></tr>
+<tr><td><strong>Motor</strong></td><td>Quem lê, calcula e grava?</td><td>Spark, Trino, DuckDB, warehouses</td></tr>
+</table></div>
+<p>Parquet e Iceberg, portanto, não competem. O segundo organiza arquivos do primeiro. Do mesmo modo, "usar Iceberg" não diz nada sobre quem faz as contas. As duas camadas de baixo são o tema <a href="../armazenamento/">Armazenamento</a>, e o motor é o de <a href="../motores-analiticos/">Motores analíticos</a>.</p>
+<p>A arquitetura que combina arquivos baratos com esses recursos de banco recebeu o nome de <em>lakehouse</em>. O formato de tabela é a peça técnica, e o lakehouse é o jeito de organizar a plataforma em volta dela, comparado aos outros em <a href="../padroes-de-arquitetura/#lakehouse">Lakehouse</a>.</p>
+<h3>O que muda para quem consulta</h3>
+<p>Para quem escreve SQL, quase nada muda. A tabela tem nome, colunas e tipos, e o <code>SELECT</code> é o de sempre. A diferença aparece em três situações. A consulta pode pedir uma versão antiga. Ela não falha nem se confunde quando roda durante uma carga. E, se for lenta, a causa costuma estar no número de arquivos, e não no texto da consulta.</p>
+<p>Para quem escreve a carga, muda mais. É preciso escolher como gravar, decidir o que fazer quando outra carga passa na frente e combinar quem limpa. São as perguntas das aulas deste tema.</p>
+<h2 id="ganhos">O que se ganha</h2>
+<p>Quatro capacidades vêm do registro, e cada uma tem a sua aula.</p>
+<p><strong>Voltar atrás.</strong> O arquivo trocado não é apagado na hora. Enquanto existir, a tabela pode ser lida como era. No nosso teste, uma exclusão de 38 notas foi desfeita com um comando que não copiou dado nenhum. O prazo padrão é de 5 a 7&nbsp;dias, e muita gente descobre isso tarde. Os usos e os limites estão em <a href="versoes-da-tabela/">Versões e volta no tempo</a>.</p>
+<p><strong>Alterar linhas.</strong> Dá para usar <code>UPDATE</code>, <code>DELETE</code> e <code>MERGE</code> sobre arquivos. Por baixo, há dois caminhos: refazer o arquivo ou anotar a mudança ao lado. Apagar 100&nbsp;linhas espalhadas numa tabela de 10&nbsp;milhões regravou 80&nbsp;MB pelo primeiro e pouco mais de 1&nbsp;KB pelo segundo, que em troca atrasou as leituras. A escolha é o assunto de <a href="atualizar-e-apagar/">Atualizar e apagar linhas</a>.</p>
+<p><strong>Mudar a forma.</strong> Acrescentar ou renomear uma coluna muda o registro e não toca nos arquivos. No Iceberg, até a divisão em partições pode mudar no meio do caminho. O que ainda obriga a reescrever está em <a href="evolucao-da-tabela/">Evolução da tabela</a>.</p>
+<p><strong>Dividir a mesma tabela.</strong> Vários motores podem ler e gravar sem cópias, desde que perguntem ao mesmo lugar onde a tabela está. Esse lugar é o <a href="catalogo-de-tabelas/">Catálogo de tabelas</a>, que também decide quem publica primeiro.</p>
+<figure class="fig" aria-label="Do registro saem as quatro capacidades">
+<div class="leque" style="--n:4"><div class="caixa verde"><b>Registro</b>os arquivos que valem agora</div><div class="caixa"><b>Voltar atrás</b>guardar o registro antigo</div><div class="caixa"><b>Alterar linhas</b>trocar um arquivo por outro</div><div class="caixa"><b>Mudar a forma</b>traduzir na leitura</div><div class="caixa"><b>Dividir</b>perguntar ao mesmo catálogo</div></div>
+<figcaption>Entendido o registro, cada recurso deixa de ser uma lista para decorar.</figcaption>
+</figure>
+
+<h2 id="custos">O que passa a ser trabalho seu</h2>
+<p>Um banco faz a faxina sem ninguém pedir. Uma tabela sobre arquivos, muitas vezes, não. Três coisas se acumulam: arquivos pequenos, que deixam a leitura lenta; versões antigas, que ocupam espaço; e restos de cargas que caíram.</p>
+<p>Para dar uma medida, fizemos 300 cargas de uma linha. A leitura levava 107 milissegundos. Depois de juntar os arquivos, 7. As tarefas, a frequência e os erros que destroem tabelas estão em <a href="manutencao/">Manutenção de tabelas</a>.</p>
+<p>Outras coisas que um banco faz e o formato não faz:</p>
+<ul>
+<li><strong>Impedir chaves repetidas.</strong> A mesma nota pode entrar duas vezes. A conferência é um teste seu.</li>
+<li><strong>Garantir uma transação em várias tabelas.</strong> Cada uma troca o seu registro. Alguns catálogos oferecem mais que isso.</li>
+<li><strong>Responder a milhares de gravações pequenas por segundo.</strong> Cada gravação cria arquivos. Esse trabalho é de um <a href="../ciclo-de-vida/oltp-e-olap/">banco transacional</a>.</li>
+<li><strong>Controlar o acesso.</strong> Quem abre a pasta lê os arquivos, apagados e tudo. A permissão depende do catálogo e do armazenamento.</li>
+<li><strong>Fazer cópia de segurança.</strong> As versões antigas moram na mesma pasta que a atual. Quem apaga a pasta apaga todas.</li>
+</ul>
+<p>Nada disso é defeito. É o que sobra quando se tira o servidor de banco do meio. Num serviço gerenciado, parte volta a ser problema do fornecedor, e vale perguntar qual parte.</p>
+<h2 id="precisa">Você precisa de um?</h2>
+<p>Nem todo data lake precisa. Três perguntas resolvem a maioria dos casos:</p>
+<ol>
+<li><strong>Alguém altera ou apaga o que já foi gravado?</strong> Se os arquivos só se acumulam, com nomes novos, o Parquet simples já é seguro.</li>
+<li><strong>Mais de um programa grava, ou alguém lê durante a gravação?</strong> Se tudo acontece de madrugada, em sequência, o risco é pequeno.</li>
+<li><strong>Mais de um motor usa os mesmos dados?</strong> Se só o warehouse usa, as tabelas dele já têm tudo isto.</li>
+</ol>
+<p>Com três "não", fique com Parquet em pastas por data e um arquivo de "pronto" no fim da carga. Ou com um data warehouse. Um "sim" já justifica estudar. Dois quase sempre decidem.</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Caminho</th></tr>
+<tr><td><strong>Uma equipe pequena, um warehouse</strong></td><td>Tabelas do warehouse</td></tr>
+<tr><td><strong>Histórico só de acréscimos</strong></td><td>Parquet por data</td></tr>
+<tr><td><strong>Correções e exclusões num data lake</strong></td><td>Formato de tabela</td></tr>
+<tr><td><strong>Vários motores sobre os mesmos dados</strong></td><td>Formato de tabela, com catálogo</td></tr>
+</table></div>
+<p>A escolha entre os três principais vem <strong>depois</strong> dessas perguntas, e pesa menos do que as discussões na internet sugerem. Ela depende de quais programas leem e gravam a tabela. A comparação está em <a href="delta-iceberg-e-hudi/">Delta, Iceberg e Hudi</a>.</p>
+<p>Há um meio-termo comum. A empresa usa um warehouse para tudo e guarda em Iceberg só as duas ou três tabelas que outro time precisa ler com outra ferramenta. É melhor que copiar os dados todo dia, e bem menos trabalho que migrar a plataforma inteira.</p>
+<h3>Palavras que confundem</h3>
+<p>Três expressões aparecem nas apresentações com um sentido maior do que têm. <strong>Transação</strong> quer dizer que a mudança numa tabela entra inteira. Não quer dizer que duas tabelas mudem juntas. <strong>Formato aberto</strong> quer dizer que a especificação é pública e outros podem implementá-la. Permissões e descrições continuam presas ao catálogo de cada produto. <strong>Sem cópia</strong> quer dizer que os motores leem os mesmos arquivos. Ainda há quem grave, e convém que seja um só.</p>
+<h2 id="aurora">Na Aurora: um "ainda não" com condição para rever</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia que acompanha os exemplos do site. Tem 40&nbsp;mil notas por mês, uma carga por noite e um plano: um data warehouse gerenciado, com o histórico em Parquet no armazenamento de objetos.</p>
+<p>Respondendo às três perguntas: ninguém altera os arquivos guardados, um só programa grava, um só motor lê. São três "não", e a decisão foi não adotar um formato de tabela agora.</p>
+<p>Ainda assim, o tema serve à Aurora em quatro pontos, e cada aula trata de um:</p>
+<ul>
+<li><strong>O <a href="../../aurora/#sem-historico">passado que some</a>.</strong> O diretor financeiro quer março como foi apresentado em abril. A volta no tempo parece a resposta e dura poucos dias. A solução foi uma tabela de fechamentos.</li>
+<li><strong>Cancelamentos.</strong> As notas mudam até três dias depois. A carga troca os últimos 30&nbsp;dias por inteiro, em vez de procurar linha por linha.</li>
+<li><strong>Os <a href="../../aurora/#caminhao">sensores dos caminhões</a>.</strong> Um arquivo por dia, em vez de um por leitura, evita a faxina que daria trabalho.</li>
+<li><strong>A porta de saída.</strong> O warehouse escolhido deve ler e gravar Iceberg, mesmo que o recurso fique sem uso no começo.</li>
+</ul>
+<p>O custo de dizer "ainda não" é ter de rever. A decisão registra o que a reabre: um segundo motor gravando nos arquivos, ou correções no histórico mais de uma vez por mês. Sem esse registro, "ainda não" vira "nunca" ou, pior, vira uma adoção feita por entusiasmo numa sexta-feira.</p>
+<h2 id="ordem">Por onde seguir</h2>
+<figure class="fig" aria-label="A ordem sugerida das aulas">
+<div class="fluxo em-pe"><div class="caixa verde"><b>Tabela sobre arquivos</b>o registro</div><div class="caixa" data-passo="depois"><b>Versões, alterações e evolução</b>o que ele permite</div><div class="caixa" data-passo="depois"><b>Manutenção e catálogo</b>o que ele exige</div><div class="caixa" data-passo="por fim"><b>Delta, Iceberg e Hudi</b>a escolha</div></div>
+<figcaption>As três aulas do meio podem ser lidas em qualquer ordem.</figcaption>
+</figure>
+
+<p>Quem trabalha dentro de um data warehouse pode ler a primeira, a de versões e parar. O warehouse usa ideias muito parecidas por dentro, e entender o registro explica por que a cópia de uma tabela é instantânea e por que o espaço não cai logo depois de um <code>DELETE</code>.</p>
+<p>Quem vai montar ou herdar um data lake deve ler todas, com atenção à de manutenção. É a que falta na maioria dos projetos.</p>
+<p>Para continuar depois: <a href="../padroes-de-arquitetura/">Padrões de arquitetura</a>, sobre como organizar a plataforma, e <a href="../desempenho-e-custo/#arquivos-pequenos">Arquivos pequenos</a>, sobre o defeito mais comum.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um formato de tabela é um registro que diz quais arquivos formam a tabela agora. Trocá-lo é uma operação só.</li>
+<li>Ele fica entre o formato de arquivo, como o Parquet, e o motor que calcula.</li>
+<li>Do registro vêm a volta no tempo, a alteração de linhas, a mudança de colunas e o uso por vários motores.</li>
+<li>Em troca, a limpeza, a checagem de chaves e o acesso passam a depender de você ou do serviço contratado.</li>
+<li>Sem alterações, sem gravações simultâneas e com um motor só, Parquet simples ou um warehouse bastam.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas frases está certa?</legend>
+<label><input type="radio" name="e1"><span>O Iceberg substitui o Parquet.</span><small>Ele organiza arquivos que, em geral, são Parquet.</small></label>
+<label><input type="radio" name="e1"><span>O Delta é um banco de dados.</span><small>Falta o servidor. Ele é um conjunto de regras sobre arquivos.</small></label>
+<label><input type="radio" name="e1"><span>O Spark é um formato de tabela.</span><small>É um motor, que lê e grava vários formatos.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O catálogo diz onde está o registro de cada tabela.</span><small>É a camada entre o motor e o formato de tabela.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma equipe grava um arquivo novo por dia, com um único programa, e lê tudo num único warehouse. O que ela ganharia de imediato com um formato de tabela?</legend>
+<label><input type="radio" name="e2"><span>Consultas muito mais rápidas.</span><small>Com poucos arquivos bem gravados, a diferença é pequena.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Pouco: as situações que o formato resolve não acontecem ali.</span><small>Não há alterações, nem gravadores simultâneos, nem vários motores.</small></label>
+<label><input type="radio" name="e2"><span>Chaves únicas garantidas.</span><small>O formato não faz essa checagem.</small></label>
+<label><input type="radio" name="e2"><span>Backups.</span><small>As versões ficam na mesma pasta e vencem em dias.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Depois de adotar um formato de tabela, qual tarefa costuma ser esquecida?</legend>
+<label><input type="radio" name="e3"><span>Converter os Parquet para outro formato de arquivo.</span><small>Eles continuam sendo Parquet.</small></label>
+<label><input type="radio" name="e3"><span>Parar as leituras durante as cargas.</span><small>É justamente o que deixa de ser necessário.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Juntar arquivos pequenos e limpar versões antigas.</span><small>Fora de um serviço que faça isso, a tabela fica lenta e cara aos poucos.</small></label>
+<label><input type="radio" name="e3"><span>Reescrever a tabela a cada coluna nova.</span><small>A coluna nova só muda o registro.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Classifique as peças.</strong> Uma vaga de emprego pede "experiência com S3, Parquet, Iceberg, Glue, Trino e dbt". Diga a que camada pertence cada nome e qual deles não aparece na tabela desta página.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>S3 é armazenamento. Parquet é formato de arquivo. Iceberg é formato de tabela. Glue, nessa companhia, é o catálogo, embora a AWS use o mesmo nome para um serviço que executa cargas. Trino é o motor.</p>
+<p>O dbt não está na tabela. Ele organiza as transformações: guarda o SQL, a ordem e os testes, e manda o motor executar. É assunto de <a href="../transformacao/#transformacao-como-codigo">Transformação como código</a>.</p>
+<p>A leitura útil da vaga é que a empresa tem um data lake consultado por SQL. Uma boa pergunta para a entrevista: "quem cuida da manutenção das tabelas Iceberg, e com que frequência?".</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que parte dos dados da sua empresa vive em arquivos que alguém corrige de vez em quando?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: as metas de venda. São refeitas todo trimestre por cima do arquivo antigo, e ninguém sabe qual versão gerou o relatório de julho.</p></details></li>
+<li>Das três perguntas da seção "Você precisa de um?", quantas têm "sim" no seu caso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: uma. Dois programas gravam na mesma pasta, em horários que quase nunca se cruzam.</p></details></li>
+<li>Se o seu warehouse fosse trocado amanhã, em que formato os dados sairiam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: CSV, com os tipos perdidos. Descobrir isso agora é melhor que no fim do contrato.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Armbrust, Ghodsi, Xin e Zaharia, <a href="https://www.cidrdb.org/cidr2021/papers/cidr2021_paper17.pdf"><em>Lakehouse: A New Generation of Open Platforms</em></a> (CIDR, 2021). A defesa da combinação de arquivos abertos com recursos de banco, por gente da Databricks.</li>
+<li><span class="tp">Artigo</span>Armbrust e outros, <a href="https://vldb.org/pvldb/vol13/p3411-armbrust.pdf"><em>Delta Lake</em></a> (VLDB, 2020), sobre os problemas que motivaram o formato.</li>
+<li><span class="tp">Livro</span>Shiran, Hughes e Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024). O livro mais completo sobre um dos três.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch06.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022), capítulo 6, sobre armazenamento e lakehouse.</li>
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/spec/">Table Spec</a>, para quem quiser ver o registro em detalhe.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições citadas são deste site e estão explicadas em cada aula. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

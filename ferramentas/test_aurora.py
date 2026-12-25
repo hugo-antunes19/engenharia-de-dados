@@ -242,6 +242,14 @@ NUMEROS_CITADOS = [
     (AULA("ingestao/ingestao-de-eventos"), 'há {} leituras recebidas', 'SELECT count(*) FROM caminhao_leituras'),
     (AULA("ingestao/ingestao-de-eventos"), 'recebidas e {} diferentes', 'SELECT count(*) FROM (SELECT DISTINCT caminhao, lida_em FROM caminhao_leituras)'),
     (AULA("ingestao"), 'Em 2025, falhou {} vezes', "SELECT count(*) FROM cargas WHERE situacao = 'falhou'"),
+    (AULA("formatos-de-tabela/tabela-sobre-arquivos"), 'São {} notas canceladas, espalhadas por dez meses', "SELECT count(*) FROM erp_notas_fiscais WHERE situacao = 'cancelada'"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'a versão 11 soma R$ {}, e a 12', "SELECT replace(replace(replace(printf('%,.2f', sum(valor)), ',', '#'), '.', ','), '#', '.') FROM erp_notas_fiscais"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'sem as canceladas, R$ {}. A diferença', "SELECT replace(replace(replace(printf('%,.2f', sum(valor)), ',', '#'), '.', ','), '#', '.') FROM erp_notas_fiscais WHERE situacao = 'emitida'"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'A diferença, R$ {}, é exatamente', "SELECT replace(replace(replace(printf('%,.2f', sum(valor)), ',', '#'), '.', ','), '#', '.') FROM erp_notas_fiscais WHERE situacao = 'cancelada'"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'R$ {} antes e R$ 179.317,24 agora', "SELECT replace(replace(replace(printf('%,.2f', sum(valor)), ',', '#'), '.', ','), '#', '.') FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%'"),
+    (AULA("formatos-de-tabela/versoes-da-tabela"), 'com R$ {} em cancelamentos no meio', "SELECT replace(replace(replace(printf('%,.2f', sum(valor)), ',', '#'), '.', ','), '#', '.') FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%' AND situacao = 'cancelada'"),
+    (AULA("formatos-de-tabela/evolucao-da-tabela"), 'mas é o do semestre inteiro, com {} notas', "SELECT replace(printf('%,d', count(*)), ',', '.') FROM erp_notas_fiscais WHERE emitida_em < '2025-07'"),
+    (AULA("formatos-de-tabela/evolucao-da-tabela"), 'notas para achar {}. A regra nova', "SELECT count(*) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%'"),
 ]
 
 

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manutenção de tabelas</title>
+<meta name="description" content="As três sujeiras que uma tabela sobre arquivos acumula, o que cada limpeza apaga, com que frequência rodá-las e como não destruir a tabela tentando arrumá-la.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#sujeira">Três tipos de sujeira</a></li>
+    <li><a href="#juntar">Juntar arquivos pequenos</a></li>
+    <li><a href="#versoes">Apagar versões antigas</a></li>
+    <li><a href="#orfaos">Achar os órfãos</a></li>
+    <li><a href="#quem">Quem faz, e quando</a></li>
+    <li><a href="#perigos">O que nunca fazer</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Formatos de tabela · juntar, limpar e não estragar</div>
+<h1>Manutenção de tabelas</h1>
+<p class="lead">Fizemos 300 cargas de uma linha numa tabela Delta. Ler as 300&nbsp;linhas passou a levar 107 milissegundos. Depois de um comando que junta os arquivos, 7. A tabela tinha o mesmo conteúdo antes e depois. O que mudou foi a sujeira que toda tabela sobre arquivos acumula, e que um banco de dados comum varre sozinho. Aqui, muitas vezes, quem varre é você.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="sujeira">Três tipos de sujeira</h2>
+<p>Uma tabela sobre arquivos nunca altera o que já gravou. Toda mudança cria arquivos novos e deixa os antigos para trás, como mostra <a href="../tabela-sobre-arquivos/">Tabela sobre arquivos</a>. Com o uso, sobram três coisas diferentes, e cada uma pede uma limpeza própria:</p>
+<div class="tw"><table>
+<tr><th>Sujeira</th><th>De onde vem</th><th>O que atrapalha</th></tr>
+<tr><td><strong>Arquivos pequenos</strong></td><td>Cargas frequentes, com poucas linhas cada</td><td>A leitura</td></tr>
+<tr><td><strong>Versões antigas</strong></td><td>Toda troca de arquivo</td><td>O custo de armazenamento</td></tr>
+<tr><td><strong>Arquivos órfãos</strong></td><td>Cargas que caíram antes de publicar</td><td>O custo, em silêncio</td></tr>
+</table></div>
+<p>Há ainda uma quarta, menor: o próprio registro cresce. Voltaremos a ela.</p>
+<p>O erro comum é achar que uma limpeza resolve as três. Juntar arquivos pequenos <strong>aumenta</strong> o espaço ocupado, porque os antigos ficam guardados como versão. Apagar versões não melhora a leitura. A ordem em que se faz também importa.</p>
+<h2 id="juntar">Juntar os arquivos pequenos</h2>
+<p>Abrir um arquivo tem um custo fixo: pedir, ler o rodapé, preparar a leitura. Com arquivos grandes, esse custo some no total. Com arquivos minúsculos, ele é quase tudo. Gravamos os mesmos 2&nbsp;milhões de linhas de três jeitos:</p>
+<div class="tw"><table>
+<tr><th>Quantos arquivos</th><th>Tamanho total</th><th>Somar uma coluna</th></tr>
+<tr><td><strong>20</strong></td><td>19,1&nbsp;MB</td><td>5&nbsp;ms</td></tr>
+<tr><td><strong>200</strong></td><td>23,7&nbsp;MB</td><td>15&nbsp;ms</td></tr>
+<tr><td><strong>2.000</strong></td><td>29,3&nbsp;MB</td><td>89&nbsp;ms</td></tr>
+</table></div>
+<p>Com 2.000 arquivos, a leitura ficou quase 18 vezes mais lenta e o espaço cresceu metade, porque a compressão trabalha melhor com mais dados juntos. O teste usou um disco local. Num armazenamento de objetos, cada abertura é um pedido pela rede, e a diferença costuma ser maior.</p>
+<p>A <strong>compactação</strong> (<em>compaction</em>) lê vários arquivos pequenos e grava poucos grandes:</p>
+<pre class="trace"><span class="c">-- Delta</span>
+OPTIMIZE notas;
+
+<span class="c">-- Iceberg, no Spark</span>
+CALL cat.system.rewrite_data_files(
+  table =&gt; 'erp.notas');</pre>
+
+<p>Ela é uma gravação como outra qualquer. Publica uma versão nova, em que saem 300 arquivos e entra um. Quem está lendo não percebe.</p>
+<h3>Que tamanho mirar</h3>
+<p>O Iceberg mira arquivos de 512&nbsp;MB por padrão. Esse número foi pensado para tabelas muito grandes. Uma tabela de 200&nbsp;MB cabe em um arquivo, e está ótimo. Entre 128&nbsp;MB e 1&nbsp;GB é a faixa que a maioria das ferramentas trata bem.</p>
+<p>Vale mais olhar a proporção do que o tamanho. Uma tabela de 5&nbsp;GB com 40 arquivos está saudável. Com 40&nbsp;mil, está doente, qualquer que seja a média.</p>
+<p>Também é possível evitar a sujeira na origem. Carregar de hora em hora em vez de minuto em minuto reduz os arquivos por 60. A aula <a href="../../ingestao/ingestao-de-eventos/">Ingestão de eventos</a> mostra quanto se ganha juntando antes de gravar.</p>
+<h3>Juntar enquanto as cargas gravam</h3>
+<p>A compactação lê arquivos que uma carga pode estar trocando no mesmo momento. Se a carga só acrescenta linhas, as duas convivem. Se ela altera linhas dentro dos arquivos que estão sendo juntados, uma perde e refaz o trabalho. Dois hábitos evitam quase todos os conflitos: juntar só partições que já pararam de mudar, como as de ontem para trás, e fazer isso em blocos pequenos, para que uma falha não jogue fora a noite inteira.</p>
+<h3>Juntar e ordenar</h3>
+<p>Já que os arquivos serão regravados, dá para aproveitar e colocar as linhas numa ordem útil. Com as linhas do mesmo cliente próximas, uma consulta por cliente abre poucos arquivos. O Iceberg oferece a compactação com ordenação, e o Delta tem o <code>ZORDER</code> e o <em>liquid clustering</em>. Custa mais que só juntar. Compensa quando há uma ou duas colunas que quase toda consulta filtra.</p>
+<h2 id="versoes">Apagar as versões antigas</h2>
+<p>Depois da compactação, a nossa pasta tinha 304 arquivos: os 300 e poucos antigos e o novo. A leitura usava um. Os outros sustentavam a <a href="../versoes-da-tabela/">volta no tempo</a>.</p>
+<p>O segundo comando apaga os que já passaram do prazo:</p>
+<pre class="trace"><span class="c">-- Delta: padrão de 7 dias</span>
+VACUUM notas;
+
+<span class="c">-- Iceberg: padrão de 5 dias</span>
+CALL cat.system.expire_snapshots(
+  table =&gt; 'erp.notas');</pre>
+
+<figure class="fig quadros" aria-label="A pasta ao longo das duas limpezas">
+<div class="palco">
+<div><p class="raia">1. Depois das 300 cargas</p>
+<div class="fluxo"><div class="caixa ambar"><b>300 arquivos</b>todos valem</div></div>
+
+<p>A leitura abre os 300.</p></div>
+<div><p class="raia">2. Depois de juntar</p>
+<div class="fluxo"><div class="caixa"><b>300 arquivos</b>só para versões antigas</div><div class="caixa verde"><b>1 arquivo</b>o que vale</div></div>
+
+<p>A leitura abre um. A pasta ficou maior.</p></div>
+<div><p class="raia">3. Sete dias depois, a limpeza</p>
+<div class="fluxo"><div class="caixa verde"><b>1 arquivo</b>o que vale</div></div>
+
+<p>Os 300 passaram do prazo e foram apagados. A volta no tempo para aquele dia acabou.</p></div>
+</div>
+<figcaption>Juntar melhora a leitura. Só a limpeza devolve o espaço.</figcaption>
+</figure>
+
+<p>O prazo é uma troca entre poder desfazer e pagar pelo espaço. Ele também tem um piso técnico. Uma consulta que começou às 14h continua usando os arquivos daquele momento. Se a limpeza os apagar às 14h10, a consulta falha no meio. O prazo precisa ser maior que a consulta mais longa, que a carga mais longa e que o maior atraso de quem lê a tabela em fluxo. Por isso o Delta recusa prazos menores que 7&nbsp;dias, a não ser que você desligue a proteção.</p>
+<p>Escolha o prazo pela pergunta "em quantos dias alguém perceberia uma carga errada?". Se o número é conferido toda segunda-feira, sete dias é pouco: um erro de segunda à tarde só seria visto na outra segunda, no limite. Dez ou quinze dias custam mais espaço e dão folga para um feriado.</p>
+<h2 id="orfaos">Achar os órfãos</h2>
+<p>Uma carga gravou 40&nbsp;GB em arquivos e caiu antes de publicar. A tabela está perfeita, porque o registro nunca soube desses arquivos. A conta do armazenamento sabe.</p>
+<p>Esses são os <strong>órfãos</strong>. A limpeza de versões do Iceberg não os remove, porque ela parte do registro, e eles não estão lá. É preciso o caminho inverso: listar a pasta e procurar o que ninguém cita.</p>
+<pre class="trace">CALL cat.system.remove_orphan_files(
+  table =&gt; 'erp.notas');</pre>
+
+<p>No Delta, o <code>VACUUM</code> já faz isso, porque compara a pasta com o registro.</p>
+<p>Agora o perigo. Uma carga em andamento <strong>também</strong> tem arquivos na pasta que o registro ainda não cita. Vista de fora, ela é idêntica a uma carga que morreu. A única diferença é a idade. Por isso o padrão do Iceberg só considera órfão o que tem mais de 3&nbsp;dias, e a documentação avisa que um prazo curto pode corromper a tabela. Se alguém reduzir para uma hora e houver uma carga de duas horas rodando, a limpeza apaga os arquivos dela. A carga publica em seguida, e a tabela passa a apontar para arquivos que não existem.</p>
+<h3>O registro também engorda</h3>
+<p>Cada gravação deixa um pedaço no registro. Na nossa tabela de 300 cargas, os dados úteis somavam 4&nbsp;KB depois da limpeza. O <code>_delta_log</code> tinha 596&nbsp;KB. É um caso extremo, com uma linha por carga, e mostra a direção.</p>
+<p>No Delta, as entradas antigas do diário são apagadas automaticamente depois de 30&nbsp;dias, quando um novo resumo é gravado. No Iceberg, os arquivos de metadados anteriores não são apagados por padrão. A tabela lista até 100 deles, e os que saem da lista continuam na pasta. Para uma tabela que recebe gravações o dia inteiro, ligue a propriedade <code>write.<wbr>metadata.<wbr>delete-after-commit.<wbr>enabled</code>. Há também um procedimento que junta os manifestos, <code>rewrite_manifests</code>, útil quando o planejamento da consulta demora mais que ela.</p>
+<h2 id="quem">Quem faz, e quando</h2>
+<p>Boa parte dos serviços gerenciados assumiu esse trabalho. As S3 Tables, da AWS, juntam arquivos, expiram versões e removem órfãos sem agendamento. O Glue faz o mesmo para tabelas Iceberg em buckets comuns, se você ligar. A Databricks tem a otimização preditiva para tabelas gerenciadas. Data warehouses, como Snowflake e BigQuery, cuidam das próprias tabelas.</p>
+<p>Antes de escrever uma rotina, descubra se ela já existe. Antes de confiar nela, descubra com que prazo. E veja a conta: a manutenção automática usa processamento, e ele é cobrado.</p>
+<p>Se for sua a tarefa, um ponto de partida:</p>
+<div class="tw"><table>
+<tr><th>Tabela</th><th>Juntar</th><th>Limpar versões</th><th>Procurar órfãos</th></tr>
+<tr><td><strong>Uma carga por noite</strong></td><td>Uma vez por semana</td><td>Uma vez por semana</td><td>Uma vez por mês</td></tr>
+<tr><td><strong>Cargas a cada hora</strong></td><td>Toda noite</td><td>Toda noite</td><td>Uma vez por semana</td></tr>
+<tr><td><strong>Fluxo contínuo</strong></td><td>A cada poucas horas</td><td>Toda noite</td><td>Uma vez por semana</td></tr>
+</table></div>
+<p>Junte primeiro e limpe depois, nessa ordem. Rode fora do horário das cargas, porque a compactação disputa os mesmos arquivos. Em caso de conflito, uma das duas falha e tenta de novo, e o ideal é que não seja a carga. E junte só o que mudou: compactar por inteiro uma tabela de três anos toda noite é pagar para regravar o que já estava bom.</p>
+<figure class="fig" aria-label="A rotina de manutenção depois da carga">
+<div class="fluxo em-pe"><div class="caixa"><b>Carga</b>grava o dia</div><div class="caixa" data-passo="depois"><b>Juntar</b>só as partições recentes</div><div class="caixa" data-passo="depois"><b>Limpar versões</b>mais velhas que o prazo</div><div class="caixa verde" data-passo="registra"><b>Medir</b>arquivos, tamanho médio, versões</div></div>
+<figcaption>O último passo diz se os outros três estão funcionando.</figcaption>
+</figure>
+
+<h3>Medir para saber se precisa</h3>
+<p>Três números, guardados por dia, bastam: quantos arquivos a tabela tem, o tamanho médio e o espaço total da pasta comparado ao dos arquivos que valem. No Delta, <code>DESCRIBE DETAIL notas</code> dá os dois primeiros. No Iceberg, eles saem da tabela de metadados <code>notas.files</code>.</p>
+<p>Se a pasta ocupa dez vezes o que a tabela vale, ninguém está limpando. Se o número de arquivos sobe em linha reta, ninguém está juntando.</p>
+<h2 id="perigos">O que nunca fazer</h2>
+<p>Quase toda tabela destruída por manutenção caiu em um destes casos:</p>
+<ol>
+<li><strong>Apagar arquivos à mão na pasta.</strong> O nome não diz se o arquivo vale. Um Parquet de 2023 pode ser parte da tabela de hoje, porque aquelas linhas nunca mudaram.</li>
+<li><strong>Usar regra de idade do armazenamento.</strong> Uma regra que apaga tudo com mais de 180&nbsp;dias não conhece o registro. O caso está em <a href="../../armazenamento/quente-e-frio/">Dado quente e dado frio</a>.</li>
+<li><strong>Zerar o prazo para liberar espaço logo.</strong> Funciona no teste e derruba uma leitura em produção.</li>
+<li><strong>Limpar sem olhar.</strong> O <code>VACUUM</code> tem um modo de ensaio, <code>DRY RUN</code>, que lista o que seria apagado. Use na primeira vez e sempre que mudar o prazo.</li>
+</ol>
+<div class="nota"><b>Se a tabela já quebrou</b>, pare as limpezas antes de qualquer conserto. Os arquivos que faltam talvez ainda estejam nas versões do armazenamento de objetos, se elas estiverem ligadas. Cada limpeza nova reduz essa chance.</div>
+
+<h2 id="aurora">Na Aurora: talvez nenhuma manutenção</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos, tem um bom candidato a produzir arquivos pequenos: os <a href="../../../aurora/#caminhao">sensores dos caminhões</a>, com uma leitura a cada 2&nbsp;minutos.</p>
+<p>Suponha uma frota de 40 caminhões, ou 28.800 leituras por dia. Gravar uma a uma daria 28.800 arquivos diários. A carga planejada busca o que chegou a cada 10&nbsp;minutos. Se cada busca gerasse um arquivo, seriam 144 por dia e 52&nbsp;mil por ano. É o caso típico de tabela que precisa de compactação.</p>
+<p>A decisão foi não criar o problema. As leituras do dia ficam numa tabela pequena do banco, que serve ao alerta. De madrugada, um único arquivo Parquet com o dia inteiro vai para o armazenamento de objetos. São 365 arquivos por ano, cada um com 127&nbsp;KB no nosso teste. São pequenos, e ainda assim poucos o bastante para não incomodar.</p>
+<div class="tw"><table>
+<tr><th>Desenho</th><th>Arquivos por ano</th><th>Manutenção</th></tr>
+<tr><td><strong>Um arquivo por busca</strong></td><td>52.560</td><td>Juntar toda noite, limpar toda semana</td></tr>
+<tr><td><strong>Um arquivo por dia</strong></td><td>365</td><td>Nenhuma</td></tr>
+</table></div>
+<p>O preço é o histórico chegar com um dia de atraso, e ninguém consulta o histórico de temperatura no mesmo dia. O alerta, que precisa do dado fresco, usa o banco.</p>
+<p>Se um dia a Aurora adotar um formato de tabela, a rotina entra no projeto junto com a primeira tabela, com um responsável e com os três números medidos. Quem deixa para depois costuma descobrir a falta dela pela fatura.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Sobram arquivos pequenos, versões antigas e órfãos. Cada um tem a sua limpeza.</li>
+<li>Juntar melhora a leitura e aumenta o espaço por um tempo. Limpar versões devolve o espaço.</li>
+<li>O prazo da limpeza tem de ser maior que a leitura e a carga mais longas.</li>
+<li>Uma carga em andamento parece um órfão. Respeite a folga de dias.</li>
+<li>Só as ferramentas do formato podem apagar arquivos da pasta.</li>
+<li>A melhor manutenção é gravar menos vezes, com mais linhas em cada uma.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Depois de rodar <code>OPTIMIZE</code> numa tabela de 100&nbsp;GB, a pasta passou a ter 195&nbsp;GB. O que aconteceu?</legend>
+<label><input type="radio" name="e1"><span>A compactação duplicou as linhas.</span><small>O conteúdo é o mesmo. A contagem confirma.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os arquivos antigos ficaram guardados como versão anterior.</span><small>O espaço volta quando passarem do prazo e a limpeza rodar.</small></label>
+<label><input type="radio" name="e1"><span>A compressão piorou com arquivos maiores.</span><small>Costuma melhorar.</small></label>
+<label><input type="radio" name="e1"><span>O comando falhou no meio e deixou órfãos.</span><small>É possível, mas a tabela teria continuado com os arquivos pequenos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Para economizar, alguém agenda <code>remove_orphan_files</code> com prazo de 1&nbsp;hora. As cargas levam até 3&nbsp;horas. Qual é o risco?</legend>
+<label><input type="radio" name="e2"><span>Nenhum, porque a carga termina antes de a limpeza terminar.</span><small>Nada garante essa ordem.</small></label>
+<label><input type="radio" name="e2"><span>A limpeza demora demais.</span><small>O tempo dela não depende do prazo.</small></label>
+<label><input type="radio" name="e2"><span>As versões antigas somem antes da hora.</span><small>Quem cuida das versões é outro comando.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A limpeza apaga arquivos de uma carga ainda não publicada, e a tabela aponta para o que não existe.</span><small>Antes de publicar, os arquivos de uma carga viva são iguais aos de uma carga morta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma tabela recebe uma carga por noite, tem 300&nbsp;GB e 700 arquivos. As consultas estão boas. O que fazer?</legend>
+<label><input type="radio" name="e3"><span>Compactar toda noite, por garantia.</span><small>Regravar o que já está bom custa dinheiro e cria versões.</small></label>
+<label><input type="radio" name="e3"><span>Reduzir os arquivos para um só.</span><small>Um arquivo de 300&nbsp;GB impede que várias máquinas dividam o trabalho.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Só limpar versões, e medir a quantidade de arquivos por semana.</span><small>A média passa de 400&nbsp;MB, uma faixa saudável. O número mostrará se isso mudar.</small></label>
+<label><input type="radio" name="e3"><span>Desligar a volta no tempo.</span><small>Ela não atrapalha a leitura, e o ganho seria só de espaço.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que um arquivo de dois anos atrás pode ser necessário para a versão de hoje?</legend>
+<label><input type="radio" name="e4"><span>Porque a volta no tempo guarda dois anos por padrão.</span><small>O padrão é de dias.</small></label>
+<label><input type="radio" name="e4"><span>Porque os arquivos são encadeados uns aos outros.</span><small>Cada arquivo é independente. Quem os reúne é o registro.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque as linhas dele não mudaram, e a tabela continua apontando para ele.</span><small>A idade do arquivo diz quando foi gravado, e não se ainda vale.</small></label>
+<label><input type="radio" name="e4"><span>Porque o diário do Delta fica dentro dele.</span><small>O diário fica numa pasta própria.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Suje, meça e limpe.</strong> Grave 100&nbsp;linhas em 100 cargas numa tabela Delta, conte os arquivos, junte, conte de novo e limpe. Preveja os três números antes de rodar. Precisa de <code>pip install deltalake pyarrow</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from pathlib import Path
+import pyarrow as pa
+from deltalake import (
+    DeltaTable, write_deltalake)
+
+P = "suja"
+for k in range(100):
+    write_deltalake(P, pa.table(
+        {"n": [k]}), mode="append")
+
+def conta(momento):
+    valem = DeltaTable(P).file_uris()
+    pasta = Path(P).glob("*.parquet")
+    print(momento, len(valem),
+          len(list(pasta)))
+
+conta("depois das cargas")
+DeltaTable(P).optimize.compact()
+conta("depois de juntar")
+DeltaTable(P).vacuum(dry_run=False)
+conta("limpeza de 7 dias")
+DeltaTable(P).vacuum(
+    retention_hours=0, dry_run=False,
+    enforce_retention_duration=False)
+conta("limpeza sem prazo")</pre>
+
+<p>O primeiro número é o de arquivos que valem, e o segundo, o que há na pasta:</p>
+<ul>
+<li>depois das cargas: 100 e 100;</li>
+<li>depois de juntar: 1 e 101;</li>
+<li>limpeza de 7&nbsp;dias: 1 e 101, porque nada tem essa idade ainda;</li>
+<li>limpeza sem prazo: 1 e 1.</li>
+</ul>
+<p>A terceira linha é a que engana na prática. O comando rodou sem erro e não apagou nada, e está certo. Quem não conhece o prazo acha que ele falhou e zera a proteção.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Investigue uma conta alta.</strong> Uma tabela de 2&nbsp;TB custa como se tivesse 30. A carga troca a tabela inteira toda noite. Escreva três hipóteses, como confirmar cada uma e o que faria.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Versões acumuladas.</strong> Trocar tudo cria 2&nbsp;TB por noite. Com 7&nbsp;dias de prazo, o esperado é perto de 16&nbsp;TB, e sem limpeza seria muito mais. Confirme olhando a data da versão mais antiga. Se passar do prazo, a limpeza não está rodando.</p>
+<p><strong>Órfãos.</strong> Cargas que caem depois de gravar deixam até 2&nbsp;TB cada. Compare o tamanho da pasta com o dos arquivos citados por todas as versões. Confirme contando as falhas no registro de execuções. Conserto: a rotina de órfãos, com folga de dias.</p>
+<p><strong>Versões do próprio armazenamento.</strong> Muitos buckets guardam cópias dos objetos apagados. O <code>VACUUM</code> apaga, e o bucket mantém. Confirme listando as versões dos objetos. Conserto: uma regra que descarte versões não atuais depois de alguns dias, combinada com quem cuida das cópias de segurança.</p>
+<p>Depois das três, vale a pergunta anterior: por que trocar 2&nbsp;TB toda noite? Se só mudam os últimos 30&nbsp;dias, trocar esse pedaço reduz o problema na origem.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quem faz a manutenção das suas tabelas hoje, e onde está escrito o prazo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: achávamos que era o serviço. Ele junta os arquivos, mas a limpeza de versões estava desligada desde a criação.</p></details></li>
+<li>Qual é a sua consulta ou carga mais longa? O prazo da limpeza é maior que ela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: a carga retroativa, que leva 30&nbsp;horas. Com um prazo de um dia, ela quebraria.</p></details></li>
+<li>Dá para gravar menos vezes na tabela que mais acumula arquivos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma resposta possível: sim. Ela grava a cada 5&nbsp;minutos e é consultada duas vezes por dia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Apache Iceberg, <a href="https://iceberg.apache.org/docs/latest/maintenance/">Maintenance</a> e <a href="https://iceberg.apache.org/docs/latest/spark-procedures/">Spark Procedures</a>, com os comandos, os prazos padrão e o aviso sobre órfãos.</li>
+<li><span class="tp">Documentação</span>Delta Lake, <a href="https://docs.delta.io/delta-utility/">Table utility commands</a>, e Databricks, <a href="https://docs.databricks.com/aws/en/delta/vacuum">Remove unused data files with vacuum</a>, sobre o prazo de 7&nbsp;dias e os seus motivos.</li>
+<li><span class="tp">Documentação</span>AWS, <a href="https://docs.aws.amazon.com/pt_br/prescriptive-guidance/latest/apache-iceberg-on-aws/maintaining-iceberg-tables.html">Maintaining Iceberg tables</a>, sobre as três formas de fazer a manutenção na AWS.</li>
+<li><span class="tp">Documentação</span>Databricks, <a href="https://docs.databricks.com/aws/en/optimizations/predictive-optimization">Predictive optimization</a>, sobre a manutenção automática.</li>
+<li><span class="tp">Livro</span>Shiran, Hughes e Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024), partes 1 e 3, sobre desempenho e uso em produção.</li>
+<li><span class="tp">Livro</span>Bartosz Konieczny, <a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch02.html"><em>Data Engineering Design Patterns</em></a> (O'Reilly, 2025), capítulo 2, com o padrão de compactação.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições são deste site, com tabelas Delta das notas da Aurora e 2&nbsp;milhões de linhas em Parquet. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Formatos de tabela</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

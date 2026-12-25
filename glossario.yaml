@@ -72,6 +72,13 @@
   resumo: Lista gerada pela ferramenta com a versão exata de cada pacote instalado, inclusive os que vieram junto. Garante que outra máquina receba as mesmas peças.
   onde: [engenharia-de-software/ambientes-e-dependencias]
 
+- id: arquivo-orfao
+  termo: Arquivo órfão
+  nome: orphan file
+  categoria: Armazenamento
+  resumo: Arquivo que está na pasta da tabela e não é citado por nenhum registro, em geral deixado por uma carga que caiu antes de publicar.
+  onde: [formatos-de-tabela/manutencao]
+
 - id: arvore-b-mais
   termo: Árvore B+
   nome: B+ tree
@@ -168,6 +175,13 @@
   resumo: Copiar só o que mudou desde a última vez, em vez da tabela inteira. É rápida, e não percebe as linhas apagadas na origem.
   onde: [ingestao/completa-e-incremental]
 
+- id: catalogo-de-tabelas
+  termo: Catálogo de tabelas
+  nome: table catalog
+  categoria: Armazenamento
+  resumo: Serviço que liga o nome de cada tabela ao endereço do seu registro atual e, no Iceberg, decide quem publica primeiro.
+  onde: [formatos-de-tabela/catalogo-de-tabelas]
+
 - id: cdc
   termo: CDC
   nome: Change Data Capture — captura de dados alterados
@@ -227,7 +241,7 @@
   nome: compaction
   categoria: Armazenamento
   resumo: Juntar arquivos pequenos ou antigos em arquivos maiores, descartando versões velhas. Acontece em bancos LSM e em tabelas sobre arquivos.
-  onde: [internos-de-bancos/lsm]
+  onde: [internos-de-bancos/lsm, formatos-de-tabela/manutencao, formatos-de-tabela/atualizar-e-apagar]
 
 - id: compressao
   termo: Compressão
@@ -284,6 +298,20 @@
   resumo: Acordo formal entre o time que gera um dado e quem o consome, definindo formato, significado das colunas, frequência e avisos prévios antes de mudanças.
   onde: [qualidade/contratos-de-dados, ciclo-de-vida/requisitos]
 
+- id: controle-otimista
+  termo: Controle otimista
+  nome: optimistic concurrency control
+  categoria: Processamento
+  resumo: Deixar cada programa trabalhar como se estivesse sozinho e conferir, só na hora de publicar, se outro mudou o mesmo dado.
+  onde: [formatos-de-tabela/tabela-sobre-arquivos, formatos-de-tabela/catalogo-de-tabelas]
+
+- id: copy-on-write
+  termo: Reescrever ao gravar
+  nome: copy-on-write
+  categoria: Armazenamento
+  resumo: Alterar uma linha copiando o arquivo inteiro com a mudança. A gravação custa mais e a leitura não muda.
+  onde: [formatos-de-tabela/atualizar-e-apagar]
+
 - id: cte
   termo: CTE
   nome: common table expression
@@ -331,7 +359,7 @@
   nome: pular dados
   categoria: Processamento
   resumo: Deixar de ler blocos inteiros porque o mínimo e o máximo guardados neles mostram que nada ali passa no filtro.
-  onde: [armazenamento/particoes-e-ordenacao, armazenamento/formatos-de-arquivo]
+  onde: [armazenamento/particoes-e-ordenacao, armazenamento/formatos-de-arquivo, formatos-de-tabela/tabela-sobre-arquivos]
 
 - id: data-warehouse
   termo: Data warehouse
@@ -473,6 +501,13 @@
   resumo: O lugar que vale quando duas cópias do mesmo dado discordam. Toda informação deveria ter uma só.
   onde: [armazenamento/escolha-do-armazenamento]
 
+- id: formato-de-tabela
+  termo: Formato de tabela
+  nome: table format
+  categoria: Armazenamento
+  resumo: Conjunto de regras para manter um registro dos arquivos que formam uma tabela. Delta, Iceberg e Hudi são os mais usados.
+  onde: [formatos-de-tabela/tabela-sobre-arquivos, formatos-de-tabela/delta-iceberg-e-hudi]
+
 - id: funcao-de-janela
   termo: Função de janela
   nome: window function
@@ -508,19 +543,19 @@
   resumo: O aparelho guarda as leituras enquanto está sem conexão e manda todas quando ela volta.
   onde: [geracao/sensores]
 
-- id: heartbeat
-  termo: Heartbeat
-  nome: batimento
-  categoria: Conceito
-  resumo: Sinal de vida que uma máquina envia de tempos em tempos. A falta de alguns seguidos faz as outras a considerarem parada.
-  onde: [sistemas-distribuidos/falhas-e-relogios]
-
 - id: hash-join
   termo: Hash join
   nome: junção por tabela hash
   categoria: Processamento
   resumo: Junção que monta uma tabela hash com a tabela menor e procura nela cada linha da maior. Costuma ganhar entre tabelas grandes e só serve para condições de igualdade.
   onde: [internos-de-bancos/consultas]
+
+- id: heartbeat
+  termo: Heartbeat
+  nome: batimento
+  categoria: Conceito
+  resumo: Sinal de vida que uma máquina envia de tempos em tempos. A falta de alguns seguidos faz as outras a considerarem parada.
+  onde: [sistemas-distribuidos/falhas-e-relogios]
 
 - id: htap
   termo: HTAP
@@ -536,6 +571,13 @@
   resumo: Propriedade de um pipeline que produz exatamente o mesmo resultado mesmo se rodar duas ou mais vezes sobre a mesma entrada — sem duplicar linhas nem corromper somas.
   onde: [orquestracao/idempotencia, ciclo-de-vida/papel, sql/merge, engenharia-de-software/codigo-de-pipeline, sistemas-distribuidos/falhas-e-relogios]
 
+- id: indice-secundario
+  termo: Índice secundário
+  nome: secondary index
+  categoria: Armazenamento
+  resumo: Estrutura separada da tabela que acha linhas por outra coluna. Ajuda quando o filtro devolve poucas linhas e deixa cada gravação um pouco mais cara.
+  onde: [internos-de-bancos/indexacao]
+
 - id: iops
   termo: IOPS
   nome: operações de entrada e saída por segundo
@@ -549,13 +591,6 @@
   categoria: Conceito
   resumo: Equipamentos que medem algo e mandam pela rede, como o termômetro de um caminhão.
   onde: [geracao/sensores]
-
-- id: indice-secundario
-  termo: Índice secundário
-  nome: secondary index
-  categoria: Armazenamento
-  resumo: Estrutura separada da tabela que acha linhas por outra coluna. Ajuda quando o filtro devolve poucas linhas e deixa cada gravação um pouco mais cara.
-  onde: [internos-de-bancos/indexacao]
 
 - id: lakehouse
   termo: Lakehouse
@@ -612,6 +647,13 @@
   categoria: Gestão
   resumo: Conjunto de processos e regras para manter um cadastro único e confiável das entidades centrais da empresa — como clientes, produtos e fornecedores — entre vários sistemas.
   onde: [governanca/dados-mestres, arquitetura]
+
+- id: merge-on-read
+  termo: Juntar ao ler
+  nome: merge-on-read
+  categoria: Armazenamento
+  resumo: Alterar uma linha gravando só uma anotação ao lado do arquivo. A gravação é barata, e cada leitura desconta as anotações.
+  onde: [formatos-de-tabela/atualizar-e-apagar]
 
 - id: micro-batch
   termo: Micro-batch
@@ -931,6 +973,13 @@
   categoria: Conceito
   resumo: Quanto dado passa por segundo, depois que a transferência começou.
   onde: [armazenamento/disco-e-memoria]
+
+- id: viagem-no-tempo
+  termo: Viagem no tempo
+  nome: time travel
+  categoria: Armazenamento
+  resumo: Consulta a uma versão antiga de uma tabela. Funciona enquanto os arquivos daquela versão não forem apagados pela limpeza.
+  onde: [formatos-de-tabela/versoes-da-tabela, formatos-de-tabela/manutencao]
 
 - id: view
   termo: View
