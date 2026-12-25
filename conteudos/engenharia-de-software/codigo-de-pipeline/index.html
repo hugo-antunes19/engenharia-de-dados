@@ -1,0 +1,323 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Código de pipeline</title>
+<meta name="description" content="Como organizar o código de uma carga para que outra pessoa consiga ler, testar, rodar de novo e consertar, sem depender de quem escreveu.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#sintomas">O código difícil</a></li>
+    <li><a href="#separar">Ler, transformar, gravar</a></li>
+    <li><a href="#parametros">Parâmetros</a></li>
+    <li><a href="#repetir">Rodar de novo</a></li>
+    <li><a href="#configurar">Configurar</a></li>
+    <li><a href="#pasta">A pasta do projeto</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · código de pipeline</div>
+<h1>Código de pipeline</h1>
+<p class="lead">A carga das 2h da Aurora falhou 54 vezes em 2025, e só uma pessoa sabe reiniciá-la. O problema não está nessa pessoa. Está num código que exige saber de cor o que ele não diz. Esta aula organiza uma carga pequena de verdade, em cinco decisões, até que alguém de fora consiga rodá-la numa terça-feira qualquer.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="sintomas">O programa que só o autor entende</h2>
+<p>Um programa de carga costuma nascer num arquivo só, para resolver um caso. Ele funciona, ninguém mexe mais, e um ano depois tem estes sinais:</p>
+<ul>
+<li>o caminho do arquivo e a senha estão escritos no meio do código;</li>
+<li>a data é sempre "ontem", e para rodar outro dia é preciso editar uma linha;</li>
+<li>ler, calcular e gravar acontecem dentro do mesmo laço;</li>
+<li>rodar duas vezes duplica as linhas, e quem sabe apaga a tabela antes;</li>
+<li>não há nada escrito sobre o que fazer quando falha.</li>
+</ul>
+<p>Nenhum deles é erro de lógica. O resultado sai certo todo dia, enquanto a pessoa que escreveu estiver por perto.</p>
+<p>O exemplo desta aula é o frete da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. A transportadora manda <a href="../../../aurora/#frete">um CSV por semana</a>, e o formato mudou duas vezes em 2025. São 52 arquivos, 591 entregas e R$&nbsp;15.069,07.</p>
+<h2 id="separar">Separar ler, transformar e gravar</h2>
+<p>A primeira decisão é dar uma função a cada tipo de trabalho:</p>
+<figure class="fig" aria-label="A carga dividida em buscar, interpretar e gravar, com a regra no meio">
+<div class="fluxo"><div class="caixa ambar"><b>Buscar</b>abre o arquivo</div><div class="caixa verde" data-passo="texto"><b>Interpretar</b>texto vira linhas</div><div class="caixa ambar" data-passo="linhas"><b>Gravar</b>fala com o banco</div></div>
+<figcaption>As pontas dependem do mundo de fora. O meio só depende do que recebe.</figcaption>
+</figure>
+
+<p>O meio é a parte com regras, e fica sem acesso a disco, rede nem banco:</p>
+<pre class="trace">def le(texto):
+    linhas = texto.splitlines()
+    topo = linhas[0]
+    if topo not in LAYOUTS:
+        raise LayoutDesconhecido(
+            f"cabeçalho novo: {topo}"
+        )
+    sep, nota, valor, dia = LAYOUTS[topo]
+    saida = []
+    for l in csv.DictReader(
+        linhas, delimiter=sep
+    ):
+        quando = l["entregue_em"]
+        saida.append((
+            int(l[nota]),
+            l["cidade"],
+            data_iso(quando, dia),
+            numero(l[valor]),
+        ))
+    return saida</pre>
+
+<p><code>data_iso</code> e <code>numero</code> são funções de uma linha, que convertem o texto em data e em número. <code>LAYOUTS</code> aparece mais adiante.</p>
+<p>Uma função assim, que devolve sempre a mesma saída para a mesma entrada e não mexe em mais nada, se chama <strong>função pura</strong>. O ganho aparece no teste, que é um texto de duas linhas:</p>
+<pre class="trace">JULHO = """\
+nota;cidade;entregue_em;vl_frete
+50010;Santa Lívia;02/07/2025;18,40
+"""
+
+def test_formato_de_julho():
+    assert le(JULHO) == [
+        (50010, "Santa Lívia",
+         "2025-07-02", 18.40),
+    ]</pre>
+
+<p>Sem arquivo, banco nem rede. Se a mesma regra estivesse no meio do laço que grava, testá-la exigiria um banco inteiro. Mais sobre isso em <a href="../testes/">Testes de código</a>.</p>
+<p>Falta quem junte as peças. A função principal não tem regra nenhuma. Ela percorre os arquivos, chama as outras e conta o que recusou:</p>
+<pre class="trace">def main(pasta, banco):
+    con = sqlite3.connect(banco)
+    recusados = 0
+    for arq in arquivos(pasta):
+        try:
+            linhas = le(conteudo(arq))
+        except LayoutDesconhecido as e:
+            avisa(arq, e)
+            recusados += 1
+            continue
+        grava(con, arq.name, linhas)
+    return 1 if recusados else 0</pre>
+
+<p>Quem abre o programa pela primeira vez lê essas linhas e sabe o que ele faz. Os detalhes ficam para quando forem necessários. O tratamento do erro e o código devolvido no fim são explicados em <a href="../erros-e-logs/">Erros e logs</a>.</p>
+<h3>Nomes e comentários</h3>
+<p>O nome conta o que a coisa <strong>é</strong>, e o comentário conta <strong>por que</strong> ela está ali. Compare duas versões da mesma linha:</p>
+<pre class="trace"><span class="c"># apaga e insere</span>
+df2 = proc(df, 1)</pre>
+
+<pre class="trace"><span class="c"># a transportadora reenvia o arquivo</span>
+<span class="c"># quando corrige um valor</span>
+linhas = so_a_ultima_versao(linhas)</pre>
+
+<p>O primeiro comentário repete o código, e <code>df2</code> não diz nada. O segundo registra um fato que não está em lugar nenhum do programa. Sem ele, alguém vai apagar a linha achando que é inútil.</p>
+<h3>Partindo de um script antigo</h3>
+<p>Quase ninguém começa do zero. Para dividir um programa que já funciona sem quebrá-lo, a ordem importa:</p>
+<ol>
+<li><strong>Fotografe o resultado de hoje.</strong> Rode o script antigo com uma entrada fixa e guarde a saída num arquivo. Michael Feathers, autor de um livro conhecido sobre código legado, chama isso de teste de caracterização: ele registra o que o programa <strong>faz</strong>, certo ou errado.</li>
+<li><strong>Tire um pedaço</strong>, em geral a leitura, e transforme numa função.</li>
+<li><strong>Compare.</strong> A saída tem de ser idêntica à foto. Se mudou, você descobriu uma regra que ninguém sabia que existia.</li>
+<li><strong>Repita</strong> com o próximo pedaço.</li>
+</ol>
+<p>Se no caminho aparecer um defeito, anote e deixe como está. Conserte depois, em outra mudança. Misturar as duas coisas impede de saber qual delas alterou o número.</p>
+<h2 id="parametros">O que muda entra por fora</h2>
+<p>A segunda decisão é tirar de dentro do código tudo o que varia de uma execução para outra: a pasta, o banco, a data. Quem roda informa:</p>
+<pre class="trace">python frete.py \
+  --pasta entrada/frete \
+  --banco painel.db</pre>
+
+<p>No Python, o módulo <code>argparse</code> lê essas opções e ainda escreve a ajuda do <code>--help</code>:</p>
+<pre class="trace">p = argparse.ArgumentParser()
+p.add_argument("--pasta", required=True)
+p.add_argument("--banco", required=True)</pre>
+
+<p>A <strong>data</strong> merece cuidado especial. Um programa com <code>date.today()</code> escondido lá dentro só sabe fazer o dia de hoje. Quando a carga do dia 12 falha e alguém a refaz no dia 14, ele carrega o dia errado. Receba a data como parâmetro, e a mesma linha de comando serve para hoje, para a semana passada e para o teste.</p>
+<pre class="trace">python notas.py --dia 2025-03-12</pre>
+
+<p>Três datas costumam se confundir aqui: o dia <strong>do dado</strong> (as notas de 12 de março), o dia em que o programa <strong>rodou</strong> (talvez 14) e o dia em que o dado <strong>chegou</strong> (a madrugada do dia 13). Dê um nome para cada uma e grave as três quando puder. O parâmetro é sempre a primeira. Como o agendador a preenche está em <a href="../../orquestracao/#agendamento">Agendamento</a>.</p>
+<p>Já o que muda de <strong>ambiente</strong> para ambiente, como o endereço do banco, costuma vir de variáveis de ambiente. É a recomendação do manifesto dos 12 fatores, que separa configuração de código. Um bom teste é imaginar o repositório aberto ao público agora: alguma senha apareceria? Onde guardar as senhas está em <a href="../../seguranca/#identidade-e-segredos">Identidades e segredos</a>.</p>
+<h2 id="repetir">Poder rodar de novo</h2>
+<p>Todo pipeline falha um dia, e a reação de qualquer pessoa é rodar outra vez. A terceira decisão é fazer com que isso seja seguro:</p>
+<pre class="trace">def grava(con, arquivo, linhas):
+    novas = [
+        (arquivo, *l) for l in linhas
+    ]
+    with con:
+        con.execute(
+            "DELETE FROM frete"
+            " WHERE arquivo = ?",
+            (arquivo,),
+        )
+        con.executemany(
+            "INSERT INTO frete"
+            " VALUES (?, ?, ?, ?, ?)",
+            novas,
+        )</pre>
+
+<p>Cada linha gravada leva o nome do arquivo de onde veio. Antes de inserir, a função apaga o que veio daquele arquivo. O <code>with con</code> põe os dois comandos na mesma transação: ou valem os dois, ou nenhum. Se o programa cair no meio, o conteúdo antigo continua lá.</p>
+<p>Rodamos três vezes seguidas. A tabela ficou com as mesmas 591&nbsp;linhas e o mesmo total.</p>
+<p>A solução tem um limite. Se a transportadora corrigir um arquivo e o mandar com o <strong>mesmo nome</strong>, a versão nova substitui a antiga. Se mandar com outro nome, as duas ficam na tabela, e as entregas aparecem em dobro. O código não resolve isso sozinho. É preciso combinar com quem envia.</p>
+<p>Essa propriedade se chama <strong>idempotência</strong>, e as várias formas de consegui-la têm aula própria, <a href="../../orquestracao/#idempotencia">Idempotência</a>. Maxime Beauchemin, criador do Airflow, defende uma versão mais rígida num artigo de 2018: toda tarefa como função pura, que recebe um pedaço de tempo e sempre reescreve o mesmo pedaço da saída. É um bom ideal. Cobra o preço de guardar os dados de entrada como chegaram, para sempre poder refazer.</p>
+<h2 id="configurar">Configurar no lugar de copiar</h2>
+<p>O formato do arquivo mudou em julho. A solução mais rápida seria copiar <code>frete.py</code> para <code>frete_v2.py</code>, trocar o separador e seguir. Em outubro haveria um <code>frete_v3.py</code>. Um defeito achado depois disso precisaria de três consertos.</p>
+<p>A quarta decisão é separar o que é <strong>igual</strong> nos três formatos do que é <strong>diferente</strong>, e pôr o diferente numa tabela:</p>
+<pre class="trace">LAYOUTS = {
+    <span class="c"># até junho de 2025</span>
+    "nota,cidade,"
+    "entregue_em,valor_frete":
+        (",", "nota", "valor_frete",
+         "%Y-%m-%d"),
+    <span class="c"># de julho a setembro</span>
+    "nota;cidade;entregue_em;vl_frete":
+        (";", "nota", "vl_frete",
+         "%d/%m/%Y"),
+    <span class="c"># desde outubro</span>
+    "nf;cidade;peso_kg;"
+    "entregue_em;vl_frete":
+        (";", "nf", "vl_frete",
+         "%d/%m/%Y"),
+}</pre>
+
+<p>Quando vier o quarto formato, o conserto é uma entrada nova e um teste. Nenhuma linha de lógica muda, e os arquivos antigos continuam legíveis.</p>
+<p>O exagero contrário também existe. Entusiasmada, a equipe cria um "motor genérico" que carrega qualquer coisa a partir de um arquivo YAML. Funciona até a primeira fonte com uma exceção. O YAML ganha condições, depois expressões, e vira uma linguagem de programação sem teste nem mensagem de erro.</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>O que fazer</th></tr>
+<tr><td><strong>Duas cargas parecidas</strong></td><td>Copiar é aceitável. Ainda não dá para saber o que é comum</td></tr>
+<tr><td><strong>A terceira igual às outras</strong></td><td>Juntar numa função, com os parâmetros que variam</td></tr>
+<tr><td><strong>Mesmo formato, muitas tabelas</strong></td><td>Uma lista de tabelas num arquivo de configuração</td></tr>
+<tr><td><strong>Fontes com regras diferentes</strong></td><td>Um programa para cada, dividindo funções pequenas</td></tr>
+</table></div>
+<p>O livro <em>The Pragmatic Programmer</em> chama de DRY (<em>don't repeat yourself</em>, não se repita) o princípio de cada <strong>conhecimento</strong> ter um lugar só. Dois trechos parecidos que mudam por razões diferentes não são repetição. Juntá-los amarra coisas que não têm nada a ver uma com a outra.</p>
+<h2 id="pasta">A pasta que explica o projeto</h2>
+<p>A quinta decisão é a que mais ajuda quem chega. Uma organização simples, que serve até algumas dezenas de cargas:</p>
+<pre class="trace">aurora-dados/
+├── LEIAME.md
+├── pyproject.toml
+├── uv.lock
+├── cargas/
+│   ├── frete.py
+│   └── devolucoes.py
+├── sql/
+│   ├── faturamento.sql
+│   └── frete_por_cidade.sql
+└── testes/
+    ├── test_frete.py
+    └── test_faturamento.py</pre>
+
+<p>As consultas ficam em arquivos <code>.sql</code>, com nome, e não em textos no meio do Python. Assim o editor destaca a sintaxe, o <code>diff</code> fica legível e quem só sabe SQL consegue revisar.</p>
+<p>O <code>LEIAME.md</code> responde às perguntas de quem vai ser acordado:</p>
+<pre class="trace">FRETE
+O que faz   Carrega os CSVs semanais da
+            transportadora na tabela frete.
+Quando      Sexta, 8h. Leva 1 minuto.
+Rodar       python cargas/frete.py
+              --pasta … --banco …
+De novo?    Pode. Substitui por arquivo.
+Deu certo?  O log termina com recusados=0.
+Formato     Cadastrar em LAYOUTS e criar
+novo        um teste com 2 linhas do arquivo.
+Quem usa    Tânia (logística).</pre>
+
+<p>Note a linha "De novo?". Saber se é seguro repetir é a primeira dúvida de quem não escreveu o programa, e quase nunca está anotada.</p>
+<h2 id="aurora">Na Aurora: o teste do outro</h2>
+<p>Quando a <a href="../../../aurora/#madrugada">carga das 2h falha</a>, alguém descobre de manhã e procura o Nelson, que cuida do ERP. Só ele sabe quais tabelas apagar e de que ponto continuar. Se estiver de férias, o painel fica velho.</p>
+<p>A carga da madrugada é muito maior que a do frete. Reescrevê-la inteira levaria semanas, sem nada para mostrar. A escolha foi não reescrever de uma vez:</p>
+<ol>
+<li><strong>Começar pelo frete</strong>, que é pequeno, novo e não tem ninguém dependendo do código antigo. Ele serve de modelo.</li>
+<li><strong>Anotar a madrugada como está.</strong> Nelson roda, você escreve cada passo no LEIAME, inclusive os estranhos. Leva uma tarde.</li>
+<li><strong>Tirar um pedaço por vez.</strong> Cada mês, uma tabela sai do script antigo e vira um programa no molde do frete. O script vai encolhendo.</li>
+</ol>
+<p>E há uma prova de que funcionou, que chamamos de <strong>teste do outro</strong>: alguém que não escreveu o programa, só com o LEIAME, precisa rodar a carga de um dia passado. O autor fica na sala e não pode falar. Cada vez que ele precisar abrir a boca, falta uma linha no texto ou há um passo que deveria ser do código.</p>
+<p>O custo aparece no calendário. Durante meses haverá duas formas de carregar dados convivendo, a antiga e a nova, e é preciso lembrar qual tabela está em qual. A reescrita completa evitaria isso, com o risco maior de trocar um script feio que funciona por um bonito que ainda não provou nada. Refazer sistemas aos poucos tem uma aula, <a href="../../arquitetura/migracoes/">Migrações</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Separe buscar, interpretar e gravar. A regra fica no meio, sem disco nem banco, e é fácil de testar.</li>
+<li>Pasta, banco e data entram como parâmetros. Senha nunca fica no código.</li>
+<li>Grave de modo que rodar de novo dê o mesmo resultado.</li>
+<li>Ponha o que varia numa tabela de configuração, sem criar um motor que faça tudo.</li>
+<li>O projeto está pronto quando outra pessoa consegue rodá-lo só com o que está escrito.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa calcula a data com <code>date.today() - 1</code> dentro da função que lê o arquivo. Qual é o maior problema?</legend>
+<label><input type="radio" name="e1"><span>Fica lento quando roda perto da meia-noite</span><small>A velocidade não muda. Perto da meia-noite, aliás, o problema é outro: a data pode virar no meio da execução.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Não dá para refazer um dia passado sem alterar o código</span><small>A data deveria chegar como parâmetro. O agendador informa o dia, e quem refaz informa o mesmo dia de novo.</small></label>
+<label><input type="radio" name="e1"><span>O teste fica mais simples do que deveria</span><small>Fica mais difícil. O resultado muda conforme o dia em que o teste roda.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A função <code>le(texto)</code> recebe o conteúdo do arquivo, e não o caminho. O que se ganha com isso?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Ela pode ser testada com um texto curto, sem criar arquivo nenhum</span><small>E também serve se um dia o conteúdo vier de uma API ou de um objeto na nuvem. Quem busca muda, e a regra não.</small></label>
+<label><input type="radio" name="e2"><span>Ela fica mais rápida, porque não abre o arquivo</span><small>O arquivo é aberto do mesmo jeito, por outra função.</small></label>
+<label><input type="radio" name="e2"><span>Ela passa a aceitar qualquer formato</span><small>Só aceita os que estão em <code>LAYOUTS</code>. Os outros são recusados.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A empresa tem duas cargas parecidas e vai criar a segunda agora. Um colega propõe um motor genérico configurado por YAML. O que você responde?</legend>
+<label><input type="radio" name="e3"><span>Que é a melhor hora, antes que o código cresça</span><small>Com um exemplo e meio, ninguém sabe ainda o que é comum e o que vai variar. O motor nasce com as suposições erradas.</small></label>
+<label><input type="radio" name="e3"><span>Que cada carga deve ser copiada para sempre, porque é mais simples</span><small>Com dez cópias, um defeito precisa de dez consertos.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Que vale esperar a terceira carga e então juntar o que se mostrou igual</span><small>Até lá, a cópia custa pouco. Na terceira, a parte comum aparece sozinha.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Na função <code>grava</code>, o que aconteceria sem o <code>with con</code>, se o programa caísse logo depois do <code>DELETE</code>?</legend>
+<label><input type="radio" name="e4"><span>Nada, porque o arquivo pode ser carregado de novo</span><small>Dá para refazer, se alguém perceber. Até lá, a tabela estaria sem aquela semana.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Dependendo do banco, a semana sumiria da tabela até a próxima carga</span><small>Sem a transação, o que foi apagado pode já estar valendo quando o <code>INSERT</code> não acontece. Com ela, o banco desfaz o <code>DELETE</code>.</small></label>
+<label><input type="radio" name="e4"><span>As linhas seriam gravadas em dobro</span><small>Isso aconteceria se faltasse o <code>DELETE</code>.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. O quarto formato.</strong> Suponha que o arquivo de 2 de janeiro de 2026 chegue com o cabeçalho <code>nf;<wbr>cidade;<wbr>peso;<wbr>data_<wbr>entrega;<wbr>frete</code>. Repare que a coluna de data também mudou de nome, e a tabela <code>LAYOUTS</code> desta aula não prevê isso. O que você mudaria, e em que ordem?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ol>
+<li><strong>O teste primeiro</strong>, com o cabeçalho novo e uma linha do arquivo. Ele falha com <code>LayoutDesconhecido</code>, como deve.</li>
+<li><strong>A tabela</strong>, que ganha mais um campo: o nome da coluna de data. Para as três entradas antigas, ele vale <code>entregue_em</code>.</li>
+<li><strong>A função <code>le</code></strong>, que passa a usar esse campo no lugar do texto fixo.</li>
+</ol>
+<pre class="trace">    "nf;cidade;peso;"
+    "data_entrega;frete":
+        (";", "nf", "frete",
+         "data_entrega", "%d/%m/%Y"),</pre>
+
+<p>Com cinco campos na ordem certa, já é fácil trocar dois de lugar sem perceber. É um bom momento para dar nome a eles, com <code>NamedTuple</code> ou <code>dataclass</code>.</p>
+<ol start="4">
+<li><strong>Rodar tudo de novo</strong>, os antigos e o novo. Como a gravação substitui por arquivo, não há risco. O total dos 51 arquivos anteriores tem de continuar em R$&nbsp;14.842,66.</li>
+</ol>
+<p>E, antes de tudo isso, confirme com a transportadora se <code>frete</code> ainda está em reais e com imposto. O nome mudou, e o significado pode ter mudado junto.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quem, na sua equipe, consegue reiniciar cada carga além da pessoa que a escreveu?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Faça a lista. As que têm um nome só são o maior risco, e o remédio imediato é uma página escrita, antes de qualquer melhoria no código.</p></details></li>
+<li>Qual programa seu você teria medo de rodar duas vezes seguidas agora?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O medo diz que ele não foi feito para repetir. Descubra o que duplicaria e por qual chave daria para substituir. Costuma ser o arquivo de origem ou o dia.</p></details></li>
+<li>Você já trabalhou com um motor genérico que ninguém entendia? O que teria evitado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Em geral, ele começou bom e foi aceitando exceções. Teria ajudado um limite combinado desde o começo: o que não couber na configuração ganha um programa próprio, e tudo bem.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><em>The Pragmatic Programmer</em>, de David Thomas e Andrew Hunt (2ª ed., 2019), tópicos 9, sobre não duplicar conhecimento, e 10, <em>Orthogonality</em>, sobre separar o que não depende um do outro.</li>
+<li><span class="tp">Livro</span><em>Fundamentals of Data Engineering</em>, de Joe Reis e Matt Housley (O'Reilly, 2022), <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html">capítulo 2</a>, que põe a engenharia de software entre as práticas presentes em todo o ciclo de vida.</li>
+<li><span class="tp">Artigo</span>Maxime Beauchemin, <a href="https://maximebeauchemin.medium.com/functional-data-engineering-a-modern-paradigm-for-batch-data-processing-2327ec32c42a"><em>Functional Data Engineering</em></a> (2018).</li>
+<li><span class="tp">Artigo</span>Michael Feathers, <a href="https://michaelfeathers.silvrback.com/characterization-testing"><em>Characterization Testing</em></a>, sobre registrar o que o código faz antes de mexer nele.</li>
+<li><span class="tp">Manifesto</span><a href="https://12factor.net/pt_br/config">12 fatores: configurações</a>, em português.</li>
+<li><span class="tp">Documentação</span>Python: <a href="https://docs.python.org/3/howto/argparse.html">módulo argparse</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O programa desta aula foi executado por este site com os 52 arquivos de frete da Aurora. A pasta do projeto e o roteiro do LEIAME são sugestões deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Engenharia de software</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

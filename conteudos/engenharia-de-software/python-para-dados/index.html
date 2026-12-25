@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Python para dados</title>
+<meta name="description" content="Quando sair do SQL, quanto custa cada valor na memória, como ler um arquivo grande aos poucos com geradores e quando usar pandas, Polars ou DuckDB, com tudo medido.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#sql-ou-python">SQL ou Python</a></li>
+    <li><a href="#memoria">O custo na memória</a></li>
+    <li><a href="#geradores">Ler aos poucos</a></li>
+    <li><a href="#colunas">pandas, Polars e DuckDB</a></li>
+    <li><a href="#limites">O que precisa de tudo</a></li>
+    <li><a href="#tipos">Os tipos na leitura</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · Python para dados</div>
+<h1>Python para dados</h1>
+<p class="lead">Um arquivo CSV de 86&nbsp;MB, lido com o jeito mais comum em Python, ocupou quase 1,5&nbsp;GB de memória. O mesmo resultado, com outra forma de escrever as mesmas linhas, ocupou menos de 1&nbsp;MB. Esta aula explica essa diferença e ajuda a responder duas perguntas do dia a dia: isto é trabalho para SQL ou para Python, e como ler um arquivo que não cabe na memória?</p>
+
+<!-- prerequisitos -->
+
+<h2 id="sql-ou-python">SQL ou Python</h2>
+<p>As duas linguagens resolvem muita coisa em comum. O que decide é onde o dado está e que forma ele tem.</p>
+<div class="tw"><table>
+<tr><th>Tarefa</th><th>Costuma ficar melhor em</th><th>Por quê</th></tr>
+<tr><td><strong>Filtrar, juntar e somar tabelas</strong></td><td>SQL</td><td>O banco lê só o necessário e usa todos os núcleos</td></tr>
+<tr><td><strong>Chamar uma API ou baixar arquivos</strong></td><td>Python</td><td>SQL não conversa com a internet</td></tr>
+<tr><td><strong>Ler arquivo com formato irregular</strong></td><td>Python</td><td>Dá para tratar cada caso com calma</td></tr>
+<tr><td><strong>Regra com muitos passos e exceções</strong></td><td>Python</td><td>Funções pequenas, com nome e teste</td></tr>
+<tr><td><strong>Estatística, modelo, texto livre</strong></td><td>Python</td><td>As bibliotecas estão lá</td></tr>
+<tr><td><strong>Regra que outras áreas precisam ler</strong></td><td>SQL</td><td>Mais gente entende</td></tr>
+</table></div>
+<p>O erro mais comum é trazer do banco para o Python uma tabela inteira só para somar. O dado viaja pela rede, ocupa a memória do seu computador e é somado por um programa mais lento que o banco. Peça ao banco a soma e traga uma linha.</p>
+<p>O erro contrário também existe: uma consulta de 200&nbsp;linhas cheia de <code>CASE</code> para interpretar um texto que cinco linhas de Python resolvem.</p>
+<h2 id="memoria">Quanto custa um valor</h2>
+<p>No arquivo, o número <code>10002</code> ocupa 5 bytes, um por algarismo. Em Python, cada valor é um <strong>objeto</strong>, com o conteúdo e informações sobre ele. O texto <code>"10002"</code> ocupa 46 bytes, e o número inteiro, 28.</p>
+<p>Agora uma linha dos itens de pedido, lida como dicionário:</p>
+<pre class="trace">10001,1,112,1,94.08,50001</pre>
+
+<p>São 25 letras no arquivo. Na memória, o dicionário ocupa 272 bytes e os seis textos, outros 266. São 538 bytes para 25 letras.</p>
+<p>Para medir o efeito, repetimos 300 vezes os itens de pedido da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. O arquivo tem 3,16&nbsp;milhões de linhas e 86&nbsp;MB. A tarefa é somar o valor vendido de cada produto:</p>
+<pre class="trace">import csv
+
+with open("itens.csv", newline="") as f:
+    linhas = list(csv.DictReader(f))
+
+total = {}
+for l in linhas:
+    p = l["produto_id"]
+    q = int(l["quantidade"])
+    u = float(l["preco_unitario"])
+    total[p] = total.get(p, 0) + q * u</pre>
+
+<p>O resultado está certo e levou 4,5&nbsp;segundos. O programa ocupou 1.460&nbsp;MB, 17 vezes o tamanho do arquivo. Com um arquivo de 1&nbsp;GB, faltaria memória nesta máquina de 15&nbsp;GB.</p>
+<p>O culpado é a palavra <code>list</code>. Ela lê o arquivo inteiro antes de a soma começar, e a soma só precisa de uma linha por vez.</p>
+<h2 id="geradores">Ler aos poucos</h2>
+<p>Tirando o <code>list</code>, o laço percorre o arquivo diretamente:</p>
+<pre class="trace">total = {}
+with open("itens.csv", newline="") as f:
+    for l in csv.DictReader(f):
+        p = l["produto_id"]
+        q = int(l["quantidade"])
+        u = float(l["preco_unitario"])
+        total[p] = total.get(p, 0) + q * u</pre>
+
+<p>O tempo foi quase o mesmo, e a memória a mais ficou abaixo de 1&nbsp;MB, com qualquer tamanho de arquivo. O <code>DictReader</code> é um <strong>iterador</strong>: entrega uma linha quando alguém pede e esquece a anterior.</p>
+<figure class="fig quadros" aria-label="O que fica na memória em cada jeito de ler">
+<div class="palco">
+<div><p class="raia">1. Com list, no meio da leitura</p>
+<div class="blocos" style="--n:8"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span class="lido">9</span><span class="lido">10</span><span class="lido">11</span><span class="lido">12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span></div>
+
+<p>Cada bloco é uma parte do arquivo, e os destacados estão na memória. A soma ainda não começou.</p></div>
+<div><p class="raia">2. Com list, na hora de somar</p>
+<div class="blocos" style="--n:8"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span class="lido">9</span><span class="lido">10</span><span class="lido">11</span><span class="lido">12</span><span class="lido">13</span><span class="lido">14</span><span class="lido">15</span><span class="lido">16</span><span class="lido">17</span><span class="lido">18</span><span class="lido">19</span><span class="lido">20</span><span class="lido">21</span><span class="lido">22</span><span class="lido">23</span><span class="lido">24</span></div>
+
+<p>O arquivo inteiro está na memória, em objetos 17 vezes maiores.</p></div>
+<div><p class="raia">3. Aos poucos, no começo</p>
+<div class="blocos" style="--n:8"><span class="lido">1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span>24</span></div>
+
+<p>Uma linha entra, é somada e sai.</p></div>
+<div><p class="raia">4. Aos poucos, no fim</p>
+<div class="blocos" style="--n:8"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span><span>21</span><span>22</span><span>23</span><span class="lido">24</span></div>
+
+<p>A memória usada é a de uma linha, mais o dicionário com os 22 totais.</p></div>
+</div>
+<figcaption>O desenho vale para qualquer tamanho. Só muda o número de blocos.</figcaption>
+</figure>
+
+<p>Você também pode escrever os seus iteradores. Uma função com <code>yield</code> no lugar de <code>return</code> vira um <strong>gerador</strong> (generator): ela para em cada <code>yield</code>, entrega o valor e continua dali na próxima vez.</p>
+<pre class="trace">def vendas(f):
+    for l in csv.DictReader(f):
+        q = int(l["quantidade"])
+        u = float(l["preco_unitario"])
+        yield l["produto_id"], q * u
+
+with open("itens.csv", newline="") as f:
+    for produto, valor in vendas(f):
+        ...</pre>
+
+<p>Quem usa <code>vendas</code> não sabe de CSV, e a memória continua baixa. Dá para ligar um gerador no outro, um que lê, um que filtra e um que converte, e cada linha atravessa todos antes de a próxima entrar.</p>
+<p>Um gerador só pode ser percorrido uma vez. Na segunda, ele está vazio, e a soma dá zero sem nenhum aviso.</p>
+<h2 id="colunas">Colunas no lugar de linhas</h2>
+<p>O laço economiza memória e é lento, porque o Python interpreta cada operação, linha por linha. As bibliotecas de dados guardam a coluna inteira num bloco de números e fazem a conta em código compilado. A ideia é a mesma da aula <a href="../../armazenamento/linha-e-coluna/">Linha e coluna</a>.</p>
+<p>A mesma soma, de sete jeitos:</p>
+<div class="tw"><table>
+<tr><th>Jeito de ler</th><th>Memória a mais</th><th>Tempo</th></tr>
+<tr><td><strong>Lista de dicionários</strong></td><td>1.460&nbsp;MB</td><td>4,5 s</td></tr>
+<tr><td><strong>Laço, linha por linha</strong></td><td>menos de 1&nbsp;MB</td><td>4,6 s</td></tr>
+<tr><td><strong>pandas, arquivo inteiro</strong></td><td>386&nbsp;MB</td><td>0,2 s</td></tr>
+<tr><td><strong>pandas, 3 colunas e tipos menores</strong></td><td>104&nbsp;MB</td><td>0,3 s</td></tr>
+<tr><td><strong>pandas, em pedaços de 100&nbsp;mil</strong></td><td>21&nbsp;MB</td><td>0,4 s</td></tr>
+<tr><td><strong>Polars, em fluxo</strong></td><td>cerca de 150&nbsp;MB</td><td>0,1 s</td></tr>
+<tr><td><strong>DuckDB, com SQL</strong></td><td>cerca de 120&nbsp;MB</td><td>0,2 s</td></tr>
+</table></div>
+<p>Três leituras dessa tabela:</p>
+<ul>
+<li>O <strong>pandas</strong> inteiro ocupou mais de quatro vezes o arquivo. Pedir só as colunas usadas, com <code>usecols</code>, é a economia mais fácil.</li>
+<li>Com <code>chunksize</code>, o pandas entrega o arquivo em pedaços, e a memória depende do tamanho do pedaço. É o laço de antes, com blocos no lugar de linhas.</li>
+<li><strong>Polars</strong> e <strong>DuckDB</strong> leem o arquivo em partes e usam vários núcleos sem você pedir. O DuckDB aceita SQL direto sobre o arquivo:</li>
+</ul>
+<pre class="trace">import duckdb
+
+duckdb.sql("""
+  SELECT
+    produto_id,
+    sum(quantidade * preco_unitario)
+  FROM 'itens.csv'
+  GROUP BY produto_id
+""")</pre>
+
+<p>Para arquivo pequeno, qualquer um serve, e o melhor é o que a sua equipe já conhece. Para tabela grande com junção e agrupamento, a consulta em DuckDB costuma ser a mais curta. E antes de pensar em várias máquinas, meça: o limite de uma só é mais alto do que parece, como mostra <a href="../../ciclo-de-vida/big-data/">Big Data</a>.</p>
+<h3>Medir antes de mexer</h3>
+<p>Palpite sobre memória costuma errar. O Python traz um medidor, o <code>tracemalloc</code>:</p>
+<pre class="trace">import tracemalloc
+
+tracemalloc.start()
+linhas = le_tudo("erp_itens_pedido.csv")
+uso = tracemalloc.get_traced_memory()
+print(uso[1] / 1024 / 1024, "MB no pico")</pre>
+
+<p>Com o arquivo original da Aurora, de 266&nbsp;KB, a lista de dicionários chega a 4,7&nbsp;MB. São umas 18 vezes o arquivo, quase a mesma proporção da medida grande. Isso é útil: <strong>meça com uma amostra e multiplique</strong> antes de rodar com o arquivo inteiro. Se a conta passar da metade da memória da máquina, mude o jeito de ler antes de começar.</p>
+<p>O <code>tracemalloc</code> só enxerga o que o Python pede. Para pandas, use <code>d.<wbr>memory_<wbr>usage(deep=<wbr>True)</code>, que mostra o tamanho de cada coluna e já aponta a candidata a ficar de fora.</p>
+<div class="nota"><b>E o laço com <code>for</code>?</b> Continua sendo a ferramenta certa quando cada linha pede uma decisão, como chamar uma API ou tratar um formato estranho. Em soma e filtro sobre milhões de linhas, ele perde feio. <em>(opinião deste site, com as medidas acima)</em></div>
+
+<h2 id="limites">O que não dá para fazer aos poucos</h2>
+<p>Somar em pedaços funciona porque a soma dos pedaços é a soma do todo. Nem toda conta tem essa propriedade:</p>
+<div class="tw"><table>
+<tr><th>Conta</th><th>Em pedaços?</th><th>O que guardar</th></tr>
+<tr><td><strong>Soma, contagem, máximo</strong></td><td>Sim</td><td>O total até agora</td></tr>
+<tr><td><strong>Média</strong></td><td>Sim</td><td>A soma e a contagem, e dividir no fim</td></tr>
+<tr><td><strong>Mediana</strong></td><td>Não</td><td>Precisa dos valores todos</td></tr>
+<tr><td><strong>Contar clientes diferentes</strong></td><td>Em parte</td><td>A lista dos já vistos, que pode crescer muito</td></tr>
+<tr><td><strong>Ordenar</strong></td><td>Não</td><td>Precisa de tudo, ou de disco</td></tr>
+</table></div>
+<p>A mediana dos pedidos faturados é R$&nbsp;750,01. Tirando a mediana de cada mil pedidos e fazendo a média delas, dá R$&nbsp;749,45. Parece bom, e é sorte: com grupos mais diferentes entre si, o erro cresce. A lista do que pode ser somado de novo está em <a href="../../sql/agregacoes/">Agregações</a>.</p>
+<p>Quando a conta precisa de tudo e não cabe, use uma ferramenta que grava no disco o que sobra. O DuckDB faz isso sozinho ao passar do limite de memória, que por padrão é 80% da memória da máquina.</p>
+<h2 id="tipos">Tipos: o que a leitura decide por você</h2>
+<p>O módulo <code>csv</code> devolve tudo como texto. As bibliotecas tentam adivinhar o tipo olhando os valores, e três palpites errados aparecem sempre:</p>
+<ul>
+<li><strong>Código que parece número.</strong> O CNPJ dos 120 clientes virou inteiro no pandas, e 15 deles perderam o zero da esquerda. Diga o tipo: <code>dtype={"cnpj": "string"}</code>.</li>
+<li><strong>Inteiro com vazio.</strong> A coluna <code>nota_id</code> tem 339&nbsp;linhas sem valor. O pandas a leu como número com casas decimais, e a nota 50001 virou <code>50001.0</code>. Convertida em texto depois, ela não acha par em junção nenhuma. O tipo <code>Int64</code>, com maiúscula, aceita vazio.</li>
+<li><strong>Número com vírgula.</strong> <code>148,96</code> continua texto, e somar textos junta um no outro.</li>
+</ul>
+<p><strong>Tipo menor tem limite.</strong> Na tabela das medidas, o preço foi lido como <code>float32</code>, que guarda uns sete algarismos. O total deu R$&nbsp;718.911.010,95, e o certo é R$&nbsp;718.911.009,00. Para dinheiro, use <code>Decimal</code>, centavos inteiros ou, no mínimo, <code>float64</code>. A aula <a href="../../sql/nulos-e-tipos/">Nulos e tipos</a> explica o porquê.</p>
+<p>A regra prática: <strong>escreva os tipos na leitura, sempre</strong>. Um palpite que acerta hoje erra no dia em que chegar o primeiro CNPJ começando com zero.</p>
+<h2 id="aurora">Na Aurora: Python até a tabela, SQL daí em diante</h2>
+<p>A transportadora manda <a href="../../../aurora/#frete">um arquivo de frete por semana</a>, e o formato mudou duas vezes em 2025. O separador era vírgula e virou ponto e vírgula, a data mudou de ordem, o valor passou a usar vírgula, e uma coluna de peso apareceu no meio.</p>
+<p>Ler isso é trabalho para Python: cada formato vira um caso numa função, com teste. Já "quanto pagamos de frete por cidade?" é uma soma, e Tânia, da logística, não vai abrir um caderno de Python.</p>
+<p>A divisão escolhida:</p>
+<figure class="fig" aria-label="Python lê os arquivos irregulares e grava uma tabela simples, e o SQL faz as contas">
+<div class="fluxo"><div class="caixa"><b>52 arquivos</b>três formatos</div><div class="caixa ambar"><b>Python</b>lê e padroniza</div><div class="caixa" data-passo="grava"><b>Tabela frete</b>591&nbsp;linhas</div><div class="caixa verde" data-passo="consulta"><b>SQL</b>totais por cidade</div></div>
+<figcaption>Banco para baixar, região Serra, 2025: 591 entregas e R$&nbsp;15.069,07 de frete.</figcaption>
+</figure>
+
+<p>O Python termina quando o dado vira uma tabela com nomes e tipos certos. As regras de negócio ficam em SQL, onde Sônia e Nelson conseguem ler.</p>
+<p>A alternativa era fazer tudo em pandas, num caderno só. Seria mais rápido de escrever na primeira semana. O custo viria depois: o total por cidade existiria só ali, e a próxima pessoa teria de rodar o caderno para saber quanto a empresa gasta. O preço da divisão é manter duas linguagens e combinar onde uma termina. O código dessa leitura está em <a href="../codigo-de-pipeline/">Código de pipeline</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>SQL para juntar e somar o que já é tabela. Python para buscar, interpretar e tratar exceção.</li>
+<li>Um valor em Python ocupa muitas vezes o que ocupa no arquivo. Uma lista de dicionários chegou a 17 vezes.</li>
+<li>Ler aos poucos, com iterador ou em pedaços, mantém a memória constante.</li>
+<li>Soma e contagem funcionam em pedaços. Mediana e ordenação precisam de tudo, ou de uma ferramenta que use o disco.</li>
+<li>Escreva os tipos na leitura. Código não é número, e dinheiro não é <code>float32</code>.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa usa <code>linhas = list(leitor)</code> e depois percorre <code>linhas</code> uma única vez para contar. O que muda sem o <code>list</code>?</legend>
+<label><input type="radio" name="e1"><span>O tempo cai pela metade</span><small>O tempo quase não mudou na medida. O trabalho por linha é o mesmo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A memória deixa de crescer com o tamanho do arquivo</span><small>O leitor entrega uma linha por vez. Como o programa passa pelos dados uma vez só, a lista não servia para nada.</small></label>
+<label><input type="radio" name="e1"><span>O resultado pode sair errado, porque as linhas somem</span><small>Cada linha é contada antes de sair. O problema só apareceria numa segunda passada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você precisa do total vendido por mês, e a tabela de 80&nbsp;milhões de linhas está no warehouse. O que fazer?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Pedir o total por mês em SQL e trazer só as doze linhas</span><small>O banco tem as máquinas e o dado. Trazer tudo ocuparia rede e memória para fazer a mesma conta mais devagar.</small></label>
+<label><input type="radio" name="e2"><span>Baixar a tabela em pedaços e somar em Python</span><small>Funciona sem estourar a memória, mas 80&nbsp;milhões de linhas viajam pela rede à toa.</small></label>
+<label><input type="radio" name="e2"><span>Baixar tudo e usar Polars, que é mais rápido</span><small>A conta seria rápida. A demora está em trazer os dados.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que <code>nota_id</code> virou <code>50001.0</code> depois de lida com pandas?</legend>
+<label><input type="radio" name="e3"><span>Porque o arquivo CSV traz o número com ponto</span><small>O arquivo traz <code>50001</code>. A mudança foi na leitura.</small></label>
+<label><input type="radio" name="e3"><span>Porque o número é grande demais para um inteiro</span><small>Cabe com folga.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque a coluna tem linhas vazias, e o tipo inteiro comum não aceita vazio</span><small>O pandas escolheu um tipo com casas decimais para poder guardar o vazio. Com <code>Int64</code>, isso não acontece.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Qual destas contas dá certo somando ou combinando o resultado de cada pedaço do arquivo?</legend>
+<label><input type="radio" name="e4"><span>A mediana do valor dos pedidos</span><small>A média das medianas é outra conta. Pode chegar perto e pode errar muito.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O maior valor de pedido</span><small>O maior entre os maiores de cada pedaço é o maior de todos.</small></label>
+<label><input type="radio" name="e4"><span>O número de clientes diferentes, somando a contagem de cada pedaço</span><small>Um cliente que aparece em dois pedaços seria contado duas vezes. É preciso guardar quais já foram vistos.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. O frete do ano, sem encher a memória.</strong> Baixe os arquivos da Aurora em <a href="../../../aurora/#banco">aurora-csv.zip</a>. Na pasta <code>frete/</code> há 52 CSVs com três cabeçalhos diferentes. Escreva um gerador que devolva <code>(cidade, valor)</code> de cada entrega, seja qual for o formato, e some por cidade. Confira se o total é R$&nbsp;15.069,07 em 591 entregas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import csv
+from pathlib import Path
+
+def entregas(pasta):
+    for arq in sorted(
+        Path(pasta).glob("*.csv")
+    ):
+        with open(arq, newline="",
+                  encoding="utf-8") as f:
+            topo = f.readline()
+            sep = ";" if ";" in topo else ","
+            nomes = topo.strip().split(sep)
+            for l in csv.DictReader(
+                f, nomes, delimiter=sep
+            ):
+                v = (l.get("valor_frete")
+                     or l["vl_frete"])
+                v = v.replace(",", ".")
+                yield l["cidade"], float(v)
+
+total, n = {}, 0
+for cidade, v in entregas("frete"):
+    total[cidade] = total.get(cidade, 0) + v
+    n += 1
+print(n, round(sum(total.values()), 2))</pre>
+
+<p>Saem <code>591 15069.07</code>. A troca de vírgula por ponto só é segura porque nenhum frete passa de mil reais. Com <code>1.234,56</code>, ela criaria um número com dois pontos e daria erro, o que é melhor que um valor errado.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual dos seus programas pararia primeiro se o volume de dados dobrasse?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure por leituras completas: <code>read_csv</code> sem colunas, <code>list()</code>, <code>fetchall()</code>. Meça a memória hoje. Se já passa de um terço da máquina, escreva a versão em pedaços antes de precisar dela.</p></details></li>
+<li>Que regra de negócio mora hoje num caderno de Python e só uma pessoa consegue explicar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma regra assim pode ir para uma consulta SQL versionada, com nome. Se ela depende de biblioteca que o banco não tem, deixe em Python, numa função com teste e um exemplo escrito.</p></details></li>
+<li>Vale a pena trocar o pandas por outra biblioteca na sua equipe?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Só se houver um problema medido, como falta de memória ou espera longa. Trocar pela velocidade de um trabalho que roda em dois segundos custa o aprendizado de todos e não devolve nada.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://wesmckinney.com/book/"><em>Python for Data Analysis</em></a>, de Wes McKinney (3ª ed., O'Reilly, 2022), aberto no site. <a href="https://wesmckinney.com/book/python-builtin">Capítulo 3</a>, com os geradores, e <a href="https://wesmckinney.com/book/accessing-data">capítulo 6</a>, com a leitura em pedaços.</li>
+<li><span class="tp">Documentação</span>pandas: <a href="https://pandas.pydata.org/docs/user_guide/scale.html">trabalhar com dados grandes</a>, que recomenda ler menos colunas, usar tipos menores e dividir em pedaços.</li>
+<li><span class="tp">Documentação</span>DuckDB: <a href="https://duckdb.org/2024/07/09/memory-management">como ele administra a memória</a>, com o limite padrão e o uso do disco. Python: <a href="https://docs.python.org/3/library/tracemalloc.html">tracemalloc</a>.</li>
+<li><span class="tp">Vídeos</span><a href="https://www.youtube.com/playlist?list=PLnxUgOpvXnWxE4tbcRDDWaKKHvGfu3rqF">Python para Engenharia de Dados</a>, do canal Aprender Dados, em português, para quem ainda está chegando na linguagem.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medidas foram feitas por este site numa máquina com 4 núcleos e 15&nbsp;GB de memória, com Python 3.13, pandas 3.1.2, Polars e DuckDB 2.0.1. Em outra máquina os tempos mudam, e a proporção se mantém. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Engenharia de software</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

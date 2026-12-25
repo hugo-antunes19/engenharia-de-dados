@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Engenharia de software</title>
+<meta name="description" content="O que muda quando uma consulta passa a rodar sozinha todo dia, quais práticas do desenvolvimento de software valem para dados, quais atrapalham e por onde começar.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#problemas">Seis problemas</a></li>
+    <li><a href="#programa">De consulta a programa</a></li>
+    <li><a href="#mudanca">Uma mudança inteira</a></li>
+    <li><a href="#diferente">O que dados têm de diferente</a></li>
+    <li><a href="#caminho">Os oito assuntos</a></li>
+    <li><a href="#quanto">Quanto você precisa</a></li>
+    <li><a href="#exagero">O que não copiar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · visão geral</div>
+<h1>Engenharia de software</h1>
+<p class="lead">Uma consulta escrita para responder a uma pergunta pode ser jogada fora depois. A mesma consulta rodando toda noite, usada por trinta pessoas e alterada por cinco ao longo de três anos, é um programa. Ela precisa do que os programas precisam: histórico, revisão, teste e um jeito de avisar quando falha. Este tema mostra quais práticas trazer do desenvolvimento de software e quais deixar para lá.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="problemas">Seis problemas e o que teria evitado cada um</h2>
+<p>Todos aparecem nas aulas do tema, com os dados da <a href="../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site:</p>
+<div class="tw"><table>
+<tr><th>O que aconteceu</th><th>O que teria evitado</th><th>Aula</th></tr>
+<tr><td><strong>O faturamento de março mudou três vezes, e ninguém sabia dizer por quê</strong></td><td>Histórico do código, com o motivo de cada mudança</td><td><a href="versionamento/">Versionamento</a></td></tr>
+<tr><td><strong>Uma consulta nova faria o mês corrente sumir do painel em 75&nbsp;dias do ano</strong></td><td>Outra pessoa lendo antes de valer</td><td><a href="revisao-de-codigo/">Revisão de código</a></td></tr>
+<tr><td><strong>O mesmo programa deu 2,71&nbsp;°C numa máquina e −7,18&nbsp;°C em outra</strong></td><td>Versões das bibliotecas registradas</td><td><a href="ambientes-e-dependencias/">Dependências</a></td></tr>
+<tr><td><strong>As devoluções somaram R$&nbsp;144&nbsp;mil, e o certo eram R$&nbsp;50&nbsp;mil</strong></td><td>Um teste com o formato que veio diferente</td><td><a href="testes/">Testes</a></td></tr>
+<tr><td><strong>314 entregas ficaram de fora, e o programa disse "carga concluida"</strong></td><td>Erro que aparece, em vez de erro ignorado</td><td><a href="erros-e-logs/">Erros e logs</a></td></tr>
+<tr><td><strong>A carga da madrugada falha, e só uma pessoa sabe reiniciar</strong></td><td>Código e instruções que outra pessoa consiga seguir</td><td><a href="codigo-de-pipeline/">Código de pipeline</a></td></tr>
+</table></div>
+<p>Em nenhum dos seis faltou conhecimento de SQL ou de Python. As contas estavam certas para o caso em que o autor pensou. O que faltou foi o que cerca o código.</p>
+<h2 id="programa">Quando uma consulta vira programa</h2>
+<p>A passagem acontece sem ninguém notar. Alguém pede "roda isso toda segunda?", e a partir daí quatro coisas são verdade ao mesmo tempo:</p>
+
+<div class="cols">
+<div><b>Roda sem você</b>Ninguém olha o resultado antes de ele chegar a quem usa. O erro precisa aparecer sozinho.</div>
+<div><b>Roda em outra máquina</b>O servidor tem outras versões, outros caminhos e outras permissões.</div>
+<div><b>Muda nas mãos de outros</b>Quem altera daqui a um ano não sabe por que aquela linha está ali.</div>
+<div><b>Alguém decide com ele</b>Um número errado vira uma compra, uma cobrança ou uma conversa difícil.</div>
+</div>
+
+<p>As práticas deste tema respondem a essas quatro coisas. Elas vieram do desenvolvimento de software, que passou pelos mesmos problemas décadas antes. O livro <em>Fundamentals of Data Engineering</em> põe a engenharia de software entre as práticas que atravessam todo o <a href="../ciclo-de-vida/">ciclo de vida dos dados</a>, ao lado de segurança e orquestração.</p>
+<h2 id="mudanca">Uma mudança do começo ao fim</h2>
+<p>As práticas parecem uma lista de tarefas a mais. No dia a dia elas formam um caminho só, que uma mudança percorre em algumas horas. O pedido é do financeiro: descontar as devoluções do faturamento.</p>
+<figure class="fig" aria-label="O caminho de uma mudança, do ramo até o aviso de falha">
+<div class="fluxo"><div class="caixa"><b>Ramo</b>a consulta muda</div><div class="caixa ambar" data-passo="testa"><b>Teste</b>caso sem devolução</div><div class="caixa" data-passo="abre"><b>Revisão</b>números de antes e depois</div><div class="caixa verde" data-passo="junta"><b>main</b>passa a valer</div><div class="caixa" data-passo="roda"><b>Toda noite</b>grava e registra</div></div>
+<figcaption>Cada caixa é uma aula do tema.</figcaption>
+</figure>
+
+<ol>
+<li>Você cria um <strong>ramo</strong> e altera a consulta. O painel continua usando a versão antiga.</li>
+<li>Antes de terminar, escreve um <strong>teste</strong> com quatro notas inventadas. Ele falha: o mês sem devolução sumiu. A consulta é corrigida ali mesmo, sem ninguém ter visto o erro.</li>
+<li>Na <strong>revisão</strong>, Nelson, que cuida do ERP, lê o SQL, e Sônia, do financeiro, confere a tabela com os valores de antes e depois.</li>
+<li>A mudança é <strong>juntada</strong>, com o motivo na mensagem. Daqui a um ano, <code>git log</code> explica por que março mudou.</li>
+<li>À noite, o programa roda com as <strong>mesmas versões</strong> do teste, grava quantas linhas leu e termina com erro se algo não bater.</li>
+</ol>
+<p>Contando tudo, são umas três horas para uma mudança de dez linhas. Sem o caminho, seriam vinte minutos. A diferença se paga na primeira vez em que o passo 2 pega alguma coisa.</p>
+<h2 id="diferente">O que dados têm de diferente</h2>
+<p>Copiar as práticas sem adaptar também dá errado. Quatro diferenças pesam:</p>
+<p><strong>O resultado depende de algo que você não controla.</strong> Num aplicativo, o mesmo código com a mesma ação dá o mesmo resultado. Num pipeline, o código fica igual, a origem muda, e ele quebra. Por isso existem dois tipos de verificação, a do código e a do dado que chegou. A segunda está em <a href="../qualidade/#testes-de-dados">Testes de dados</a>.</p>
+<p><strong>O defeito raramente derruba o programa.</strong> Um botão quebrado gera reclamação em minutos. Um <code>JOIN</code> errado gera um número plausível, que pode durar meses.</p>
+<p><strong>Desfazer o código não desfaz o dado.</strong> Voltar um aplicativo para a versão de ontem resolve quase tudo. Voltar um pipeline deixa na tabela o que a versão errada gravou. É preciso poder refazer, assunto de <a href="../orquestracao/#reprocessamento">Reprocessamento</a>.</p>
+<p><strong>O ambiente de teste é caro de copiar.</strong> Dá para ter dez cópias do código. Uma cópia do banco de produção pode custar muito e levar dados pessoais para onde não deveriam estar. A aula <a href="../dataops/#ambientes">Ambientes</a> trata disso.</p>
+<h2 id="caminho">Os oito assuntos</h2>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>A pergunta que ele responde</th></tr>
+<tr><td><strong><a href="versionamento/">Versionamento</a></strong></td><td>O que mudou, quem mudou e por quê?</td></tr>
+<tr><td><strong><a href="revisao-de-codigo/">Revisão de código</a></strong></td><td>Como outra pessoa acha o que eu não vi?</td></tr>
+<tr><td><strong><a href="linha-de-comando/">Terminal e scripts</a></strong></td><td>Como olhar e conferir arquivos sem abrir um por um?</td></tr>
+<tr><td><strong><a href="python-para-dados/">Python para dados</a></strong></td><td>Quando sair do SQL, e como não estourar a memória?</td></tr>
+<tr><td><strong><a href="ambientes-e-dependencias/">Dependências e pacotes</a></strong></td><td>Como rodar com as mesmas peças em qualquer máquina?</td></tr>
+<tr><td><strong><a href="testes/">Testes de código</a></strong></td><td>Como saber que está certo sem conferir à mão?</td></tr>
+<tr><td><strong><a href="erros-e-logs/">Erros e logs</a></strong></td><td>O que fazer, e o que dizer, quando dá errado?</td></tr>
+<tr><td><strong><a href="codigo-de-pipeline/">Código de pipeline</a></strong></td><td>Como organizar para que outra pessoa mantenha?</td></tr>
+</table></div>
+<p>Quem está começando pode seguir a ordem da tabela. Quem já programa e veio para dados pode pular para Testes, na parte de SQL, e para Código de pipeline. Quem vem da análise e nunca usou Git deve começar por ele, porque tudo o mais supõe que o código está num repositório.</p>
+<p>Os exercícios têm correção e quase todos usam os arquivos da Aurora, que dá para <a href="../../aurora/#banco">baixar</a>. Para os de Git e de terminal, serve um computador com Linux ou macOS, ou com Windows e o WSL instalado. Vale digitar os comandos em vez de copiá-los: os erros de digitação ensinam a ler as mensagens.</p>
+<p>O tema para onde o código está pronto para rodar. Colocá-lo em produção, testar a cada mudança e acompanhar o funcionamento são assuntos de <a href="../dataops/">DataOps</a>. Decidir quando cada etapa roda é <a href="../orquestracao/">Orquestração</a>.</p>
+<h2 id="quanto">Quanto disso você precisa agora</h2>
+<p>Prática demais também custa. Use a situação para decidir:</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>O mínimo</th><th>Pode esperar</th></tr>
+<tr><td><strong>Uma pergunta, respondida uma vez</strong></td><td>A consulta guardada no Git, com data e pergunta</td><td>Todo o resto</td></tr>
+<tr><td><strong>Uma carga que roda sozinha</strong></td><td>Versões travadas, erro que aparece, rodar de novo sem duplicar, LEIAME</td><td>Teste de tudo, ambiente separado</td></tr>
+<tr><td><strong>Várias pessoas mexendo no mesmo código</strong></td><td>Revisão, testes nas regras que valem dinheiro, estilo automático</td><td>Padrões próprios, biblioteca interna</td></tr>
+</table></div>
+<p>A primeira linha interessa a quem faz análise. Uma pergunta respondida uma vez costuma voltar três meses depois, com "igual àquela, só que de junho". Guardar custa um minuto.</p>
+<p>A segunda linha é onde a maioria das equipes pequenas está, e onde o pouco esforço rende mais. Nada nela exige ferramenta paga nem aprovação de ninguém.</p>
+<p>O sinal de que é hora de subir um nível é repetido: a mesma dúvida aparecendo pela terceira vez, o mesmo tipo de erro voltando ou alguém com medo de mexer.</p>
+<h2 id="exagero">Onde o exagero atrapalha</h2>
+<p>Quatro ideias boas em outros lugares costumam render pouco numa equipe pequena de dados. <em>(esta seção é opinião deste site)</em></p>
+<ul>
+<li><strong>Meta de cobertura de testes.</strong> Leva a testar o que é fácil. Prefira dez testes nas regras que envolvem dinheiro.</li>
+<li><strong>Um motor genérico para todas as cargas.</strong> Com duas ou três fontes, ninguém sabe ainda o que elas têm em comum.</li>
+<li><strong>Proibir cadernos (notebooks).</strong> Eles são ótimos para explorar. O problema é um caderno rodando sozinho de madrugada, com células executadas fora de ordem. Quando a exploração der certo, passe as partes úteis para funções com teste.</li>
+<li><strong>Proibir ferramentas visuais.</strong> Montar uma carga arrastando caixas serve bem a equipes sem programadores. Antes de escolher uma, veja se ela grava o desenho em texto, que possa ir para o Git, e se deixa rodar de novo um dia passado.</li>
+</ul>
+<p>E uma que muita gente economiza e não deveria: escrever as instruções. Um LEIAME de dez linhas é a prática mais barata do tema e a que mais reduz telefonemas.</p>
+<p>Os assistentes de inteligência artificial mudaram a velocidade de escrever código, e as perguntas deste tema ficaram mais frequentes. Um programa gerado em dois minutos também precisa ser lido por alguém, testado com o caso estranho e guardado com o motivo. Três coisas merecem um olhar extra no código gerado: junções que supõem uma linha por chave, nomes de colunas que não existem na sua tabela e pacotes que você nunca viu. O último caso tem um golpe próprio, explicado em <a href="ambientes-e-dependencias/#confianca">Dependências</a>.</p>
+<h2 id="aurora">Na Aurora: três meses, uma pessoa</h2>
+<p>A Aurora contratou a primeira pessoa engenheira de dados. O plano dos primeiros noventa dias já tem trabalho de sobra: copiar as origens toda noite, acertar a <a href="../../aurora/#faturamento">definição de faturamento</a> e montar a primeira tabela confiável. Parar um mês só para "organizar o código" não seria aceito, e com razão.</p>
+<p>A saída é fazer cada prática entrar junto com uma entrega:</p>
+
+<div class="etapa"><h3>Primeiro mês: as cópias das origens</h3>
+<p>Entram o repositório, com as consultas atuais como estão, as versões travadas e o log com contagem de linhas. Custo extra: cerca de dois dias.</p></div>
+
+<div class="etapa"><h3>Segundo mês: a definição de faturamento</h3>
+<p>Entram a revisão, com Sônia lendo os números de antes e depois, e os primeiros testes, um para cada regra combinada. Custo extra: cerca de dois dias.</p></div>
+
+<div class="etapa"><h3>Terceiro mês: a tabela de itens de nota</h3>
+<p>Entram a separação entre ler, transformar e gravar, o LEIAME e a prova de que Nelson consegue rodar um dia passado sozinho. Custo extra: cerca de três dias.</p></div>
+
+<p>São sete dias em três meses. O que ficou de fora, de propósito: testar automaticamente a cada mudança e ter um ambiente separado do de produção. As duas coisas valem a pena quando houver mais gente alterando o código, e até lá o risco é aceito e anotado.</p>
+<p>A aposta pode falhar num ponto. Se a pessoa sair no quarto mês, a empresa terá um código organizado que ninguém mais mantém. Por isso o teste com Nelson está no plano, e não na lista de melhorias.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Consulta que roda sozinha é programa, e precisa de histórico, revisão, teste e aviso de falha.</li>
+<li>Em dados, a origem muda sem o código mudar, o erro costuma sair como um número plausível, e desfazer o código não desfaz a tabela.</li>
+<li>Comece pelo mínimo da sua situação e suba quando um problema se repetir.</li>
+<li>Faça cada prática entrar junto com uma entrega.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma analista respondeu a uma pergunta da diretoria com uma consulta que não deve se repetir. O que fazer com ela?</legend>
+<label><input type="radio" name="e1"><span>Criar testes, porque a diretoria vai decidir com o número</span><small>Conferir o número é obrigatório. Teste automático serve para código que vai mudar ou rodar de novo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Guardar a consulta no Git, com a data e a pergunta que ela responde</span><small>Custa um minuto. Se a pergunta voltar, ou se alguém contestar o número, a resposta está lá.</small></label>
+<label><input type="radio" name="e1"><span>Descartar, já que foi usada uma vez só</span><small>"Uma vez só" costuma ter uma segunda vez.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma versão errada do pipeline rodou por três dias e foi trocada pela anterior. O que ainda falta?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Refazer os três dias na tabela</span><small>O código voltou, mas as linhas que a versão errada gravou continuam lá.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque a versão anterior estava certa</span><small>Isso vale para um aplicativo. Aqui, o erro ficou guardado no dado.</small></label>
+<label><input type="radio" name="e2"><span>Apagar a versão errada do histórico</span><small>O histórico deve mostrar o que aconteceu. Apagar esconde a explicação dos números daqueles dias.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que um pipeline sem nenhuma alteração no código pode quebrar de um dia para o outro?</legend>
+<label><input type="radio" name="e3"><span>Porque o Git perde a versão antiga com o tempo</span><small>O histórico não expira.</small></label>
+<label><input type="radio" name="e3"><span>Porque os testes deixam de valer depois de alguns meses</span><small>O teste continua dizendo a mesma coisa sobre o mesmo código.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque o resultado também depende do dado, e a origem pode mudar</span><small>Uma coluna nova, um arquivo vazio, um formato de data diferente. Por isso é preciso conferir também o que chega.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. O seu inventário.</strong> Escolha uma consulta ou carga que rode sozinha no seu trabalho, ou a do frete da Aurora se você ainda não tem uma. Responda sim ou não às oito perguntas da tabela de assuntos, com uma evidência para cada sim. Depois escolha uma só para resolver nesta semana.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Um exemplo com o frete, antes das aulas do tema:</p>
+<ol>
+<li>O que mudou e por quê? <strong>Não.</strong> O arquivo está numa pasta, sem histórico.</li>
+<li>Alguém mais leu? <strong>Não.</strong></li>
+<li>Dá para conferir os arquivos sem abrir um por um? <strong>Não.</strong> Ninguém sabia que eram três formatos.</li>
+<li>A memória está sob controle? <strong>Sim.</strong> São arquivos de poucas linhas.</li>
+<li>As versões estão registradas? <strong>Não.</strong></li>
+<li>Há testes? <strong>Não.</strong></li>
+<li>O erro aparece? <strong>Não.</strong> Há um <code>except</code> com <code>pass</code>.</li>
+<li>Outra pessoa consegue rodar? <strong>Não.</strong></li>
+</ol>
+<p>A primeira a resolver é a sétima. As outras são riscos futuros, e essa está perdendo dado agora: 314 entregas. Repare que a escolha não seguiu a ordem da lista. Seguiu o estrago.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais dos seus relatórios já viraram programa sem ninguém ter decidido isso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure os que têm data marcada e mais de um leitor. Para cada um, veja se há histórico e se alguém além de você conseguiria gerá-lo amanhã. Os que falharem nas duas são os próximos da fila.</p></details></li>
+<li>Que prática a sua equipe segue sem saber mais por quê?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pode ser uma aprovação que ninguém lê ou um documento que ninguém abre. Se ninguém lembra o problema que ela resolvia, suspenda por um mês e veja se alguém sente falta.</p></details></li>
+<li>Como você convenceria alguém do negócio a pagar por testes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Falar de teste não ajuda. Conte o último erro: quanto tempo durou, quem decidiu com ele e quantas horas levou para achar. O custo de evitar o próximo é fácil de comparar com isso.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><em>Fundamentals of Data Engineering</em>, de Joe Reis e Matt Housley (O'Reilly, 2022), <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html">capítulo 2</a>, com a engenharia de software entre as práticas de todo o ciclo.</li>
+<li><span class="tp">Livro</span><em>The Pragmatic Programmer</em>, de David Thomas e Andrew Hunt (2ª ed., 2019), para o ofício de programar em geral.</li>
+<li><span class="tp">Livro</span><a href="https://abseil.io/resources/swe-book"><em>Software Engineering at Google</em></a> (O'Reilly, 2020), aberto no site. Leia lembrando que o tamanho da empresa explica várias escolhas.</li>
+<li><span class="tp">Curso</span>MIT, <a href="https://missing.csail.mit.edu/2026/"><em>Missing Semester</em></a>, sobre as ferramentas que os cursos de computação supõem que você já conhece.</li>
+<li><span class="tp">Neste site</span><a href="../../referencias/">Referências</a>, com o que ler sobre cada tema e por onde começar.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm das aulas do tema e foram medidos por este site nos dados da Aurora. Os três níveis e o roteiro da última seção também são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

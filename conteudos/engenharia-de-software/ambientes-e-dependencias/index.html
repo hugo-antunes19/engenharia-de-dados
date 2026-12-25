@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dependências e pacotes</title>
+<meta name="description" content="Por que o mesmo código dá outro resultado em outra máquina, o que é um ambiente isolado, a diferença entre faixa e trava de versões e como atualizar sem susto.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#duas-respostas">Duas respostas</a></li>
+    <li><a href="#arvore">O que há por baixo</a></li>
+    <li><a href="#ambiente">Ambiente isolado</a></li>
+    <li><a href="#trava">Faixa e trava</a></li>
+    <li><a href="#atualizar">Atualizar</a></li>
+    <li><a href="#confianca">De quem vem o pacote</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · dependências</div>
+<h1>Dependências e pacotes</h1>
+<p class="lead">O programa abaixo calcula a temperatura média de um caminhão refrigerado. Numa máquina ele responde 2,71&nbsp;°C. Em outra, com o mesmo arquivo e o mesmo código, responde −7,18&nbsp;°C. Nenhuma das duas dá erro. A diferença está numa biblioteca que foi atualizada. Esta aula mostra como garantir que o código rode com as mesmas peças em qualquer lugar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="duas-respostas">O mesmo código, duas respostas</h2>
+<p>O sensor de um caminhão da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, grava −999 quando falha. O programa limpa esses valores antes da média:</p>
+<pre class="trace">import pandas as pd
+
+d = pd.read_csv("caminhao_leituras.csv")
+c1 = d[d["caminhao"] == "C1"].copy()
+t = "temperatura"
+c1[t][c1[t] == -999] = None
+print(round(c1[t].mean(), 2))</pre>
+
+<div class="tw"><table>
+<tr><th>Versão do pandas</th><th>Resultado</th></tr>
+<tr><td><strong>2.3.3</strong></td><td>2,71&nbsp;°C</td></tr>
+<tr><td><strong>3.1.2</strong></td><td>−7,18&nbsp;°C</td></tr>
+</table></div>
+<p>A linha da limpeza usa uma forma de escrever que o pandas chama de <strong>atribuição encadeada</strong>: pega uma coluna e, dentro dela, muda algumas linhas. Até a versão 2, ela funcionava em casos como este, com um aviso. O pandas 3.0, de janeiro de 2026, passou a tratar todo pedaço da tabela como cópia. A limpeza é feita numa cópia e jogada fora, e os três −999 entram na média.</p>
+<p>As duas versões mostram avisos. Num programa que roda sozinho de madrugada, ninguém lê avisos.</p>
+<p>O conserto é escrever a troca de uma vez só, com <code>c1.<wbr>loc[c1[t] == -999, t] = None</code>, que dá 2,71&nbsp;°C nas duas. O problema maior continua: <strong>o que mais mudou, e em que máquina?</strong></p>
+<h2 id="arvore">O que o seu programa usa sem você ver</h2>
+<p>Um programa em Python depende de uma versão da linguagem e de pacotes. Cada pacote traz os dele. O projeto que calcula a temperatura pede um só, o pandas:</p>
+<pre class="trace">painel v0.1.0
+└── pandas v2.3.3
+    ├── numpy v2.5.5
+    ├── python-dateutil v4.0.0
+    │   └── tzdata v2026.6
+    ├── pytz v2026.6
+    └── tzdata v2026.6</pre>
+
+<p>As que você pede são <strong>dependências diretas</strong>. As que vêm junto são <strong>transitivas</strong>. Em ferramentas maiores, a segunda lista é bem maior que a primeira:</p>
+<figure class="fig" aria-label="Quantos pacotes entram ao instalar cada ferramenta: duckdb 1, pandas 4, dbt-duckdb 60, apache-airflow 134">
+<dl class="barras"><dt>duckdb</dt><dd style="--p:0.007">1</dd><dt>pandas</dt><dd style="--p:0.030">4</dd><dt>dbt-duckdb</dt><dd style="--p:0.448">60</dd><dt>apache-airflow</dt><dd style="--p:1.000">134</dd></dl>
+<figcaption>Total de pacotes instalados ao pedir um só, em dezembro de 2026, com Python 3.12.</figcaption>
+</figure>
+
+<p>Qualquer um desses pacotes pode publicar uma versão nova amanhã. Se o seu projeto só diz "preciso do pandas", instalar hoje e instalar daqui a três meses dá dois programas diferentes.</p>
+<h2 id="ambiente">Um ambiente por projeto</h2>
+<div class="def">Um <strong>ambiente virtual</strong> é uma pasta com um Python e os pacotes de um projeto só, separados dos outros projetos e do sistema.</div>
+
+<p>Sem ele, todos os projetos dividem os mesmos pacotes. O relatório antigo precisa do pandas 2, o projeto novo quer o 3, e só cabe um. Atualizar para um quebra o outro.</p>
+<p>O sistema operacional também usa Python. Por isso muitas distribuições Linux bloqueiam o <code>pip install</code> fora de um ambiente virtual, com base numa regra aprovada em 2022 (PEP 668). Se aparecer o erro <code>externally-managed-environment</code>, crie um ambiente em vez de forçar.</p>
+<pre class="trace">python -m venv .venv
+source .venv/bin/activate
+pip install pandas</pre>
+
+<p>No Windows, a segunda linha é <code>.venv\Scripts\activate</code>. O ambiente é descartável: a pasta <code>.venv</code> não vai para o Git, e apagar e recriar tem de ser algo sem importância. Se der medo apagar, é porque falta anotar o que está instalado nela.</p>
+<h3>O que mais muda entre duas máquinas</h3>
+<p>Os pacotes são a diferença mais comum, e há outras. Estas já fizeram muita gente dizer "na minha máquina funciona":</p>
+<div class="tw"><table>
+<tr><th>O que muda</th><th>O que acontece</th><th>Como fixar</th></tr>
+<tr><td><strong>Versão do Python</strong></td><td>Um recurso novo não existe na antiga</td><td><code>requires-python</code> no projeto</td></tr>
+<tr><td><strong>Programas do sistema</strong></td><td>Falta o driver do banco</td><td>Lista no LEIAME ou contêiner</td></tr>
+<tr><td><strong>Fuso horário</strong></td><td>Meia-noite vira 21h do dia anterior</td><td>Gravar em UTC e converter na leitura</td></tr>
+<tr><td><strong>Pasta em que roda</strong></td><td>"Arquivo não encontrado"</td><td>Caminho como parâmetro</td></tr>
+<tr><td><strong>Variáveis de ambiente</strong></td><td>Falta a senha ou o endereço</td><td>Um <code>.env.exemplo</code>, com nomes e sem valores</td></tr>
+</table></div>
+<p>O fuso merece uma demonstração. A mesma linha de Python, <code>datetime.<wbr>fromtimestamp(0)</code>, devolve 1º de janeiro de 1970, meia-noite, num servidor em UTC, e 31 de dezembro de 1969, 21h, num computador em São Paulo. O servidor quase sempre está em UTC. A aula <a href="../../sql/datas-e-fusos/">Datas e fusos horários</a> mostra o estrago que isso faz numa soma por mês.</p>
+<p>O arquivo <code>.env.exemplo</code> resolve uma dúvida frequente de quem chega. Ele vai para o Git com os nomes das variáveis e nenhum valor, e a pessoa copia, preenche e guarda fora do repositório.</p>
+<h2 id="trava">Faixa e trava</h2>
+<p>Anotar as versões tem duas respostas, e um projeto precisa das duas:</p>
+
+<div class="duo">
+<div><b>A faixa: o que eu aceito</b>"Qualquer pandas da versão 2.2 até antes da 3." Escrita por você, no <code>pyproject.toml</code>. Fala só das dependências diretas.</div>
+<div><b>A trava: o que eu usei</b>"pandas 2.3.3, numpy 2.5.5, tzdata 2026.6…" Escrita pela ferramenta, num <strong>arquivo de trava</strong> (lockfile). Fala de todos os pacotes, com a versão exata.</div>
+</div>
+
+<pre class="trace"><span class="c"># pyproject.toml</span>
+[project]
+name = "painel"
+requires-python = "&gt;=3.13"
+dependencies = [
+    "pandas&gt;=2.2,&lt;3",
+]</pre>
+
+<p>Os números das versões seguem, em muitos projetos, o <strong>versionamento semântico</strong>, com três partes: maior, menor e correção. Em <code>2.3.3</code>, a mudança do primeiro número anuncia que algo pode quebrar, a do segundo, funções novas, e a do terceiro, consertos. É por isso que a faixa termina em <code>&lt;3</code>.</p>
+<p>Esse esquema é uma promessa de quem publica, e promessa falha. Uma correção pode mudar um resultado sem querer, e alguns projetos usam a data como versão, sem promessa nenhuma. A trava existe porque a faixa não basta.</p>
+<p>O arquivo de trava deste projeto lista seis pacotes, com a versão e o <strong>hash</strong> de cada arquivo, uma impressão digital do conteúdo. Ninguém o escreve à mão. Um trecho, resumido:</p>
+<pre class="trace">[[package]]
+name = "pandas"
+version = "2.3.3"
+dependencies = [
+    { name = "numpy" },
+    { name = "python-dateutil" },
+    { name = "pytz" },
+    { name = "tzdata" },
+]</pre>
+
+<p>Quem instalar pela trava recebe os mesmos bytes, ou um erro.</p>
+<p>O tamanho da faixa depende do que você está escrevendo. Um pipeline é o fim da linha: pode pedir uma faixa estreita e confiar na trava. Uma biblioteca que outras pessoas vão instalar precisa de faixa larga, porque vai dividir o ambiente com as dependências delas. O guia oficial de empacotamento do Python desaconselha fixar versão exata nesse segundo caso.</p>
+<p>O fluxo com o <code>uv</code>, uma das ferramentas que fazem isso:</p>
+<div class="tw"><table>
+<tr><th>Comando</th><th>Quando usar</th></tr>
+<tr><td><code>uv add pandas</code></td><td>Para incluir uma dependência. Atualiza faixa e trava</td></tr>
+<tr><td><code>uv sync --locked</code></td><td>Para instalar em produção e no teste automático</td></tr>
+<tr><td><code>uv lock --upgrade</code></td><td>Para atualizar a trava, quando você decidir</td></tr>
+</table></div>
+<p>O <code>--locked</code> recusa instalar se a faixa e a trava não combinam. Mudamos a faixa à mão para testar, e ele parou:</p>
+<pre class="trace">error: The lockfile at `uv.lock` needs
+to be updated, but `--locked` was
+provided.</pre>
+
+<p>Os dois arquivos vão para o Git. Poetry, PDM e pip têm recursos parecidos, cada um com o seu arquivo. Desde 2025 existe um formato padrão, o <code>pylock.toml</code> (PEP 751), para que a trava de uma ferramenta possa ser lida por outra.</p>
+<div class="nota"><b><code>pip freeze &gt; requirements.<wbr>txt</code> serve?</b> Serve para começar, e é muito melhor que nada. Ele fotografa o que está instalado, sem dizer o que você pediu e o que veio junto. Seis meses depois, ninguém sabe o que pode ser tirado. <em>(opinião deste site)</em></div>
+
+<h2 id="atualizar">Atualizar sem susto</h2>
+<p>Com a trava, nada muda sozinho. Isso resolve o susto e cria outra dívida: um projeto parado por dois anos acumula falhas de segurança conhecidas e, no dia em que precisar atualizar, vai mudar tudo de uma vez.</p>
+<p>O que funciona é atualizar com data marcada e em passos pequenos:</p>
+
+<div class="passo"><h3><ol>
+<li>Um pacote direto por vez</li>
+</ol></h3>
+<p>Se algo mudar, você sabe qual foi. As dependências transitivas podem ir em grupo.</p></div>
+
+<div class="passo"><h3><ol start="2">
+<li>Ler as notas da versão quando o primeiro número muda</li>
+</ol></h3>
+<p>O guia de migração do pandas 3 avisa sobre a atribuição encadeada e recomenda passar antes pela 2.3, que mostra os avisos.</p></div>
+
+<div class="passo"><h3><ol start="3">
+<li>Rodar os testes e comparar os números</li>
+</ol></h3>
+<p>Um <a href="../testes/">teste</a> com três leituras, uma delas −999, teria apontado o problema na hora.</p></div>
+
+<div class="passo"><h3><ol start="4">
+<li>Gravar num commit só da atualização</li>
+</ol></h3>
+<p>Se for preciso voltar, é um <code>git revert</code>, como mostra <a href="../versionamento/">Versionamento</a>.</p></div>
+
+<p>Trate aviso de função descontinuada como tarefa. O pandas 2.2 e o 2.3 já avisavam que o código do começo da aula ia parar de funcionar.</p>
+<h3>Quando quem atualiza é o fornecedor</h3>
+<p>Num banco gerenciado na nuvem, você não escolhe a versão. O fornecedor atualiza para todo mundo, e a sua consulta passa a rodar em outro programa sem que nada tenha mudado do seu lado.</p>
+<p>O Snowflake, por exemplo, publica as mudanças que podem afetar resultados em pacotes. Cada pacote passa por um período de teste, em que vem desligado e o administrador pode ligá-lo, depois por um período em que vem ligado e ainda pode ser desligado, e por fim vale para todos. Quem não acompanha descobre na terceira etapa.</p>
+<p>A defesa é a mesma dos pacotes: um punhado de testes que rodam contra o banco de verdade e alguém encarregado de ler as notas de versão. Meia hora por mês costuma bastar.</p>
+<h2 id="confianca">De quem vem o pacote</h2>
+<p>Instalar um pacote é rodar código de um desconhecido com as suas permissões, inclusive as do banco de dados. O PyPI, o repositório público do Python, descreve um ataque frequente: publicar um pacote com nome quase igual ao de um famoso e esperar o erro de digitação. Outro, mais recente, registra nomes que assistentes de inteligência artificial inventam ao sugerir código.</p>
+<p>Quatro cuidados que cabem em qualquer equipe:</p>
+<ul>
+<li>Confira o nome, o autor e o repositório antes de incluir um pacote novo, principalmente se ele veio de uma sugestão.</li>
+<li>Instale pela trava com hash. Ela protege contra um arquivo trocado depois, mas não contra o nome errado escolhido no começo.</li>
+<li>Tenha menos dependências. Um pacote para arredondar um número é mais um para vigiar.</li>
+<li>Remova o que não usa mais.</li>
+</ul>
+<h2 id="aurora">Na Aurora: o servidor da madrugada</h2>
+<p>Suponha que a <a href="../../../aurora/#madrugada">carga das 2h</a> rode num servidor em que os pacotes foram instalados ao longo dos anos, sem ninguém anotar. O pandas está na versão 2, e ninguém atualiza nada por medo de parar a carga.</p>
+<p>A mudança mais tentadora é instalar tudo de novo, na última versão. Num teste em máquina separada, o programa da <a href="../../../aurora/#caminhao">temperatura dos caminhões</a> é o que devolve −7,18&nbsp;°C. Um alerta de caminhão quente baseado nessa média nunca dispararia.</p>
+<p>A decisão é andar em três passos:</p>
+<ol>
+<li><strong>Travar o que existe.</strong> Listar o que está instalado no servidor, criar o <code>pyproject.toml</code> com as dependências diretas e gerar a trava com as versões de hoje. Nada muda para quem usa.</li>
+<li><strong>Instalar pela trava num ambiente novo</strong>, na mesma máquina, e rodar os dois lado a lado por uma semana. Se os números baterem, o antigo é desligado.</li>
+<li><strong>Atualizar todo mês, na primeira terça-feira</strong>, longe do fechamento, um pacote por vez.</li>
+</ol>
+<p>O custo é uma semana de trabalho para os dois primeiros passos e umas duas horas por mês depois. A alternativa seria pôr tudo num <a href="../../infraestrutura/#conteineres">contêiner</a>, que também congela o sistema operacional. Ela continua boa e fica para depois, para Nelson não ter de aprender duas coisas ao mesmo tempo. O contêiner não dispensa a trava: sem ela, reconstruir a imagem busca as versões do dia.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O resultado depende do código, do dado e das versões dos pacotes. Guarde os três.</li>
+<li>Use um ambiente por projeto, descartável, fora do Git.</li>
+<li>A faixa diz o que o projeto aceita. A trava registra a versão exata de tudo, e as duas são versionadas.</li>
+<li>Atualize com data marcada, um pacote por vez, com testes.</li>
+<li>Pacote é código de terceiros rodando com as suas permissões.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O projeto pede <code>pandas&gt;=2.2</code> e não tem arquivo de trava. O que pode acontecer num servidor novo, instalado hoje?</legend>
+<label><input type="radio" name="e1"><span>Nada, porque a faixa garante a mesma versão</span><small>A faixa aceita qualquer versão a partir da 2.2, inclusive a 3, em que o código dá outro resultado.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Ele recebe a versão mais nova que couber na faixa, que pode não ser a testada</span><small>Foi o que aconteceu com a média da temperatura. A trava teria instalado a versão usada no desenvolvimento.</small></label>
+<label><input type="radio" name="e1"><span>A instalação falha, porque falta a versão exata</span><small>Ela funciona sem reclamar. É isso que torna o problema difícil de notar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A pasta <code>.venv</code> foi apagada por engano. O que se perdeu?</legend>
+<label class="certa"><input type="radio" name="e2"><span>Nada, se o projeto tiver a faixa e a trava no Git</span><small>Um comando recria o ambiente igual. Ele é feito para ser descartável.</small></label>
+<label><input type="radio" name="e2"><span>As configurações do projeto</span><small>Elas ficam nos arquivos do projeto, fora dessa pasta.</small></label>
+<label><input type="radio" name="e2"><span>O código, que precisa ser recuperado do Git</span><small>O código não mora na <code>.venv</code>. Lá ficam o Python e os pacotes.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma dependência passou da versão 4.2.1 para a 5.0.0. O que o versionamento semântico está avisando?</legend>
+<label><input type="radio" name="e3"><span>Que há consertos, e pode atualizar sem ler nada</span><small>Consertos mudam só o terceiro número.</small></label>
+<label><input type="radio" name="e3"><span>Que há funções novas, compatíveis com as antigas</span><small>Isso mudaria o segundo número.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Que algo que funcionava pode deixar de funcionar</span><small>O primeiro número muda quando há incompatibilidade. É hora de ler o guia de migração e rodar os testes.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que instalar pela trava com hash não protege de um pacote de nome trocado?</legend>
+<label><input type="radio" name="e4"><span>Porque o hash só vale para o Python 3.13</span><small>O hash é do arquivo e vale em qualquer versão.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque o hash confere se o arquivo é o mesmo que você escolheu, e a escolha já estava errada</span><small>A trava garante que ninguém trocou o conteúdo depois. O nome precisa ser conferido por você na primeira vez.</small></label>
+<label><input type="radio" name="e4"><span>Porque pacotes maliciosos não têm hash</span><small>Todo arquivo tem. O do pacote malicioso seria gravado na trava como qualquer outro.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Duas versões na mesma máquina.</strong> Com o arquivo <code>caminhao_leituras.csv</code> da <a href="../../../aurora/#banco">Aurora</a> e o programa do começo da aula, rode-o com pandas 2.3.3 e com a versão atual, sem instalar nada no seu sistema. Depois corrija o código para dar 2,71&nbsp;°C nas duas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>O <code>uv</code> cria um ambiente temporário para cada execução:</p>
+<pre class="trace">uv run --with pandas==2.3.3 python media.py
+uv run --with pandas python media.py</pre>
+
+<p>Sem o <code>uv</code>, crie dois ambientes com <code>python -m venv</code> e instale uma versão em cada um.</p>
+<p>A correção troca a atribuição encadeada por uma só:</p>
+<pre class="trace">ruim = c1[t] == -999
+c1.loc[ruim, t] = None</pre>
+
+<p>Outra saída, mais clara, é não mudar a tabela: <code>c1[c1[t] != -999][t].mean()</code>. Quem escolher essa conta quantas leituras ficaram de fora. São 3 de 304.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se o computador em que roda o seu programa mais importante quebrar hoje, quanto tempo leva para ele rodar em outro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Faça o teste numa máquina limpa, ou num ambiente vazio, seguindo só o que está escrito. Cada coisa que você precisar lembrar de cabeça é uma linha que falta no projeto.</p></details></li>
+<li>Quando foi a última vez que alguém atualizou as dependências do seu projeto?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se faz mais de um ano, comece pela trava do que existe. Depois atualize as que têm falha de segurança conhecida, e só então as outras.</p></details></li>
+<li>Qual dependência do seu projeto você conseguiria tirar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure as que são usadas em um lugar só. Se a função usada cabe em dez linhas, talvez valha escrevê-la. Se for criptografia, data ou fuso horário, fique com o pacote.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>pandas: <a href="https://pandas.pydata.org/docs/whatsnew/v3.0.0.html">novidades da versão 3.0</a> e <a href="https://pandas.pydata.org/docs/user_guide/migration.html">guia de migração</a>, com a atribuição encadeada.</li>
+<li><span class="tp">Especificação</span><a href="https://semver.org/lang/pt-BR/">Versionamento Semântico 2.0.0</a>, em português.</li>
+<li><span class="tp">Guia</span>Python Packaging User Guide: <a href="https://packaging.python.org/en/latest/specifications/pylock-toml/">arquivo de trava padrão</a> e <a href="https://peps.python.org/pep-0668/">ambientes administrados pelo sistema</a>.</li>
+<li><span class="tp">Documentação</span>uv: <a href="https://docs.astral.sh/uv/concepts/projects/layout/">arquivos do projeto e da trava</a>. Snowflake: <a href="https://docs.snowflake.com/en/release-notes/behavior-change-policy">política de mudanças de comportamento</a>.</li>
+<li><span class="tp">Documentação</span>PyPI: <a href="https://docs.pypi.org/using-pypi/package-security/common-attacks/">ataques comuns</a>, e pip: <a href="https://pip.pypa.io/en/stable/topics/secure-installs/">instalação com conferência de hash</a>.</li>
+<li><span class="tp">Livro</span><a href="https://abseil.io/resources/swe-book"><em>Software Engineering at Google</em></a> (O'Reilly, 2020), capítulo 21, sobre administrar dependências. Os autores duvidam que o versionamento semântico baste para projetos grandes.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O código das duas versões do pandas, o projeto e a contagem de pacotes foram executados por este site em dezembro de 2026, com uv e Python 3.13. Links conferidos no mesmo mês.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Engenharia de software</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Revisão de código</title>
+<meta name="description" content="Como propor uma mudança que dá para revisar, o que procurar numa mudança de dados, como comentar sem brigar e quem revisa quando a equipe tem uma pessoa só.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#exemplo">Um exemplo</a></li>
+    <li><a href="#pequena">Mudança pequena</a></li>
+    <li><a href="#descricao">A descrição</a></li>
+    <li><a href="#procurar">O que procurar</a></li>
+    <li><a href="#comentar">Comentar e responder</a></li>
+    <li><a href="#maquina">A máquina antes</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Engenharia de software · revisão de código</div>
+<h1>Revisão de código</h1>
+<p class="lead">A consulta abaixo está certa. Rodou no ano de 2025 inteiro e bateu com o fechamento nos doze meses. Se tivesse entrado no painel em janeiro, o mês corrente teria sumido da tela em 75&nbsp;dias do ano. Quem escreveu não viu, porque testou com o ano fechado. Uma segunda pessoa, lendo com calma, tem boa chance de ver. Esta aula trata de como organizar essa segunda leitura.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="exemplo">O que uma segunda pessoa enxerga</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, vende alimentos para mercados e restaurantes. Alguém propôs descontar as devoluções do faturamento:</p>
+<pre class="trace"><span class="k">WITH</span> notas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">GROUP</span> <span class="k">BY</span> mes
+),
+devolvido <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(devolvida_em, 1, 7) <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> devolucoes
+  <span class="k">GROUP</span> <span class="k">BY</span> mes
+)
+<span class="k">SELECT</span>
+  mes,
+  notas.total - devolvido.total
+    <span class="k">AS</span> faturado
+<span class="k">FROM</span> notas
+<span class="k">JOIN</span> devolvido <span class="k">USING</span> (mes);</pre>
+
+<p>Antes de continuar, tente achar o problema. Uma pista: pense no dia 2 de um mês qualquer.</p>
+<p>O <code>JOIN</code> só mantém os meses que aparecem nas duas listas. No dia 2, já existem notas do mês novo, mas ainda não houve nenhuma devolução. O mês fica sem par e desaparece. Em julho de 2025, a primeira devolução da região Serra foi no dia 11, e até lá o painel mostraria junho como o mês mais recente. Somando o ano, são 75&nbsp;dias assim. O conserto é um <code>LEFT JOIN</code> com <code>coalesce(devolvido.<wbr>total, 0)</code>.</p>
+<p>O autor testou com o ano completo, em que todo mês teve devolução. Quem revisa chega sem esse hábito e pergunta "e quando não houver nenhuma?".</p>
+<div class="def"><strong>Revisão de código</strong> (code review) é outra pessoa ler uma mudança antes de ela valer. No GitHub, a proposta se chama <strong>pull request</strong>, e no GitLab, <em>merge request</em>.</div>
+
+<figure class="fig" aria-label="Da mudança num ramo até valer em produção, passando por conferência automática e por outra pessoa">
+<div class="fluxo"><div class="caixa"><b>Ramo</b>a mudança pronta</div><div class="caixa ambar" data-passo="abre"><b>Proposta</b>texto e diff</div><div class="caixa" data-passo="confere"><b>Máquina</b>formato e testes</div><div class="caixa" data-passo="revisa"><b>Outra pessoa</b>lê e comenta</div><div class="caixa verde" data-passo="junta"><b>main</b>passa a valer</div></div>
+<figcaption>A máquina vem antes, para que a pessoa gaste atenção no que só ela enxerga.</figcaption>
+</figure>
+
+<p>Além dos defeitos, a revisão espalha conhecimento. Depois dela, duas pessoas sabem como o faturamento é calculado.</p>
+<h2 id="pequena">A mudança pequena</h2>
+<p>Quem recebe 1.500&nbsp;linhas para revisar passa os olhos e aprova. Quem recebe 40 encontra o <code>JOIN</code>.</p>
+<p>O guia de engenharia do Google diz que 100&nbsp;linhas costumam ser um tamanho razoável e que 1.000 é grande demais. Um estudo sobre 9&nbsp;milhões de mudanças revisadas na empresa mostra que isso é praticado: a mudança típica tem poucas dezenas de linhas, um revisor e resposta no mesmo dia. Outro número muito citado, de 200 a 400&nbsp;linhas por sessão de até uma hora e meia, vem de um estudo de 2006 na Cisco, publicado pela SmartBear, que vende ferramenta de revisão. Os dois apontam para o mesmo lado, e nenhum dos dois é uma lei.</p>
+<p>Mudanças em dados costumam ser grandes porque juntam o que pode ir separado. Trocar o cálculo de uma tabela que alimenta três painéis pode virar quatro propostas:</p>
+
+<div class="etapa"><h3><ol>
+<li>Criar a tabela nova ao lado da antiga</li>
+</ol></h3>
+<p>Ninguém usa ainda. Dá para revisar só o cálculo.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Comparar as duas por alguns dias</li>
+</ol></h3>
+<p>Uma consulta mostra a diferença por mês. As diferenças esperadas são explicadas por escrito.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>Apontar os painéis para a nova</li>
+</ol></h3>
+<p>Mudança de poucas linhas, fácil de desfazer.</p></div>
+
+<div class="etapa"><h3><ol start="4">
+<li>Apagar a antiga</li>
+</ol></h3>
+<p>Só depois que ninguém a consulta mais.</p></div>
+
+<p>O custo é conviver com duas tabelas por um tempo e lembrar de fazer a etapa 4. Uma tabela antiga esquecida vira a próxima fonte de número errado.</p>
+<h2 id="descricao">A descrição que ajuda quem revisa</h2>
+<p>O <code>diff</code> mostra o que mudou no código. O texto da proposta conta o que ele não mostra. Cinco perguntas cobrem quase tudo:</p>
+<pre class="trace">O QUE MUDA
+O faturamento passa a descontar as
+devoluções do mês em que voltaram.
+
+POR QUÊ
+É como o financeiro fecha o mês.
+
+O QUE MUDA NOS NÚMEROS
+mês       antes        depois
+2025-01   174.052,71   170.717,75
+2025-02   145.310,24   144.876,62
+2025-03   179.317,24   173.247,44
+
+COMO CONFERI
+Março bate com o fechamento da Sônia.
+
+COMO VOLTAR
+Reverter este commit. A view é
+recalculada na leitura, nada foi
+gravado.</pre>
+
+<p>A parte que quase nunca vem é a dos números, e em dados ela é a mais útil. Muita gente que não lê SQL consegue olhar a tabela e dizer "janeiro não caiu tanto assim".</p>
+<p>Se a mudança <strong>não</strong> deveria alterar número nenhum, como numa reorganização do código, a descrição diz isso e mostra a prova: a diferença entre as duas versões é zero em todos os meses.</p>
+<h2 id="procurar">O que procurar numa mudança de dados</h2>
+<p>O guia do Google pede ao revisor que olhe desenho, funcionamento, complexidade, testes e nomes. Em dados, os defeitos se concentram em alguns lugares:</p>
+<div class="tw"><table>
+<tr><th>Olhar para</th><th>A pergunta</th><th>Aprofunda em</th></tr>
+<tr><td><strong>Junção</strong></td><td>Pode repetir ou perder linha?</td><td><a href="../../sql/juncoes/">Junções</a></td></tr>
+<tr><td><strong>Filtro</strong></td><td>Some alguma linha sem par ou com nulo?</td><td><a href="../../sql/nulos-e-tipos/">Nulos e tipos</a></td></tr>
+<tr><td><strong>Data</strong></td><td>Qual data, em que fuso, com que limite?</td><td><a href="../../sql/datas-e-fusos/">Datas</a></td></tr>
+<tr><td><strong>Gravação</strong></td><td>E se rodar duas vezes?</td><td><a href="../../orquestracao/#idempotencia">Idempotência</a></td></tr>
+<tr><td><strong>Passado</strong></td><td>Os meses já publicados mudam?</td><td><a href="../../orquestracao/#reprocessamento">Reprocessamento</a></td></tr>
+<tr><td><strong>Custo</strong></td><td>Quanto a consulta lê a mais?</td><td><a href="../../desempenho-e-custo/#ler-menos-dados">Ler menos dados</a></td></tr>
+<tr><td><strong>Quem usa</strong></td><td>Algum painel depende da coluna que saiu?</td><td><a href="../../governanca/#linhagem">Linhagem</a></td></tr>
+</table></div>
+<p>Ninguém confere os sete em toda mudança. Escolha pelo risco: num ajuste de cor, nenhum. Na regra do faturamento, todos.</p>
+<p>E rode a consulta. Ler encontra o que parece estranho, e rodar com um caso de borda encontra o resto. Para o exemplo do começo, basta filtrar as notas até o dia 2 de julho e olhar o resultado.</p>
+<h3>Em que ordem ler</h3>
+<p>Ler o <code>diff</code> de cima para baixo é a pior ordem, porque o começo do arquivo raramente é a parte importante. O guia do Google sugere três passos, que adaptamos para dados:</p>
+<ol>
+<li><strong>A mudança faz sentido?</strong> Leia a descrição e a tabela de números. Se a ideia estiver errada, diga já. Comentar vírgulas numa mudança que não deveria existir gasta o tempo dos dois.</li>
+<li><strong>A parte principal está certa?</strong> Vá direto à consulta ou à função que muda a regra. É ali que a atenção rende mais.</li>
+<li><strong>O resto acompanha?</strong> Testes, documentação e nomes, nessa ordem.</li>
+</ol>
+<p>Se aparecer um problema grande no segundo passo, comente e pare. Quem escreveu vai refazer, e o terceiro passo teria de ser repetido.</p>
+<h2 id="comentar">Comentar e responder</h2>
+<p>O comentário fala do código. "Você esqueceu o caso sem devolução" soa como acusação. "Um mês sem devolução sai do resultado aqui, por causa do <code>JOIN</code>" diz mais e não aponta para ninguém.</p>
+
+<div class="sinais">
+<div class="bom"><b>Comentário que ajuda</b>"No dia 2 do mês, <code>devolvido</code> ainda não tem linha, e o mês some. Um <code>LEFT JOIN</code> com <code>coalesce</code> resolve?" Diz o problema, quando acontece e uma saída.</div>
+<div class="ruim"><b>Comentário que atrapalha</b>"Não faria assim." Não diz o que está errado, nem se é obrigatório mudar.</div>
+</div>
+
+<p>Três combinados evitam a maior parte do atrito:</p>
+<ol>
+<li><strong>Diga o que é obrigatório.</strong> O guia do Google sugere marcar o que é detalhe com "Nit:" (de <em>nitpick</em>, implicância) e o que é ideia com "Optional:". Sem marca, quem escreveu não sabe o que impede a aprovação.</li>
+<li><strong>Aprove o que melhora.</strong> A mesma fonte orienta aprovar quando a mudança deixa o código melhor do que estava, ainda que não esteja perfeita. O resto vira outra proposta.</li>
+<li><strong>Responda em até um dia útil.</strong> É o prazo máximo do mesmo guia, que também diz para não interromper um trabalho concentrado por causa de uma revisão. Uma proposta parada uma semana junta conflitos, e quem escreveu já esqueceu o assunto. Se não der para revisar, diga quando vai dar.</li>
+</ol>
+<p>Do lado de quem propõe, revise a própria mudança antes de chamar alguém. Abrir o <code>diff</code> na tela da proposta, com outros olhos, encontra boa parte do que o revisor encontraria.</p>
+<h3>Quando não há acordo</h3>
+<p>Alguns desacordos têm dono. Se a dúvida é sobre a regra do negócio, como o mês em que a devolução conta, quem responde é a área, e nenhum dos dois programadores. Se é sobre um fato, como "isso vai ficar lento", meça. Se é sobre gosto, vale o que já está combinado no projeto, e na falta de combinado, a escolha de quem escreveu. O pior desfecho é a proposta parada, com os dois esperando o outro ceder.</p>
+<h3>A correção urgente</h3>
+<p>O painel está errado, a diretoria está reunida, e a única pessoa que revisa está em reunião também. Publicar sem revisão é aceitável aí, com duas condições: a mudança é a menor possível, de preferência desfazer a última, e a revisão acontece depois, no mesmo dia. A pressa é justamente quando mais se erra. Se "urgente" acontece toda semana, o problema é outro.</p>
+<div class="nota"><b>Revisar em conjunto vale?</b> Para a mudança que muda uma regra, uma conversa de quinze minutos com a tela aberta costuma ser melhor que vinte comentários escritos. Anote na proposta o que foi decidido, porque a conversa não fica no histórico. <em>(opinião deste site)</em></div>
+
+<h2 id="maquina">O que a máquina confere antes</h2>
+<p>Discutir vírgula no começo ou no fim da linha gasta a paciência de todos. Deixe isso para programas:</p>
+<ul>
+<li><strong>Formatador</strong>, que reescreve o código num estilo só. Para Python, o Ruff faz esse papel. Para SQL, o SQLFluff.</li>
+<li><strong>Verificador de padrões</strong> (linter), que aponta variável não usada, <code>SELECT *</code> onde não se quer e outros sinais.</li>
+<li><strong>Testes</strong>, que rodam os casos conhecidos. O caso do mês sem devolução vira um teste, e ninguém mais precisa lembrar dele. A aula <a href="../testes/">Testes de código</a> escreve esse teste.</li>
+</ul>
+<p>Tudo isso pode rodar sozinho a cada proposta, assunto de <a href="../../dataops/#ci-cd">CI/CD de dados</a>. Se a máquina reprovar, a pessoa nem precisa ser chamada.</p>
+<p>Agora há também programas de inteligência artificial que comentam propostas. Eles acham bem erros locais, como o <code>JOIN</code> deste exemplo. O que eles não sabem é se a devolução deve contar no mês da nota ou no mês em que voltou. Essa resposta está no financeiro.</p>
+<h2 id="aurora">Na Aurora: quem revisa quando só tem você</h2>
+<p>A Aurora tem uma pessoa engenheira de dados, e o hábito de revisar supõe pelo menos duas. A saída foi dividir a leitura pelo que cada um sabe:</p>
+<ul>
+<li><strong>Nelson</strong>, que cuida do ERP, lê o SQL. Ele conhece as tabelas e sabe que nota cancelada continua lá.</li>
+<li><strong>Sônia</strong>, analista financeira, lê a tabela de antes e depois. Ela não lê SQL e não precisa.</li>
+</ul>
+<p>Na proposta do desconto das devoluções, Nelson pergunta por que a conta usa o mês em que o produto voltou, e não o mês da nota. Em março as duas diferem:</p>
+<div class="tw"><table>
+<tr><th>Como contar a devolução</th><th>Devoluções em março</th></tr>
+<tr><td><strong>Pelo mês em que voltou</strong></td><td>R$&nbsp;6.069,80</td></tr>
+<tr><td><strong>Pelo mês da nota</strong></td><td>R$&nbsp;7.383,80</td></tr>
+</table></div>
+<p>A diferença, de R$&nbsp;1.314,00, vem das devoluções que cruzam a virada do mês. Foram 4 das 84 no ano. Sônia responde que vale o mês em que voltou, porque o mês anterior já está fechado. A resposta fica escrita na proposta, e a <a href="../../../aurora/#faturamento">regra do faturamento</a> ganha mais uma linha.</p>
+<p>A decisão: toda mudança que altera um número já publicado precisa do OK dos dois. Mudança que não altera número precisa só da prova de que a diferença é zero. A lista de quem revisa o quê fica no LEIAME do projeto, com um substituto para cada nome. O custo é esperar até um dia útil, e nas semanas de fechamento Sônia não tem como responder. Nessas semanas, nada que mexa em número entra, o que também evita susto na hora errada.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma segunda pessoa encontra o que o autor testou sem perceber, como o mês sem nenhuma devolução.</li>
+<li>Mudança pequena é lida. Mudança grande é aprovada sem leitura.</li>
+<li>Em dados, a descrição traz os números de antes e depois.</li>
+<li>Olhe junção, filtro, data, gravação, passado, custo e quem usa, conforme o risco.</li>
+<li>Comente o código, diga o que é obrigatório e responda no mesmo dia.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A proposta reorganiza uma consulta de 300&nbsp;linhas em etapas, sem mudar o resultado. O que pedir?</legend>
+<label><input type="radio" name="e1"><span>A opinião de quem usa o painel sobre a nova organização</span><small>Quem usa o painel não vê o código. Para ele nada deve mudar.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A comparação das duas versões, mostrando diferença zero por mês</span><small>É a prova de que a reorganização não mexeu no número. Com ela, a leitura se concentra na clareza.</small></label>
+<label><input type="radio" name="e1"><span>Que o autor divida em dez propostas</span><small>Dividir ajuda quando há mudanças diferentes. Aqui há uma só, e a comparação resolve.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Por que o defeito do <code>JOIN</code> não apareceu quando o autor conferiu os doze meses de 2025?</legend>
+<label><input type="radio" name="e2"><span>Porque o banco estava com os dados errados</span><small>Os dados estão certos, e a conta deu certo nos doze meses.</small></label>
+<label><input type="radio" name="e2"><span>Porque ele esqueceu de filtrar as notas canceladas</span><small>O filtro está lá. O problema é outro.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Porque todo mês fechado teve pelo menos uma devolução</span><small>O defeito só aparece no começo do mês, antes da primeira. É um caso de borda que o ano fechado esconde.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Você não gostou do nome de uma variável, mas o resto da mudança está bom. O que fazer?</legend>
+<label class="certa"><input type="radio" name="e3"><span>Aprovar e deixar a sugestão marcada como detalhe</span><small>A mudança melhora o código. O nome pode ser trocado agora ou depois, sem travar o resto.</small></label>
+<label><input type="radio" name="e3"><span>Pedir a correção e só aprovar depois</span><small>Uma preferência não justifica mais um dia de espera.</small></label>
+<label><input type="radio" name="e3"><span>Aprovar sem comentar, para não atrapalhar</span><small>A sugestão pode ser boa. Basta deixar claro que não é obrigatória.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma proposta tem 1.200&nbsp;linhas e "melhorias gerais" como descrição. Qual é a melhor resposta?</legend>
+<label><input type="radio" name="e4"><span>Ler tudo com atenção, mesmo que leve o dia</span><small>A atenção cai muito antes da linha 1.200, e sem descrição você não sabe o que procurar.</small></label>
+<label><input type="radio" name="e4"><span>Aprovar, porque quem fez conhece o assunto</span><small>Então a revisão não aconteceu.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Pedir para dividir por assunto, com o porquê de cada parte</span><small>É um pedido legítimo, e o guia do Google aceita recusar uma mudança só pelo tamanho.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Revise esta mudança.</strong> Alguém propõe trocar, no <a href="../../../aurora/#banco">banco da Aurora</a>, a contagem de clientes por mês. A versão nova é <code>SELECT substr(feito_<wbr>em, 1, 7) AS mes, count(cliente_<wbr>id) AS clientes FROM erp_<wbr>pedidos GROUP BY mes</code>. A descrição diz: "conta os clientes que compraram no mês". Escreva dois comentários de revisão, com um número que mostre o problema.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Obrigatório.</strong> <code>count(cliente_id)</code> conta pedidos, porque cada pedido traz um cliente. Em janeiro de 2025, a consulta devolve 223, e só 97 cadastros diferentes fizeram pedido. Falta o <code>DISTINCT</code>: <code>count(DISTINCT cliente_<wbr>id)</code>.</p>
+<p><strong>Obrigatório.</strong> Falta dizer se pedido cancelado conta. São 75 cancelados e 19 em aberto no ano. Se a ideia é "quem comprou", o filtro é <code>situacao = 'faturado'</code>.</p>
+<p><strong>Pergunta.</strong> Alguns clientes têm dois cadastros. Para contar empresas, é preciso contar o CNPJ, que está em <code>erp_clientes</code>. É isso que quem pediu quer?</p>
+<p>Repare que o terceiro não afirma que está errado. Ele mostra uma decisão que o autor talvez não saiba que tomou.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual foi o último erro que chegou a quem usa os dados e que uma segunda pessoa teria visto?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva o que essa pessoa precisaria ter perguntado. Se a pergunta se repete em outros erros, ela entra na sua lista. Se der para um programa perguntar, melhor ainda.</p></details></li>
+<li>Quem revisa o trabalho da pessoa mais experiente da sua equipe?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Muitas vezes, ninguém. Experiência reduz erro de sintaxe, não caso de borda esquecido. E, quando só os outros são revisados, a revisão vira avaliação de desempenho.</p></details></li>
+<li>O que você mostraria a alguém do negócio para ele revisar uma mudança sua?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A tabela de antes e depois, por mês e por área, com as três maiores diferenças explicadas. Se a pessoa não tiver opinião sobre esses números, talvez a mudança não importe para ela.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Guia</span>Google, <em>Engineering Practices</em>: <a href="https://google.github.io/eng-practices/review/developer/small-cls.html">mudanças pequenas</a>, <a href="https://google.github.io/eng-practices/review/reviewer/looking-for.html">o que procurar</a>, <a href="https://google.github.io/eng-practices/review/reviewer/navigate.html">em que ordem ler</a>, <a href="https://google.github.io/eng-practices/review/reviewer/comments.html">como comentar</a>, <a href="https://google.github.io/eng-practices/review/reviewer/speed.html">em quanto tempo</a> e <a href="https://google.github.io/eng-practices/review/reviewer/standard.html">quando aprovar</a>.</li>
+<li><span class="tp">Artigo</span>Sadowski e outros, <a href="https://research.google/pubs/modern-code-review-a-case-study-at-google/"><em>Modern Code Review: A Case Study at Google</em></a> (ICSE, 2018), com entrevistas e registros de 9&nbsp;milhões de mudanças.</li>
+<li><span class="tp">Livro</span><a href="https://abseil.io/resources/swe-book"><em>Software Engineering at Google</em></a>, organizado por Titus Winters, Tom Manshreck e Hyrum Wright (O'Reilly, 2020), aberto no site. Capítulo 9, <em>Code Review</em>.</li>
+<li><span class="tp">Fornecedor</span>SmartBear: <a href="https://smartbear.com/learn/code-review/best-practices-for-peer-code-review/">boas práticas de revisão</a>, com o estudo da Cisco. Leia sabendo que a empresa vende a ferramenta.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.sqlfluff.com/en/stable/">SQLFluff</a> e <a href="https://docs.astral.sh/ruff/">Ruff</a>, para tirar o estilo da conversa.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A consulta, os testes e os números foram executados por este site no banco da Aurora. A lista do que procurar e o arranjo da última seção são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Engenharia de software</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
