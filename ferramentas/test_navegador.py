@@ -21,9 +21,6 @@ import construir as c
 
 CHROME = next(filter(None, map(shutil.which, ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"))), None)
 
-# No celular e no tablet, esta página abre pela lista de seções, antes do título. Tire daqui quando ela for dividida em aulas.
-LISTA_ANTES_DO_TITULO = "conteudos/internos-de-bancos/indexacao-e-consultas/"
-
 # Entra no começo de cada página, para guardar os erros desde a primeira linha de JavaScript.
 ANOTA_ERROS = """<script>
 window.erros = [];
@@ -123,8 +120,6 @@ class PaginasDesenhadas(unittest.TestCase):
 
     def test_titulo_aparece_na_primeira_tela(self):
         def problema(m):
-            if m["pagina"] == LISTA_ANTES_DO_TITULO and m["tela"] != "computador":
-                return None
             if m["fimDoTitulo"] is None:
                 return "não tem título"
             if m["fimDoTitulo"] > m["altura"]:

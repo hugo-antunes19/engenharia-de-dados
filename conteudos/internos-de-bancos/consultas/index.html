@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processamento de consultas: como o banco ordena e junta tabelas</title>
+<meta name="description" content="Do SQL ao plano de execução: ordenação externa, nested loop, sort-merge e hash join, quanto cada um custa e como ver no EXPLAIN o que o banco escolheu.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#plano">Do SQL ao plano</a></li>
+    <li><a href="#ordenacao">Ordenar sem memória</a></li>
+    <li><a href="#passadas">Quantas passadas</a></li>
+    <li><a href="#nested-loop">Nested loop</a></li>
+    <li><a href="#sort-merge">Sort-merge</a></li>
+    <li><a href="#hash-join">Hash join</a></li>
+    <li><a href="#escolha">Qual o banco escolhe</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Internos de bancos · Processamento de consultas</div>
+<h1>Processamento de consultas: como o banco ordena e junta tabelas</h1>
+<p class="lead">Em SQL, você diz o que quer, e o banco decide como fazer. O trabalho pesado quase sempre é ordenar ou juntar tabelas que não cabem na memória. Esta página mostra os algoritmos que ele usa e como comparar o custo de cada um.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="plano">Do SQL ao plano</h2>
+<p>Esta consulta lista as notas dos alunos, em ordem de nome. Com <code>EXPLAIN</code> na frente, o PostgreSQL mostra o que pretende fazer:</p>
+<pre class="trace"><span class="k">EXPLAIN (COSTS OFF)</span>
+<span class="k">SELECT</span> a.nome, i.nota
+<span class="k">FROM</span> aluno a <span class="k">JOIN</span> inscricao i <span class="k">ON</span> i.matricula = a.matricula
+<span class="k">ORDER BY</span> a.nome;
+
+Sort
+  Sort Key: a.nome
+  ->  Hash Join
+        Hash Cond: (i.matricula = a.matricula)
+        ->  Seq Scan on inscricao i
+        ->  Hash
+              ->  Seq Scan on aluno a</pre>
+<p>O resultado é o <strong>plano</strong>, uma árvore de operações. As linhas mais recuadas trabalham primeiro e entregam o que acharam para a de cima. Aqui, o banco lê as duas tabelas, junta e só então ordena.</p>
+<p>Cada operação pode ser feita de vários jeitos. O <strong>otimizador</strong> calcula um custo para cada opção e fica com a mais barata. Nesta página, o custo é o número de <strong>blocos lidos e gravados</strong>. Ele depende do tamanho das tabelas e de quanta memória a operação pode usar.</p>
+<p>Nos exemplos, cada operação tem 16 frames de 4 KB. É muito pouco, de propósito, para o problema aparecer com tabelas pequenas. No PostgreSQL, o limite se chama <code>work_mem</code> e começa em 4 MB por operação (as tabelas hash podem usar o dobro). A dificuldade é a mesma, porque as tabelas de verdade são muito maiores que isso.</p>
+
+<h2 id="ordenacao">Ordenar o que não cabe na memória</h2>
+<p>Imagine pôr em ordem uma pilha de 907 provas numa mesa onde só cabem 16. Você faria montinhos de 16 já em ordem e depois juntaria os montinhos, olhando sempre a prova de cima de cada um. O banco faz igual. É o <strong>merge sort externo</strong> (<em>external merge sort</em>), em duas fases:</p>
+<ol>
+<li><strong>Formar runs.</strong> Lê o que cabe na memória, ordena e grava no disco. Cada pedaço já em ordem se chama <em>run</em>.</li>
+<li><strong>Intercalar</strong> (<em>merge</em>). Abre várias runs e traz só o primeiro bloco de cada uma. Como elas já estão em ordem, o menor valor que falta está sempre na frente de alguma.</li>
+</ol>
+<p>Acompanhe com uma tabela de 6 blocos e 3 frames de memória:</p>
+<div class="simulador">
+<b>Ordenação externa, passo a passo</b>
+<div class="campos">
+<button type="button" onclick="anda(-1)">Voltar</button>
+<button type="button" onclick="anda(1)">Avançar</button>
+<button type="button" onclick="anda(-passo)">Recomeçar</button>
+</div>
+<div class="resultado" id="o_texto" role="status" style="min-height:6.6em"></div>
+<pre class="trace" id="o_estado" tabindex="0"></pre>
+<p>Cada bloco guarda 2 valores. Em verde, o que acabou de ser gravado. Os blocos apagados já foram lidos.</p>
+</div>
+
+<h2 id="passadas">Quantas vezes a tabela é relida</h2>
+<p>Na intercalação, cada run aberta ocupa um frame, e um frame fica para a saída. Com 16 frames, dá para juntar até 15 runs por vez. A tabela <code>aluno</code> forma mais que isso e precisa de uma rodada extra:</p>
+<pre class="trace">fase 1     907 blocos, de 16 em 16   <span class="k">57 runs</span>
+rodada 1   57 runs, de 15 em 15      <span class="k">4 runs</span>
+rodada 2   4 runs de uma vez         <span class="k">tabela em ordem</span></pre>
+<p>São 3 passadas. Cada uma lê e grava a tabela inteira, e o total dá 3 × 2 × 907 = <strong>5.442 blocos</strong>. Veja como isso muda com o tamanho da tabela e com a memória:</p>
+<div class="simulador">
+<b>Calculadora de passadas</b>
+<div class="campos">
+<label>blocos da tabela <input type="number" id="p_b" value="907" min="1" max="1000000000" required></label>
+<label>frames <input type="number" id="p_m" value="16" min="3" max="1000000" required></label>
+</div>
+<div class="campos">
+<button type="button" onclick="ordena(907, 16)">Aluno</button>
+<button type="button" onclick="ordena(1415, 16)">Inscrição</button>
+<button type="button" onclick="ordena(240, 16)">240 blocos</button>
+<button type="button" onclick="ordena(241, 16)">241 blocos</button>
+</div>
+<div class="resultado" id="p_saida" role="status"></div>
+<p>A conta inclui gravar o resultado. Se ele vai direto para a operação seguinte, sem passar pelo disco, desconte uma gravação da tabela. É assim que o livro de Silberschatz conta.</p>
+</div>
+<p>Repare nos dois últimos botões. O custo sobe em degraus, e um bloco a mais pode custar uma passada inteira. Com a memória acontece o mesmo: um pouco mais pode cortar uma passada, ou não mudar nada.</p>
+<p>Os bancos ajustam essa receita. Para dar menos saltos no disco, o PostgreSQL traz pedaços maiores de cada run e, com os 4 MB padrão, junta 15 runs por vez, em vez das 511 que a fórmula permitiria. E, quando um <a href="../indexacao/#arvore">índice</a> já entrega as linhas na ordem pedida, pode nem haver ordenação.</p>
+
+<h2 id="nested-loop">Nested loop: um laço dentro do outro</h2>
+<p>Juntar <code>aluno</code> e <code>inscricao</code> é achar, para cada aluno, as inscrições dele. O jeito mais direto são dois laços. Linha por linha, seria um desastre: ler os 1.415 blocos de <code>inscricao</code> para cada um dos 20.000 alunos dá 28 milhões de leituras. A versão em lotes (<em>block nested loop</em>) aproveita melhor cada volta:</p>
+<pre class="trace">para cada lote de 14 blocos de aluno:   <span class="c">65 lotes</span>
+    para cada bloco de inscricao:       <span class="c">1.415 leituras por lote</span>
+        compara as linhas na memória</pre>
+<p>Dos 16 frames, 14 guardam o lote, um lê <code>inscricao</code> e um monta a saída. O custo é 907 + 65 × 1.415 = <strong>92.882 blocos</strong>. A tabela do laço de fora se chama <strong>externa</strong>, e a de dentro, <strong>interna</strong>.</p>
+<p>Para duas tabelas grandes, é muito. Mas o nested loop ganha em dois casos comuns:</p>
+<ul>
+<li><strong>A externa cabe na memória.</strong> A tabela <code>curso</code> tem 1 bloco. Com ela guardada, basta ler <code>aluno</code> uma vez: 1 + 907 = 908. Por isso a menor fica do lado de fora.</li>
+<li><strong>A interna tem índice.</strong> Para cada linha de fora, o banco vai direto às que casam. É o <em>index nested loop</em>, o plano típico da tela que mostra um aluno e as inscrições dele.</li>
+</ul>
+<p>Nem todo banco tem a versão em lotes. O PostgreSQL percorre a interna uma vez para cada linha de fora, e por isso guarda o nested loop para quando há índice ou quando um dos lados é pequeno.</p>
+
+<h2 id="sort-merge">Sort-merge: duas filas em ordem</h2>
+<p>Se as duas tabelas estão em ordem de matrícula, dá para juntá-las como um zíper. O banco olha a frente de cada fila. Se as chaves são iguais, emite o par. Se não são, avança a fila que tem a menor.</p>
+<pre class="trace">aluno       101       102           105  ...
+inscricao   101 101   102 102 102   105  ...</pre>
+<p>Cada bloco é lido uma vez só, mas antes é preciso ordenar. São 5.442 blocos para <code>aluno</code>, 8.490 para <code>inscricao</code> e mais uma leitura de cada tabela, 2.322. A conta dá <strong>16.254 blocos</strong>, e a medição deu 16.456.</p>
+<p>Quando a ordem já existe, esse preço some. Com as duas tabelas guardadas em árvore B+ por matrícula, a mesma junção leu 3.374 blocos. De quebra, o resultado já sai em ordem.</p>
+
+<h2 id="hash-join">Hash join: dividir para caber</h2>
+<p>O hash join tem duas etapas. Na <strong>construção</strong> (<em>build</em>), lê a tabela menor e monta com ela uma tabela hash na memória. Na <strong>sondagem</strong> (<em>probe</em>), lê a maior, bloco a bloco, e pergunta à tabela hash quem casa com cada linha. Se a menor cabe na memória, cada tabela é lida uma vez: <code>curso</code> com <code>aluno</code> custa 908.</p>
+<p>Se não cabe, o banco antes separa as duas tabelas em <strong>partições</strong>, com a mesma função. Quem tem a mesma chave cai na partição de mesmo número, e cada par de partições vira uma junção pequena:</p>
+<figure class="fig">
+<svg viewBox="0 0 720 262" role="img" aria-labelledby="part-t">
+<title id="part-t">As tabelas aluno e inscricao são divididas em três partições pelo resto da matrícula; cada partição junta só os seus alunos e as suas inscrições</title>
+<defs><marker id="ponta-v" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--verde)"/></marker>
+<marker id="ponta-a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z" fill="var(--ambar)"/></marker></defs>
+<text x="300" y="24" font-size="15" font-weight="600" fill="var(--texto)">Partição = resto da matrícula por 3</text>
+<g fill="var(--fundo)" stroke-width="2"><rect x="16" y="40" width="168" height="88" rx="8" stroke="var(--verde)"/><rect x="16" y="150" width="168" height="96" rx="8" stroke="var(--ambar)"/></g>
+<g text-anchor="middle" fill="var(--texto)" font-family="var(--mono)">
+<text x="100" y="66" font-size="15" font-weight="600">aluno</text><text x="100" y="91" font-size="14">101 102 103</text><text x="100" y="112" font-size="14">105 106</text>
+<text x="100" y="177" font-size="15" font-weight="600">inscricao</text><text x="100" y="202" font-size="14">101 101 102</text><text x="100" y="223" font-size="14">103 103 105 106</text>
+</g>
+<g fill="var(--realce)" stroke="var(--linha)" stroke-width="1.5"><rect x="300" y="40" width="404" height="58" rx="8"/><rect x="300" y="114" width="404" height="58" rx="8"/><rect x="300" y="188" width="404" height="58" rx="8"/></g>
+<g font-size="14.5" font-weight="600" fill="var(--texto)"><text x="316" y="74">Partição 0</text><text x="316" y="148">Partição 1</text><text x="316" y="222">Partição 2</text></g>
+<g fill="var(--fundo)" stroke-width="2">
+<g stroke="var(--verde)"><rect x="410" y="50" width="104" height="38" rx="6"/><rect x="410" y="124" width="104" height="38" rx="6"/><rect x="410" y="198" width="104" height="38" rx="6"/></g>
+<g stroke="var(--ambar)"><rect x="546" y="50" width="144" height="38" rx="6"/><rect x="546" y="124" width="144" height="38" rx="6"/><rect x="546" y="198" width="144" height="38" rx="6"/></g>
+</g>
+<g font-size="14" text-anchor="middle" fill="var(--texto)" font-family="var(--mono)">
+<text x="462" y="74">102 105</text><text x="618" y="74">102 105</text><text x="462" y="148">103 106</text><text x="618" y="148">103 103 106</text><text x="462" y="222">101</text><text x="618" y="222">101 101</text>
+<g fill="var(--suave)" font-size="16"><text x="530" y="75">+</text><text x="530" y="149">+</text><text x="530" y="223">+</text></g>
+</g>
+<g fill="none" stroke-width="2">
+<g stroke="var(--verde)"><path d="M186 84C245 84 240 60 295 60" marker-end="url(#ponta-v)"/><path d="M186 84C245 84 240 134 295 134" marker-end="url(#ponta-v)"/><path d="M186 84C245 84 240 208 295 208" marker-end="url(#ponta-v)"/></g>
+<g stroke="var(--ambar)" stroke-dasharray="6 4"><path d="M186 198C245 198 240 78 295 78" marker-end="url(#ponta-a)"/><path d="M186 198C245 198 240 152 295 152" marker-end="url(#ponta-a)"/><path d="M186 198C245 198 240 226 295 226" marker-end="url(#ponta-a)"/></g>
+</g>
+</svg>
+<figcaption>O aluno 103 e as inscrições dele caem na partição 1. Ninguém precisa comparar a partição 1 de um lado com a 0 ou a 2 do outro.</figcaption>
+</figure>
+<p>Com 16 frames, dá para encher 15 partições por vez. Dividida em 15, a tabela <code>aluno</code> vira pedaços de uns 61 blocos, que ainda não cabem. Então cada par é dividido de novo, com outra função. São duas passadas de partição, e a conta dá <strong>11.670 blocos</strong>. A medição deu 12.584, porque cada um dos 480 arquivos temporários tem um cabeçalho e um último bloco meio vazio. Com 32 frames, bastaria uma passada, e a conta cairia para 7.090.</p>
+<p>O hash join tem dois limites. Ele só serve para igualdade: uma condição como <code>a.data BETWEEN b.inicio AND b.fim</code> fica de fora. E sofre quando uma chave se repete demais, porque todas as linhas dela caem na mesma partição, e dividir de novo não adianta. Esse desequilíbrio se chama <em>skew</em> e dá trabalho também no <a href="../../processamento-distribuido/">processamento distribuído</a>.</p>
+
+<h2 id="escolha">Qual deles o banco escolhe</h2>
+<p>Nas medições, cada algoritmo ganhou em alguma situação:</p>
+<div class="tw"><table>
+<tr><th>Blocos lidos e gravados</th><th>Nested loop</th><th>Sort-merge</th><th>Hash join</th></tr>
+<tr><td><code>curso</code> com <code>aluno</code></td><td><strong>908</strong></td><td>6.461</td><td><strong>908</strong></td></tr>
+<tr><td><code>aluno</code> com <code>inscricao</code></td><td>92.882</td><td>16.456</td><td><strong>12.584</strong></td></tr>
+<tr><td>As mesmas, guardadas em árvore B+</td><td>195.047</td><td><strong>3.374</strong></td><td>13.628</td></tr>
+</table></div>
+<p>Na última linha, o nested loop dobrou de custo. Ele não aproveita a ordem da árvore, e as folhas ocupam <a href="../indexacao/#arvore">45% mais blocos</a> que o heap nos dois lados da multiplicação. Teste outros tamanhos:</p>
+<div class="simulador">
+<b>Compare os três</b>
+<div class="campos">
+<label>externa ou construção <input type="number" id="j_r" value="907" min="1" max="100000000" required></label>
+<label>interna ou sondagem <input type="number" id="j_s" value="1415" min="1" max="100000000" required></label>
+<label>frames <input type="number" id="j_m" value="16" min="3" max="1000000" required></label>
+</div>
+<div class="campos">
+<button type="button" onclick="juncao(1, 907, 16)">Curso e aluno</button>
+<button type="button" onclick="juncao(907, 1415, 16)">Aluno e inscrição</button>
+<button type="button" onclick="juncao(907, 1415, 32)">Com 32 frames</button>
+<button type="button" onclick="juncao($('#j_s').value, $('#j_r').value, $('#j_m').value)">Trocar os lados</button>
+</div>
+<div class="resultado" id="j_saida" role="status"></div>
+<p>Tamanhos em blocos. A conta supõe duas tabelas sem índice e fora de ordem.</p>
+</div>
+<p>Destas contas saem regras que costumam funcionar:</p>
+<ul>
+<li><strong>Uma tabela pequena e uma grande:</strong> hash join, ou nested loop com a pequena do lado de fora.</li>
+<li><strong>Duas grandes:</strong> hash join.</li>
+<li><strong>Duas que já estão em ordem:</strong> sort-merge.</li>
+<li><strong>Poucas linhas de um lado e índice do outro:</strong> nested loop com índice.</li>
+</ul>
+<p>Depois, confira o que aconteceu de verdade. No PostgreSQL, <code>EXPLAIN ANALYZE</code> executa a consulta e mostra dois sinais de que faltou memória:</p>
+<div class="tw"><table>
+<tr><th>No plano</th><th>O que quer dizer</th></tr>
+<tr><td><code>Sort Method: external merge  Disk: 10240kB</code></td><td>a ordenação não coube e usou o disco</td></tr>
+<tr><td><code>Batches: 8</code>, num nó <code>Hash</code></td><td>a construção não coube e foi dividida em 8 partes</td></tr>
+</table></div>
+<p>Aumentar o <code>work_mem</code> costuma resolver, mas o limite vale para cada ordenação e cada hash de cada consulta. Cem conexões com duas ordenações de 64 MB pedem mais de 12 GB.</p>
+<div class="nota"><b>E quando os dados estão em várias máquinas?</b> As ideias são as mesmas, só que o caro passa a ser a rede. No <em>broadcast join</em>, a tabela pequena é copiada para todas as máquinas, como a construção que cabe na memória. No <em>shuffle hash join</em>, as duas são divididas pela chave, e cada máquina cuida de algumas partições. O capítulo 8 de <em>Fundamentals of Data Engineering</em> trata dos dois.</div>
+
+<h2 id="resumo">Em resumo</h2>
+<div class="resumo"><ul>
+<li>O SQL diz o resultado, e o <strong>plano</strong> diz o caminho. <code>EXPLAIN</code> mostra o plano; <code>EXPLAIN ANALYZE</code> mostra também o que aconteceu.</li>
+<li>O que não cabe na memória é resolvido em <strong>passadas</strong>, e cada passada relê e regrava a tabela.</li>
+<li><strong>Nested loop</strong> vai bem com uma tabela pequena ou com índice do lado de dentro.</li>
+<li><strong>Sort-merge</strong> vai bem quando os dados já estão em ordem.</li>
+<li><strong>Hash join</strong> costuma ganhar entre duas tabelas grandes, sem ordem, e só serve para igualdade.</li>
+<li>Mais memória corta passadas, em degraus. O <code>work_mem</code> vale por operação, e não por consulta.</li>
+</ul></div>
+
+<h2 id="pensar">Para pensar</h2>
+<p>Primeiro, quatro perguntas rápidas, com a explicação logo depois da resposta:</p>
+<div class="quiz" id="quiz"></div>
+<p>Agora, para pensar com calma:</p>
+<ol>
+<li>Uma consulta com <code>ORDER BY</code> mostra <code>external merge</code> no plano. Pense em três jeitos de tirar a ordenação do disco. O que cada um custa?
+<details class="resposta"><summary>Ver uma resposta</summary><ul><li><b>Dar mais memória</b>, com um <code>work_mem</code> maior. O limite vale por operação, então faça isso só na sessão que precisa.</li><li><b>Usar um índice</b> que já entregue a ordem. Ele ocupa espaço e atrasa as gravações. Se não cobrir a consulta, cada linha pode custar um salto até a tabela.</li><li><b>Ordenar menos dados:</b> filtrar antes, pedir menos colunas ou usar <code>LIMIT</code>. Com <code>LIMIT 10</code>, o banco guarda só os 10 primeiros enquanto lê. O custo é seu: conferir se a resposta menor ainda serve.</li></ul></details></li>
+<li>Metade das inscrições é de um aluno só. O que acontece com as partições do hash join? E com o sort-merge?
+<details class="resposta"><summary>Ver uma resposta</summary><p>No hash join, todas as inscrições desse aluno caem na mesma partição, e dividir de novo não separa valores iguais. O estrago depende do lado. Se a tabela hash é montada com <code>aluno</code>, cada matrícula aparece nela uma vez só, e a partição grande de <code>inscricao</code> é apenas lida. Se for montada com <code>inscricao</code>, a partição não cabe na memória. Num cluster, a máquina que recebe essa partição fica com pelo menos metade das inscrições, e as outras esperam por ela.</p><p>O sort-merge quase não sente: as linhas ficam seguidas, e o aluno está uma vez só do outro lado. Ele sofreria se a chave se repetisse muito nas <em>duas</em> tabelas, porque teria de reler o grupo.</p></details></li>
+<li>Por que o banco às vezes prefere ordenar a tabela inteira a lê-la em ordem por um índice secundário?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Porque a ordem do índice não é a ordem da tabela. Cada linha pode exigir um salto até outro bloco. Para os 20.000 alunos, seriam até 20.000 leituras espalhadas, contra 5.442 blocos da ordenação externa, quase todos em sequência.</p><p>O índice volta a ganhar em três casos: quando a consulta pede poucas linhas (<code>LIMIT</code>), quando ele cobre todas as colunas ou quando a tabela já está gravada nessa ordem.</p></details></li>
+<li>Duas tabelas de 1 TB vão ser juntadas num cluster. O que muda no plano se um filtro reduzir uma delas a 50 MB?
+<details class="resposta"><summary>Ver uma resposta</summary><p>Sem o filtro, as duas tabelas precisam ser redistribuídas pela rede, no shuffle. Com 50 MB de um lado, dá para copiar a tabela pequena para todas as máquinas (broadcast join). A de 1 TB fica onde está, e quase todo o tráfego desaparece.</p><p>O cuidado é o banco saber disso. Ele decide pela estimativa do tamanho depois do filtro, e uma estimativa ruim mantém o shuffle. No Spark, o limite padrão para o broadcast é de 10 MB. Neste caso, seria preciso aumentá-lo ou pedir o broadcast na consulta.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://db-book.com/"><em>Database System Concepts</em></a>, Silberschatz, Korth e Sudarshan (McGraw-Hill, 7ª edição, 2019). Capítulo 15 (seções 15.4, sobre ordenação externa, e 15.5, sobre junções, com as fórmulas de custo usadas aqui).</li>
+<li><span class="tp">Livro</span><em>Fundamentals of Data Engineering</em>, Joe Reis e Matt Housley (O'Reilly, 2022). Capítulo 8, sobre junções distribuídas.</li>
+<li><span class="tp">Docs</span>PostgreSQL: <a href="https://www.postgresql.org/docs/current/using-explain.html">como ler o <code>EXPLAIN</code></a>, <a href="https://www.postgresql.org/docs/current/planner-optimizer.html">como o planejador escolhe</a> e <a href="https://www.postgresql.org/docs/current/runtime-config-resource.html"><code>work_mem</code></a>.</li>
+<li><span class="tp">Código</span><a href="https://github.com/postgres/postgres/blob/master/src/backend/utils/sort/tuplesort.c"><code>tuplesort.c</code></a>: a ordenação externa do PostgreSQL. O comentário no começo do arquivo explica as escolhas.</li>
+<li><span class="tp">Docs</span>SQL Server: <a href="https://learn.microsoft.com/en-us/sql/relational-databases/performance/joins?view=sql-server-ver16">tipos de junção</a>. Bom para comparar com o PostgreSQL.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medições vêm da bancada descrita em <a href="../paginas-e-memoria/#tamanho">Páginas e memória</a>, com 16 frames por operação. Os simuladores são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Internos de bancos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+
+<script src="../../../assets/simulador.js"></script>
+<script>
+/* ---------- ordenação externa, passo a passo: 6 blocos de 2 valores, com 3 frames ---------- */
+// Cada passo é uma cópia do estado inteiro. Assim dá para voltar.
+function passosDaOrdenacao() {
+  const passos = [], arquivos = { tabela: [[8, 3], [5, 9], [1, 7], [6, 2], [4, 11], [12, 10]], 'run 1': [], 'run 2': [], resultado: [] };
+  const lidos = { tabela: 0, 'run 1': 0, 'run 2': 0 };
+  let memoria = {};
+  const foto = texto => passos.push(structuredClone({ texto, memoria, arquivos, lidos }));
+
+  foto('A tabela tem 6 blocos fora de ordem. Na memória, só cabem 3.');
+  for (const run of ['run 1', 'run 2']) {
+    const lote = arquivos.tabela.slice(lidos.tabela, lidos.tabela + 3);
+    lidos.tabela += 3;
+    memoria = { 'frame 1': lote[0], 'frame 2': lote[1], 'frame 3': lote[2] };
+    foto('Fase 1: lê 3 blocos, o máximo que cabe.');
+    const valores = lote.flat().sort((a, b) => a - b);
+    arquivos[run] = [valores.slice(0, 2), valores.slice(2, 4), valores.slice(4)];
+    memoria = { 'frame 1': arquivos[run][0], 'frame 2': arquivos[run][1], 'frame 3': arquivos[run][2] };
+    foto(`Ordena os 6 valores na memória e grava a ${run}.`);
+  }
+
+  memoria = { 'run 1': [], 'run 2': [], saída: [] };
+  const traz = run => { memoria[run] = [...arquivos[run][lidos[run]++]]; };
+  traz('run 1');
+  traz('run 2');
+  foto('Fase 2: lê só o primeiro bloco de cada run. O terceiro frame fica para a saída.');
+  while (memoria['run 1'].length || memoria['run 2'].length) {
+    const [a] = memoria['run 1'], [b] = memoria['run 2'];
+    const run = b === undefined || a < b ? 'run 1' : 'run 2';
+    let texto = a && b ? `Compara ${a} com ${b}. Sai o ${Math.min(a, b)}.` : `Só resta a ${run}. Sai o ${a || b}.`;
+    memoria.saída.push(memoria[run].shift());
+    if (memoria.saída.length === 2) {
+      arquivos.resultado.push(memoria.saída);
+      memoria.saída = [];
+      texto += ' A saída encheu e foi gravada.';
+    }
+    if (!memoria[run].length && lidos[run] < 3) {
+      traz(run);
+      texto += ` O bloco da ${run} acabou: lê o próximo.`;
+    }
+    foto(texto);
+  }
+  foto('Pronto. Foram 2 passadas, e cada uma leu e gravou os 6 blocos.');
+  return passos;
+}
+
+const passos = passosDaOrdenacao();
+let passo = 0;
+function anda(quanto) {
+  passo = Math.min(Math.max(passo + quanto, 0), passos.length - 1);
+  const { texto, memoria, arquivos, lidos } = passos[passo], antes = passos[passo - 1];
+  const bloco = valores => `[${[0, 1].map(i => String(valores[i] ?? '').padStart(2)).join(' ')}]`;
+  const linhas = Object.entries(arquivos).map(([nome, blocos]) => nome.padEnd(12) + blocos.map((valores, i) =>
+    antes && i >= antes.arquivos[nome].length ? `<span class="k">${bloco(valores)}</span>`
+      : i < lidos[nome] ? `<span style="color:var(--suave)">${bloco(valores)}</span>` : bloco(valores)).join(' '));
+  $('#o_estado').innerHTML = `memória\n${Object.entries(memoria).map(([nome, valores]) => `${nome} ${bloco(valores)}`).join('   ') || 'vazia'}\n\ndisco\n${linhas.join('\n')}`;
+  const lidas = lidos.tabela + lidos['run 1'] + lidos['run 2'], gravadas = arquivos['run 1'].length + arquivos['run 2'].length + arquivos.resultado.length;
+  $('#o_texto').textContent = `passo ${passo + 1} de ${passos.length}: ${lidas} blocos lidos, ${gravadas} gravados\n${texto}`;
+}
+anda(0);
+
+/* ---------- custos ---------- */
+// Quantas runs sobram depois da fase 1 e de cada rodada. O tamanho da lista é o número de passadas.
+function runsPorPassada(blocos, frames) {
+  const runs = [Math.ceil(blocos / frames)];
+  while (runs.at(-1) > 1) runs.push(Math.ceil(runs.at(-1) / (frames - 1)));
+  return runs;
+}
+const ordena = calculadora('#p_saida', ['#p_b', '#p_m'], (blocos, frames) => {
+  const runs = runsPorPassada(blocos, frames), n = runs.length;
+  return `runs depois de cada passada: ${runs.map(r => fmt(r)).join(' → ')}
+${n === 1 ? '1 passada: cabe na memória' : `${n} passadas`}
+custo = ${n} × 2 × ${fmt(blocos)} = ${fmt(n * 2 * blocos)} blocos`;
+});
+
+const juncao = calculadora('#j_saida', ['#j_r', '#j_s', '#j_m'], (r, s, frames) => {
+  const lotes = Math.ceil(r / (frames - 2));
+  const [vezesR, vezesS] = [r, s].map(b => 2 * runsPorPassada(b, frames).length + 1);
+  // Uma passada de partição basta se a construção tem até (frames - 1)² blocos. Cada passada a mais multiplica esse limite.
+  let particoes = 1;
+  for (let limite = (frames - 1) ** 2; r > limite; limite *= frames - 1) particoes++;
+  const cabe = r <= frames - 2, vezes = 2 * particoes + 1, sobras = 4 * (frames - 1);
+  const custos = [
+    ['nested loop', r + lotes * s, `${fmt(r)} + ${fmt(lotes)} × ${fmt(s)}`],
+    ['sort-merge', vezesR * r + vezesS * s, `${vezesR} × ${fmt(r)} + ${vezesS} × ${fmt(s)}`],
+    ['hash join', cabe ? r + s : vezes * (r + s) + sobras, cabe ? `${fmt(r)} + ${fmt(s)}` : `${vezes} × ${fmt(r + s)} + ${fmt(sobras)}`],
+  ];
+  const menor = Math.min(...custos.map(c => c[1]));
+  return `${custos.map(([nome, custo, conta]) => `${nome.padEnd(12)} ${conta} = ${fmt(custo)}`).join('\n')}
+menor custo: ${custos.filter(c => c[1] === menor).map(c => c[0]).join(' e ')}`;
+});
+
+quiz('#quiz', [
+  ['Com 16 frames, quantas runs dá para intercalar de uma vez?',
+    ['16', '15', '14'], 1, 'Cada run aberta ocupa um frame, e um frame fica para a saída.'],
+  ['Por que juntar <code>curso</code> (1 bloco) com <code>aluno</code> (907 blocos) custa só 908?',
+    ['Existe um índice em curso', 'Curso cabe na memória, e aluno é lido uma vez só', 'Aluno já está em ordem de curso'], 1, 'Vale para o nested loop e para o hash join. O sort-merge ainda precisaria ordenar aluno, e custou 6.461.'],
+  ['As duas tabelas estão guardadas em árvore B+ pela chave da junção. Qual algoritmo aproveita isso?',
+    ['Nested loop', 'Sort-merge', 'Hash join'], 1, 'A ordem já existe, e cada tabela é lida uma vez: 3.374 blocos, contra 13.628 do hash join.'],
+  ['No <code>EXPLAIN ANALYZE</code>, o que quer dizer <code>Sort Method: external merge</code>?',
+    ['A ordenação não coube na memória e usou o disco', 'A ordenação veio pronta de um índice', 'A tabela está em outro servidor'], 0, 'O banco formou runs no disco e intercalou, como no simulador.'],
+]);
+</script>
+</body>
+</html>
