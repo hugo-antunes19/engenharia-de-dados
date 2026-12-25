@@ -107,7 +107,7 @@ As fontes ficam em `referencias.yaml`. O gerador faz dele a página `referencias
 - `essencial` é o "Por onde começar", na ordem do arquivo. Mantenha essa parte curta.
 
 - Cada tópico vai para a página da área e do tema a que pertence, não para uma "página do capítulo". Uma página cresce aos poucos com novas seções, sem criar uma página por pergunta.
-- Organize por conceitos, não na ordem das perguntas. Termine com "Em resumo" e "Para pensar" (perguntas de fixação).
+- Organize por conceitos, não na ordem das perguntas. Termine com "Em resumo" e "Para pensar" (perguntas de fixação). Cada pergunta aberta tem uma resposta comentada, fechada num `<details class="resposta">`.
 - Seja crítico: traga outras visões (outros autores, DAMA-DMBOK, prática de mercado) e diga onde o livro simplifica ou discorda delas.
 - Explique com **palavras próprias**, com exemplos concretos, analogias e, quando ajudar, diagramas em SVG/HTML. **Não copie trechos do livro.** Citação literal só se for curta e rara, sempre atribuída. Liste as fontes usadas (livro e capítulo, outros autores) numa seção "Fontes" no fim da página.
 - Quando o autor perguntar algo, responda na conversa primeiro. Leve a resposta para a página quando ele pedir ou quando o tópico estiver claramente anotado para o site.

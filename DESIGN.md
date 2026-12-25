@@ -61,6 +61,9 @@ Peças prontas em `assets/pagina.css`:
 | `.etapa`, `.passo`, `.conf`, `.caso` | bloco com título próprio: etapa, passo, conflito, exemplo |
 | `.areas`, `.duo`, `.cols`, `.sinais` | itens lado a lado |
 | `.rec` com `.tp` | lista de fontes ou recursos com o tipo |
+| `.simulador` com `.campos` e `.resultado` | simulador ou calculadora; os limites dos campos vão no HTML (`required`, `min`, `max`) e `assets/simulador.js` confere antes de calcular |
+| `.quiz` | perguntas de múltipla escolha, montadas por `quiz()` em `assets/simulador.js` |
+| `.resposta` | `<details>` com a resposta comentada de uma pergunta do "Para pensar" |
 | `.soon` | "em breve" |
 
 Em SVG, use as variáveis nos atributos (`fill="var(--texto)"`) para o desenho acompanhar o fundo claro e o escuro.

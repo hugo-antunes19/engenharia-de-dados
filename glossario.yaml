@@ -30,6 +30,13 @@
   resumo: Forma de organizar dados em camadas progressivas de qualidade — brutos (bronze), limpos e padronizados (prata) e prontos para consumo do negócio (ouro).
   onde: [ciclo-de-vida, transformacao/camadas]
 
+- id: arvore-b-mais
+  termo: Árvore B+
+  nome: B+ tree
+  categoria: Armazenamento
+  resumo: Índice em forma de árvore larga e baixa, com tudo em ordem no último nível. Acha uma chave em poucas leituras e também atende buscas por faixa. É o índice padrão de quase todo banco relacional.
+  onde: [internos-de-bancos/indexacao]
+
 - id: backfill
   termo: Backfill
   nome: carga retroativa ou reprocessamento histórico
@@ -58,6 +65,13 @@
   resumo: Conjuntos de dados que ultrapassam a capacidade de armazenamento ou processamento de uma única máquina em volume, velocidade ou variedade — exigindo sistemas distribuídos.
   onde: [ciclo-de-vida/big-data, processamento-distribuido/do-mapreduce-ao-spark]
 
+- id: buffer-pool
+  termo: Buffer pool
+  nome: reservatório de páginas na memória
+  categoria: Armazenamento
+  resumo: Parte da memória em que o banco guarda as páginas usadas há pouco, para não ter de ler o disco outra vez.
+  onde: [internos-de-bancos/paginas-e-memoria]
+
 - id: camada-semantica
   termo: Camada semântica
   nome: semantic layer
@@ -69,7 +83,7 @@
   termo: CDC
   nome: Change Data Capture — captura de dados alterados
   categoria: Processamento
-  resumo: Técnica que lê o log interno do banco transacional para capturar inserções, atualizações e exclusões quase em tempo real, sem sobrecarregar o banco com consultas pesadas.
+  resumo: Captura as inserções, atualizações e exclusões feitas no banco de origem. A forma mais completa lê o log interno do banco, quase em tempo real e sem consultas pesadas. A mais simples consulta as linhas alteradas por uma coluna de data de atualização, mas perde exclusões e mudanças intermediárias.
   onde: [ingestao/cdc, geracao/bancos-transacionais]
 
 - id: colunar
@@ -121,6 +135,13 @@
   resumo: Especialista responsável pela saúde, desempenho, segurança, backups, permissões e ajustes internos de bancos de dados em produção.
   onde: [ciclo-de-vida/papel, internos-de-bancos]
 
+- id: deadlock
+  termo: Deadlock
+  nome: impasse
+  categoria: Armazenamento
+  resumo: Duas ou mais transações paradas, cada uma à espera de uma trava que a outra segura. O banco percebe e cancela uma delas, que precisa ser repetida.
+  onde: [internos-de-bancos/concorrencia]
+
 - id: desenvolvedor-de-etl
   termo: Desenvolvedor de ETL
   nome: especialista em extração, transformação e carga
@@ -163,6 +184,13 @@
   resumo: Nível de detalhe que cada linha de uma tabela representa — por exemplo, um item de pedido, um pedido inteiro ou o total diário de uma loja.
   onde: [modelagem-dimensional/grao, ciclo-de-vida/requisitos]
 
+- id: hash-join
+  termo: Hash join
+  nome: junção por tabela hash
+  categoria: Processamento
+  resumo: Junção que monta uma tabela hash com a tabela menor e procura nela cada linha da maior. Costuma ganhar entre tabelas grandes e só serve para condições de igualdade.
+  onde: [internos-de-bancos/consultas]
+
 - id: htap
   termo: HTAP
   nome: Hybrid Transactional/Analytical Processing
@@ -176,6 +204,13 @@
   categoria: Conceito
   resumo: Propriedade de um pipeline que produz exatamente o mesmo resultado mesmo se rodar duas ou mais vezes sobre a mesma entrada — sem duplicar linhas nem corromper somas.
   onde: [orquestracao/idempotencia, ciclo-de-vida/papel]
+
+- id: indice-secundario
+  termo: Índice secundário
+  nome: secondary index
+  categoria: Armazenamento
+  resumo: Estrutura separada da tabela que acha linhas por outra coluna. Ajuda quando o filtro devolve poucas linhas e deixa cada gravação um pouco mais cara.
+  onde: [internos-de-bancos/indexacao]
 
 - id: lakehouse
   termo: Lakehouse
@@ -219,6 +254,13 @@
   resumo: Arquitetura de banco analítico que divide os dados e o trabalho de uma consulta entre dezenas ou centenas de máquinas em paralelo e depois junta o resultado em segundos.
   onde: [motores-analiticos/consulta-em-paralelo, ciclo-de-vida/oltp-e-olap]
 
+- id: mvcc
+  termo: MVCC
+  nome: Multiversion Concurrency Control — controle de concorrência por versões
+  categoria: Armazenamento
+  resumo: O banco guarda mais de uma versão da mesma linha. Assim, quem lê vê uma versão estável dos dados e não precisa esperar quem está gravando.
+  onde: [internos-de-bancos/concorrencia]
+
 - id: olap
   termo: OLAP
   nome: Online Analytical Processing — processamento analítico on-line
@@ -239,6 +281,13 @@
   categoria: Conceito
   resumo: Sequência automatizada de etapas que coleta dados de uma ou mais origens, aplica limpeza e regras de negócio e entrega o resultado pronto em um destino.
   onde: [ciclo-de-vida, engenharia-de-software/codigo-de-pipeline]
+
+- id: plano-de-execucao
+  termo: Plano de execução
+  nome: query plan
+  categoria: Processamento
+  resumo: A árvore de operações que o banco escolheu para responder a uma consulta, com o jeito de ler, juntar e ordenar cada tabela. No PostgreSQL, aparece com o comando EXPLAIN.
+  onde: [internos-de-bancos/consultas]
 
 - id: reverse-etl
   termo: Reverse ETL
@@ -274,3 +323,10 @@
   categoria: Processamento
   resumo: Tratar eventos continuamente assim que acontecem (em milissegundos ou segundos), sem esperar acumular um lote fechado — essencial em antifraude e monitoramento em tempo real.
   onde: [ciclo-de-vida/batch-e-streaming, streaming]
+
+- id: wal
+  termo: WAL
+  nome: Write-Ahead Log — registro gravado antes
+  categoria: Armazenamento
+  resumo: Registro em que o banco anota cada mudança antes de levá-la para as tabelas no disco. Serve para se recuperar de uma queda, e é dele que ferramentas de CDC leem as alterações.
+  onde: [internos-de-bancos/recuperacao, ingestao/cdc]
