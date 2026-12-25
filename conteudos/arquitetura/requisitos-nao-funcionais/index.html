@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Requisitos não funcionais</title>
+<meta name="description" content="Como transformar &quot;rápido&quot;, &quot;sempre no ar&quot; e &quot;barato&quot; em números: volume, atraso, tempo de resposta, disponibilidade, recuperação e custo, com as contas que cabem num papel e três fichas prontas da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#adjetivos">Do adjetivo ao número</a></li>
+    <li><a href="#volume">Volume: uma conta no papel</a></li>
+    <li><a href="#atraso">Atraso e tempo de resposta</a></li>
+    <li><a href="#disponibilidade">Disponibilidade e recuperação</a></li>
+    <li><a href="#custo">O preço de cada degrau</a></li>
+    <li><a href="#aurora">Na Aurora: três usos, três fichas</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Arquitetura · quanto, quando e por quanto</div>
+<h1>Requisitos não funcionais</h1>
+<p class="lead">Duas pessoas pedem um painel "rápido". Uma quer que a tela abra em dois segundos. A outra quer ver a venda que aconteceu há um minuto. Os dois pedidos levam a desenhos diferentes, com preços diferentes, e a palavra é a mesma. Esta aula mostra como trocar adjetivos por números antes de desenhar qualquer coisa.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="adjetivos">Do adjetivo ao número</h2>
+<p>Um <strong>requisito funcional</strong> diz o que o sistema faz: mostrar as vendas por loja, calcular a comissão. Um <strong>requisito não funcional</strong> diz em que condições ele faz: com quantos dados, em quanto tempo, com que frequência pode falhar, por quanto dinheiro. Também aparece com o nome de atributo de qualidade.</p>
+<p>A segunda lista costuma chegar em adjetivos, e adjetivo não elimina nenhum desenho. O trabalho é perguntar até sair um número:</p>
+<div class="tw"><table>
+<tr><th>O que se ouve</th><th>O que perguntar</th><th>Resposta que serve</th></tr>
+<tr><td><strong>"Tem que ser rápido"</strong></td><td>Rápido para abrir ou para mostrar a venda recente?</td><td>A tela abre em até 3&nbsp;segundos, com as vendas até ontem</td></tr>
+<tr><td><strong>"Não pode cair"</strong></td><td>Que horas alguém usa? O que acontece se faltar por uma manhã?</td><td>Certo às 8h dos dias úteis, com até uma falha por mês</td></tr>
+<tr><td><strong>"Vai crescer muito"</strong></td><td>Quantas linhas por dia hoje? E há um ano?</td><td>7&nbsp;mil itens por dia, 20% a mais por ano</td></tr>
+<tr><td><strong>"Tem que ser seguro"</strong></td><td>Quem não pode ver o quê?</td><td>Cada vendedor vê só a própria carteira</td></tr>
+<tr><td><strong>"Tem que ser barato"</strong></td><td>Barato comparado com o quê?</td><td>Menos que as 40&nbsp;horas por mês gastas hoje na planilha</td></tr>
+</table></div>
+<p>Quem estuda arquitetura de software usa um formato mais completo, o cenário de qualidade, criado no Software Engineering Institute. Ele tem seis partes: quem provoca, o que acontece, em que parte do sistema, em que situação, o que o sistema responde e como se mede a resposta. Numa frase: "quando a carga da noite falha (situação) por erro de um arquivo (causa), alguém é avisado (resposta) em até 15&nbsp;minutos (medida)". A parte que mais se esquece é a situação. "Abre em 3&nbsp;segundos" num domingo e "abre em 3&nbsp;segundos" às 9h da segunda-feira são promessas diferentes.</p>
+<p>O que a pessoa precisa decidir vem antes de tudo isso, e está na aula <a href="../../ciclo-de-vida/requisitos/">Requisitos</a>.</p>
+<h2 id="volume">Volume: uma conta no papel</h2>
+<p>Para escolher o desenho, basta saber a ordem de grandeza. Três números bastam: quantas linhas por dia, quantos bytes por linha, quantos anos guardados.</p>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes e emite 40&nbsp;mil notas por mês. No <a href="../../../aurora/#banco">banco para baixar</a>, que tem só a região Serra em 2025, são 10.530 itens em 2.900 notas, e o arquivo de itens ocupa 272&nbsp;KB. A conta para a empresa inteira:</p>
+<pre class="trace">itens por nota     10.530 ÷ 2.900 = 3,6
+itens por mês   40.000 × 3,6 = 145 mil
+itens por ano            1,7 milhão
+bytes por item     272.464 ÷ 10.530 = 26
+por ano            45 MB em CSV</pre>
+
+<p>Se as vendas crescerem 30% ao ano, cinco anos somam uns 400&nbsp;MB. O tamanho cabe num notebook, e a discussão sobre <a href="../../ciclo-de-vida/big-data/">big data</a> termina aqui.</p>
+<p>Erre para cima sem medo. A pergunta que a conta responde é "cabe numa máquina?", e ela tem a mesma resposta com 45&nbsp;MB ou com 450. Se o resultado cair perto da fronteira, vale medir melhor.</p>
+<h3>O dia comum e o pior dia</h3>
+<p>A média esconde o pico. Na Serra, um dia com vendas tem 11 pedidos em média. O mais movimentado de 2025 teve 36, três vezes mais. Numa loja com uma promoção anual, a distância costuma ser bem maior. Peça sempre os dois números: a máquina própria é comprada para o pior momento, e o serviço <a href="../../infraestrutura/#serverless">cobrado por uso</a> compensa mais quando os dois ficam longe um do outro.</p>
+<h2 id="atraso">Atraso e tempo de resposta</h2>
+<p>A palavra "rápido" mistura dois relógios. O <strong>atraso do dado</strong> (<em>freshness</em>) mede a idade do que está na tela. O <strong>tempo de resposta</strong> mede a espera de quem clicou. Um painel pode abrir em um segundo e mostrar as vendas de anteontem.</p>
+<p>O atraso tem três partes: esperar a próxima carga, a carga rodar, o resultado aparecer. Com uma carga por hora que demora 10&nbsp;minutos, o dado na tela tem 10&nbsp;minutos de idade logo depois da carga e 70&nbsp;minutos logo antes da seguinte. Quem promete "atualizado de hora em hora" está prometendo até 70&nbsp;minutos.</p>
+<figure class="fig" aria-label="Linha do tempo da idade do dado: a venda espera a próxima carga, a carga roda e o painel publica">
+<div class="fluxo"><div class="caixa"><b>Venda às 9h05</b>gravada no sistema</div><div class="caixa" data-passo="espera"><b>Carga das 10h</b>roda por 10&nbsp;minutos</div><div class="caixa verde" data-passo="grava"><b>Painel às 10h10</b>mostra a venda</div></div>
+<figcaption>A venda levou 65&nbsp;minutos para aparecer. A maior parte foi espera.</figcaption>
+</figure>
+
+<h3>Prometa pelo percentil</h3>
+<p>A carga da Aurora rodou bem em 311 noites de 2025. Ela demorou 31,8&nbsp;minutos em média. Quem prometesse o painel para as 2h32 com base nisso falharia em 148 dessas noites, quase metade.</p>
+<p>Para prometer, use o <strong>percentil 95</strong> (p95): o tempo que 95 em cada 100 execuções não ultrapassam. Nessa carga, ele é 38,1&nbsp;minutos, e a mais demorada levou 40. O livro <em>Designing Data-Intensive Applications</em> insiste nesse ponto ao falar de tempo de resposta: a média não diz quantas pessoas esperaram demais. O percentil diz.</p>
+<p>Olhe também a tendência. A mesma carga durava 26,6&nbsp;minutos em janeiro e 37,4 em dezembro. Uma promessa feita com os números de janeiro já estaria quebrada.</p>
+<h2 id="disponibilidade">Disponibilidade e recuperação</h2>
+<p><strong>Disponibilidade</strong> é a parte do tempo em que o sistema faz o que prometeu. Ela aparece em noves, e cada nove a mais divide o tempo parado por dez:</p>
+<div class="tw"><table>
+<tr><th>Disponibilidade</th><th>Parado por ano</th><th>O que costuma exigir</th></tr>
+<tr><td><strong>99%</strong></td><td>3,7&nbsp;dias</td><td>Alguém que resolve no dia seguinte</td></tr>
+<tr><td><strong>99,9%</strong></td><td>8,8&nbsp;horas</td><td>Alerta, e alguém que atende no mesmo dia</td></tr>
+<tr><td><strong>99,99%</strong></td><td>53&nbsp;minutos</td><td>Máquina reserva que assume sozinha, plantão de madrugada</td></tr>
+</table></div>
+<p>Em dados, contar horas quase nunca faz sentido. O painel ninguém abre às 3h da manhã. Conte entregas: em quantos dias úteis o número certo estava lá às 8h? Pela conta das horas, uma carga que falha e é refeita ao meio-dia ficou parada por quatro horas. Pela conta das entregas, aquele dia foi perdido.</p>
+<p>Peças em sequência multiplicam as falhas. Se o ERP, a rede e a carga funcionam em 99% dos dias cada um, os três juntos funcionam em 0,99 × 0,99 × 0,99, ou 97% dos dias. São 11&nbsp;dias ruins por ano, sem que ninguém tenha descumprido a própria meta. A documentação da AWS faz a mesma conta e avisa que ela supõe falhas independentes. Na prática, uma queda de energia derruba várias peças juntas.</p>
+<p>O Google, no livro sobre operação de serviços, defende que 100% quase nunca é a meta certa: o último pedaço custa muito, e quem usa não percebe. O mesmo livro sugere começar com uma meta frouxa e apertar depois, porque afrouxar uma promessa é bem mais difícil. Como acompanhar a meta no dia a dia é assunto de <a href="../../dataops/#niveis-de-servico">Níveis de serviço</a>.</p>
+<h3>Duas perguntas sobre desastre</h3>
+<p>Quando algo se perde, duas medidas dizem o que é aceitável:</p>
+<ul>
+<li><strong>RTO</strong> (<em>recovery time objective</em>): em quanto tempo o serviço precisa voltar.</li>
+<li><strong>RPO</strong> (<em>recovery point objective</em>): quanto dado se aceita perder, medido em tempo. RPO de 24&nbsp;horas quer dizer que a cópia da noite anterior serve.</li>
+</ul>
+<p>As respostas mudam de um dado para outro. Uma tabela de relatório pode ser refeita a partir do sistema de origem, então perdê-la custa só o tempo de rodar de novo. Já uma planilha que só existe numa pasta da rede não tem de onde voltar. É nela que a cópia de segurança faz mais falta, e raramente é dela que alguém se lembra.</p>
+<h2 id="custo">O preço de cada degrau</h2>
+<p>Requisito sem preço vira lista de desejos. Quem pede sempre escolhe o melhor quando ninguém mostra a conta. Leve três degraus, com o que cada um exige:</p>
+<div class="tw"><table>
+<tr><th>Atraso máximo</th><th>O que precisa existir</th><th>Trabalho por mês (estimativa)</th></tr>
+<tr><td><strong>Um dia</strong></td><td>Uma carga por noite, com alerta</td><td>6&nbsp;horas</td></tr>
+<tr><td><strong>Uma hora</strong></td><td>Carga que lê só o que mudou, 24 vezes por dia, e quem conserte no mesmo dia</td><td>15&nbsp;horas</td></tr>
+<tr><td><strong>Alguns segundos</strong></td><td>Fila de eventos, programa ligado sempre, alguém de plantão</td><td>40&nbsp;horas ou mais</td></tr>
+</table></div>
+<p>As horas são hipotéticas, e as da sua empresa serão outras. O formato serve para qualquer requisito: três opções, o que cada uma pede, quanto custa. Quem paga escolhe, e escolhe sabendo.</p>
+<p>Os requisitos também brigam entre si. Guardar cada clique por cinco anos dificulta responder em dois segundos. Dar acesso fácil a todos atrapalha o sigilo. A página <a href="../principios/#conflitos">Princípios</a> trata dessas disputas. Quando dois números não cabem juntos, leve o conflito a quem pediu, com as duas opções e o preço de cada uma. Decidir sozinho parece mais rápido e volta como reclamação.</p>
+<h3>Anote de onde sai a medida</h3>
+<p>Um número que ninguém acompanha some em dois meses. Ao lado de cada requisito, escreva quem o mede. "Certo às 8h" sai da tabela que registra as cargas. "Abre em 3&nbsp;segundos" sai do registro de uso da ferramenta de painéis. "Cada vendedor vê só a própria carteira" sai de um teste com dois usuários diferentes. Quando não houver de onde medir, criar a medida entra no projeto, com as horas que isso leva.</p>
+<div class="nota"><b>Desconfie de requisito redondo.</b> "99,9%", "tempo real" e "5&nbsp;anos de histórico" aparecem em documentos copiados de outros documentos. Pergunte o que muda na empresa se for 99%, uma hora e dois anos. Muitas vezes, nada. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: três usos, três fichas</h2>
+<p>Renato, o gerente comercial, <a href="../../../aurora/#tempo-real">pede um painel de vendas atualizado a cada segundo</a>. Uma conta ajuda a conversa. Com 40&nbsp;mil notas por mês, em 21&nbsp;dias úteis de 8&nbsp;horas, sai uma nota a cada 15&nbsp;segundos na empresa inteira. Uma tela que se atualiza a cada segundo mostraria o mesmo total quase o tempo todo.</p>
+<p>A pergunta seguinte é o que ele faz com o número. Ele abre a reunião das 9h cobrando as vendas de ontem. Com isso, a ficha dele fica pronta, ao lado de duas outras:</p>
+<div class="tw"><table>
+<tr><th>Uso</th><th>Volume</th><th>Atraso máximo</th><th>Disponibilidade</th><th>Se falhar</th></tr>
+<tr><td><strong>Painel de vendas, para Renato</strong></td><td>145&nbsp;mil itens por mês</td><td>Vendas até ontem, às 8h</td><td>Certo em 95% dos dias úteis</td><td>A reunião usa o número da véspera, com aviso na tela</td></tr>
+<tr><td><strong>Temperatura dos caminhões, para Tânia</strong></td><td>Uma leitura a cada 2&nbsp;minutos por caminhão</td><td>10&nbsp;minutos, das 6h às 18h</td><td>99% das horas de entrega</td><td>O motorista ainda tem o alarme na cabine</td></tr>
+<tr><td><strong>Compra da semana, para Dalva</strong></td><td>Um ano de vendas por produto</td><td>Uma semana</td><td>Certo na segunda-feira de manhã</td><td>Ela compra pela lista da semana anterior</td></tr>
+</table></div>
+<p>Três usos da mesma empresa pedem três desenhos. Se o mais exigente deles ditasse a regra para todos, a Aurora pagaria plantão de madrugada para um relatório que Dalva lê uma vez por semana.</p>
+<p>A meta de 95% parece modesta até ser comparada com o presente. Em 2025, a <a href="../../../aurora/#madrugada">carga da madrugada</a> falhou em 46 dos 261&nbsp;dias úteis: o número certo estava lá em 82,4% deles. Chegar a 95% significa cair de 46&nbsp;dias ruins para 13. Prometer 99,9% seria prometer um dia ruim a cada quatro anos, com uma pessoa só cuidando de tudo.</p>
+<p>O preço da ficha é dizer não a uma parte do pedido. Renato fica sem o painel de segundo em segundo e ganha, por escrito, o que falta para isso mudar: uma decisão que dependa da venda da última hora. Se ela aparecer, a tabela dos degraus já tem o preço.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Requisito não funcional diz <strong>em que condições</strong> o sistema trabalha. Só serve para escolher um desenho quando vira número.</li>
+<li><strong>Volume</strong> pede ordem de grandeza: linhas por dia, bytes por linha, anos guardados, e o pior dia ao lado do dia comum.</li>
+<li><strong>Atraso do dado</strong> e <strong>tempo de resposta</strong> são relógios diferentes. Prometa pelo percentil, porque a média falha em metade das vezes.</li>
+<li>Em dados, conte <strong>entregas certas na hora</strong>, em vez de horas no ar. Peças em sequência multiplicam as falhas.</li>
+<li><strong>RTO</strong> é o tempo para voltar, e <strong>RPO</strong> é quanto dado se aceita perder.</li>
+<li>Leve cada requisito em degraus com preço, e deixe a escolha com quem paga.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um gerente pede que o relatório seja "em tempo real". Qual é a melhor primeira pergunta?</legend>
+<label><input type="radio" name="e1"><span>"Qual ferramenta de streaming vocês preferem?"</span><small>A pergunta já aceita o pedido e pula para a solução. Ainda não se sabe se alguém precisa disso.</small></label>
+<label><input type="radio" name="e1"><span>"Quantos segundos de atraso são aceitáveis?"</span><small>Pede um número, o que é bom, mas deixa a pessoa chutar. Sem conhecer o uso, quase todo mundo responde "o menor possível".</small></label>
+<label class="certa"><input type="radio" name="e1"><span>"O que você faz quando vê o número, e em que momento do dia?"</span><small>A resposta revela o atraso que muda alguma decisão. Se a pessoa olha uma vez por dia, a carga da noite resolve.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma carga roda a cada 30&nbsp;minutos e demora 12. Qual é a maior idade que o dado pode ter na tela?</legend>
+<label><input type="radio" name="e2"><span>30&nbsp;minutos</span><small>É só o intervalo entre as cargas. Falta contar o tempo que a carga leva para terminar.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>42&nbsp;minutos</span><small>Uma venda gravada logo depois do início de uma carga espera 30&nbsp;minutos pela próxima, que leva mais 12 para publicar.</small></label>
+<label><input type="radio" name="e2"><span>12&nbsp;minutos</span><small>É a idade do dado mais novo, logo que a carga termina. Meia hora depois, ele envelheceu.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um relatório depende de três cargas em sequência, e cada uma funciona em 98% dos dias. Em quantos dias do ano, mais ou menos, o relatório falha?</legend>
+<label><input type="radio" name="e3"><span>7&nbsp;dias, porque cada carga falha em 2% dos dias</span><small>Essa é a conta de uma carga só. O relatório precisa das três.</small></label>
+<label><input type="radio" name="e3"><span>73&nbsp;dias, porque as falhas se multiplicam por dez</span><small>Nenhuma conta leva a isso. A chance de as três darem certo é o produto das três.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>21&nbsp;dias, porque 0,98 × 0,98 × 0,98 dá 94,1%</span><small>Sobram 5,9% dos dias, ou uns 21. A saída é reduzir o número de peças em sequência ou melhorar a pior delas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma empresa guarda a cópia do banco toda noite, às 23h. O disco queima às 16h, e o sistema volta às 19h com a cópia. Quanto foi o tempo parado, e quanto dado se perdeu?</legend>
+<label class="certa"><input type="radio" name="e4"><span>Três horas parado, e 17&nbsp;horas de dado perdido</span><small>O tempo de volta vai das 16h às 19h. O dado gravado entre as 23h da véspera e as 16h não estava na cópia. São as duas medidas, RTO e RPO, vistas depois do acidente.</small></label>
+<label><input type="radio" name="e4"><span>Três horas parado, e três horas de dado perdido</span><small>As duas medidas são independentes. O que se perde depende da hora da última cópia.</small></label>
+<label><input type="radio" name="e4"><span>17&nbsp;horas parado, e nada perdido</span><small>O sistema voltou às 19h. E a cópia não tinha as vendas do dia.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça a promessa que a carga já cumpre.</strong> Baixe o <a href="../../../aurora/#banco">banco da Aurora</a> e use a tabela <code>cargas</code>, que tem uma linha por noite de 2025 na empresa inteira. Em quantos dias úteis a carga funcionou, mês a mês? Depois proponha uma meta para 2026 e diga quantos dias ruins ela permite.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  strftime('%m', dia) <span class="k">AS</span> mes,
+  count(*) <span class="k">AS</span> dias,
+  sum(situacao = 'falhou') <span class="k">AS</span> falhas,
+  round(100.0
+    * sum(situacao = 'ok')
+    / count(*), 1) <span class="k">AS</span> certo
+<span class="k">FROM</span> cargas
+<span class="k">WHERE</span> strftime('%w', dia)
+  <span class="k">BETWEEN</span> '1' <span class="k">AND</span> '5'
+<span class="k">GROUP</span> <span class="k">BY</span> mes;</pre>
+
+<p>No SQLite, <code>strftime('%w', dia)</code> devolve o dia da semana, com 0 para domingo. No ano, foram 215 de 261&nbsp;dias úteis, ou 82,4%. O melhor mês foi janeiro, com 95,7%. O pior foi março, com 71,4%: seis falhas em 21&nbsp;dias.</p>
+<p>Uma meta de 95% permite 13&nbsp;dias ruins por ano, pouco mais de um por mês. É o que a empresa já conseguiu em janeiro, então dá para defender. A tabela não separa feriados, e contá-los como dia útil muda pouco o resultado.</p>
+<p>Se a sua meta foi 99%, pergunte o que teria de existir para cair de 46&nbsp;dias ruins para menos de três. Com uma pessoa que sabe reiniciar a carga, a resposta honesta é que não dá.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva a ficha de um pedido vago.</strong> O diretor de uma rede de academias diz: "quero um sistema moderno, que mostre a ocupação das unidades em tempo real e nunca caia". São 25 unidades, e cada entrada na catraca gera um registro. Escreva as perguntas que faria e uma ficha possível, com volume, atraso, disponibilidade e o que acontece se falhar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Perguntas: quem olha a ocupação, o aluno no aplicativo ou o gerente? O que a pessoa faz com o número? Quantas entradas por dia, e em que horário? Alguém deixa de treinar se a tela sumir?</p>
+<p>Uma ficha possível, supondo 800 entradas por unidade por dia e o aluno como leitor:</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Número</th></tr>
+<tr><td><strong>Volume</strong></td><td>25 × 800 = 20&nbsp;mil registros por dia, 7&nbsp;milhões por ano</td></tr>
+<tr><td><strong>Pico</strong></td><td>Metade das entradas entre 18h e 20h: pouco mais de uma por segundo</td></tr>
+<tr><td><strong>Atraso</strong></td><td>5&nbsp;minutos. Em cinco minutos, a lotação de uma academia muda pouco</td></tr>
+<tr><td><strong>Disponibilidade</strong></td><td>99% entre 6h e 22h</td></tr>
+<tr><td><strong>Se falhar</strong></td><td>O aplicativo mostra a ocupação típica daquele horário, com aviso</td></tr>
+</table></div>
+<p>"Moderno" não vira requisito. "Nunca caia" virou 99%, porque ninguém fica preso do lado de fora: a catraca continua abrindo sem o painel.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha um relatório que o seu time entrega todo dia. Que promessa ele cumpre hoje, medida em dias certos por mês?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ninguém sabe, comece a anotar: hora em que ficou pronto e se estava certo. Um mês de anotações já permite uma conversa diferente com quem usa. É comum o time perceber que vinha prometendo 100% sem nunca ter combinado isso.</p></details></li>
+<li>Por que quem pede costuma exagerar nos requisitos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Porque exagerar não custa nada para quem pede, e porque a pessoa já levou menos do que pediu antes. A tabela de degraus muda isso ao mostrar o preço. Se mesmo assim a escolha for o degrau mais caro, ela passou a ter dono.</p></details></li>
+<li>Que dado da sua empresa não teria de onde voltar se sumisse hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure planilhas mantidas à mão, configurações feitas na tela de uma ferramenta e históricos que o sistema de origem apaga. O que pode ser recalculado aguenta esperar. O que só existe ali precisa de cópia primeiro, por menor que seja o arquivo.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch02.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026). O capítulo 2 trata de desempenho, confiabilidade, escala e manutenção, e explica por que usar percentis.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O capítulo 3 põe disponibilidade, RTO e RPO no princípio de planejar para a falha.</li>
+<li><span class="tp">Livro</span><em>Site Reliability Engineering</em>, do Google (O'Reilly, 2016), aberto na internet: capítulos <a href="https://sre.google/sre-book/embracing-risk/">Embracing Risk</a> e <a href="https://sre.google/sre-book/service-level-objectives/">Service Level Objectives</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/availability.html">Disponibilidade</a> e <a href="https://docs.aws.amazon.com/wellarchitected/latest/reliability-pillar/disaster-recovery-dr-objectives.html">objetivos de recuperação</a>, no guia de confiabilidade da AWS.</li>
+<li><span class="tp">Texto</span><a href="https://www.informit.com/articles/article.aspx?p=3128836&amp;seqNum=3">Quality Attributes</a>, sobre o cenário de qualidade em seis partes.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas de volume, os três degraus de preço e as fichas da Aurora são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Registro de decisões</title>
+<meta name="description" content="O que escrever quando uma escolha é feita, um registro inteiro de exemplo, quais decisões merecem um, como ele muda de situação ao longo do tempo e onde a prática falha, com uma decisão real da Distribuidora Aurora.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#porque">O porquê some primeiro</a></li>
+    <li><a href="#formato">Uma página, seis partes</a></li>
+    <li><a href="#exemplo">Um registro inteiro</a></li>
+    <li><a href="#quais">Que decisões merecem um</a></li>
+    <li><a href="#vida">A vida de um registro</a></li>
+    <li><a href="#limites">Onde a prática falha</a></li>
+    <li><a href="#aurora">Na Aurora: em que mês conta a devolução</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Arquitetura · deixar escrito o porquê</div>
+<h1>Registro de decisões</h1>
+<p class="lead">"Por que essa carga roda às 2h?" Quem escolheu o horário saiu da empresa. O código mostra que ela roda às 2h, e nada mostra o motivo. Esta aula ensina a guardar o motivo numa página, no momento em que ele ainda é conhecido.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="porque">O porquê some primeiro</h2>
+<p>O código guarda o que foi feito. O <a href="../../engenharia-de-software/versionamento/">histórico do repositório</a> guarda quando e por quem. Três coisas não ficam em lugar nenhum: o que se sabia naquele dia, o que foi descartado e o que se aceitou perder em troca.</p>
+<p>Em 2011, o programador Michael Nygard descreveu o efeito disso em quem chega depois. Diante de uma decisão sem explicação, a pessoa tem dois caminhos. Pode aceitá-la sem entender, e manter por anos algo que já não faz sentido. Ou pode desfazê-la sem entender, e descobrir o motivo quando o problema antigo voltar. Ele propôs um remédio pequeno: um texto de uma ou duas páginas para cada decisão importante, guardado junto do código. O nome que pegou foi <strong>ADR</strong> (<em>architecture decision record</em>, ou registro de decisão de arquitetura).</p>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes, e mostra o caso típico. A carga dela lê direto o banco do ERP. Quando alguém pergunta o motivo, a <a href="../diagnostico/#f7">única resposta que o diagnóstico achou</a> foi "era o jeito mais rápido". Ninguém sabe se houve outra opção, nem se alguém avisou do risco.</p>
+<h2 id="formato">Uma página, seis partes</h2>
+<p>O formato de Nygard tem título, situação, contexto, decisão e consequências. Modelos mais novos acrescentam as opções descartadas. Este site sugere mais uma linha, com o que faria a conversa ser reaberta:</p>
+<div class="tw"><table>
+<tr><th>Parte</th><th>O que escrever</th><th>O erro comum</th></tr>
+<tr><td><strong>Título e situação</strong></td><td>Um número, a decisão numa frase e se ela está proposta, aceita, rejeitada ou substituída</td><td>"Sobre o banco de dados", que não diz o que foi decidido</td></tr>
+<tr><td><strong>Contexto</strong></td><td>Os fatos do dia: volume, prazo, equipe, o que doía</td><td>Já defender a solução aqui</td></tr>
+<tr><td><strong>Decisão</strong></td><td>"Vamos fazer X", no presente e com sujeito</td><td>"Seria interessante avaliar X"</td></tr>
+<tr><td><strong>Opções descartadas</strong></td><td>Duas ou três, com o motivo de cada uma</td><td>Uma opção fraca, posta ali só para perder</td></tr>
+<tr><td><strong>Consequências</strong></td><td>O que melhora <strong>e</strong> o que piora</td><td>Só vantagens</td></tr>
+<tr><td><strong>Rever se</strong></td><td>O fato que reabre a decisão, de preferência com número</td><td>"Quando necessário"</td></tr>
+</table></div>
+<p>As consequências ruins são a parte mais útil para quem lê dois anos depois. Se o registro diz "o painel vai mostrar o dado de ontem, e isso foi aceito por Otávio", ninguém gasta uma semana investigando um atraso que foi escolhido.</p>
+<p>O contexto é onde mais se escreve pouco. "Precisamos de uma solução melhor para os dados" não informa nada. "A carga falhou em 54 das 365 noites de 2025, e só uma pessoa sabe reiniciá-la" deixa o leitor discordar com fatos na mão, e é isso que se quer de um texto que pode estar errado.</p>
+<p>Escreva em frases inteiras. Uma lista de tópicos parece clara no dia em que foi feita, porque quem escreveu completa o que falta de memória. O leitor de daqui a dois anos não estava na reunião.</p>
+<h2 id="exemplo">Um registro inteiro</h2>
+<p>Este é um registro que a Aurora poderia escrever para a primeira mudança da plataforma. Cabe numa tela, e cada linha responde a uma pergunta que alguém vai fazer:</p>
+<pre class="trace"># 0003 Copiar o ERP toda noite
+
+Situação: aceita em 12/01/2026
+Quem decidiu: Nelson e Otávio
+Quem foi ouvido: Sônia, Renato
+
+## Contexto
+A carga das 2h lê o banco do ERP em
+uso e apaga a tabela dos relatórios.
+Em 2025, falhou em 54 noites.
+Não existe cópia do passado. Uma
+pessoa cuida de tudo.
+
+## Decisão
+Toda noite, copiamos as tabelas de
+notas, pedidos e clientes para
+arquivos com a data no nome. Os
+relatórios leem a cópia.
+
+## Opções descartadas
+- Ler as mudanças do ERP o dia todo:
+  exige uma ferramenta a mais e
+  alguém de plantão.
+- Contratar um conector: cobre três
+  das seis origens.
+- Deixar como está: o passado
+  continua sumindo.
+
+## Consequências
++ Dá para refazer qualquer dia.
++ O relatório não disputa o ERP.
+- O dado do painel é o da véspera.
+- As cópias ocupam espaço, e alguém
+  precisa apagar as antigas.
+
+## Rever se
+Alguma área precisar da venda no
+mesmo dia, ou a cópia passar de
+1 hora.</pre>
+
+<p>O arquivo é texto comum, em <a href="../../engenharia-de-software/versionamento/">Markdown</a>, e tem 160 palavras. O número no começo ajuda a citar: "isso está no 0003" é mais curto que explicar de novo.</p>
+<h3>O que ele não substitui</h3>
+<p>Três textos parecidos convivem com o registro, e cada um responde a outra pergunta:</p>
+<div class="tw"><table>
+<tr><th>Texto</th><th>Pergunta que responde</th><th>Quando muda</th></tr>
+<tr><td><strong>Ata da reunião</strong></td><td>Quem disse o quê naquele dia?</td><td>Nunca</td></tr>
+<tr><td><strong>Proposta (<em>RFC</em>)</strong></td><td>O que acham desta ideia?</td><td>Enquanto se discute</td></tr>
+<tr><td><strong>Registro de decisão</strong></td><td>O que ficou resolvido, e por quê?</td><td>Só a situação</td></tr>
+<tr><td><strong>Documentação</strong></td><td>Como isso funciona hoje?</td><td>Sempre que o sistema muda</td></tr>
+</table></div>
+<p>Uma proposta longa, com dez páginas e muitos comentários, pode terminar num registro de uma página que aponta para ela. Já a documentação descreve o presente e precisa ser editada. Quando alguém usa o registro como manual, ele envelhece mal, porque foi feito para retratar um dia.</p>
+<h2 id="quais">Que decisões merecem um</h2>
+<p>Registrar tudo cansa em um mês, e a pasta morre. Escreva quando pelo menos uma destas frases for verdadeira:</p>
+<ul>
+<li>Desfazer custaria mais que uma semana. São as <a href="../escolha-de-tecnologias/#sair">portas de mão única</a> e as que chegam perto disso.</li>
+<li>Houve discussão de verdade, com mais de uma opção defensável.</li>
+<li>Vai parecer estranho para quem chegar depois. "Por que não usamos o recurso X?" é um bom título.</li>
+<li>Muda um número que alguém publica, ou o trabalho de outro time.</li>
+</ul>
+<div class="tw"><table>
+<tr><th>Merece registro</th><th>Não merece</th></tr>
+<tr><td><strong>Em que warehouse os dados vão morar</strong></td><td>Qual biblioteca lê o CSV</td></tr>
+<tr><td><strong>Guardar cinco anos de histórico, e não dois</strong></td><td>O nome de uma coluna</td></tr>
+<tr><td><strong>A devolução conta no mês em que voltou</strong></td><td>A cor do gráfico</td></tr>
+<tr><td><strong>Não usar streaming por enquanto</strong></td><td>O horário de uma carga sem dependentes</td></tr>
+</table></div>
+<p>A quarta linha lembra que decidir <strong>não</strong> fazer também é decisão. É a que mais se repete em reunião quando não está escrita, porque a cada seis meses alguém volta com a mesma ideia. Com o registro na mão, a resposta é um link, e a conversa só recomeça se o fato de "rever se" tiver acontecido.</p>
+<h3>Por onde começar numa pasta vazia</h3>
+<p>Não tente reconstruir tudo. Escreva primeiro as três decisões que mais geram pergunta, mesmo que tenham anos, com a data de hoje e a frase "reconstruído de memória, com Fulano". Depois, registre só o que for novo. Uma pasta com cinco textos lidos por todos serve mais que uma com sessenta que ninguém abre.</p>
+<p>Num time pequeno, isso dá um ou dois registros por mês. Se passar muito disso, o critério está frouxo. Se em seis meses não houve nenhum, as decisões estão acontecendo sem que ninguém perceba.</p>
+<h2 id="vida">A vida de um registro</h2>
+<p>Um registro aceito não se corrige. Quando a decisão muda, nasce outro, e o antigo ganha uma linha apontando para o novo. O leitor consegue seguir a história inteira:</p>
+<figure class="fig quadros" aria-label="A vida de um registro: proposta, revisão, aceite e substituição por outro mais novo">
+<div class="palco">
+<div><p class="raia">1. Proposta</p>
+<div class="fluxo"><div class="caixa ambar"><b>0003</b>proposta</div></div>
+
+<p>Quem propõe escreve e abre um pedido de revisão. O texto ainda muda.</p></div>
+<div><p class="raia">2. Aceita</p>
+<div class="fluxo"><div class="caixa verde"><b>0003</b>aceita em janeiro de 2026</div></div>
+
+<p>Quem decide aprova. Daqui em diante, o texto fica como está.</p></div>
+<div><p class="raia">3. Outra proposta</p>
+<div class="fluxo"><div class="caixa verde"><b>0003</b>aceita</div><div class="caixa ambar"><b>0011</b>proposta, cita o 0003</div></div>
+
+<p>Suponha que, um ano depois, o fato previsto em "rever se" aconteça. Alguém escreve o 0011 e explica o que mudou.</p></div>
+<div><p class="raia">4. Substituída</p>
+<div class="fluxo"><div class="caixa"><b>0003</b>substituída pelo 0011</div><div class="caixa verde"><b>0011</b>aceita</div></div>
+
+<p>O 0003 continua na pasta. Quem encontrar código antigo entende em que mundo ele foi escrito.</p></div>
+</div>
+<figcaption>O motivo antigo continua legível, mesmo depois de deixar de valer.</figcaption>
+</figure>
+
+<h3>Onde guardar</h3>
+<p>Numa pasta do repositório, como <code>decisoes/<wbr>0003-copiar-o-erp.<wbr>md</code>. O radar de tecnologia da Thoughtworks recomenda a prática desde 2018 e faz a mesma escolha: no repositório, em vez de uma wiki, o registro passa pela <a href="../../engenharia-de-software/revisao-de-codigo/">revisão</a> junto com o código e fica sincronizado com ele.</p>
+<p>Há um problema: Otávio não abre o repositório. Para decisões que envolvem gente de fora do time, mande o texto por e-mail ou leia na reunião, e anote no arquivo quem concordou e em que dia. O lugar oficial continua sendo um só.</p>
+<p>No código, um comentário curto faz a ponte: <code>-- devolução pelo mês da volta: ver 0007</code>. É o caminho que a pessoa percorre de verdade, porque ela chega primeiro na consulta estranha, e só depois na pasta.</p>
+<h3>Quem decide</h3>
+<p>O registro precisa de um nome, e "o time" não é um nome. Separe quem decidiu de quem foi ouvido. A documentação da AWS sobre o assunto pede um dono por registro, que responde pelo texto e chama a revisão. A Thoughtworks descreve um processo em que qualquer pessoa pode decidir, desde que antes ouça quem será afetado e quem entende do tema, e anote o que ouviu. Os dois funcionam. O que não funciona é a decisão em que todos concordaram e ninguém assina.</p>
+<h2 id="limites">Onde a prática falha</h2>
+<p>O formato é simples, e as falhas são de hábito:</p>
+<ul>
+<li><strong>O registro escrito depois, para justificar.</strong> As opções descartadas aparecem todas fracas. Escreva antes de fazer, enquanto a dúvida existe.</li>
+<li><strong>O registro que virou carimbo.</strong> Se nada anda sem três aprovações, as pessoas param de propor. Reserve a revisão demorada para o que é difícil de desfazer.</li>
+<li><strong>O registro velho que ninguém marcou.</strong> Alguém segue uma regra que deixou de valer. A Thoughtworks acrescentou há pouco um motivo para cuidar disso: assistentes de código leem a pasta e tratam o texto velho como instrução.</li>
+</ul>
+<div class="nota"><b>O registro não substitui a conversa.</b> Mandar um texto pronto para "ciência" costuma gerar silêncio, e silêncio não é acordo. Converse, decida e escreva, nessa ordem. <em>(opinião deste site)</em></div>
+
+<p>Uma revisão de quinze minutos a cada seis meses resolve quase tudo. Abra a pasta, leia só os títulos e a linha "rever se" de cada um, e pergunte se algum daqueles fatos já aconteceu.</p>
+<h2 id="aurora">Na Aurora: em que mês conta a devolução</h2>
+<p>Nem toda decisão de arquitetura fala de tecnologia. A Aurora precisa dizer em que mês uma devolução desconta do <a href="../../../aurora/#faturamento">faturamento</a>: no mês da nota original ou no mês em que o produto voltou.</p>
+<p>No <a href="../../../aurora/#banco">banco para baixar</a>, com a região Serra em 2025, quatro das 84 devoluções atravessam a virada do mês. Parece pouco, e o efeito em março é este:</p>
+<div class="tw"><table>
+<tr><th>Regra</th><th>Devoluções que descontam em março</th><th>Quem prefere</th></tr>
+<tr><td><strong>Pelo mês da volta</strong></td><td>R$&nbsp;6.069,80</td><td>Sônia, porque o mês fechado não muda mais</td></tr>
+<tr><td><strong>Pelo mês da nota</strong></td><td>R$&nbsp;7.383,80</td><td>Renato, porque o desconto cai na venda certa</td></tr>
+</table></div>
+<p>As duas regras são defensáveis, e é por isso que o caso merece registro. A decisão proposta é a primeira. A consequência aceita também precisa ser escrita: uma venda grande de março devolvida em abril deixa março bonito demais e abril pior do que foi. Renato perde a visão por venda no relatório oficial. Ele pode tê-la numa consulta à parte, com outro nome, para que os dois números não voltem a disputar.</p>
+<p>Em "rever se", cabe um limite. Em março, a devolução que atravessou a virada valia 0,8% do faturamento líquido. Se ela passar de 1% por dois meses seguidos, a conversa reabre.</p>
+<p>Esse registro custa uma reunião de meia hora e vinte minutos de escrita. Sem ele, a discussão se repete a cada virada de mês, com dois relatórios na mesa e cada área defendendo de memória a própria regra.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O código guarda o quê. O <strong>registro de decisão</strong> (ADR) guarda o porquê, o que foi descartado e o que se aceitou perder.</li>
+<li>Uma página: título e situação, contexto, decisão, opções, consequências e o fato que reabre a conversa.</li>
+<li>Registre o que é caro de desfazer, o que teve discussão, o que parece estranho e o que muda o número dos outros.</li>
+<li>Registro aceito não se edita. Um novo o substitui, e o antigo fica na pasta.</li>
+<li>Guarde junto do código, com o nome de quem decidiu.</li>
+<li>Regras de negócio também são decisões de arquitetura.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destes títulos ajuda mais quem abre a pasta dois anos depois?</legend>
+<label><input type="radio" name="e1"><span>"0004 Reunião sobre armazenamento"</span><small>Diz que houve uma conversa. Para saber o resultado, é preciso abrir e ler tudo.</small></label>
+<label><input type="radio" name="e1"><span>"0004 Análise comparativa de warehouses"</span><small>Descreve o estudo, e não a escolha.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>"0004 Guardar o histórico em Parquet, por mês"</span><small>A lista de títulos já conta a história da plataforma, sem abrir nenhum arquivo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A empresa decidiu há um ano usar a ferramenta A. Agora vai trocar pela B. O que fazer com o registro antigo?</legend>
+<label><input type="radio" name="e2"><span>Editar o texto, trocando A por B e atualizando os motivos</span><small>Os motivos de um ano atrás se perdem, e ninguém mais entende o código daquela época.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Escrever um novo, que explica o que mudou, e marcar o antigo como substituído</span><small>Fica a história inteira. O contexto do antigo mostra por que A fazia sentido.</small></label>
+<label><input type="radio" name="e2"><span>Apagar o antigo, para ninguém se confundir</span><small>Quem achar restos da ferramenta A no código vai ficar sem explicação nenhuma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Num registro, a parte de consequências diz: "ganhamos velocidade, segurança e economia". O que falta?</legend>
+<label class="certa"><input type="radio" name="e3"><span>O que se perdeu em troca</span><small>Toda escolha entre opções defensáveis tem um lado ruim. Sem ele, o leitor desconfia, ou descobre sozinho e acha que é defeito.</small></label>
+<label><input type="radio" name="e3"><span>Um gráfico com os ganhos</span><small>Um número ajudaria, mas o problema maior é a ausência de custo.</small></label>
+<label><input type="radio" name="e3"><span>A assinatura da diretoria</span><small>Pode ser necessária em alguns casos, e não corrige um texto que só mostra vantagens.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O time discutiu e resolveu não adotar streaming agora. Alguém diz: "não mudou nada, então não precisa registrar". O que você responde?</legend>
+<label><input type="radio" name="e4"><span>Concorda, porque registro serve para mudanças</span><small>A decisão existiu, com contexto e motivo. Sem texto, a mesma reunião acontece de novo no próximo semestre.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Que vale registrar, com o fato que faria o time mudar de ideia</span><small>"Rever se alguma área precisar da venda em menos de uma hora" economiza a próxima discussão, ou a começa do ponto certo.</small></label>
+<label><input type="radio" name="e4"><span>Que vale registrar só se a diretoria pedir</span><small>Quem ganha com o registro é o próprio time, que vai receber a mesma sugestão outra vez.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça e registre.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule para cada mês de 2025 o total de devoluções pelas duas regras: pelo mês em que o produto voltou e pelo mês da nota. Em que meses as duas divergem? Depois escreva o contexto e as consequências do registro 0007, usando os números que achou.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> d <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(devolvida_em, 1, 7)
+      <span class="k">AS</span> volta,
+    substr(emitida_em, 1, 7) <span class="k">AS</span> nota,
+    d.valor
+  <span class="k">FROM</span> devolucoes d
+  <span class="k">JOIN</span> erp_notas_fiscais n
+    <span class="k">USING</span> (nota_id)
+)
+<span class="k">SELECT</span>
+  volta, nota, count(*) <span class="k">AS</span> qtd,
+  round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> d
+<span class="k">WHERE</span> volta &lt;&gt; nota
+<span class="k">GROUP</span> <span class="k">BY</span> volta, nota;</pre>
+
+<p>A consulta devolve só as que atravessam a virada, quatro no total:</p>
+<div class="tw"><table>
+<tr><th>Voltou em</th><th>Nota de</th><th>Devoluções</th><th>Total</th></tr>
+<tr><td><strong>Fevereiro</strong></td><td>Janeiro</td><td>1</td><td>R$&nbsp;99,00</td></tr>
+<tr><td><strong>Abril</strong></td><td>Março</td><td>1</td><td>R$&nbsp;1.314,00</td></tr>
+<tr><td><strong>Novembro</strong></td><td>Outubro</td><td>1</td><td>R$&nbsp;344,96</td></tr>
+<tr><td><strong>Dezembro</strong></td><td>Novembro</td><td>1</td><td>R$&nbsp;248,00</td></tr>
+</table></div>
+<p>Sete meses mudam de total entre uma regra e outra. O maior efeito é o de março, com R$&nbsp;1.314,00, ou 0,8% do faturamento líquido daquele mês.</p>
+<p>Um contexto possível: "Em 2025, na região Serra, 4 das 84 devoluções voltaram num mês diferente do mês da nota. Pela data da nota, março desconta R$&nbsp;7.383,80. Pela data da volta, R$&nbsp;6.069,80. O mês fechado não é reaberto."</p>
+<p>As consequências: o mês fechado para de mudar, e o relatório de março bate com o que foi apresentado em abril. Em troca, o desempenho de um mês pode aparecer melhor do que foi, e quem analisa vendas por cliente precisa de outra consulta. O registro diz as duas coisas.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Conserte um registro ruim.</strong> Este texto foi aprovado numa empresa: "0012 Kafka. Contexto: precisamos de uma solução moderna e escalável. Decisão: usar Kafka. Consequências: mais performance e flexibilidade." Liste o que falta e reescreva, inventando fatos plausíveis para uma loja online com 200 pedidos por dia. A decisão continua de pé?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Falta quase tudo: que problema existia, com que volume, que outras opções havia, o que piora, quem decidiu e quando rever. "Moderna" e "escalável" não são fatos.</p>
+<p>Uma versão honesta:</p>
+<p><strong>0012 Avisar o estoque por uma tabela de eventos.</strong> Contexto: são 200 pedidos por dia, e o estoque precisa saber de cada um em até 5&nbsp;minutos. Duas pessoas cuidam de tudo. Opções descartadas: Kafka, porque pede alguém para operar e o volume é de um pedido a cada poucos minutos; chamada direta ao estoque, porque um pedido se perderia se ele estivesse fora do ar. Decisão: gravar cada pedido numa tabela de eventos, que o estoque lê a cada minuto. Consequências: nada novo para instalar, e um atraso de até um minuto. Rever se passarem de cinco os sistemas que leem os eventos.</p>
+<p>Ao preencher o contexto, a decisão original caiu. Escrever obriga a encontrar o problema, e às vezes ele não pede a solução que já estava escolhida.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que decisão do seu time todo mundo respeita e ninguém sabe explicar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte a quem está há mais tempo e escreva o que ouvir. Se ninguém souber, vale testar com cuidado se ela ainda é necessária: desligue num ambiente de teste e veja quem reclama.</p></details></li>
+<li>Que assunto volta à reunião a cada poucos meses?
+<details class="resposta"><summary>Uma resposta possível</summary><p>É candidato a registro, com a decisão de não fazer e o que mudaria isso. Na próxima vez, a pergunta passa a ser se o fato combinado já aconteceu, e isso se responde em um minuto.</p></details></li>
+<li>O que você escreveria se soubesse que o texto será lido por alguém prestes a desfazer o seu trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Provavelmente o risco que você evitou e que não aparece em lugar nenhum. É a melhor pergunta para começar a parte do contexto.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Texto</span><a href="https://cognitect.com/blog/2011/11/15/documenting-architecture-decisions">Documenting Architecture Decisions</a>, de Michael Nygard (2011). A origem do formato.</li>
+<li><span class="tp">Texto</span><a href="https://martinfowler.com/bliki/ArchitectureDecisionRecord.html">Architecture Decision Record</a>, de Martin Fowler. Um resumo da prática, com as situações e o conselho de ficar numa página.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/prescriptive-guidance/latest/architectural-decision-records/adr-process.html">Processo de ADR</a>, da AWS: dono, revisão, aceite e substituição.</li>
+<li><span class="tp">Modelos</span><a href="https://adr.github.io/adr-templates/">Modelos de ADR</a>, com o de Nygard e o MADR, que inclui as opções consideradas.</li>
+<li><span class="tp">Radar</span>Thoughtworks: <a href="https://www.thoughtworks.com/radar/techniques/lightweight-architecture-decision-records">registros leves de decisão</a> (2018) e <a href="https://www.thoughtworks.com/en-us/radar/techniques/architecture-advice-process">processo de aconselhamento</a>.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022). O capítulo 3 trata de decisões reversíveis e de arquitetura como conversa contínua.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O registro de exemplo, o critério de quando escrever e a decisão sobre a Aurora são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
