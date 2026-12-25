@@ -21,9 +21,6 @@ import construir as c
 
 CHROME = next(filter(None, map(shutil.which, ("google-chrome", "google-chrome-stable", "chromium", "chromium-browser"))), None)
 
-# No celular e no tablet, esta página abre pela lista de seções, antes do título. Tire daqui quando ela for dividida em aulas.
-LISTA_ANTES_DO_TITULO = "conteudos/internos-de-bancos/indexacao-e-consultas/"
-
 # Entra no começo de cada página, para guardar os erros desde a primeira linha de JavaScript.
 ANOTA_ERROS = """<script>
 window.erros = [];
@@ -31,9 +28,19 @@ addEventListener('error', e => erros.push(e.message || `não carregou ${e.target
 addEventListener('unhandledrejection', e => erros.push(String(e.reason)));
 </script>"""
 
+TELAS = {"computador": (1440, 900), "tablet": (800, 1100), "celular": (390, 844), "celular pequeno": (360, 740)}
+LETRA_MINIMA = 14  # px, de DESIGN.md
+TOQUE_MINIMO = 40  # px, de DESIGN.md
+
 # Abre as páginas em quadros do tamanho de cada tela, seis de cada vez, e devolve as medidas ao teste.
 MEDIDOR = """<!DOCTYPE html><meta charset="utf-8"><body><script>
-const TELAS = { computador: [1440, 900], tablet: [800, 1100], celular: [390, 844] };
+const { PAGINAS, TELAS, TOQUE_MINIMO } = DADOS;
+const aparece = el => el.getClientRects().length > 0;
+// A letra de um SVG encolhe junto com o desenho.
+function letra(el) {
+  const svg = el.closest('svg'), escala = svg?.viewBox.baseVal?.width ? svg.getBoundingClientRect().width / svg.viewBox.baseVal.width : 1;
+  return parseFloat(el.ownerDocument.defaultView.getComputedStyle(el).fontSize) * escala;
+}
 async function mede(pagina, tela) {
   const [largura, altura] = TELAS[tela], quadro = document.createElement('iframe');
   quadro.style.cssText = `width: ${largura}px; height: ${altura}px; border: 0`;
@@ -42,8 +49,30 @@ async function mede(pagina, tela) {
   const { document: doc, erros } = quadro.contentWindow;
   await doc.fonts.ready;
   const titulo = doc.querySelector('h1')?.getBoundingClientRect(), atalhos = doc.querySelector('#atalhos')?.getBoundingClientRect();
-  const medida = { pagina, tela, erros, largura, altura, fimDoTitulo: titulo?.bottom ?? null, larguraDoConteudo: doc.documentElement.scrollWidth,
+  const acha = seletor => [...doc.querySelectorAll(seletor)].filter(aparece);
+  // Ficam de fora o índice e o expoente (sub, sup) e os temas do mapa, que mudam de tamanho com o zoom.
+  const letras = acha('body *').filter(el => !el.closest('sub, sup, #nos') && [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())).map(el => [letra(el), el.textContent.trim().slice(0, 40)]);
+  const alvos = acha('.topo :is(a, button), .tambem a, .arvore a, .fichas a, .seq a, .indice :is(a, summary), .questao label, .resposta > summary, .controles button');
+  const medida = { pagina, tela, erros, largura, altura, menorLetra: letras.sort((a, b) => a[0] - b[0])[0],
+    rolam: acha('.fig:not(.larga), table').filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.tagName === 'TABLE' ? 'tabela' : 'diagrama'),
+    alvosBaixos: alvos.filter(el => el.getBoundingClientRect().height < TOQUE_MINIMO - .5).map(el => el.textContent.trim()),
+    fimDoTitulo: titulo?.bottom ?? null, larguraDoConteudo: doc.documentElement.scrollWidth,
     atalhosRuins: !!atalhos && (atalhos.left < 0 || (atalhos.left < titulo.right && atalhos.top < titulo.bottom && atalhos.bottom > titulo.top)) };
+  // Marcar uma alternativa mostra a explicação dela e só a dela. O passo a passo mostra um quadro por vez.
+  const explica = alternativa => aparece(alternativa.querySelector('small'));
+  medida.questoesRuins = acha('.questao').filter(questao => {
+    const [marcada, ...outras] = questao.querySelectorAll('label'), jaExplicava = explica(marcada) || outras.some(explica);
+    marcada.click();
+    return jaExplicava || !explica(marcada) || outras.some(explica);
+  }).map(questao => questao.querySelector('legend').textContent.slice(0, 40));
+  medida.passosRuins = acha('.quadros').filter(figura => {
+    const visiveis = () => [...figura.querySelectorAll('.palco > *')].flatMap((q, i) => quadro.contentWindow.getComputedStyle(q).visibility === 'visible' ? i : []).join();
+    const antes = visiveis();
+    [...figura.querySelectorAll('.controles button')].at(-1)?.click();
+    return antes !== '0' || visiveis() !== '1';
+  }).length;
+  doc.querySelector('#ver-tudo')?.click();
+  medida.temasNaLista = acha('#painel .fichas button').length;
   quadro.remove();
   return medida;
 }
@@ -58,7 +87,7 @@ async function mede(pagina, tela) {
 class Servidor(http.server.SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/medidor":
-            texto = MEDIDOR.replace("PAGINAS", json.dumps(self.server.paginas))
+            texto = MEDIDOR.replace("DADOS", json.dumps({"PAGINAS": self.server.paginas, "TELAS": TELAS, "TOQUE_MINIMO": TOQUE_MINIMO}))
         elif self.path.endswith("/"):
             arquivo = Path(self.directory, self.path.strip("/"), "index.html")
             texto = arquivo.read_text(encoding="utf-8").replace("<head>", "<head>" + ANOTA_ERROS, 1)
@@ -101,7 +130,8 @@ class PaginasDesenhadas(unittest.TestCase):
         cls.addClassCleanup(servidor.server_close)
         cls.addClassCleanup(servidor.shutdown)
 
-        chrome = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0",
+        # Sem barra de rolagem, como no celular: aqui ela tomaria 15 px da largura.
+        chrome = subprocess.Popen([CHROME, "--headless=new", "--no-sandbox", "--disable-gpu", "--no-first-run", "--remote-debugging-port=0", "--hide-scrollbars",
                                    f"--user-data-dir={pasta / 'perfil'}", f"http://127.0.0.1:{servidor.server_port}/medidor"],
                                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         cls.addClassCleanup(chrome.wait)
@@ -117,14 +147,11 @@ class PaginasDesenhadas(unittest.TestCase):
         if achados:
             self.fail("\n" + "\n".join(sorted(achados)))
 
-    def test_todas_as_paginas_foram_medidas_nas_tres_telas(self):
-        self.assertEqual(sorted((m["pagina"], m["tela"]) for m in self.medidas),
-                         sorted((p, t) for p in self.paginas for t in ("computador", "tablet", "celular")))
+    def test_todas_as_paginas_foram_medidas_em_todas_as_telas(self):
+        self.assertEqual(sorted((m["pagina"], m["tela"]) for m in self.medidas), sorted((p, t) for p in self.paginas for t in TELAS))
 
     def test_titulo_aparece_na_primeira_tela(self):
         def problema(m):
-            if m["pagina"] == LISTA_ANTES_DO_TITULO and m["tela"] != "computador":
-                return None
             if m["fimDoTitulo"] is None:
                 return "não tem título"
             if m["fimDoTitulo"] > m["altura"]:
@@ -133,6 +160,28 @@ class PaginasDesenhadas(unittest.TestCase):
 
     def test_conteudo_cabe_na_largura_da_tela(self):
         self.confere(lambda m: m["larguraDoConteudo"] > m["largura"] and f"o conteúdo tem {m['larguraDoConteudo']} px, e a tela tem {m['largura']} px de largura")
+
+    def test_nenhuma_letra_fica_pequena_demais(self):
+        def problema(m):
+            tamanho, texto = m["menorLetra"]
+            return tamanho < LETRA_MINIMA - .05 and f"letra de {tamanho:.1f} px em \"{texto}\", e o mínimo é {LETRA_MINIMA} px"
+        self.confere(problema)
+
+    def test_diagrama_e_tabela_nao_rolam_para_o_lado(self):
+        self.confere(lambda m: m["rolam"] and f"{', '.join(m['rolam'])}: não cabe na largura da tela")
+
+    def test_da_para_tocar_nos_links_de_navegacao(self):
+        self.confere(lambda m: m["tela"] != "computador" and m["alvosBaixos"] and f"menos de {TOQUE_MINIMO} px de altura em {', '.join(m['alvosBaixos'][:4])}")
+
+    def test_marcar_uma_alternativa_mostra_a_explicacao_dela(self):
+        self.confere(lambda m: m["questoesRuins"] and f"a explicação não aparece como devia em {m['questoesRuins']}")
+
+    def test_passo_a_passo_mostra_um_quadro_por_vez(self):
+        self.confere(lambda m: m["passosRuins"] and f"{m['passosRuins']} passo a passo que não mostra um quadro por vez")
+
+    def test_no_celular_ver_tudo_abre_a_lista_dos_temas(self):
+        temas = len(list((c.RAIZ / "temas").glob("*.yaml")))
+        self.confere(lambda m: not m["pagina"] and m["tela"].startswith("celular") and m["temasNaLista"] != temas and f"a lista mostra {m['temasNaLista']} temas de {temas}")
 
     def test_atalhos_do_mapa_cabem_ao_lado_do_titulo(self):
         self.confere(lambda m: m["atalhosRuins"] and "os botões do alto cobrem o título ou passam da borda")

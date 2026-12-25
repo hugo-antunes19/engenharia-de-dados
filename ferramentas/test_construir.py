@@ -150,6 +150,37 @@ class Site(Base):
         self.assertIn('rel="prev" href="../../../conteudos/a/x/"', p2)
         self.assertNotIn('rel="next"', p2)
 
+    def test_tabela_larga_leva_o_nome_da_coluna_em_cada_celula(self):
+        larga = ('<table><tr><th>Item</th><th>Quem <b>usa</b></th><th>Custo<br><small>por mês</small></th></tr>'
+                 '<tr><td>Painel</td><td class="alto">Diretoria e gerentes de cada região</td><td>R$ 10</td></tr></table>')
+        curta = "<table><tr><th>Mês</th><th>Pedidos</th><th>Total</th><th>Situação</th></tr><tr><td>Março</td><td>225</td><td>187.946,16</td><td>em dia</td></tr></table>"
+        estreita = "<table><tr><th>Item</th><th>Custo</th></tr><tr><td>Painel</td><td>R$ 10</td></tr></table>"
+        com_classe = larga.replace("<table>", '<table class="desenho">')
+        no_script = f"<script>const h = `{larga}`;</script>"
+        aspas = '<table><tr><th>A</th><th>O "certo"</th><th>Cabe?</th></tr><tr><td>1</td><td>Um texto que não cabe numa linha do celular</td><td>3</td></tr></table>'
+        self.tema("a")
+        self.pagina("a", PAGINA.replace("<h2", no_script + larga + curta + estreita + com_classe + aspas + "<h2"))
+        c.constroi(self.raiz)
+        pagina = self.lido("conteudos/a/index.html")
+        self.assertEqual(pagina.count('<table class="empilha">'), 2)
+        self.assertIn('<tr><td data-coluna="Item">Painel</td><td data-coluna="Quem usa" class="alto">Diretoria e gerentes de cada região</td><td data-coluna="Custo">R$ 10</td></tr>', pagina)
+        self.assertIn(estreita, pagina, "duas colunas cabem no celular")
+        self.assertIn(curta.replace("<table>", '<table class="curta">'), pagina, "colunas curtas também cabem")
+        self.assertIn(com_classe, pagina, "tabela com classe própria cuida de si")
+        self.assertIn(no_script, pagina, "o texto de um script não é HTML da página")
+        self.assertIn('<td data-coluna="O &quot;certo&quot;">Um texto', pagina)
+        self.assertIn('<td data-coluna="Cabe">3</td>', pagina, "o CSS põe dois-pontos depois do nome")
+
+    def test_indice_do_lado_tambem_vem_recolhido_antes_da_primeira_secao(self):
+        lista = '<ol><li><a href="#parte">y</a></li></ol>'
+        self.tema("a")
+        self.pagina("a", PAGINA.replace("<h1>", f'<aside><div class="t">Nesta página</div>{lista}</aside><h1>'))
+        self.tema("b")
+        self.pagina("b")
+        c.constroi(self.raiz)
+        self.assertIn(f'<details class="indice"><summary>Nesta página</summary>{lista}</details>\n<h2 id="parte">', self.lido("conteudos/a/index.html"))
+        self.assertNotIn("<details", self.lido("conteudos/b/index.html"), "página sem índice do lado")
+
     def test_texto_do_yaml_nao_vira_html(self):
         self.tema("a", nome="'<b>E&R</b>'")
         c.constroi(self.raiz)

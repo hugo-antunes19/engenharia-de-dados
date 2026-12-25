@@ -35,6 +35,15 @@ code, .mono { font-family: var(--mono); font-size: .92em; }
 code { padding: 1px 5px; background: var(--realce); border-radius: 4px; }
 footer { margin-top: 56px; color: var(--suave); font-size: 16px; }
 
+/* o índice do lado, recolhido, nas telas em que a coluna dele não cabe */
+.indice { display: none; margin: 26px 0; background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; font-size: 16px; line-height: 1.35; }
+.indice summary { display: flex; align-items: center; min-height: 48px; padding: 0 16px; font-weight: 600; cursor: pointer; list-style: none; }
+.indice summary::-webkit-details-marker { display: none; }
+.indice summary::after { content: ""; width: 8px; height: 8px; margin: -4px 4px 0 auto; border: solid var(--verde); border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.indice[open] summary::after { margin-top: 4px; transform: rotate(225deg); }
+.indice ol { margin: 0; padding: 0; border-top: 1px solid var(--linha); list-style: none; }
+.indice a { display: flex; align-items: center; min-height: 44px; padding: 6px 16px; text-decoration: none; }
+
 /* pré-requisitos e próximos passos, gerados a partir do YAML do tema */
 .prerequisitos { margin: 30px 0 14px; border: 1px solid var(--linha); border-radius: 8px; overflow: hidden; }
 .linha-de-comando { padding: 11px 16px; background: var(--painel); border-bottom: 1px solid var(--linha); font: 15px/1.4 var(--mono); overflow-wrap: anywhere; }
@@ -46,11 +55,46 @@ footer { margin-top: 56px; color: var(--suave); font-size: 16px; }
 .fig { margin: 28px 0; padding: 18px; background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; }
 .fig svg { display: block; width: 100%; height: auto; font-family: var(--letra); }
 .fig figcaption { margin-top: 12px; color: var(--suave); font-size: 16px; line-height: 1.55; }
+.fig .estreito { display: none; }
+.fig.larga { overflow-x: auto; } /* desenho que não tem como empilhar: rola para o lado, com a letra no tamanho certo */
+.fig.larga svg { min-width: 720px; }
+.fig .apoio { margin: 14px 0 0; color: var(--suave); font-size: 15px; line-height: 1.45; text-align: center; text-wrap: balance; }
+
+/* diagrama de caixas e setas em HTML, para a letra não encolher com o desenho: lado a lado no computador, uma embaixo da outra no celular */
+.fluxo, .leque { --ponta: polygon(0 40%, calc(100% - 9px) 40%, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, calc(100% - 9px) 60%, 0 60%); }
+.fluxo { --vao: 32px; --x: calc(5px - var(--vao)); --y: calc(50% - 5px); --giro: 0deg; display: flex; gap: var(--vao); }
+.fluxo:has(> [data-passo]) { --vao: 62px; }
+.fluxo.em-pe { --vao: 30px; --x: calc(50% + 5px - var(--vao) / 2); --y: calc(var(--vao) / -2 - 5px); --giro: 90deg; flex-direction: column; }
+.fluxo + .fluxo { margin-top: 14px; }
+.fluxo > * { position: relative; flex: 1; }
+.fluxo > * + *::before { content: ""; position: absolute; left: var(--x); top: var(--y); width: calc(var(--vao) - 10px); height: 10px; rotate: var(--giro); background: var(--seta, var(--verde)); clip-path: var(--ponta); }
+.fluxo > [data-passo]::after { content: attr(data-passo); position: absolute; left: calc(var(--vao) * -1); bottom: calc(50% + 8px); width: var(--vao); color: var(--seta, var(--verde)); font: 600 15px/1.2 var(--mono); text-align: center; }
+.caixa { padding: 11px 12px; align-content: center; background: var(--painel); border: 1.5px solid var(--linha); border-radius: 8px; color: var(--suave); font-size: 15px; line-height: 1.4; text-align: center; text-wrap: balance; }
+.caixa > b { display: block; color: var(--texto); font-size: 16px; font-weight: 600; }
+.caixa.verde { border-color: var(--verde); }
+.caixa.ambar { border-color: var(--ambar); }
+.caixa.destaque { background: var(--realce); }
+/* leque: a primeira caixa liga com todas as outras. Com .junta, todas ligam com a última */
+.leque { --vao: 32px; display: grid; grid-template-columns: repeat(var(--n, 3), minmax(0, 1fr)); gap: var(--vao) 14px; }
+.leque > * { position: relative; }
+.leque:not(.junta) > :first-child, .junta > :last-child { grid-column: 1 / -1; }
+.leque:not(.junta) > :nth-child(n + 2)::before, .junta > :nth-last-child(n + 2)::before { content: ""; position: absolute; left: calc(50% + 5px - var(--vao) / 2); top: calc(var(--vao) / -2 - 5px); width: calc(var(--vao) - 10px); height: 10px; rotate: 90deg; background: var(--verde); clip-path: var(--ponta); }
+.junta > :nth-last-child(n + 2)::before { top: auto; bottom: calc(var(--vao) / -2 - 5px); }
+/* fileira de blocos: páginas do disco, colunas ou arquivos. "lido" é o que a consulta lê; o resto ela pula */
+.blocos { display: grid; grid-template-columns: repeat(var(--n, 8), 1fr); gap: 6px; margin: 10px 0; }
+.blocos > * { padding: 9px 2px; border: 1px dashed var(--linha); border-radius: 6px; color: var(--suave); font: 14px/1.3 var(--mono); text-align: center; }
+.blocos > .lido { background: var(--realce); border: 1px solid var(--verde); color: var(--texto); font-weight: 600; }
+/* barras: uma medida por linha, com o valor escrito. --p vai de 0 a 1 */
+.barras { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 10px 14px; align-items: center; margin: 0; font-size: 16px; line-height: 1.35; }
+.barras dd { display: flex; align-items: center; gap: 10px; margin: 0; color: var(--texto); white-space: nowrap; }
+.barras dd::before { content: ""; flex: none; width: calc(var(--p) * (100% - 7.2em)); min-width: 2px; height: 14px; background: var(--verde); border-radius: 0 4px 4px 0; }
+.fig .raia { margin: 0 0 12px; color: var(--texto); font-size: 16px; font-weight: 600; line-height: 1.4; }
 .tw { margin: 18px 0; overflow-x: auto; }
 table { width: 100%; margin: 18px 0; border-collapse: collapse; background: var(--painel); font-size: 16px; line-height: 1.5; }
 .tw table { margin: 0; }
 th, td { min-width: 5.5em; padding: 9px 12px; border: 1px solid var(--linha); text-align: left; vertical-align: top; }
 th { background: var(--realce); font-weight: 600; }
+th small { font-size: 14px; }
 td.alto { color: var(--vermelho); font-weight: 600; }
 td.medio { color: var(--ambar); font-weight: 600; }
 td.baixo { color: var(--verde); font-weight: 600; }
@@ -59,9 +103,9 @@ td.p2 { background: color-mix(in srgb, var(--verde) 10%, var(--painel)); font-we
 td.p1 { color: var(--suave); }
 
 /* quadros */
-.etapa, .passo, .conf, .def, .caso, .nota, .saida, .resumo { margin: 20px 0; padding: 16px 20px; background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; }
-:is(.etapa, .passo, .conf, .def, .caso, .nota, .saida, .resumo) > :first-child { margin-top: 0; }
-:is(.etapa, .passo, .conf, .def, .caso, .nota, .saida, .resumo) > :last-child { margin-bottom: 0; }
+.etapa, .passo, .conf, .def, .caso, .nota, .saida, .resumo, .questao, .desafio { margin: 20px 0; padding: 16px 20px; background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; }
+:is(.etapa, .passo, .conf, .def, .caso, .nota, .saida, .resumo, .desafio) > :first-child { margin-top: 0; }
+:is(.etapa, .passo, .conf, .def, .caso, .nota, .saida, .resumo, .desafio) > :last-child { margin-bottom: 0; }
 :is(.etapa, .passo, .conf) h3 { margin: 0 0 .5em; }
 .conf h3 span { color: var(--suave); font-weight: 400; }
 :is(.etapa, .passo) .q, .conf .ex { margin: 12px 0; padding: 12px 16px; background: var(--realce); border-radius: 8px; font-size: 16.5px; }
@@ -95,6 +139,34 @@ td.p1 { color: var(--suave); }
 .check li { position: relative; padding: 5px 0 5px 32px; }
 .check li::before { content: ""; position: absolute; left: 0; top: 12px; width: 17px; height: 17px; border: 2px solid var(--verde); border-radius: 4px; }
 
+/* exercícios: marcar uma alternativa mostra a explicação dela, sem JavaScript */
+.questao { min-width: 0; }
+.questao legend { float: left; width: 100%; padding: 0 0 10px; font-weight: 600; } /* o espaço é padding: a margem do label some no clear */
+.questao label { clear: both; display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 4px 12px; align-items: baseline; margin-top: 10px; padding: 8px 14px; border: 1px solid var(--linha); border-radius: 8px; cursor: pointer; }
+.questao label:hover, .questao label:has(:checked) { background: var(--realce); }
+.questao label:has(:checked) { border-color: var(--vermelho); }
+.questao .certa:has(:checked) { border-color: var(--verde); }
+.questao input { margin: 0; accent-color: var(--verde); }
+.questao small { display: none; grid-column: 2; color: var(--suave); font-size: 16px; line-height: 1.55; }
+.questao :checked ~ small { display: block; }
+.questao small::before { content: "Não é essa. "; color: var(--vermelho); font-weight: 600; }
+.questao .certa small::before { content: "Certo. "; color: var(--verde); }
+.resposta > summary { width: fit-content; padding: 8px 0; color: var(--verde); font-weight: 600; cursor: pointer; }
+.resposta > :last-child:not(summary) { margin-bottom: 6px; }
+
+/* passo a passo: assets/quadros.js mostra um quadro por vez. Sem JavaScript e no papel, aparecem todos */
+.palco > * + * { margin-top: 22px; padding-top: 22px; border-top: 1px dashed var(--linha); }
+.palco :is(.fluxo, .leque) + p { margin-top: 12px; }
+@media screen {
+  .ativo > .palco { display: grid; }
+  .ativo > .palco > * { grid-area: 1 / 1; min-width: 0; margin: 0; padding: 0; border: 0; visibility: hidden; opacity: 0; }
+  .ativo > .palco > .atual { visibility: visible; opacity: 1; transition: opacity .3s; }
+}
+.controles { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 16px; color: var(--suave); font-size: 15px; }
+.controles button { min-height: 44px; padding: 0 16px; background: var(--fundo); border: 1px solid var(--linha); border-radius: 8px; color: var(--texto); font: 15px var(--letra); cursor: pointer; }
+.controles button:hover { border-color: var(--verde); }
+.controles .tocar { border-color: var(--verde); color: var(--verde); }
+
 /* navegação sequencial entre páginas do mesmo tema */
 .seq { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 36px 0 24px; }
 .seq a { display: flex; flex-direction: column; gap: 4px; min-height: 56px; padding: 14px 18px; background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; color: var(--texto); text-decoration: none; }
@@ -103,20 +175,60 @@ td.p1 { color: var(--suave); }
 .seq a strong { color: var(--verde); font: 600 16.5px/1.35 var(--letra); }
 .seq a.prox { grid-column: 2; text-align: right; }
 
-@media (max-width: 900px) {
+@media screen and (max-width: 900px) {
   .wrap { grid-template-columns: minmax(0, 1fr); }
   aside { display: none; }
+  .indice { display: block; }
+  .fig .largo { display: none; }
+  .fig .estreito { display: block; max-width: 400px; margin-inline: auto; }
+  .arvore :is(a, button) { min-height: 40px; }
+  .topo .caminho a { padding-block: 10px; }
+  .tambem a { display: inline-block; padding-block: 7px; }
 }
-@media (max-width: 760px) {
+@media screen and (max-width: 760px) { /* só na tela: no papel, tabela continua tabela */
+  .barras { grid-template-columns: 1fr; gap: 2px; }
+  .barras dd { margin-bottom: 10px; }
   body { font-size: 17px; }
   .topo, .wrap { padding-inline: 18px; }
   .topo .caminho { order: 2; width: 100%; }
-  .topo .topo-acoes { order: 1; margin-left: 0; }
-  table { display: block; overflow-x: auto; }
+  .topo .topo-acoes { order: 1; margin-left: auto; }
+  .topo .topo-seq { display: none; } /* os mesmos links estão no fim do texto */
+  h1 { font-size: 27px; }
   h2 { font-size: 23px; }
+  table { display: block; overflow-x: auto; }
+  th, td { min-width: 0; }
+  .curta { display: table; font-size: 15px; } /* já cabe: o gerador só dá esta classe à tabela estreita */
+  .curta code { font-size: 14px; }
+  .curta :is(th, td) { padding: 8px 6px; }
+  /* tabela de três ou mais colunas: cada linha vira um cartão. O nome da coluna vem do gerador, em data-coluna */
+  .empilha, .empilha :is(tbody, tr, td) { display: block; }
+  .empilha { background: none; }
+  .empilha tr:first-child { display: none; }
+  .empilha tr { margin-bottom: 12px; padding-bottom: 8px; overflow: hidden; background: var(--painel); border: 1px solid var(--linha); border-radius: 8px; }
+  .empilha td { padding: 6px 14px 0; border: 0; }
+  .empilha td:first-child { margin-bottom: 4px; padding-block: 9px; background: var(--realce); font-weight: 600; }
+  .empilha td + td::before { content: attr(data-coluna) ": "; color: var(--suave); font-weight: 400; }
   .duo, .cols, .sinais, .seq { grid-template-columns: 1fr; }
   .seq a.prox { grid-column: auto; text-align: left; }
-  .fig { padding: 12px; overflow-x: auto; }
-  .fig svg { min-width: 560px; }
+  .fig { padding: 12px; }
+  .trace { padding: 14px; font-size: 14px; }
+  .desafio .trace { margin-inline: -20px; border-radius: 0; } /* de borda a borda do cartão, para caber o código */
+  .fluxo, .fluxo:has(> [data-passo]) { --vao: 30px; --x: calc(50% + 5px - var(--vao) / 2); --y: calc(var(--vao) / -2 - 5px); --giro: 90deg; flex-direction: column; }
+  .fluxo + .fluxo { margin-top: 26px; }
+  /* no leque, caixa embaixo de caixa pareceria fila: uma linha na lateral mostra quem liga com quem */
+  .leque { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .leque:not(.junta) > :nth-child(n + 2), .junta > :nth-last-child(n + 2) { margin-left: 34px; }
+  .leque:not(.junta) > :nth-child(n + 2)::before, .junta > :nth-last-child(n + 2)::before { left: -27px; top: calc(50% - 5px); bottom: auto; width: 24px; rotate: 0deg; }
+  .junta > :nth-last-child(n + 2)::before { top: calc(50% - 1px); height: 2px; width: 26px; clip-path: none; }
+  .leque:not(.junta) > :nth-child(n + 2)::after, .junta > :nth-last-child(n + 2)::after { content: ""; position: absolute; left: -27px; top: -14px; bottom: -2px; width: 2px; background: var(--verde); }
+  .leque:not(.junta) > :last-child::after { bottom: calc(50% - 1px); }
+  .junta > :first-child::after { top: calc(50% - 1px); }
+  .junta > :nth-last-child(n + 2)::after { bottom: -14px; }
+  .junta > :last-child { margin-top: 12px; }
+  .junta > :last-child::before { content: ""; position: absolute; left: -3px; top: -20px; width: 20px; height: 10px; rotate: 90deg; background: var(--verde); clip-path: var(--ponta); }
+  .fluxo > [data-passo]::after { left: calc(50% + 12px); top: calc(6px - var(--vao)); bottom: auto; width: auto; }
 }
-@media print { .topo, aside { display: none; } .wrap { display: block; } }
+@media print { .topo, aside, .indice, .controles { display: none; } .wrap { display: block; padding: 0; } table { font-size: 14px; } th, td { min-width: 0; padding: 7px 8px; } }
+
+/* citação ou mensagem de exemplo */
+blockquote { margin: 0 0 14px; padding-left: 16px; border-left: 2px solid var(--linha); }
