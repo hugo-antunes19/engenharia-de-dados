@@ -80,7 +80,7 @@
 
 <p>Texto se compara letra por letra, e todos os dias de 01 a 31 cabem entre <code>01</code> e <code>31</code>, em qualquer mês. O formato <strong>ISO 8601</strong>, <code>2025-03-31</code>, resolve isso: do ano para o dia, a ordem do texto é a ordem do tempo. Por isso ele é o formato certo para nome de arquivo, para troca entre sistemas e para bancos como o SQLite.</p>
 <h2 id="fuso">De UTC para a hora local</h2>
-<p>Guardar instantes em UTC evita ambiguidade, e converter é tarefa de quem vai mostrar ou agrupar. No PostgreSQL e no DuckDB, a conversão tem dois passos: dizer que o valor está em UTC e pedir a hora de um lugar.</p>
+<p>Guardar instantes em UTC evita ambiguidade, e converter é tarefa de quem vai mostrar ou agrupar. No PostgreSQL e no DuckDB, se a coluna for do tipo <code>timestamptz</code>, basta pedir a hora de um lugar:</p>
 <pre class="trace"><span class="k">SELECT</span>
   date_trunc('month',
     criado_em AT TIME ZONE
@@ -90,6 +90,7 @@
 <span class="k">FROM</span> loja_pedidos
 <span class="k">GROUP</span> <span class="k">BY</span> 1;</pre>
 
+<p>Se a coluna for <code>timestamp</code>, sem fuso, a mesma expressão faz o contrário: entende que o valor já é a hora de São Paulo. Nesse caso são dois passos, dizer que o valor está em UTC e só então pedir a hora local: <code>criado_em AT TIME ZONE 'UTC' AT TIME ZONE 'America/<wbr>Sao_Paulo'</code>.</p>
 <p>O nome do fuso, <code>America/Sao_Paulo</code>, vem de um banco de dados público mantido pela IANA, que guarda a história das mudanças de hora de cada região. No SQLite, que não conhece esses nomes, a saída para 2025 é <code>datetime(criado_<wbr>em, '-3 hours')</code>.</p>
 <p>Para <strong>agrupar</strong>, converta a coluna, como acima. Para <strong>filtrar</strong> uma tabela grande, converta o limite e deixe a coluna em paz:</p>
 <pre class="trace"><span class="k">SELECT</span> count(*), sum(total)
