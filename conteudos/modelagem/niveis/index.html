@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conceitual, lógico e físico</title>
+<meta name="description" content="Os três níveis de um modelo de dados. O que se decide em cada um, com quem, como descobrir quantos de um para quantos do outro e como não perder a conversa quando ela vira tabela.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#pressa">A tabela que decidiu</a></li>
+    <li><a href="#conceitual">Conceitual</a></li>
+    <li><a href="#cardinalidade">Quantos para quantos</a></li>
+    <li><a href="#logico">Lógico</a></li>
+    <li><a href="#fisico">Físico</a></li>
+    <li><a href="#pratica">Quanto fazer</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem · da ideia à tabela</div>
+<h1>Conceitual, lógico e físico</h1>
+<p class="lead">"Preciso de uma tabela de clientes." A frase parece uma tarefa de dez minutos, e o comando CREATE TABLE leva menos que isso. Aí alguém pergunta se a filial é outro cliente, se quem pediu orçamento conta e se o CNPJ pode mudar. São perguntas sobre o negócio, e a tabela já respondeu a todas sem avisar ninguém. Separar o modelo em três níveis serve para fazer cada pergunta na hora certa, à pessoa certa.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="pressa">A tabela que decidiu sozinha</h2>
+<p>Imagine o primeiro dia de um projeto numa clínica. Alguém cria a tabela de consultas com as colunas <code>paciente</code>, <code>medico</code>, <code>data</code> e <code>convenio</code>. Funciona. Três meses depois aparecem os casos que ninguém citou: a consulta com dois médicos, o paciente que troca de convênio no meio do tratamento, o retorno que não é cobrado.</p>
+<p>Nenhum deles é um erro de SQL. A tabela tinha uma coluna para um médico, então o segundo foi parar no campo de observação. A coluna <code>convenio</code> guarda um valor só, então alguém o sobrescreveu, e as consultas antigas mudaram de convênio junto.</p>
+<div class="def"><strong>Modelo de dados</strong> é a descrição de quais coisas interessam ao negócio, como elas se relacionam e de que jeito isso fica guardado.</div>
+
+<p>Toda tabela contém um modelo, mesmo quando ninguém o desenhou. A diferença está em quem decidiu. Sem desenho, a decisão foi de quem digitou o comando, com o que lembrava naquela tarde.</p>
+<p>O remédio antigo é dividir o trabalho em três níveis. Os nomes variam um pouco entre os livros, e a divisão mais ensinada é esta:</p>
+<figure class="fig" aria-label="O modelo conceitual vira lógico, e o lógico vira físico">
+<div class="fluxo em-pe"><div class="caixa"><b>Conceitual</b>o que existe no negócio</div><div class="caixa" data-passo="detalha"><b>Lógico</b>colunas, chaves e regras</div><div class="caixa verde" data-passo="constrói"><b>Físico</b>tabelas num banco específico</div></div>
+<figcaption>A cada passo entram detalhes, e fica mais caro voltar atrás.</figcaption>
+</figure>
+
+<h2 id="conceitual">Conceitual: as coisas e as relações</h2>
+<p>O primeiro nível cabe numa folha e não tem coluna nenhuma. Ele registra <strong>entidades</strong>, que são as coisas de que o negócio fala, e <strong>relações</strong>, que são os verbos entre elas. "Paciente faz consulta." "Médico atende consulta." "Convênio paga consulta."</p>
+<p>A ideia de descrever o mundo por entidades e relações foi publicada por Peter Chen em 1976. O desenho com caixas e linhas que quase todo mundo já viu, o <strong>diagrama entidade-relacionamento</strong>, vem dela.</p>
+<p>A plateia desse nível é quem trabalha no assunto. Uma recepcionista lê "convênio paga consulta" e responde na hora: "nem sempre, tem particular". Se a mesma dúvida estivesse escondida num <code>NOT NULL</code>, ela nunca diria nada.</p>
+<p>Três cuidados tornam a folha útil:</p>
+<ul>
+<li><strong>Use as palavras de quem trabalha ali.</strong> Se a clínica diz "atendimento", não escreva "evento assistencial".</li>
+<li><strong>Escreva uma frase de definição para cada entidade.</strong> "Paciente é quem já teve ao menos uma consulta marcada" resolve uma discussão que a caixa com o nome deixaria aberta.</li>
+<li><strong>Anote o que ficou de fora.</strong> "Não tratamos exames nesta etapa" evita que alguém procure o que não existe.</li>
+</ul>
+<p>As definições são a parte mais valiosa. Com o tempo elas viram o <a href="../../governanca/#glossario">glossário de negócio</a> da empresa.</p>
+<h3>Coisa ou característica?</h3>
+<p>A dúvida mais comum deste nível é se algo merece caixa própria. Convênio é uma entidade ou só uma informação do paciente? Uma pergunta ajuda: você precisa guardar algo sobre ele? Se a clínica quer o telefone, a tabela de preços e o prazo de pagamento de cada convênio, ele é uma entidade. Se basta o nome para imprimir na guia, é uma característica.</p>
+<p>A resposta depende do negócio, e muda com ele. Por isso o mesmo objeto pode ser entidade numa empresa e coluna em outra, sem que uma das duas esteja errada.</p>
+<h2 id="cardinalidade">Quantos de um para quantos do outro</h2>
+<p>Entre duas entidades existe uma contagem, chamada <strong>cardinalidade</strong>. Ela é a informação do modelo conceitual que mais pesa no desenho das tabelas:</p>
+<div class="tw"><table>
+<tr><th>Relação</th><th>Exemplo</th><th>Vira</th></tr>
+<tr><td><strong>Um para um</strong></td><td>Pessoa e CPF</td><td>Colunas da mesma tabela</td></tr>
+<tr><td><strong>Um para muitos</strong></td><td>Pedido e itens</td><td>O lado "muitos" guarda a chave do "um"</td></tr>
+<tr><td><strong>Muitos para muitos</strong></td><td>Aluno e disciplina</td><td>Uma terceira tabela no meio</td></tr>
+</table></div>
+<p>A terceira tabela costuma revelar uma entidade escondida. Entre aluno e disciplina existe a matrícula, que tem data, nota e situação. Quando você não acha nome para a tabela do meio, pergunte ao negócio. Quase sempre alguém já usa um.</p>
+<p>Há também o mínimo. Um pedido precisa ter itens? Pode existir médico sem consulta? "Zero ou mais" e "um ou mais" são regras diferentes. A primeira avisa que uma junção comum vai perder linhas, assunto de <a href="../../sql/juncoes/">Junções</a>.</p>
+<h3>O dado responde melhor que a reunião</h3>
+<p>Pergunte a três pessoas quantas notas fiscais um pedido pode ter. Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, a resposta seria "uma". O banco da região Serra em 2025 diz outra coisa:</p>
+<div class="tw"><table>
+<tr><th>Notas do pedido</th><th>Pedidos</th></tr>
+<tr><td><strong>Nenhuma</strong></td><td>94</td></tr>
+<tr><td><strong>Uma</strong></td><td>2.557</td></tr>
+<tr><td><strong>Duas</strong></td><td>170</td></tr>
+<tr><td><strong>Três</strong></td><td>1</td></tr>
+</table></div>
+<p>São 2.822 pedidos, e um em cada dezesseis saiu em mais de uma nota. A frase "um pedido, uma nota" descreve a rotina, e o modelo precisa aguentar também a exceção. Quem desenhasse a nota como colunas do pedido perderia 172 notas.</p>
+<p>A consulta que descobre isso é curta e serve para qualquer par de tabelas: conte os filhos de cada pai, depois conte quantos pais têm cada quantidade. Ela está no primeiro exercício aberto. Rode-a antes da reunião, e leve o número junto com a pergunta.</p>
+<h2 id="logico">Lógico: colunas, chaves e regras</h2>
+<p>O nível lógico transforma cada entidade em tabela, ainda sem escolher o banco. Aqui entram as colunas, o que identifica uma linha e o que é obrigatório.</p>
+<pre class="trace">nota_fiscal
+  nota_id      identifica a nota
+  pedido_id    → pedido, obrigatório
+  emitida_em   data, obrigatória
+  situacao     emitida ou cancelada
+  valor        dinheiro, 2 casas</pre>
+
+<p>A decisão central é a <strong>chave</strong>: a coluna, ou o grupo de colunas, que não se repete e que aponta uma linha só. Há dois tipos de candidata. A <strong>chave natural</strong> já existe no mundo, como o CNPJ. A <strong>chave artificial</strong> é um número criado pelo sistema, sem significado.</p>
+<p>A natural tem a vantagem de ligar sistemas que não se conhecem. Ela também traz surpresas: vem com pontos num sistema e sem pontos em outro, pode estar vazia e às vezes muda. A escolha para o mundo analítico está em <a href="../../modelagem-dimensional/#chaves-substitutas">Chaves substitutas</a>.</p>
+<p>É neste nível que se decide se um dado será guardado uma vez ou repetido. Essa discussão é grande e tem aula própria, a de <a href="../normalizacao/">Normalização</a>. O resultado dela depende do uso: um sistema que grava pedidos e um painel que soma vendas partem do mesmo conceitual e chegam a modelos lógicos diferentes.</p>
+<div class="nota"><b>Dê nome antes de dar tipo.</b> <code>data</code> não diz qual data. Com <code>emitida_em</code>, <code>devolvida_em</code> e <code>lancada_em</code>, a diferença entre as três aparece no desenho, antes de aparecer como divergência no relatório. <em>(opinião deste site)</em></div>
+
+<h2 id="fisico">Físico: um banco de verdade</h2>
+<p>O nível físico é o lógico depois de escolhido o banco. As perguntas passam a ser de desempenho, espaço e operação.</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> nota_fiscal (
+  nota_id    BIGINT <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  pedido_id  BIGINT <span class="k">NOT</span> <span class="k">NULL</span>
+    <span class="k">REFERENCES</span> pedido,
+  emitida_em <span class="k">DATE</span> <span class="k">NOT</span> <span class="k">NULL</span>,
+  situacao   TEXT <span class="k">NOT</span> <span class="k">NULL</span>
+    <span class="k">CHECK</span> (situacao <span class="k">IN</span>
+      ('emitida', 'cancelada')),
+  valor      NUMERIC(12, 2) <span class="k">NOT</span> <span class="k">NULL</span>
+);
+<span class="k">CREATE</span> <span class="k">INDEX</span> <span class="k">ON</span> nota_fiscal
+  (emitida_em);</pre>
+
+<p>O exemplo é de PostgreSQL. O mesmo modelo lógico, num banco analítico, teria outra cara. O índice daria lugar a uma <a href="../../armazenamento/particoes-e-ordenacao/">partição por mês</a>. E a chave primária poderia existir só como anotação: vários bancos analíticos aceitam a declaração e não conferem se ela é verdade. Quem confere, nesse caso, é um <a href="../../qualidade/#testes-de-dados">teste de dados</a>.</p>
+<p>Essa diferença é fácil de esquecer. O modelo lógico diz "não se repete". O físico precisa dizer quem garante.</p>
+<p>O nível físico também é o que muda mais. Criar um índice, trocar a partição ou mudar de banco não altera o que é uma nota fiscal. Se uma troca de banco obriga a rediscutir o negócio, algum conceito estava guardado só no comando de criação.</p>
+<h3>O que cada nível responde</h3>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Nível</th></tr>
+<tr><td><strong>Filial é outro cliente?</strong></td><td>Conceitual</td></tr>
+<tr><td><strong>O que identifica um cliente?</strong></td><td>Lógico</td></tr>
+<tr><td><strong>CNPJ é texto ou número?</strong></td><td>Lógico</td></tr>
+<tr><td><strong>Índice em qual coluna?</strong></td><td>Físico</td></tr>
+<tr><td><strong>Partição por dia ou por mês?</strong></td><td>Físico</td></tr>
+</table></div>
+<p>CNPJ é texto. Na região Serra, 15 dos 120 cadastros começam com zero, e um tipo numérico apagaria esse zero.</p>
+<h2 id="pratica">Quanto disso fazer de verdade</h2>
+<p>Os livros de banco de dados apresentam os três níveis em sequência. Faz sentido para um sistema que vai nascer do zero. Quem trabalha com dados analíticos costuma encontrar o contrário: as tabelas já existem, vieram de seis sistemas, e o conceitual nunca foi escrito.</p>
+<p>Nesse caso o caminho começa pelo meio. Olhe as tabelas, conte as cardinalidades, desenhe o que elas dizem e leve o desenho para quem entende do negócio corrigir. É mais fácil corrigir um desenho errado do que ditar um certo.</p>
+<p>Outro ponto de discussão é o tamanho. Projetos que tentaram desenhar a empresa inteira antes da primeira tabela gastaram meses e entregaram um pôster. O extremo oposto, criar tabela a cada pedido, produz três tabelas de clientes. O livro de Joe Reis e Matt Housley põe a modelagem no meio do trabalho de transformação, como algo que acompanha a entrega.</p>
+<p>Uma medida que costuma funcionar <em>(opinião deste site)</em>:</p>
+<ul>
+<li><strong>Conceitual:</strong> uma folha por assunto, feita em uma hora com duas pessoas do negócio.</li>
+<li><strong>Lógico:</strong> um arquivo de texto por tabela, no repositório, revisado como código.</li>
+<li><strong>Físico:</strong> o próprio SQL. Não mantenha um desenho dele à mão, porque ele envelhece no primeiro <code>ALTER TABLE</code>. Se precisar de um diagrama, gere-o a partir do banco.</li>
+</ul>
+<p>O sinal de que faltou conversa é fácil de ver. Aparecem colunas como <code>obs2</code>, <code>tipo_novo</code> e <code>cliente_real</code>. Cada uma é uma pergunta conceitual que alguém respondeu com pressa.</p>
+<h2 id="aurora">Na Aurora: o que é um cliente</h2>
+<p>A primeira tabela combinada da Aurora é a de clientes, e o problema dela já é conhecido: <a href="../../../aurora/#cliente-repetido">o mesmo cliente tem três cadastros</a>. Na região Serra há 120 cadastros no ERP e 114 CNPJs. A Cantina Dona Cida aparece como 1077, com 19 pedidos, e como 1111, com 7.</p>
+<p>Quem começa pelo físico copia <code>erp_clientes</code> e herda o problema. A conversa conceitual começa com três perguntas para Renato, o gerente comercial:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>O que muda</th></tr>
+<tr><td><strong>Dois códigos com o mesmo CNPJ são um cliente?</strong></td><td>A contagem e a chave</td></tr>
+<tr><td><strong>Quem está no CRM e nunca comprou é cliente?</strong></td><td>A tabela de origem</td></tr>
+<tr><td><strong>O cliente continua o mesmo se trocar de dono?</strong></td><td>O que fazer com CNPJ novo</td></tr>
+</table></div>
+<p>Suponha que as respostas sejam sim, não e "é outro cliente". Elas viram uma definição: <strong>cliente é um CNPJ que já fez ao menos um pedido</strong>. Quem só está no CRM recebe outro nome, contato. A palavra "cadastro" continua existindo, com o sentido que sempre teve no ERP: um código, que pertence a um cliente.</p>
+<p>O nível lógico sai quase pronto dessa frase:</p>
+<pre class="trace">cliente
+  cnpj        identifica, 14 dígitos
+  nome        obrigatório
+  cidade      obrigatória
+cadastro
+  cliente_id  identifica (vem do ERP)
+  cnpj        → cliente, obrigatório
+contato
+  crm_id      identifica (vem do CRM)
+  cnpj        → cliente, pode faltar</pre>
+
+<p>São três entidades onde havia uma palavra. O custo é visível: toda consulta que parte do pedido passa pela tabela de cadastros para chegar ao cliente. Em troca, os 148 pedidos de clientes com cadastro duplo passam a somar no lugar certo.</p>
+<p>A decisão fica escrita num <a href="../../arquitetura/registro-de-decisoes/">registro</a>, com o nome de quem respondeu. Ela tem um ponto fraco conhecido. Uma rede com cinco lojas tem cinco CNPJs, e a definição a conta como cinco clientes. Se Renato passar a negociar por rede, a folha ganha uma quarta caixa, e as tabelas de cliente e de cadastro continuam valendo.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Toda tabela contém um modelo. Os três níveis servem para decidir cada parte de propósito.</li>
+<li>O conceitual registra entidades, relações e definições, com as palavras do negócio.</li>
+<li>A cardinalidade diz quantos de um para quantos do outro. Conte no banco antes de perguntar.</li>
+<li>O lógico define colunas, chaves e obrigatoriedade. O físico escolhe tipos, índices e partições num banco específico.</li>
+<li>Em dados analíticos, costuma-se partir das tabelas que existem e corrigir o desenho com quem conhece o assunto.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Numa escola, um professor pergunta se "turma" e "disciplina" são a mesma coisa. Em que nível essa dúvida se resolve?</legend>
+<label><input type="radio" name="e1"><span>No físico, criando as duas tabelas e vendo qual enche</span><small>A tabela vazia não explica o conceito. E a pergunta não depende do banco.</small></label>
+<label><input type="radio" name="e1"><span>No lógico, escolhendo a chave de cada uma</span><small>Para escolher a chave é preciso já saber o que cada uma é.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>No conceitual, com uma frase de definição para cada uma</span><small>É uma pergunta sobre o negócio. Definidas as duas, a chave e as colunas vêm depois.</small></label>
+<label><input type="radio" name="e1"><span>Em nenhum, é questão de gosto</span><small>Se as duas se misturam, a contagem de alunos por disciplina sai errada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um livro pode ter vários autores, e um autor, vários livros. Como isso vira tabela?</legend>
+<label><input type="radio" name="e2"><span>Uma coluna <code>autores</code> na tabela de livros, separada por vírgula</span><small>Procurar os livros de um autor vira busca em texto, e corrigir um nome exige mexer em várias linhas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma terceira tabela, com uma linha para cada par de livro e autor</span><small>É o desenho de muitos para muitos. Ela pode guardar também a ordem dos autores na capa.</small></label>
+<label><input type="radio" name="e2"><span>As colunas <code>autor1</code>, <code>autor2</code> e <code>autor3</code> em livros</span><small>O quarto autor não cabe, e toda consulta precisa olhar três colunas.</small></label>
+<label><input type="radio" name="e2"><span>A chave do livro dentro da tabela de autores</span><small>Cada autor só poderia ter um livro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A equipe trocou de banco e descobriu que a chave primária do novo não é conferida. O que mudou?</legend>
+<label><input type="radio" name="e3"><span>O modelo conceitual, porque a entidade perdeu a identidade</span><small>A nota continua sendo identificada pelo número. O negócio não mudou.</small></label>
+<label><input type="radio" name="e3"><span>O modelo lógico, que deve deixar de ter chave</span><small>A regra "não se repete" continua verdadeira e necessária.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque o banco recusa a repetição do mesmo jeito</span><small>É o contrário: ele aceita a linha repetida sem reclamar.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O físico: a regra é a mesma, e agora um teste precisa garantir o que o banco garantia</span><small>O lógico diz o que vale. O físico diz quem confere.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Você herdou oito tabelas de um sistema antigo, sem documentação. Qual é o começo mais produtivo?</legend>
+<label><input type="radio" name="e4"><span>Pedir que o negócio descreva o modelo conceitual do zero</span><small>Quem usa o sistema raramente consegue ditar todas as regras. Corrigir é mais fácil.</small></label>
+<label><input type="radio" name="e4"><span>Recriar as tabelas com nomes melhores</span><small>Você daria nomes novos a conceitos que ainda não entendeu.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Contar as cardinalidades, desenhar o que as tabelas dizem e pedir correção a quem usa o sistema</span><small>Um desenho com erros faz as pessoas falarem. E os números mostram as exceções.</small></label>
+<label><input type="radio" name="e4"><span>Gerar o diagrama automático e considerar pronto</span><small>Ele mostra as colunas e as chaves declaradas. As definições e as exceções não estão lá.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Conte antes de perguntar.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, descubra quantas notas cada pedido tem e quantos pedidos caem em cada quantidade. Inclua os pedidos sem nota. Depois, teste se uma nota pode ter mais de uma devolução.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> notas, count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> p.pedido_id,
+    count(n.nota_id) <span class="k">AS</span> notas
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">LEFT</span> <span class="k">JOIN</span> erp_notas_fiscais n
+    <span class="k">USING</span> (pedido_id)
+  <span class="k">GROUP</span> <span class="k">BY</span> p.pedido_id
+)
+<span class="k">GROUP</span> <span class="k">BY</span> notas
+<span class="k">ORDER</span> <span class="k">BY</span> notas;</pre>
+
+<p>Saem 94 pedidos sem nota, 2.557 com uma, 170 com duas e 1 com três. O <code>LEFT JOIN</code> e o <code>count(n.nota_id)</code> são o que mantém o zero na lista. Com <code>count(*)</code>, o pedido sem nota contaria 1.</p>
+<p>Para as devoluções, basta procurar repetição:</p>
+<pre class="trace"><span class="k">SELECT</span> nota_id, count(*)
+<span class="k">FROM</span> devolucoes
+<span class="k">GROUP</span> <span class="k">BY</span> nota_id
+<span class="k">HAVING</span> count(*) &gt; 1;</pre>
+
+<p>Não volta nenhuma linha: em 2025, na região Serra, cada nota teve no máximo uma devolução. Cuidado com a conclusão. O dado mostra que não aconteceu. Se <strong>pode</strong> acontecer é uma pergunta para Sônia, que digita as devoluções, e um cliente que devolve em duas viagens parece bem possível.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Uma folha para a oficina.</strong> Uma oficina mecânica conserta carros. O dono diz: "o cliente traz o carro, o mecânico faz o serviço, a gente cobra as peças e a mão de obra". Escreva o modelo conceitual com as entidades, uma definição para cada uma e as cardinalidades. Liste três perguntas para o dono.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Um modelo possível:</p>
+<div class="tw"><table>
+<tr><th>Entidade</th><th>Definição</th></tr>
+<tr><td><strong>Cliente</strong></td><td>Quem paga a conta</td></tr>
+<tr><td><strong>Carro</strong></td><td>Um veículo, identificado pela placa</td></tr>
+<tr><td><strong>Ordem de serviço</strong></td><td>Uma visita de um carro à oficina</td></tr>
+<tr><td><strong>Serviço</strong></td><td>Um trabalho feito numa ordem</td></tr>
+<tr><td><strong>Peça</strong></td><td>Um item do estoque</td></tr>
+</table></div>
+<p><strong>As relações.</strong> Um cliente tem um ou mais carros. Um carro tem zero ou mais ordens. Uma ordem tem um ou mais serviços e zero ou mais peças. Peça e ordem são muitos para muitos, e a tabela do meio guarda a quantidade e o preço cobrado.</p>
+<p>"Ordem de serviço" não apareceu na frase do dono. Ela surge quando se pergunta onde guardar a data e o total. É a entidade principal da oficina.</p>
+<p><strong>Três perguntas boas:</strong> se o carro for vendido, o histórico vai com ele ou fica com o antigo dono? Um serviço pode ter dois mecânicos? O orçamento que o cliente recusou é uma ordem? Cada resposta muda uma caixa ou uma linha do desenho.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que palavra do seu trabalho tem dois significados conforme a área?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Projeto". Para o comercial, é um contrato. Para a equipe técnica, é uma entrega. Um contrato tem de uma a doze entregas, e os relatórios somam as duas coisas como se fossem a mesma.</p></details></li>
+<li>Que regra todos dizem que "nunca acontece"? O banco concorda?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Todo usuário tem uma empresa só." Contamos, e 3% têm duas. São os consultores, que mudam de cliente. Eles somem de um dos relatórios.</p></details></li>
+<li>Se o seu banco fosse trocado amanhã, que definição se perderia junto?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O que é um assinante ativo. A regra está numa visão que ninguém documentou, com quatro condições no <code>WHERE</code>. A quarta ninguém sabe explicar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, com os três níveis e o lugar da modelagem no trabalho de dados.</li>
+<li><span class="tp">Livro</span>Silberschatz, Korth e Sudarshan, <em>Database System Concepts</em> (McGraw-Hill, 7ª edição, 2019). Capítulo 6, sobre o modelo entidade-relacionamento. Os <a href="https://www.db-book.com/slides-dir/index.html">slides são grátis</a>.</li>
+<li><span class="tp">Artigo</span>Peter Chen, <a href="https://dspace.mit.edu/handle/1721.1/47432"><em>The Entity-Relationship Model: Toward a Unified View of Data</em></a> (1976). A proposta original de entidades e relações.</li>
+<li><span class="tp">Livro</span>Lawrence Corr e Jim Stagnitto, <em>Agile Data Warehouse Design</em> (2011). Técnicas para levantar o modelo conversando com o negócio.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025). As perguntas e as decisões são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

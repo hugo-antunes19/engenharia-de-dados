@@ -77,8 +77,8 @@
 <p>Há duas respostas conhecidas para a pergunta "por onde começo a construir?".</p>
 
 <div class="duo">
-<div><b>Inmon: o centro primeiro</b>Constrói-se um modelo central da empresa, com os dados detalhados e sem repetição (<a href="../../modelagem/#normalizacao">normalizado</a>). Os data marts saem dele. O número de vendas do financeiro e o do comercial têm a mesma origem por construção. Demora mais para entregar a primeira tela.</div>
-<div><b>Kimball: um processo por vez</b>Constrói-se o warehouse por processo de negócio: primeiro vendas, depois devoluções. Cada parte já nasce pronta para consulta, em <a href="../../modelagem/#estrela">modelo estrela</a>. O que mantém tudo junto são as <strong>dimensões conformadas</strong>: a tabela de clientes é uma só, usada por todos os processos. Sem essa disciplina, vira uma coleção de ilhas.</div>
+<div><b>Inmon: o centro primeiro</b>Constrói-se um modelo central da empresa, com os dados detalhados e sem repetição (<a href="../../modelagem/normalizacao/">normalizado</a>). Os data marts saem dele. O número de vendas do financeiro e o do comercial têm a mesma origem por construção. Demora mais para entregar a primeira tela.</div>
+<div><b>Kimball: um processo por vez</b>Constrói-se o warehouse por processo de negócio: primeiro vendas, depois devoluções. Cada parte já nasce pronta para consulta, em <a href="../../modelagem/estrela/">modelo estrela</a>. O que mantém tudo junto são as <strong>dimensões conformadas</strong>: a tabela de clientes é uma só, usada por todos os processos. Sem essa disciplina, vira uma coleção de ilhas.</div>
 </div>
 
 <p>Kimball resume o plano numa tabela que ele chama de matriz de barramento (<em>bus matrix</em>). As linhas são os processos, e as colunas, as dimensões compartilhadas. Para a Aurora, seria assim:</p>
@@ -130,7 +130,7 @@ temperatura  x</pre>
 <tr><td><strong>Modelar a empresa inteira</strong></td><td>Meses</td><td>O apoio acaba antes</td></tr>
 <tr><td><strong>Um processo: vendas líquidas</strong></td><td>Um número combinado</td><td>Refazer algo na segunda parte</td></tr>
 </table></div>
-<p>A decisão é a terceira. O processo é a venda, da nota até a devolução. Ele usa três origens e responde à briga mais cara. A primeira entrega é uma tabela com uma linha por item de nota, com data, cliente, produto, representante <strong>da época</strong> e valor devolvido. O painel de vendas passa a ler dela.</p>
+<p>A decisão é a terceira. O processo é a venda, da nota até a devolução. Ele usa três origens e responde à briga mais cara. A primeira entrega são duas tabelas. A de vendas tem uma linha por item de nota, com data, cliente, produto e representante <strong>da época</strong>. A de devoluções tem uma linha por nota devolvida, com a mesma identificação de cliente. O painel de vendas passa a ler das duas.</p>
 <p>Duas dimensões entram combinadas desde o começo, porque os próximos processos vão usá-las: cliente, com o CNPJ limpo como chave, e produto. A de cliente guarda o histórico do representante e da cidade.</p>
 <p>O custo é assumido por escrito. O frete e a temperatura ficam de fora da primeira entrega, e Tânia, da logística, espera. Se a definição de cliente mudar quando o frete entrar, a tabela de vendas será refeita, o que é possível porque as cópias brutas estão guardadas. E a tabela só vale quando Sônia, do financeiro, e Renato, do comercial, assinarem embaixo da mesma regra. Essa parte não tem código e é a que mais pode atrasar.</p>
 <h2 id="resumo">Em resumo</h2>

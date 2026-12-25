@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Normalização</title>
+<meta name="description" content="Guardar cada fato em um lugar só. Os três erros que a repetição causa, as formas normais em linguagem simples, quando a coluna parece repetida e não é, e quando vale repetir de propósito.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#planilhona">A planilha que se contradiz</a></li>
+    <li><a href="#dependencia">Quem determina quem</a></li>
+    <li><a href="#formas">As formas normais</a></li>
+    <li><a href="#parece">Parece repetido</a></li>
+    <li><a href="#custo">Ganhos e custos</a></li>
+    <li><a href="#repetir">Repetir de propósito</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem · cada fato em um lugar</div>
+<h1>Normalização</h1>
+<p class="lead">Um cliente muda de cidade. Numa planilha de vendas, o endereço dele está em 220&nbsp;linhas. Alguém corrige 219. A partir daí a planilha tem duas respostas para a mesma pergunta, e nenhuma fórmula percebe. Normalizar é organizar as tabelas para que esse erro não possa acontecer. É a base dos bancos que gravam pedidos, e é também uma regra que quem trabalha com análise quebra todo dia, de caso pensado.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="planilhona">A planilha que se contradiz</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia usada nos exemplos deste site. Suponha que todos os pedidos da região Serra em 2025 fossem guardados numa planilha única, com uma linha por item. Cada linha repete tudo o que se sabe do pedido, do cliente e do produto:</p>
+<pre class="trace">pedido cliente    cidade produto qtd
+90001  Bom Prato  Serra  Arroz    10
+90001  Bom Prato  Serra  Feijão    5
+90002  Bom Prato  Serra  Arroz     8
+90003  Sabor Real Vale   Arroz     2</pre>
+
+<p>Com os dados de verdade, seriam 10.530&nbsp;linhas e 14 colunas. O nome "Arroz branco 5 kg" apareceria 760 vezes. Os dados do Minimercado Araucária, 220 vezes. A repetição gasta espaço, e o espaço é o menor dos problemas. Os outros três têm nome:</p>
+<ul>
+<li><strong>Anomalia de atualização.</strong> Mudar a cidade de um cliente exige mudar todas as linhas dele. Se uma escapar, a planilha se contradiz.</li>
+<li><strong>Anomalia de inclusão.</strong> Um produto novo, que ninguém comprou ainda, não tem onde entrar. A linha exige um pedido.</li>
+<li><strong>Anomalia de exclusão.</strong> Apagar o único pedido de um cliente apaga também o endereço dele.</li>
+</ul>
+<p>As três têm a mesma causa. A linha fala de um item vendido, e carrega junto fatos sobre outras coisas: o cliente, o produto, o pedido.</p>
+<div class="def"><strong>Normalização</strong> é a divisão das tabelas para que cada fato fique guardado em um lugar só.</div>
+
+<h2 id="dependencia">Quem determina quem</h2>
+<p>A técnica se apoia numa pergunta simples: se eu souber este valor, sei aquele outro com certeza?</p>
+<p>Sabendo o CNPJ, sei o nome do cliente. Sabendo o código do produto, sei a categoria. O contrário falha: "Bebidas" não diz qual produto é. Quando a resposta é sim, existe uma <strong>dependência funcional</strong>: a categoria depende do produto.</p>
+<pre class="trace">cnpj             → nome, cidade
+produto          → nome, categoria
+pedido           → cliente, data
+pedido + produto → quantidade, preço</pre>
+
+<p>Com a lista na mão, a divisão aparece quase sozinha. Cada lado esquerdo vira uma tabela, e ele é a chave dela. O que está à direita são as colunas.</p>
+<p>A lista vem do negócio, e o dado só ajuda a desconfiar. Se hoje cada cidade tem um representante só, o banco mostra a dependência "cidade → representante". Basta contratar a segunda pessoa para ela deixar de existir. Antes de criar uma tabela por causa de uma dependência, pergunte se ela é uma regra ou uma coincidência.</p>
+<h3>Testar uma dependência em SQL</h3>
+<p>O dado prova quando a dependência é falsa. Conte quantos valores diferentes aparecem à direita para cada valor da esquerda:</p>
+<pre class="trace"><span class="k">SELECT</span> cnpj,
+  count(<span class="k">DISTINCT</span> cidade) <span class="k">AS</span> cidades
+<span class="k">FROM</span> erp_clientes
+<span class="k">GROUP</span> <span class="k">BY</span> cnpj
+<span class="k">HAVING</span> count(<span class="k">DISTINCT</span> cidade) &gt; 1;</pre>
+
+<p>No banco da Aurora não volta nada: nenhum CNPJ aparece com duas cidades. Troque <code>cidade</code> por <code>nome</code>, e voltam 6&nbsp;linhas. São os clientes com dois cadastros, "CANTINA DONA CIDA" e "CANTINA DONA CIDA LTDA". O negócio diz que o CNPJ determina o nome. O banco mostra que alguém deixou de obedecer.</p>
+<h2 id="formas">As três primeiras formas</h2>
+<p>As <strong>formas normais</strong> são degraus. Edgar Codd, que criou o modelo relacional, descreveu a primeira em 1970, e as duas seguintes vieram logo depois. Existem outras, e na prática quase todo mundo para na terceira.</p>
+
+<div class="etapa"><h3>Primeira: um valor por campo</h3>
+<p>Nada de lista dentro de uma coluna, como <code>Arroz, Feijão</code>, nem de <code>produto1</code>, <code>produto2</code>, <code>produto3</code>. Cada item ganha a sua linha.</p></div>
+
+<div class="etapa"><h3>Segunda: depender da chave inteira</h3>
+<p>Só importa quando a chave tem mais de uma coluna. Se a chave é pedido e produto, a quantidade depende das duas. O nome do produto depende só de metade, então vai para a tabela de produtos.</p></div>
+
+<div class="etapa"><h3>Terceira: depender só da chave</h3>
+<p>Na tabela de pedidos, a cidade depende do cliente, e o cliente depende do pedido. A cidade chegou ali de carona. Ela vai para a tabela de clientes.</p></div>
+
+<p>William Kent resumiu as três, num artigo de 1983 que ainda é a melhor introdução ao tema: cada coluna deve falar da chave, da chave inteira e de nada além da chave.</p>
+<p>Existe uma versão mais rigorosa da terceira, a de Boyce e Codd, para casos em que uma tabela tem duas chaves possíveis que se cruzam. O livro <em>Database System Concepts</em> trata dela e mostra um limite curioso: às vezes, chegar lá obriga a espalhar uma regra por duas tabelas, e o banco deixa de conseguir conferi-la. Mesmo na teoria, mais normalizado nem sempre é melhor.</p>
+<figure class="fig" aria-label="A planilha única se divide em quatro tabelas, ligadas por chaves">
+<div class="leque" style="--n:4"><div class="caixa ambar"><b>Planilha única</b>10.530&nbsp;linhas, tudo repetido</div><div class="caixa"><b>Clientes</b>120&nbsp;linhas</div><div class="caixa"><b>Produtos</b>22&nbsp;linhas</div><div class="caixa"><b>Pedidos</b>2.822&nbsp;linhas</div><div class="caixa verde"><b>Itens</b>10.530&nbsp;linhas, só códigos e números</div></div>
+<figcaption>A tabela de itens continua com o mesmo número de linhas. O que saiu dela foi a repetição.</figcaption>
+</figure>
+
+<p>Em texto puro, a planilha ocupa 1,70&nbsp;MB, e as tabelas separadas, 0,45&nbsp;MB. Mudar a cidade de um cliente passa de 220&nbsp;linhas para uma.</p>
+<h2 id="parece">O que parece repetido e não é</h2>
+<p>Aqui mora o erro mais caro de quem acabou de aprender a regra. A tabela de itens do ERP tem a coluna <code>preco_unitario</code>, e a de produtos tem <code>preco_tabela</code>. Parece repetição, e a tentação é apagar a primeira.</p>
+<p>São dois fatos. Um é o preço de hoje. O outro é o preço cobrado naquele dia, com o desconto daquele cliente. Dos 10.530 itens, 6.977 têm preço diferente do de tabela. O café foi vendido por valores entre R$&nbsp;208,05 e R$&nbsp;272,12 ao longo do ano. Quem apagasse a coluna mudaria o faturamento passado a cada reajuste.</p>
+<p>O mesmo vale para o representante. O pedido guarda quem vendeu, e o cadastro guarda quem atende hoje. Em 386 pedidos, os dois são diferentes, porque <a href="../../../aurora/#sem-historico">Jonas saiu, e os clientes dele mudaram de mãos</a>.</p>
+<p>O teste é perguntar o que deveria acontecer se o original mudasse:</p>
+<ul>
+<li>Se a cópia <strong>deve mudar junto</strong>, é repetição. Guarde uma vez.</li>
+<li>Se a cópia <strong>deve ficar como estava</strong>, é outro fato. Dê a ela um nome que diga isso, como <code>preco_cobrado</code>.</li>
+</ul>
+<h3>Valores calculados</h3>
+<p>O total do pedido é a soma dos itens. Guardá-lo é repetir uma informação que o banco sabe calcular. O ERP da Aurora guarda, e nos 2.822 pedidos os dois valores batem. É uma repetição aceita para não somar os itens a cada tela, e alguém precisa manter os dois iguais. No ERP, é o próprio sistema, dentro da mesma <a href="../../internos-de-bancos/transacoes/">transação</a>.</p>
+<h2 id="custo">O que se ganha e o que se paga</h2>
+<p>Para um sistema que grava o dia todo, a tabela normalizada é quase sempre a escolha certa. Cada gravação mexe em poucas linhas, as regras têm um lugar para morar e o banco consegue defendê-las com chaves.</p>
+<p>O preço aparece na leitura. "Quanto vendemos de congelados em cada cidade?" passa por itens, produtos, notas, pedidos e clientes. São quatro junções para uma pergunta comum. Isso custa em duas moedas:</p>
+<ul>
+<li><strong>Tempo de máquina.</strong> Cada junção é trabalho, e em milhões de linhas ele se nota. Bancos analíticos atuais fazem junções com tabelas pequenas muito bem, e esse custo é menor do que a fama.</li>
+<li><strong>Tempo de gente.</strong> Quem escreve a consulta precisa saber o caminho entre as tabelas e não errar nenhuma ligação. Um passo errado multiplica linhas, como mostra <a href="../../sql/juncoes/">Junções</a>. Esse custo não diminuiu com o hardware.</li>
+</ul>
+
+<div class="duo">
+<div><b>Normalizado combina com</b>Sistemas que gravam o dia todo, muitos usuários mexendo nos mesmos dados, regras que o banco deve garantir. A pergunta típica envolve uma linha: "mostre o pedido 10170".</div>
+<div><b>Repetido combina com</b>Tabelas que são lidas muito mais do que gravadas, refeitas por um programa e consultadas por gente. A pergunta típica envolve milhares de linhas: "some por mês e categoria".</div>
+</div>
+
+<h3>O banco como guarda</h3>
+<p>Separar as tabelas cria um risco novo: o pedido pode apontar para um cliente que não existe. A <strong>chave estrangeira</strong> resolve. Ela é uma regra declarada no banco, que recusa um pedido sem cliente e impede apagar um cliente que tem pedidos. Cada gravação paga uma conferência rápida, e em troca nenhum programa mal escrito deixa um item órfão.</p>
+<p>Em bancos analíticos, essa regra costuma ser só um aviso escrito, que ninguém confere. A garantia passa para a carga e para os testes.</p>
+<h2 id="repetir">Repetir de propósito</h2>
+<p><strong>Desnormalizar</strong> é voltar a repetir, sabendo o que se faz. A diferença para a planilha do começo está em quem escreve.</p>
+<p>Na planilha, qualquer pessoa altera qualquer linha. Numa tabela analítica, ninguém altera à mão. Um programa lê as tabelas de origem e refaz a cópia inteira. Se a cidade mudou na origem, muda em todas as linhas na próxima carga, porque todas vêm do mesmo lugar. A anomalia de atualização perde a causa.</p>
+<p>Isso dá uma regra de trabalho: pode repetir à vontade o que é <strong>derivado</strong>, desde que exista uma origem sem repetição e um programa que refaça a cópia. Quem apaga a tabela repetida não perde nada.</p>
+<p>Três cuidados mantêm a regra de pé:</p>
+<ul>
+<li><strong>Ninguém edita a cópia.</strong> A correção vai na origem ou no programa. Um <code>UPDATE</code> à mão some na próxima carga, ou cria a contradição de novo.</li>
+<li><strong>A cópia mostra a hora em que foi feita.</strong> Entre uma carga e outra, ela está atrasada.</li>
+<li><strong>O grão fica escrito.</strong> Repetir o valor da nota em cada item faz a soma crescer. O assunto continua em <a href="../../modelagem-dimensional/#grao">Grão</a>.</li>
+</ul>
+<p>Os desenhos das próximas aulas são escolhas diferentes de onde repetir. O <a href="../estrela/">modelo estrela</a> repete dentro das dimensões e mantém os números separados. A <a href="../one-big-table/">One Big Table</a> repete tudo. O <a href="../inmon/">modelo de Inmon</a> mantém o centro normalizado e repete só na ponta.</p>
+<h3>E o JSON?</h3>
+<p>A loja online da Aurora grava os itens dentro de uma coluna só, em JSON. Pela primeira forma normal, seria um erro. Os bancos atuais leem listas dentro de colunas, e a regra ganhou uma leitura mais prática: a lista pode ficar junta se ela for sempre lida e gravada inteira. No pedido da loja, é assim. Já para perguntar "quais pedidos têm café?", abrir a lista em linhas continua sendo o melhor caminho, como em <a href="../../sql/json/">JSON em SQL</a>.</p>
+<h2 id="aurora">Na Aurora: onde separar e onde repetir</h2>
+<p>A pessoa de dados precisa desenhar as tabelas do warehouse. A <a href="../../../aurora/#planilha">planilha de devoluções</a> mostra bem a decisão. Sônia, a analista financeira, digita data, número da nota, nome do cliente, valor e motivo. O nome do cliente é repetição: a nota já diz quem comprou.</p>
+<p>A primeira ideia seria tirar a coluna. Só que ali a repetição tem uso. Quando Sônia erra o número da nota, o nome do cliente não combina, e o erro aparece. É um dado redundante que serve de conferência, como o dígito verificador de um boleto.</p>
+<p>A decisão separa os lugares:</p>
+<div class="tw"><table>
+<tr><th>Lugar</th><th>Forma</th><th>Motivo</th></tr>
+<tr><td><strong>Planilha de Sônia</strong></td><td>Com o nome repetido</td><td>Ajuda a achar erro de digitação</td></tr>
+<tr><td><strong>Cópia bruta</strong></td><td>Igual à origem</td><td>Mostra o que chegou</td></tr>
+<tr><td><strong>Camada integrada</strong></td><td>Normalizada, só com a nota</td><td>Uma casa para cada fato</td></tr>
+<tr><td><strong>Tabelas do painel</strong></td><td>Repetidas</td><td>Refeitas toda noite, lidas por gente</td></tr>
+</table></div>
+<p>A carga compara o nome digitado com o cliente da nota. Se forem diferentes, a linha fica separada para Sônia olhar, antes de entrar na camada integrada.</p>
+<p>O custo é ter a mesma informação em quatro lugares e precisar explicar por quê. Vale porque só a primeira aceita digitação. As outras três são refeitas por programa. Se um dia alguém pedir para "corrigir direto no painel", a resposta está na tabela acima: corrija a planilha, e o painel muda amanhã.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Repetir um fato permite que duas cópias discordem. Normalizar é guardar cada fato uma vez.</li>
+<li>Dependência funcional: sabendo o valor da esquerda, sei o da direita. Ela vem do negócio, e o banco só prova quando é falsa.</li>
+<li>Um valor por campo, depender da chave inteira, depender só da chave. São as três primeiras formas.</li>
+<li>Preço cobrado e preço de tabela são fatos diferentes. Se a cópia deve ficar como estava, não é repetição.</li>
+<li>Dá para repetir com segurança o que um programa refaz a partir de uma origem sem repetição.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela de matrículas tem as colunas <code>aluno_id</code>, <code>disciplina_id</code>, <code>nota</code> e <code>nome_disciplina</code>. A chave são as duas primeiras. O que está errado?</legend>
+<label><input type="radio" name="e1"><span>Falta uma coluna de identificação única</span><small>A dupla aluno e disciplina já identifica a linha.</small></label>
+<label><input type="radio" name="e1"><span><code>nota</code> deveria estar na tabela de alunos</span><small>A nota depende do aluno e da disciplina, os dois juntos.</small></label>
+<label class="certa"><input type="radio" name="e1"><span><code>nome_disciplina</code> depende só de uma parte da chave</span><small>É o caso da segunda forma normal. O nome vai para a tabela de disciplinas.</small></label>
+<label><input type="radio" name="e1"><span>Nada, porque não há listas dentro das colunas</span><small>Isso atende só à primeira forma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um desenvolvedor quer apagar <code>preco_unitario</code> dos itens de pedido, porque o preço já está na tabela de produtos. Qual é a consequência?</legend>
+<label><input type="radio" name="e2"><span>Nenhuma, é uma repetição desnecessária</span><small>Dois terços dos itens da Aurora têm preço diferente do de tabela.</small></label>
+<label><input type="radio" name="e2"><span>A tabela sairia da terceira forma normal</span><small>Ela não sairia. O problema é perder uma informação, e as formas normais não avisam disso.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Todo reajuste passaria a alterar o valor das vendas passadas</span><small>O preço cobrado no dia é outro fato. Ele precisa ficar como estava.</small></label>
+<label><input type="radio" name="e2"><span>As consultas ficariam só mais lentas</span><small>Ficariam com outro resultado, o que é bem pior.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que a repetição é aceitável numa tabela de painel e perigosa numa planilha preenchida à mão?</legend>
+<label><input type="radio" name="e3"><span>Porque o painel tem menos linhas</span><small>Costuma ter mais. A quantidade não muda o risco.</small></label>
+<label><input type="radio" name="e3"><span>Porque bancos analíticos não aceitam <code>UPDATE</code></span><small>Aceitam. O que protege é ninguém precisar usar.</small></label>
+<label><input type="radio" name="e3"><span>Porque o painel é normalizado por dentro</span><small>Não é, e nem precisa ser.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque a tabela é refeita por um programa a partir de uma origem única</span><small>Todas as cópias mudam juntas, na próxima carga. Na planilha, cada linha pode ser editada sozinha.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. No banco, cada cidade tem hoje um único representante. Vale criar uma tabela <code>cidade → representante</code>?</legend>
+<label><input type="radio" name="e4"><span>Sim, o dado mostra a dependência</span><small>O dado mostra que hoje é assim. Ele não diz se é regra.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Só se o negócio confirmar que é uma regra, e não o acaso de hoje</span><small>O banco consegue desmentir uma dependência. Confirmar é papel de quem conhece o assunto.</small></label>
+<label><input type="radio" name="e4"><span>Não, porque cidade é texto</span><small>O tipo não importa para a dependência.</small></label>
+<label><input type="radio" name="e4"><span>Sim, porque economiza espaço</span><small>Se a regra for falsa, a economia vira um erro na segunda contratação.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Prove que não depende.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, mostre que saber o produto não basta para saber o preço de um item. Conte quantos preços diferentes cada produto teve e quantos itens saíram por um preço diferente do de tabela.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> p.nome,
+  count(<span class="k">DISTINCT</span> i.preco_unitario)
+    <span class="k">AS</span> precos,
+  min(i.preco_unitario) <span class="k">AS</span> menor,
+  max(i.preco_unitario) <span class="k">AS</span> maior
+<span class="k">FROM</span> erp_itens_pedido i
+<span class="k">JOIN</span> erp_produtos p <span class="k">USING</span> (produto_id)
+<span class="k">GROUP</span> <span class="k">BY</span> p.produto_id
+<span class="k">ORDER</span> <span class="k">BY</span> precos <span class="k">DESC</span>
+<span class="k">LIMIT</span> 3;</pre>
+
+<p>O óleo de soja e o café aparecem com 18 preços cada um. O arroz tem 6, de R$&nbsp;140,60 a R$&nbsp;148,00.</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> erp_itens_pedido i
+<span class="k">JOIN</span> erp_produtos p <span class="k">USING</span> (produto_id)
+<span class="k">WHERE</span> abs(i.preco_unitario
+        - p.preco_tabela) &gt; 0.005;</pre>
+
+<p>São 6.977 dos 10.530 itens. O preço cobrado depende do produto, do dia e do desconto, então a coluna pertence à tabela de itens. A folga de meio centavo evita contar diferenças de arredondamento.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Separe a planilha da biblioteca.</strong> Uma biblioteca usa uma planilha com as colunas data do empréstimo, nome do leitor, telefone, título do livro, autor, editora, cidade da editora e data da devolução. Escreva as dependências, proponha as tabelas e diga uma coluna que você repetiria de propósito num relatório.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">leitor     → nome, telefone
+livro      → título, editora
+editora    → nome, cidade
+exemplar   → livro
+empréstimo → leitor, exemplar, datas</pre>
+
+<p><strong>As tabelas</strong> são uma por linha, mais a de autores. Um livro pode ter vários autores, então há também uma tabela <code>livro_autor</code>, com um par por linha.</p>
+<p><strong>A cidade da editora</strong> é o caso da terceira forma: depende da editora, que depende do livro.</p>
+<p><strong>Exemplar</strong> não estava na planilha. A biblioteca tem três cópias do mesmo título, e o empréstimo é de uma delas. Sem essa tabela, não dá para saber qual cópia sumiu.</p>
+<p><strong>Para repetir de propósito:</strong> o título e o nome do leitor numa tabela de empréstimos atrasados, refeita toda manhã. Quem telefona para cobrar não precisa abrir quatro tabelas. O telefone também ajudaria, e é dado pessoal, então a tabela precisa de acesso restrito.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que informação do seu trabalho está digitada em dois lugares? O que acontece quando eles discordam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O telefone do cliente, no sistema de vendas e no de suporte. Cada equipe confia no seu. Descobrimos a diferença quando o cliente reclama que ninguém ligou.</p></details></li>
+<li>Existe alguma tabela que era cópia e passou a ser editada à mão?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A de metas. Nasceu de uma planilha importada, e alguém passou a corrigir direto no banco. Agora nem a planilha nem o banco estão certos.</p></details></li>
+<li>Que dado antigo já mudou porque só o valor atual é guardado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O cargo das pessoas. O relatório de treinamentos de 2023 mostra o cargo de hoje, e parece que treinamos doze gerentes.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Silberschatz, Korth e Sudarshan, <em>Database System Concepts</em> (McGraw-Hill, 7ª edição, 2019). Capítulo 7, com dependências funcionais e formas normais. Os <a href="https://www.db-book.com/slides-dir/PDF-dir/ch7.pdf">slides do capítulo</a> são grátis.</li>
+<li><span class="tp">Artigo</span>William Kent, <a href="https://www.cs.helsinki.fi/u/ahslaaks/tikape/kent.pdf"><em>A Simple Guide to Five Normal Forms in Relational Database Theory</em></a> (Communications of the ACM, 1983). Seis páginas, com exemplos do dia a dia.</li>
+<li><span class="tp">Artigo</span>E. F. Codd, <a href="https://web.eecs.umich.edu/~michjc/eecs584/Papers/codd_1970.pdf"><em>A Relational Model of Data for Large Shared Data Banks</em></a> (Communications of the ACM, 1970). Onde a ideia de forma normal aparece.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, com a normalização vista por quem trabalha com dados.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025), exceto quando o texto diz outra coisa. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

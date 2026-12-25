@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inmon</title>
+<meta name="description" content="O warehouse que começa pelo centro. Uma camada integrada e normalizada, com história, da qual saem os recortes de cada área. O que ela garante, quanto custa e o que sobrou dela na prática.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#solto">Relatórios soltos</a></li>
+    <li><a href="#centro">A forma do centro</a></li>
+    <li><a href="#niveis">Três níveis</a></li>
+    <li><a href="#recortes">Os recortes</a></li>
+    <li><a href="#custo">Quanto custa</a></li>
+    <li><a href="#hoje">O que ficou</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem · o centro primeiro</div>
+<h1>Inmon</h1>
+<p class="lead">O financeiro diz que março vendeu R$&nbsp;173&nbsp;mil. O comercial diz R$&nbsp;188&nbsp;mil. Os dois têm razão, e a reunião vira uma disputa sobre quem errou. Bill Inmon propôs uma saída que ataca a origem do problema: antes de qualquer relatório, construir um lugar central com os fatos detalhados, uma definição para cada coisa e a história guardada. O financeiro e o comercial tiram dali o seu recorte. Os números continuam diferentes, e agora dá para explicar a diferença linha por linha.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="solto">O caminho dos relatórios soltos</h2>
+<p>Pense em uma rede de farmácias que nunca planejou seus relatórios. O financeiro pediu uma extração do sistema de caixa. O estoque pediu outra. O marketing copiou a do financeiro e mudou três filtros. Em cinco anos há sessenta extrações, e várias são cópias de cópias.</p>
+<p>Cada seta é um programa que alguém escreveu e que quebra sozinho. Quando dois números discordam, ninguém sabe em qual das passagens eles se separaram. Inmon chamou esse emaranhado de teia de aranha, e o warehouse dele é a resposta: todas as origens entram num ponto, e todos os relatórios saem dele.</p>
+<figure class="fig" aria-label="As origens alimentam uma camada central, e os recortes por área saem dela">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>Caixa</b>vendas por cupom</div><div class="caixa"><b>Estoque</b>entradas e saídas</div><div class="caixa"><b>Fidelidade</b>cadastro de clientes</div><div class="caixa verde"><b>Camada central</b>detalhada, integrada, com história</div></div>
+<figcaption>Do centro para a frente, cada área recebe um recorte no formato que usa.</figcaption>
+</figure>
+
+<p>A definição de warehouse dele, com as quatro propriedades, está na aula de <a href="../../padroes-de-arquitetura/data-warehouse/">Data warehouse</a>. Aqui o assunto é o desenho das tabelas: que forma tem esse centro?</p>
+<div class="def"><strong>Modelo de Inmon</strong> é um desenho em que os dados de toda a empresa ficam numa camada central, detalhada, integrada e normalizada, e cada área recebe um recorte tirado dela.</div>
+
+<h2 id="centro">A forma do centro</h2>
+<p>O centro segue a <a href="../normalizacao/">normalização</a>, com três diferenças em relação ao banco de um sistema.</p>
+<p><strong>Organizado por assunto.</strong> O sistema de caixa tem tabelas para telas e turnos. O centro tem cliente, produto, venda, pagamento. Um assunto junta o que veio de vários sistemas.</p>
+<p><strong>Só o que serve para decidir.</strong> O campo "impressora do cupom" fica para trás. Inmon recomenda começar pelo modelo da empresa e tirar o que é puramente operacional.</p>
+<p><strong>Com tempo em tudo.</strong> Cada linha diz quando valia. É a diferença mais importante, porque o sistema de origem quase sempre guarda só o agora.</p>
+<p>A tabela central de clientes, com história, ficaria assim:</p>
+<pre class="trace">cnpj  repres. desde      até
+...58 Jonas   2021-07-15 2025-08-15
+...58 Ivone   2025-08-16 (vazio)</pre>
+
+<p>São duas linhas para o mesmo cliente, e a chave passa a ser o CNPJ com a data de início. Uma venda de março encontra Jonas. Uma de setembro encontra Ivone.</p>
+<h3>O detalhe fica no centro</h3>
+<p>O centro guarda a menor unidade que a origem oferece: o cupom, o item, a devolução. Inmon trata a escolha do <strong>grão</strong> como a decisão mais importante do desenho, porque ela define duas coisas ao mesmo tempo: quanto espaço o warehouse ocupa e quais perguntas ele consegue responder.</p>
+<p>Um exemplo da farmácia. Se o centro guardar o total por loja e dia, a pergunta "quem compra fralda também compra lenço?" fica sem resposta para sempre. Com o cupom, ela é possível, mesmo que ninguém a tenha previsto. Os totais podem existir também, ao lado, para as consultas de todo dia. Eles são refeitos a partir do detalhe, e o contrário é impossível.</p>
+<h3>Agrupar pelo ritmo da mudança</h3>
+<p>O nome de um cliente muda uma vez na década. O limite de crédito, todo mês. Se os dois estão na mesma tabela, cada mudança de limite cria uma linha nova com o nome repetido.</p>
+<p>Por isso, uma boa prática do desenho é separar as colunas pela frequência com que mudam: uma tabela para o que quase nunca muda, outra para o que muda de vez em quando, outra para o que muda sempre. As três têm a mesma chave. Essa ideia reaparece, levada ao extremo, no <a href="../data-vault/">Data Vault</a>.</p>
+<h2 id="niveis">Três níveis de detalhe</h2>
+<p>Desenhar uma empresa inteira de uma vez é impossível. O livro <em>Building the Data Warehouse</em> divide o trabalho em níveis, parecidos com os da aula <a href="../niveis/">Conceitual, lógico e físico</a>:</p>
+<div class="tw"><table>
+<tr><th>Nível</th><th>O que tem</th><th>Para quê</th></tr>
+<tr><td><strong>Alto</strong></td><td>Os assuntos da empresa e as ligações</td><td>Combinar o escopo</td></tr>
+<tr><td><strong>Médio</strong></td><td>Chaves e atributos de um assunto, agrupados</td><td>Construir por partes</td></tr>
+<tr><td><strong>Físico</strong></td><td>Tabelas de verdade</td><td>Rodar</td></tr>
+</table></div>
+<p>O nível alto cabe em uma parede e cobre a empresa. O médio é feito para um assunto de cada vez. Esse detalhe corrige uma leitura comum e errada, a de que Inmon manda modelar tudo antes de entregar algo. O que ele pede é que o mapa geral exista antes, para que o segundo assunto encaixe no primeiro.</p>
+<p>O próprio livro trata de quebrar a normalização no nível físico, quando a leitura exige: juntar tabelas que são sempre lidas juntas ou guardar um total já calculado. O centro é normalizado no desenho, e a construção faz concessões.</p>
+<div class="nota"><b>Mapa não é projeto.</b> O nível alto deveria levar dias. Quando ele leva meses, é sinal de que a equipe começou a discutir colunas. <em>(opinião deste site)</em></div>
+
+<h2 id="recortes">Do centro para as áreas</h2>
+<p>Ninguém monta um painel sobre trinta tabelas normalizadas. Do centro saem os <strong>data marts</strong>: conjuntos menores, no formato de cada área, muitas vezes em <a href="../estrela/">estrela</a>.</p>
+<p>A regra que sustenta o desenho é a direção. O recorte lê do centro, e só do centro. Se o marketing precisa de um dado novo, ele entra no centro primeiro e desce depois. Quem busca direto na origem "só desta vez" recria a teia.</p>
+<p>Vale ver isso com números. A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site, e as vendas de março de 2025 na região Serra têm dois valores:</p>
+<div class="tw"><table>
+<tr><th>Recorte</th><th>Regra</th><th>Março</th></tr>
+<tr><td><strong>Comercial</strong></td><td>Pedidos, pela data do pedido</td><td>R$&nbsp;187.946,16</td></tr>
+<tr><td><strong>Financeiro</strong></td><td>Notas menos devoluções, pela data de cada uma</td><td>R$&nbsp;173.247,44</td></tr>
+</table></div>
+<p>Se cada área tirasse o número do ERP do seu jeito, a conversa pararia aqui. Com um centro que guarda pedido, nota e devolução, cada um com a sua data, a diferença se decompõe:</p>
+<pre class="trace">Comercial                187.946,16
+- pedido em março,
+  nota em abril           15.784,30
++ pedido em fevereiro,
+  nota em março            7.155,38
+- devolvido em março       6.069,80
+                         ----------
+Financeiro               173.247,44</pre>
+
+<p>Os dois números continuam existindo. Agora existe uma ponte entre eles, que fecha no centavo. A promessa de "uma única versão da verdade", comum em propostas de warehouse, só pode ser cumprida neste sentido: os mesmos fatos por baixo, e cada regra escrita.</p>
+<h3>Refazer um recorte</h3>
+<p>O arranjo tem um efeito prático que aparece quando a regra muda. Suponha que o financeiro passe a contar a devolução no mês da nota original. O centro não muda, porque os fatos são os mesmos. Muda a consulta que monta o recorte, e ele é refeito para o ano inteiro. Dá até para manter as duas versões por um tempo e comparar.</p>
+<p>Sem o centro, a mesma mudança exigiria voltar ao ERP e torcer para que as datas de março ainda estivessem lá.</p>
+<h2 id="custo">Quanto isso custa</h2>
+<p>A crítica mais repetida ao modelo é a demora. Entre a origem e o painel há duas construções: o centro e o recorte. Cada campo novo passa pelas duas. Numa empresa com pouca gente, a primeira entrega útil pode sair depois de a paciência acabar.</p>
+
+<div class="sinais">
+<div class="bom"><b>Compensa quando</b><ul>
+<li>Há muitos sistemas que falam das mesmas coisas de jeitos diferentes</li>
+<li>Alguém de fora audita os números e pede a origem de cada um</li>
+<li>As perguntas mudam muito, e o detalhe precisa estar guardado</li>
+<li>Existe uma equipe para cuidar do centro por anos</li>
+</ul></div>
+<div class="ruim"><b>Pesa demais quando</b><ul>
+<li>Há dois ou três sistemas que quase não se cruzam</li>
+<li>Uma pessoa cuida de tudo</li>
+<li>Ninguém com autoridade decide as definições</li>
+<li>A empresa precisa de um número confiável em dois meses</li>
+</ul></div>
+</div>
+
+<p>O terceiro item da segunda lista derruba mais projetos que a tecnologia. Integrar é decidir que "cliente" quer dizer uma coisa só. Sem alguém que decida, a camada central acumula <code>cliente_erp</code>, <code>cliente_crm</code> e <code>cliente_novo</code>, e a teia passa a morar dentro dela.</p>
+<h3>A disputa com Kimball</h3>
+<p>A outra escola, de Ralph Kimball, pula o centro normalizado. Os fatos detalhados já nascem em estrela, um processo por vez, e o que integra é o uso das mesmas dimensões. As duas concordam em mais coisas do que a briga sugere: guardar o detalhe, combinar definições e carregar de forma coordenada. O texto do Kimball Group sobre o assunto começa listando esses acordos.</p>
+<p>A divergência que resta é onde mora o dado detalhado: em tabelas normalizadas ou em estrelas. Uma pesquisa publicada em 2008 na <em>Communications of the ACM</em>, com 454 pessoas que trabalhavam com warehouse, comparou os desenhos. As notas de sucesso do barramento, de Kimball, e do centro com recortes, de Inmon, ficaram muito próximas, e os autores não apontaram vencedor. O desenho com centro foi o mais demorado e o mais caro de começar. Os piores resultados foram os dos recortes soltos, sem nada em comum entre eles.</p>
+<h2 id="hoje">O que ficou na prática</h2>
+<p>Poucas equipes dizem hoje que "fazem Inmon". Muitas fazem uma parte sem usar o nome. O desenho em camadas, com cópia bruta, camada integrada e tabelas prontas, tem no meio uma versão reduzida do centro dele. A aula <a href="../../transformacao/#camadas">Camadas</a> trata desse formato.</p>
+<p>O que mudou foi o tamanho da exigência:</p>
+<ul>
+<li><strong>O centro cresce por assunto</strong>, e só com o que alguém usa. Começa com três tabelas.</li>
+<li><strong>A normalização é parcial.</strong> Separam-se as entidades, e ninguém discute a terceira forma normal de cada coluna.</li>
+<li><strong>A história pode vir da cópia bruta.</strong> Com o armazenamento barato, guardar a foto diária da origem permite refazer o passado depois. Inmon escreveu quando cada gigabyte era discutido.</li>
+</ul>
+<p>Há um risco nessa versão leve. Sem o mapa geral, o meio vira um depósito de consultas intermediárias, cada uma criada para um painel. O teste é olhar os nomes: <code>cliente</code>, <code>nota</code> e <code>devolucao</code> são assuntos. <code>base_painel_renato_v2</code> é um relatório que estacionou no lugar errado.</p>
+<h2 id="aurora">Na Aurora: um centro de cinco tabelas</h2>
+<p>A Aurora tem uma pessoa de dados e seis origens. Pela lista de sinais, o modelo completo pesa demais. Mas <a href="../../../aurora/#cliente-repetido">o cliente repetido</a> e as duas definições de faturamento pedem um lugar onde os fatos estejam certos uma vez.</p>
+<p>Três caminhos possíveis:</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>Ganha</th><th>Perde</th></tr>
+<tr><td><strong>Direto da cópia bruta para a estrela</strong></td><td>Uma etapa a menos</td><td>Limpeza repetida em cada estrela</td></tr>
+<tr><td><strong>Modelo da empresa inteira</strong></td><td>Tudo encaixa</td><td>Meses sem entrega</td></tr>
+<tr><td><strong>Centro mínimo, só com o que a primeira estrela usa</strong></td><td>Limpeza em um lugar</td><td>Vai mudar no segundo processo</td></tr>
+</table></div>
+<p>A decisão é o terceiro, com cinco tabelas: <code>cliente</code>, uma por CNPJ; <code>produto</code>; <code>pedido</code>; <code>nota</code>, com os itens; e <code>devolucao</code>, com a data convertida e a nota conferida. As duas estrelas da aula anterior leem delas. A ponte entre comercial e financeiro também, porque precisa das datas de pedido e de nota lado a lado, e a estrela de vendas guarda só a segunda.</p>
+<p>O centro guarda história em um caso só, o representante do cliente. Os outros atributos mudam pouco, e a cópia bruta diária cobre a eventualidade de alguém perguntar.</p>
+<p>O custo é uma camada a mais para manter, cerca de um quinto do SQL do projeto <em>(estimativa deste site)</em>. O ganho aparece na segunda estrela. Quando chegar o frete, a tabela <code>cliente</code> já existe, e a discussão sobre o que é um cliente não recomeça. Se em um ano nenhuma outra estrela tiver usado o centro, a camada pode ser absorvida pela primeira.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Inmon propõe um centro com os dados da empresa, detalhados, integrados, normalizados e com história.</li>
+<li>As áreas recebem recortes tirados do centro, nunca direto da origem.</li>
+<li>O mapa geral vem antes, e a construção segue um assunto por vez.</li>
+<li>Dois números diferentes podem estar certos. Com os mesmos fatos por baixo, dá para montar a ponte entre eles.</li>
+<li>O custo é o tempo até a primeira entrega e a necessidade de alguém que decida as definições.</li>
+<li>Muitas equipes usam hoje uma versão reduzida, como camada do meio.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O marketing precisa de um campo do CRM que não está na camada central. No desenho de Inmon, qual é o caminho?</legend>
+<label><input type="radio" name="e1"><span>Ler direto do CRM e juntar no painel</span><small>É o começo da teia: um caminho que só o marketing conhece.</small></label>
+<label><input type="radio" name="e1"><span>Pedir que o CRM grave no data mart do marketing</span><small>O recorte passaria a ter um dado que ninguém mais vê nem confere.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Levar o campo para o centro e, dele, para o recorte do marketing</span><small>Leva mais tempo na primeira vez. A segunda área que precisar encontra pronto.</small></label>
+<label><input type="radio" name="e1"><span>Criar outro centro só para o marketing</span><small>Dois centros são dois lugares para a definição de cliente divergir.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O que a coluna "desde" faz na tabela central de clientes?</legend>
+<label><input type="radio" name="e2"><span>Mostra quando o cliente foi cadastrado</span><small>Essa é outra data. O cadastro acontece uma vez, e a coluna muda a cada nova situação.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Diz a partir de quando aquela versão do cliente valia</span><small>Com ela, uma venda antiga encontra o representante da época.</small></label>
+<label><input type="radio" name="e2"><span>Serve para apagar linhas antigas</span><small>A história é justamente o que se quer guardar.</small></label>
+<label><input type="radio" name="e2"><span>Registra a última carga</span><small>A hora da carga pode existir também, em outra coluna. Ela fala do programa, e não do cliente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. "Inmon manda modelar a empresa inteira antes de entregar qualquer coisa." O que há de impreciso na frase?</legend>
+<label><input type="radio" name="e3"><span>Nada, é o que o livro pede</span><small>O livro separa o mapa geral do detalhamento por assunto.</small></label>
+<label><input type="radio" name="e3"><span>Ele pede para começar pelos painéis</span><small>Começar pela entrega de um processo é a linha de Kimball.</small></label>
+<label><input type="radio" name="e3"><span>Ele dispensa o modelo e recomenda copiar as origens</span><small>Copiar sem integrar é o problema que ele quer resolver.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O mapa dos assuntos vem antes, mas o detalhe é construído um assunto por vez</span><small>O nível alto cobre a empresa em poucas caixas. O médio é feito por partes.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma empresa tem três sistemas que não se cruzam, uma analista e pressa. Qual conselho é mais sensato?</legend>
+<label><input type="radio" name="e4"><span>Montar o centro completo, porque é o desenho mais correto</span><small>Sem cruzamento entre os sistemas, há pouco a integrar.</small></label>
+<label><input type="radio" name="e4"><span>Não guardar o detalhe, só os totais por mês</span><small>Sem detalhe, nenhuma pergunta nova pode ser respondida.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Começar por um processo em estrela, guardando a cópia bruta</span><small>Entrega cedo e não fecha a porta para uma camada central mais tarde.</small></label>
+<label><input type="radio" name="e4"><span>Esperar a contratação de uma equipe</span><small>O número confiável é necessário agora, e é possível sem o centro.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Construa a ponte de abril.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule para abril de 2025 os dois números e as três parcelas que os separam: pedidos do mês com nota em mês posterior, pedidos de antes com nota no mês e devoluções do mês. Use só pedidos faturados e notas emitidas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> base <span class="k">AS</span> (
+  <span class="k">SELECT</span> n.valor,
+    substr(p.feito_em, 1, 7) <span class="k">AS</span> mp,
+    substr(n.emitida_em, 1, 7) <span class="k">AS</span> mn
+  <span class="k">FROM</span> erp_notas_fiscais n
+  <span class="k">JOIN</span> erp_pedidos p <span class="k">USING</span> (pedido_id)
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+)
+<span class="k">SELECT</span>
+  round(sum(<span class="k">CASE</span> <span class="k">WHEN</span> mp = '2025-04'
+    <span class="k">THEN</span> valor <span class="k">END</span>), 2) <span class="k">AS</span> comercial,
+  round(sum(<span class="k">CASE</span> <span class="k">WHEN</span> mp = '2025-04'
+    <span class="k">AND</span> mn &gt; mp
+    <span class="k">THEN</span> valor <span class="k">END</span>), 2) <span class="k">AS</span> nota_depois,
+  round(sum(<span class="k">CASE</span> <span class="k">WHEN</span> mn = '2025-04'
+    <span class="k">AND</span> mp &lt; mn
+    <span class="k">THEN</span> valor <span class="k">END</span>), 2) <span class="k">AS</span> nota_de_antes
+<span class="k">FROM</span> base;
+
+<span class="k">SELECT</span> round(sum(valor), 2)
+<span class="k">FROM</span> devolucoes
+<span class="k">WHERE</span> substr(devolvida_em, 1, 7)
+  = '2025-04';</pre>
+
+<p>O comercial tem R$&nbsp;205.495,59. Saem R$&nbsp;7.975,15 de notas emitidas depois e entram R$&nbsp;15.784,30 de pedidos de antes. As devoluções somam R$&nbsp;3.959,98. O resultado é R$&nbsp;209.344,76, o número do financeiro.</p>
+<p>Repare que os R$&nbsp;15.784,30 são os mesmos que saíram da conta de março. A ponte de um mês começa onde a do anterior terminou, e isso serve de conferência.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Mapa e primeiro assunto.</strong> Um hospital tem sistemas separados de internação, farmácia, laboratório e faturamento. Escreva o nível alto, com até seis assuntos, escolha o primeiro a detalhar e liste as colunas dele, agrupadas pelo ritmo em que mudam.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Nível alto:</strong> paciente, internação, profissional, medicamento, exame e cobrança. As ligações passam quase todas por internação: ela tem um paciente, vários exames, vários medicamentos e uma ou mais cobranças.</p>
+<p><strong>Primeiro assunto: paciente.</strong> Os quatro sistemas falam dele, e cada um deve ter um código próprio. Sem resolver isso, nada mais se junta.</p>
+<div class="tw"><table>
+<tr><th>Ritmo</th><th>Colunas</th></tr>
+<tr><td><strong>Quase nunca</strong></td><td>Data de nascimento, documento</td></tr>
+<tr><td><strong>Às vezes</strong></td><td>Nome, endereço, telefone</td></tr>
+<tr><td><strong>Sempre</strong></td><td>Convênio, leito atual</td></tr>
+</table></div>
+<p>A última linha provoca uma boa discussão. O leito muda várias vezes na mesma internação, então ele é da internação, e não do paciente. Separar por ritmo ajuda a achar colunas que estão na entidade errada.</p>
+<p>Escolher "cobrança" primeiro também é defensável, se a dor for financeira. Nesse caso, o paciente precisa vir junto, ao menos com a chave.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantos caminhos existem hoje entre o sistema de vendas e um relatório de vendas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Achamos quatro. Dois passam por planilhas, e um deles depende do computador de uma pessoa que saiu de férias.</p></details></li>
+<li>Duas áreas da sua empresa publicam o mesmo número com valores diferentes? Você saberia montar a ponte?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Receita. O financeiro reconhece por mês de uso, e vendas, na assinatura. Falta a data de início do uso na tabela de contratos, então a ponte hoje é uma estimativa.</p></details></li>
+<li>Quem, no seu trabalho, tem autoridade para dizer o que uma palavra significa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Na prática, quem fez o primeiro relatório. Ninguém escolheu isso, e a pessoa nem sabe que decidiu.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>W. H. Inmon, <a href="https://www.oreilly.com/library/view/building-the-data/9780764599446/"><em>Building the Data Warehouse</em></a> (Wiley, 4ª edição, 2005). Capítulo 3, com os níveis do modelo e a discussão sobre normalizar e desnormalizar.</li>
+<li><span class="tp">Artigo</span>Margy Ross, <a href="https://decisionworks.com/2004/03/differences-of-opinion/"><em>Differences of Opinion</em></a> (2004). A comparação entre as duas escolas, escrita pelo lado de Kimball.</li>
+<li><span class="tp">Artigo</span>Thilini Ariyachandra e Hugh Watson, <a href="https://cacm.acm.org/?p=76"><em>Which Data Warehouse Architecture Is Best?</em></a> (Communications of the ACM, 2008). A pesquisa com 454 respondentes.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, com o modelo de Inmon ao lado dos outros.</li>
+<li><span class="tp">Curso</span>DeepLearning.AI, <a href="https://www.deeplearning.ai/specializations/data-engineering/lesson/k2l9hm/inmon-vs-kimball-data-modeling-approaches-for-data-warehouses"><em>Inmon vs Kimball</em></a>, aula do curso de Joe Reis.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025). O exemplo de camada integrada é deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

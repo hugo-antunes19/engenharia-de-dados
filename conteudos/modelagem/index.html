@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modelagem</title>
+<meta name="description" content="Dar forma ao dado para que ele responda às perguntas do negócio. Por que a mesma informação cabe em desenhos tão diferentes, o que cada um favorece e como escolher sem entrar em torcida.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é modelar</a></li>
+    <li><a href="#formas">Três formas</a></li>
+    <li><a href="#dois-usos">Gravar e analisar</a></li>
+    <li><a href="#modelos">Os modelos</a></li>
+    <li><a href="#escolher">Como escolher</a></li>
+    <li><a href="#erros">Erros comuns</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#ordem">Por onde começar</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · dar forma ao dado</div>
+<h1>Modelagem</h1>
+<p class="lead">Os mesmos pedidos, os mesmos clientes e os mesmos produtos cabem em cinco tabelas, em uma ou em trinta. Todas as versões guardam a verdade. O que muda é o que fica fácil: gravar sem erro, somar por cidade, lembrar do passado ou aceitar um sistema novo. Modelar é escolher o que vai ser fácil, sabendo o que vai ficar difícil. Esta página mostra as opções e o que perguntar antes de escolher. As aulas entram em cada uma.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é modelar</h2>
+<div class="def"><strong>Modelagem de dados</strong> é decidir quais coisas do negócio serão registradas, como elas se ligam e em que tabelas isso vai ficar.</div>
+
+<p>A decisão existe sempre. Quem copia uma planilha para o banco adotou o modelo da planilha. Quem cria uma tabela para cada relatório tem um modelo também, feito de muitas tabelas que não conversam.</p>
+<p>Um bom modelo faz duas coisas ao mesmo tempo. Ele descreve o negócio de um jeito que as pessoas reconhecem, e organiza o armazenamento de um jeito que o banco consegue usar. Quando uma das duas falta, aparece um sintoma:</p>
+<div class="tw"><table>
+<tr><th>O que falta</th><th>O que se vê</th></tr>
+<tr><td><strong>O negócio</strong></td><td>Colunas <code>tipo2</code> e <code>obs_nova</code>, e uma pessoa que sabe o que significam</td></tr>
+<tr><td><strong>O uso</strong></td><td>Desenho impecável, e uma consulta simples que exige nove junções</td></tr>
+</table></div>
+<p>O tema cresceu com a facilidade de guardar tudo. Durante alguns anos, parte do mercado achou que daria para despejar os dados e modelar depois. O livro de Joe Reis e Matt Housley descreve essa fase e a volta do interesse no assunto, quando as empresas perceberam que tinham muito dado e poucas respostas em que confiar.</p>
+<h2 id="formas">A mesma venda em três formas</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia usada nos exemplos deste site. Uma nota de março, com dois produtos, pode ser guardada assim:</p>
+
+<div class="etapa"><h3>Normalizada: cada fato uma vez</h3>
+<p>Uma linha em notas, duas em itens, que apontam para clientes e produtos. Mudar o nome do cliente altera uma linha. Somar vendas de congelados por cidade passa por cinco tabelas.</p></div>
+
+<div class="etapa"><h3>Estrela: números no centro</h3>
+<p>Duas linhas na tabela de vendas, com quantidade e valor. Em volta, uma tabela de clientes, uma de produtos e uma de datas. A soma por cidade e categoria passa por três ou quatro tabelas, sempre do mesmo jeito.</p></div>
+
+<div class="etapa"><h3>Tabela larga: tudo junto</h3>
+<p>Duas linhas que já trazem cliente, cidade, produto, categoria e mês. A soma lê uma tabela só. O nome do cliente se repete em cada item que ele comprou.</p></div>
+
+<p>As três chegam ao mesmo total, R$&nbsp;2.315.636,98 no ano. Isso é uma boa conferência quando se troca de desenho: se o total mudou, alguma linha se perdeu ou se multiplicou no caminho.</p>
+<p>Repare no movimento. Da primeira para a terceira, a leitura fica mais simples, e a repetição aumenta. Não existe a forma que ganha nas duas pontas, e por isso empresas usam mais de uma.</p>
+<h3>O que as três têm em comum</h3>
+<p>Por baixo, as mesmas perguntas foram respondidas: o que é um cliente, qual data vale, se a nota cancelada entra. Se duas equipes respondem diferente, trocar a forma das tabelas não aproxima os números. Por isso a conversa sobre o significado vem antes, e ela serve para qualquer um dos desenhos.</p>
+<h2 id="dois-usos">Gravar e analisar pedem formas opostas</h2>
+<p>A primeira separação é pelo uso, e vem de <a href="../ciclo-de-vida/oltp-e-olap/">OLTP e OLAP</a>.</p>
+
+<div class="duo">
+<div><b>O sistema que grava</b>Recebe pedidos o dia todo, um de cada vez, de muita gente. Precisa impedir contradição. A pergunta típica envolve uma linha. A forma natural é a normalizada.</div>
+<div><b>A base que analisa</b>Recebe cargas de programas e perguntas sobre milhares de linhas. Precisa ser fácil de ler e guardar o passado. As formas naturais são a estrela e a tabela larga.</div>
+</div>
+
+<p>Boa parte dos problemas nasce de usar uma no lugar da outra. Relatório em cima das tabelas do ERP fica lento e errado. Sistema de pedidos em cima de uma tabela larga se contradiz na primeira correção de endereço.</p>
+<p>A passagem de uma forma para a outra é trabalho, e tem nome: <a href="../transformacao/">Transformação</a>. O modelo é o ponto de chegada dela. Sem saber onde se quer chegar, a transformação vira uma sequência de consertos.</p>
+<h2 id="modelos">Os modelos para análise</h2>
+<p>Quatro desenhos aparecem em quase toda conversa sobre warehouse. Cada um responde a uma preocupação diferente:</p>
+<div class="tw"><table>
+<tr><th>Modelo</th><th>O que favorece</th><th>O que cobra</th></tr>
+<tr><td><strong>Estrela</strong></td><td>Consulta clara, por processo</td><td>Desenhar bem cada processo</td></tr>
+<tr><td><strong>Inmon</strong></td><td>Uma definição para a empresa toda</td><td>Tempo até a primeira entrega</td></tr>
+<tr><td><strong>Data Vault</strong></td><td>História completa e origens novas</td><td>Muitas tabelas e uma camada na frente</td></tr>
+<tr><td><strong>One Big Table</strong></td><td>Uso imediato, sem junções</td><td>Risco de somar errado</td></tr>
+</table></div>
+<p>A <a href="estrela/">estrela</a> é o ponto de partida mais comum. Ela separa medidas de contexto, e as ferramentas de painel esperam esse formato. É também a base do tema seguinte, <a href="../modelagem-dimensional/">Modelagem dimensional</a>, que entra nos detalhes.</p>
+<p>O <a href="inmon/">modelo de Inmon</a> põe antes dela uma camada central, com os fatos de toda a empresa. Rende quando vários sistemas falam das mesmas coisas de jeitos diferentes.</p>
+<p>O <a href="data-vault/">Data Vault</a> leva a preocupação com história e mudança ao limite. Serve a empresas com dezenas de origens e auditoria, e é pesado para as outras.</p>
+<p>A <a href="one-big-table/">One Big Table</a> fica na ponta oposta. É a mais fácil de usar e a mais fácil de estragar.</p>
+<h3>Eles se combinam</h3>
+<p>Os livros apresentam os modelos como escolas, com autores que discordam em público. Na prática, eles ocupam lugares diferentes do mesmo caminho:</p>
+<figure class="fig" aria-label="Os modelos em sequência, da origem ao painel">
+<div class="fluxo em-pe"><div class="caixa"><b>Origem</b>normalizada, feita para gravar</div><div class="caixa" data-passo="copia"><b>Camada integrada</b>ideias de Inmon ou Data Vault</div><div class="caixa verde" data-passo="organiza"><b>Estrelas</b>uma por processo</div><div class="caixa" data-passo="achata"><b>Tabelas largas</b>uma por uso</div></div>
+<figcaption>Poucas empresas precisam das quatro etapas. A de estrelas é a que mais se repete.</figcaption>
+</figure>
+
+<p>Quanto mais etapas, mais trabalho para levar um campo novo até o painel. Cada etapa precisa pagar o próprio custo com um problema que ela resolve.</p>
+<h2 id="escolher">O que perguntar antes de escolher</h2>
+<p>Discussões sobre modelo costumam começar pelo nome do modelo. É mais produtivo começar por quatro perguntas:</p>
+
+<div class="etapa"><h3>Quem vai consultar?</h3>
+<p>Se é gente que usa painel e planilha, o que chega até ela precisa ser estrela ou tabela larga. O que existe por trás pode ter outra forma.</p></div>
+
+<div class="etapa"><h3>Quantas origens falam da mesma coisa?</h3>
+<p>Com uma ou duas, a limpeza cabe na carga da estrela. Com dez, vale uma camada integrada.</p></div>
+
+<div class="etapa"><h3>O passado precisa ser mostrado como era?</h3>
+<p>Se um auditor pode pedir, guarde versões de tudo. Se é uma curiosidade anual, a cópia bruta datada resolve.</p></div>
+
+<div class="etapa"><h3>Quem vai manter?</h3>
+<p>Uma pessoa sozinha cuida bem de vinte tabelas. Um desenho que pede cem vai ficar pela metade.</p></div>
+
+<p>Repare que nenhuma das perguntas fala de tecnologia. O banco influencia o nível físico: como particionar, se vale achatar mais. A escolha do modelo depende do negócio e da equipe.</p>
+<p>Quando as respostas não decidem, comece pela estrela de um processo, com a cópia bruta guardada <em>(opinião deste site)</em>. É o caminho em que um erro de desenho custa menos: o detalhe está preservado, e a tabela pode ser refeita.</p>
+<h3>Mudar de modelo depois</h3>
+<p>A escolha assusta porque parece definitiva. Ela é menos definitiva quando duas coisas estão guardadas: os dados como chegaram e o código que os transforma. Com as duas, trocar de desenho é escrever outra transformação, rodar as duas lado a lado e comparar os totais.</p>
+<p>O que não se recupera é o que nunca foi guardado. Se a origem apaga o histórico toda noite, um ano sem cópia é um ano perdido, seja qual for o modelo.</p>
+<h2 id="erros">Erros que se repetem</h2>
+<p><strong>Modelar o relatório.</strong> A tabela nasce com as colunas do painel pedido. O segundo painel precisa de outra, quase igual. Modele o que acontece na empresa, e o relatório sai dele.</p>
+<p><strong>Esconder o grão.</strong> Ninguém escreveu o que uma linha representa, e cada pessoa supõe uma coisa. Uma frase no topo do arquivo SQL evita a maior parte das somas erradas.</p>
+<p><strong>Copiar o modelo do sistema.</strong> Um ERP costuma ter centenas de tabelas, por motivos do ERP. Levar a mesma estrutura para a análise leva junto a complexidade.</p>
+<p><strong>Achar que JSON dispensa modelo.</strong> Guardar tudo em uma coluna flexível adia a decisão para cada consulta, que vai adivinhar os nomes dos campos por conta própria.</p>
+<p><strong>Procurar o desenho definitivo.</strong> O negócio muda, e o modelo muda com ele. Vale mais ter um desenho fácil de refazer, com a cópia bruta e o SQL guardados, do que um que tenta prever tudo.</p>
+<p>Os cinco têm uma origem parecida: a tabela foi criada antes da conversa. A aula <a href="niveis/">Conceitual, lógico e físico</a> mostra como fazer essa conversa em uma hora.</p>
+<h2 id="aurora">O modelo da Aurora</h2>
+<p>As aulas deste tema tomam decisões sobre a Aurora, que tem seis origens e uma pessoa de dados. Juntas, elas formam este desenho:</p>
+<div class="tw"><table>
+<tr><th>Etapa</th><th>O que tem</th><th>Por quê</th></tr>
+<tr><td><strong>Cópia bruta</strong></td><td>Cada origem, toda noite, com a data</td><td>O passado some no ERP</td></tr>
+<tr><td><strong>Centro mínimo</strong></td><td>Cinco tabelas limpas</td><td>Cliente é um CNPJ, decidido uma vez</td></tr>
+<tr><td><strong>Duas estrelas</strong></td><td>Vendas por item, devoluções por nota</td><td>Grãos diferentes</td></tr>
+<tr><td><strong>Uma tabela larga</strong></td><td>Vendas por item, para Renato</td><td>Ele trabalha em planilha</td></tr>
+</table></div>
+<p>O ponto de partida foi <a href="../../aurora/#faturamento">a disputa sobre o faturamento</a>. O desenho não elimina a diferença entre o número do comercial e o do financeiro. Ele guarda as datas de pedido, nota e devolução, e assim a diferença de R$&nbsp;14.698,72 em março pode ser explicada em três parcelas.</p>
+<p>O que ficou de fora também foi decidido. Não há Data Vault, porque são poucas origens. Não há modelo da empresa inteira, porque ninguém esperaria por ele. O frete e a temperatura dos caminhões entram depois, cada um com a sua estrela, usando a tabela de clientes que já vai existir.</p>
+<p>O custo são duas camadas a mais do que a cópia direta para o painel. Em troca, quando a definição de cliente mudar, a mudança acontece em um arquivo.</p>
+<h2 id="ordem">A ordem das aulas</h2>
+<p><strong>1.</strong> <a href="niveis/">Conceitual, lógico e físico</a> · o que decidir em cada momento, e com quem.</p>
+<p><strong>2.</strong> <a href="normalizacao/">Normalização</a> · guardar cada fato uma vez, e quando repetir de propósito.</p>
+<p><strong>3.</strong> <a href="estrela/">Modelo estrela</a> · fatos, dimensões e as quatro decisões do desenho.</p>
+<p><strong>4.</strong> <a href="inmon/">Inmon</a> · o centro integrado e os recortes por área.</p>
+<p><strong>5.</strong> <a href="data-vault/">Data Vault</a> · história completa e origens novas.</p>
+<p><strong>6.</strong> <a href="one-big-table/">One Big Table</a> · a tabela larga, o que ela facilita e onde engana.</p>
+<p>Com pouco tempo, leia a segunda e a terceira. Elas trazem os dois raciocínios que os outros modelos recombinam. Quem já trabalha com painéis pode ir da terceira direto para a sexta.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Modelar é escolher o que fica fácil. Toda tabela já contém essa escolha.</li>
+<li>Quem grava pede dados sem repetição. Quem analisa pede leitura simples e história.</li>
+<li>Estrela, Inmon, Data Vault e tabela larga respondem a preocupações diferentes, e podem aparecer em sequência.</li>
+<li>Pergunte quem consulta, quantas origens existem, se o passado precisa ser provado e quem vai manter.</li>
+<li>Na dúvida, uma estrela para um processo, com a cópia bruta guardada.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma equipe discute há três semanas se adota Kimball ou Data Vault. Ninguém listou os sistemas de origem. O que falta?</legend>
+<label><input type="radio" name="e1"><span>Um teste de velocidade dos dois</span><small>Mede o banco, e a escolha depende de origens, auditoria e equipe.</small></label>
+<label><input type="radio" name="e1"><span>A opinião de um consultor</span><small>Ele teria de fazer as mesmas perguntas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Saber quantas origens existem, quem vai consultar e quem vai manter</span><small>Essas respostas eliminam uma das opções na maioria dos casos.</small></label>
+<label><input type="radio" name="e1"><span>Escolher o mais moderno</span><small>Os dois têm décadas. A idade não diz qual resolve o problema.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você trocou o desenho das tabelas de vendas. Qual conferência deve vir primeiro?</legend>
+<label><input type="radio" name="e2"><span>Medir se as consultas ficaram mais rápidas</span><small>Uma consulta rápida com o total errado não ajuda.</small></label>
+<label><input type="radio" name="e2"><span>Conferir se há chaves estrangeiras</span><small>Muitos bancos analíticos nem as conferem.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Comparar o total e a quantidade de linhas com os da origem</span><small>Se o total mudou, uma junção perdeu ou multiplicou linhas. Nenhum detalhe vale antes disso.</small></label>
+<label><input type="radio" name="e2"><span>Pedir que alguém olhe o painel</span><small>Uma diferença de 2% não salta aos olhos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que o modelo do ERP raramente serve para análise?</legend>
+<label><input type="radio" name="e3"><span>Porque ERPs usam bancos antigos</span><small>Um ERP novo teria o mesmo desenho, pelo mesmo motivo.</small></label>
+<label><input type="radio" name="e3"><span>Porque ele está mal feito</span><small>Para gravar pedidos sem contradição, ele costuma estar certo.</small></label>
+<label><input type="radio" name="e3"><span>Porque não tem dados suficientes</span><small>Tem quase todos. Falta a história.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque foi desenhado para gravar uma operação por vez, e não para somar milhares</span><small>A leitura exige muitas junções, e o passado é sobrescrito.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Três desenhos para uma padaria.</strong> Uma padaria registra vendas no caixa, com itens, forma de pagamento e quem atendeu. A dona quer saber o que vende por hora e por dia da semana. Descreva as tabelas nas três formas, normalizada, estrela e larga, e recomende uma. Diga o que faria você mudar de ideia.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Normalizada:</strong> <code>venda</code> (hora, atendente, pagamento), <code>item</code> (venda, produto, quantidade, preço), <code>produto</code>, <code>atendente</code>. É como o sistema de caixa deve guardar.</p>
+<p><strong>Estrela:</strong> <code>fato_itens</code>, com um item vendido por linha, e dimensões de produto, data, hora do dia e atendente. A hora merece uma dimensão pequena, com faixas como "manhã cedo" e "almoço", que são as palavras da dona.</p>
+<p><strong>Larga:</strong> a mesma tabela de itens, com o nome do produto, o dia da semana e a faixa de horário já escritos.</p>
+<p><strong>Recomendação:</strong> a larga, feita a partir do caixa toda noite. Há uma origem, um processo e uma pessoa consultando. A estrela seria mais correta e daria mais trabalho sem ganho visível.</p>
+<p><strong>O que mudaria a escolha:</strong> uma segunda loja com outro sistema de caixa, ou a vontade de cruzar vendas com compras de farinha. Aí existem dois processos que precisam da mesma lista de produtos, e a estrela passa a valer.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual tabela do seu trabalho mais gente consulta? Alguém escreveu o que uma linha dela representa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A de atendimentos. Metade da equipe acha que é uma linha por chamado, e é uma por resposta. Descobrimos nesta semana, por causa desta pergunta.</p></details></li>
+<li>O modelo que você usa hoje foi escolhido ou herdado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Herdado de um relatório de 2019. A tabela tem o nome do relatório, que não existe mais.</p></details></li>
+<li>Que mudança no negócio quebraria o seu modelo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Vender para outro país. O valor não tem moeda, e a soma misturaria tudo sem dar erro.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, que percorre os mesmos modelos.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). A referência da estrela.</li>
+<li><span class="tp">Livro</span>W. H. Inmon, <a href="https://www.oreilly.com/library/view/building-the-data/9780764599446/"><em>Building the Data Warehouse</em></a> (Wiley, 4ª edição, 2005). A referência do centro integrado.</li>
+<li><span class="tp">Livro</span>James Serra, <a href="https://www.oreilly.com/library/view/deciphering-data-architectures/9781098150754/ch08.html"><em>Deciphering Data Architectures</em></a> (O'Reilly, 2024). Capítulo 8, com as abordagens de modelagem comparadas.</li>
+<li><span class="tp">Site</span>Joe Reis, <a href="https://practicaldatamodeling.substack.com/"><em>Practical Data Modeling</em></a>. Textos sobre o assunto, parte deles paga.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025). A comparação e a ordem de escolha são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

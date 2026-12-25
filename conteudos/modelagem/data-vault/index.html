@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data Vault</title>
+<meta name="description" content="Um modelo em que nada é alterado, só acrescentado. Hubs, links e satélites, como entra uma origem nova, por que se usa hash como chave e em que tamanho de empresa isso compensa.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#problema">O que quebra</a></li>
+    <li><a href="#pecas">As três peças</a></li>
+    <li><a href="#acrescentar">Só acrescentar</a></li>
+    <li><a href="#origem">Uma origem nova</a></li>
+    <li><a href="#hash">A chave em hash</a></li>
+    <li><a href="#preco">O que se paga</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem · história e origens novas</div>
+<h1>Data Vault</h1>
+<p class="lead">Um banco compra outro. De um dia para o outro, chegam doze sistemas novos, com clientes que talvez já existam, e um auditor que quer saber o que o relatório de março dizia em março. Um warehouse comum exigiria mexer em quase todas as tabelas. O Data Vault foi desenhado para esse dia. Ele separa o que identifica, o que liga e o que descreve, e nunca altera uma linha. O preço é uma quantidade de tabelas que assusta, e a pergunta honesta é se você tem o problema que ele resolve.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="problema">O que quebra quando a origem muda</h2>
+<p>Imagine a tabela <code>cliente</code> de um warehouse, alimentada por um sistema. Ela tem código, nome, cidade e representante. Chega um segundo sistema, com telefone e segmento, e com outra grafia do nome.</p>
+<p>As opções são todas ruins. Acrescentar colunas à tabela e reescrever a carga. Escolher qual nome vale e jogar o outro fora. Ou criar uma segunda tabela de clientes e empurrar o problema para quem consulta.</p>
+<p>A mudança se espalha. A carga que funcionava precisa ser testada outra vez, e tudo o que lê a tabela também. Com vinte origens, qualquer alteração vira um projeto.</p>
+<p>A causa é que uma linha só faz três trabalhos. Ela diz que o cliente <strong>existe</strong>, diz com quem ele se <strong>liga</strong> e diz como ele <strong>é</strong>. Os três mudam em ritmos diferentes e por motivos diferentes.</p>
+<div class="def"><strong>Data Vault</strong> (cofre de dados) é um modelo que separa chaves, ligações e descrições em tabelas próprias, e que só acrescenta linhas, com a data de chegada e a origem em cada uma.</div>
+
+<p>O método foi criado por Dan Linstedt. A versão atual, chamada 2.0, está no livro que ele escreveu com Michael Olschimke, de 2015.</p>
+<h2 id="pecas">Hub, link e satélite</h2>
+<p>São três tipos de tabela, e cada um faz um dos trabalhos:</p>
+
+<div class="cols">
+<div><b>Hub</b>Diz que algo existe. Guarda só a <strong>chave de negócio</strong>, como o CNPJ ou o número da nota, com a data em que ela apareceu pela primeira vez e de onde veio. Uma linha por chave, para sempre.</div>
+<div><b>Link</b>Diz que duas ou mais coisas se relacionam. "Este cliente recebeu esta nota." Guarda as chaves dos hubs que liga e nada mais.</div>
+<div><b>Satélite</b>Diz como a coisa era. Guarda os atributos, com a data. Pertence a um hub ou a um link, e ganha uma linha nova a cada mudança.</div>
+</div>
+
+<figure class="fig" aria-label="Dois hubs ligados por um link, cada hub com os seus satélites">
+<div class="fluxo"><div class="caixa"><b>sat_cliente_erp</b>nome, cidade</div><div class="caixa verde"><b>hub_cliente</b>CNPJ</div><div class="caixa ambar"><b>link_compra</b>cliente e nota</div><div class="caixa verde"><b>hub_nota</b>número da nota</div><div class="caixa"><b>sat_nota</b>data, valor</div></div>
+<figcaption>O esqueleto de hubs e links muda pouco. A história mora nos satélites, nas pontas.</figcaption>
+</figure>
+
+<p>Toda linha leva duas colunas de controle: a <strong>data de carga</strong> e a <strong>origem do registro</strong>. Com elas, qualquer valor pode ser explicado: chegou no dia tal, do sistema tal.</p>
+<p>A chave de negócio precisa ser a que as pessoas usam. O número interno que um sistema gera muda quando o sistema é trocado, e não liga nada a ninguém. Se a escolha for ruim, o esqueleto inteiro nasce torto.</p>
+<h2 id="acrescentar">Só acrescentar</h2>
+<p>A regra mais característica é que nada é alterado nem apagado. Quando o cliente muda de representante, a linha antiga do satélite fica como está, e entra outra:</p>
+<figure class="fig quadros" aria-label="Um cliente muda de representante no satélite">
+<div class="palco">
+<div><p class="raia">1. Primeira carga</p>
+<div class="fluxo"><div class="caixa verde"><b>hub_cliente</b>CNPJ final 58</div><div class="caixa"><b>sat_cliente_erp</b>14/08: representante Jonas</div></div>
+
+<p>O hub ganha uma linha, e o satélite, outra. As duas trazem a data e a origem.</p></div>
+<div><p class="raia">2. Carga sem mudança</p>
+<div class="fluxo"><div class="caixa verde"><b>hub_cliente</b>igual</div><div class="caixa"><b>sat_cliente_erp</b>igual</div></div>
+
+<p>A carga compara o que chegou com a última versão guardada. Nada mudou, então nada entra. Rodar duas vezes dá no mesmo.</p></div>
+<div><p class="raia">3. O representante muda</p>
+<div class="fluxo"><div class="caixa verde"><b>hub_cliente</b>igual</div><div class="caixa ambar"><b>sat_cliente_erp</b>16/08: representante Ivone</div></div>
+
+<p>O satélite passa a ter duas linhas para esse cliente. A de Jonas continua lá, intacta.</p></div>
+<div><p class="raia">4. A pergunta sobre o passado</p>
+<div class="fluxo"><div class="caixa"><b>Pergunta</b>quem atendia em 15/08?</div><div class="caixa verde"><b>sat_cliente_erp</b>última linha até essa data: Jonas</div></div>
+
+<p>A resposta é a última versão que tinha chegado até aquele dia.</p></div>
+</div>
+<figcaption>Nenhum passo usa UPDATE ou DELETE.</figcaption>
+</figure>
+
+<p>A segunda etapa mostra uma vantagem prática. A carga é <a href="../../orquestracao/#idempotencia">idempotente</a>: se cair no meio, basta rodar de novo.</p>
+<p>Repare no que a data significa. Ela diz quando o dado <strong>chegou ao warehouse</strong>. Se o cliente mudou de cidade na segunda e o sistema avisou na quinta, o satélite diz quinta. Para saber desde quando o fato vale no mundo, é preciso guardar também a data informada pela origem.</p>
+<h2 id="origem">Uma origem nova não mexe no que existe</h2>
+<p>É aqui que o modelo se paga. Vamos medir com a <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. O ERP da região Serra tem 114 CNPJs. O CRM, onde o comercial anota contatos, tem outra lista:</p>
+<div class="tw"><table>
+<tr><th>Passo</th><th>Linhas novas no hub</th><th>Total</th></tr>
+<tr><td><strong>Carregar o ERP</strong></td><td>114</td><td>114</td></tr>
+<tr><td><strong>Carregar o CRM</strong></td><td>10</td><td>124</td></tr>
+</table></div>
+<p>O CRM traz 109 CNPJs preenchidos. Desses, 99 já estavam no hub, e 10 são de quem nunca comprou. Os atributos do CRM vão para um satélite novo, <code>sat_cliente_crm</code>. As tabelas do ERP não foram tocadas, nem os programas que as carregam.</p>
+<p>Os dois sistemas discordam sobre o nome de muitos clientes, e o modelo guarda as duas versões, uma em cada satélite. Ninguém precisou escolher na hora da carga. A escolha fica para depois, numa camada que pode mudar de ideia sem perder nada.</p>
+<p>O modelo também mostra o limite dele. Outras 12&nbsp;linhas do CRM não têm CNPJ. Sem chave de negócio, elas não entram no hub, e nenhum desenho de tabela resolve isso. É um problema de <a href="../../governanca/#dados-mestres">cadastro</a>, e alguém precisa ligar para o cliente.</p>
+<p>Outro limite: seis CNPJs do ERP têm dois cadastros. O satélite do ERP recebe duas descrições no mesmo dia para a mesma chave. É preciso levar o código do cadastro para a chave do satélite, ou as versões vão se atropelar. O método prevê esse caso, e quem está começando costuma descobri-lo em produção.</p>
+<h2 id="hash">Por que a chave é um hash</h2>
+<p>Os hubs poderiam numerar os clientes: 1, 2, 3. O problema é a ordem. A carga do link precisaria esperar a do hub terminar, para então perguntar qual número cada cliente recebeu.</p>
+<p>A versão 2.0 troca o número por um <strong>hash</strong>: um código de tamanho fixo, calculado a partir da chave de negócio. O mesmo CNPJ dá sempre o mesmo código, em qualquer máquina.</p>
+<pre class="trace">import hashlib
+
+def chave(*partes):
+    limpas = [p.strip().upper()
+              for p in partes]
+    t = "|".join(limpas)
+    return hashlib.md5(
+        t.encode()).hexdigest()
+
+print(chave("88298631000181"))
+print(chave("88.298.631/0001-81"))</pre>
+
+<p>O programa imprime dois códigos diferentes, <code>1f892744...</code> e outro. Para uma pessoa, os dois CNPJs são o mesmo. Para o hash, basta um ponto. A limpeza da chave precisa vir antes e ser igual em todas as cargas.</p>
+<p>Com o hash, hub, link e satélite podem ser carregados ao mesmo tempo, porque cada um calcula a chave sozinho. É uma vantagem real quando há centenas de tabelas. Com dez, ninguém nota.</p>
+<p>O hash também ajuda a achar mudanças. Junta-se todos os atributos da linha, calcula-se um código só e compara-se com o da última versão. Se for igual, nada mudou. Essa coluna costuma se chamar <em>hash diff</em>.</p>
+<p>O custo é espaço e leitura. Um hash em texto ocupa 32 letras onde um número ocuparia 8 bytes, e aparece em todas as tabelas. E dois valores diferentes podem, em teoria, gerar o mesmo código. Com MD5, isso é improvável em chaves comuns, e quem não quer discutir o assunto usa uma função com código mais longo.</p>
+<h3>A escolha da chave decide o resto</h3>
+<p>Tudo no cofre se apoia na chave de negócio, e trocá-la depois obriga a refazer hubs, links e satélites. Três perguntas evitam a maior parte dos arrependimentos:</p>
+<ul>
+<li><strong>Ela existe em mais de um sistema?</strong> O CNPJ existe no ERP e no CRM. O código do cadastro existe só no ERP, e não liga nada.</li>
+<li><strong>Ela pode ser reaproveitada?</strong> Alguns sistemas dão a um cliente novo o código de um que foi apagado. O hub juntaria a história dos dois.</li>
+<li><strong>Ela é única no lugar inteiro?</strong> O número da nota pode se repetir entre filiais. Nesse caso, a chave é o número com a filial.</li>
+</ul>
+<p>Quando nenhuma coluna passa nas três, a solução costuma ser compor: duas colunas juntas, sempre na mesma ordem e com um separador entre elas. O separador evita que <code>12</code> com <code>3</code> e <code>1</code> com <code>23</code> virem o mesmo texto.</p>
+<h2 id="preco">O que se paga</h2>
+<p>O cofre guarda bem e responde mal. Compare o caminho da pergunta "vendas por cidade e categoria":</p>
+<div class="tw"><table>
+<tr><th>Desenho</th><th>Tabelas na consulta</th></tr>
+<tr><td><strong>Estrela</strong></td><td>3: fato, cliente, produto</td></tr>
+<tr><td><strong>Data Vault</strong></td><td>6 ou mais: dois links e quatro satélites</td></tr>
+</table></div>
+<p>E em cada satélite é preciso achar a versão certa para a data. Ninguém entrega isso a um analista. O método assume essa parte e prevê uma camada na frente: do cofre saem <a href="../estrela/">estrelas</a> ou <a href="../one-big-table/">tabelas largas</a>, e o painel lê delas.</p>
+<p>Entre as duas pontas há mais uma divisão. O <strong>cofre bruto</strong> guarda o que chegou, sem regra nenhuma. O <strong>cofre de negócio</strong> guarda o que foi calculado, como "cliente ativo". Se a regra mudar, refaz-se o segundo a partir do primeiro.</p>
+<p>A quantidade de tabelas é a outra parte da conta. Um warehouse com 20 entidades passa fácil de 100 tabelas. A saída usual é gerar tudo por programa, já que as cargas são todas iguais: existem pacotes para isso, como o AutomateDV, no dbt. Escrever à mão é pedir erro de cópia.</p>
+<p>O espaço também cresce, embora menos do que parece. Como o satélite só recebe o que mudou, um cadastro estável ocupa uma linha por cliente, por anos. O que infla é o atributo que muda todo dia, como um saldo. A saída é separar os satélites pelo ritmo de mudança, para que o saldo não carregue o nome e o endereço em cada versão.</p>
+
+<div class="sinais">
+<div class="bom"><b>O cofre se paga quando</b><ul>
+<li>Há dezenas de origens, e outras vão chegar</li>
+<li>A lei ou a auditoria exige mostrar o que se sabia em cada data</li>
+<li>Várias equipes carregam dados ao mesmo tempo</li>
+<li>As cargas são geradas por ferramenta</li>
+</ul></div>
+<div class="ruim"><b>Ele atrapalha quando</b><ul>
+<li>Há poucas origens, e elas mudam pouco</li>
+<li>Uma ou duas pessoas cuidam de tudo</li>
+<li>O projeto é curto ou experimental</li>
+<li>Espera-se consultar o cofre direto</li>
+</ul></div>
+</div>
+
+<p>Um texto publicado no blog da dbt vai na mesma linha: descarta o método para sistemas simples e estáveis e para a camada de relatório. Outro autor da empresa sugere um corte em números, com mais de 50 origens, mais de 25 pessoas desenvolvendo ou mais de cinco anos de dados com sistemas trocados. São regras de experiência, sem estudo por trás. A ordem de grandeza ajuda.</p>
+<h2 id="aurora">Na Aurora: a ideia sem o cofre</h2>
+<p>A Aurora tem um dos sintomas em grau máximo: <a href="../../../aurora/#sem-historico">o passado some toda noite</a>. A tabela de relatórios é apagada e refeita, e ninguém consegue mostrar o que março dizia em abril. É tentador concluir que falta um Data Vault.</p>
+<p>Pela lista de sinais, falta pouca coisa do lado que paga e sobra do lado que atrapalha: seis origens, uma pessoa, nenhuma auditoria externa. O cofre completo para clientes, produtos, pedidos, notas e devoluções teria mais de quinze tabelas antes do primeiro número.</p>
+<p>O que vale aproveitar são três hábitos do método:</p>
+<ol>
+<li><strong>Só acrescentar na entrada.</strong> As cópias brutas de cada noite ficam guardadas com a data no nome e nunca são alteradas. É a decisão da aula de <a href="../../padroes-de-arquitetura/data-lake/">Data lake</a>.</li>
+<li><strong>Data de carga e origem em toda linha</strong> da camada integrada. Quando Otávio perguntar de onde veio um valor, há resposta.</li>
+<li><strong>Uma tabela de versões</strong> para o que muda e importa: o representante do cliente. Ela funciona como um satélite, com uma linha por mudança.</li>
+</ol>
+<p>A decisão custa um limite conhecido. Para saber a cidade de um cliente em uma data passada, será preciso abrir a cópia daquela noite, um trabalho de minutos, e não uma consulta pronta. Como a pergunta aparece poucas vezes por ano, está bom assim. O que faria a Aurora reabrir o assunto é a compra de outra distribuidora, com o ERP dela.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O Data Vault separa o que identifica (hub), o que liga (link) e o que descreve (satélite).</li>
+<li>Nada é alterado. Cada mudança vira uma linha nova no satélite, com data de carga e origem.</li>
+<li>Uma origem nova acrescenta satélites e links, sem mexer nas tabelas que já existem.</li>
+<li>O hash da chave de negócio permite carregar tudo em paralelo, desde que a chave seja limpa antes.</li>
+<li>As consultas ficam longas, então o cofre precisa de estrelas ou tabelas largas na frente.</li>
+<li>Com poucas origens e equipe pequena, valem os hábitos do método, sem o método inteiro.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma escola guarda alunos em Data Vault. Um aluno muda de telefone. O que acontece nas tabelas?</legend>
+<label><input type="radio" name="e1"><span>O hub do aluno é atualizado com o telefone novo</span><small>O hub guarda só a chave. Telefone é descrição.</small></label>
+<label><input type="radio" name="e1"><span>A linha do satélite é corrigida</span><small>Corrigir apagaria a versão anterior, e o método não altera linhas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O satélite recebe uma linha nova, com a data de carga</span><small>A versão antiga continua lá, e a mais recente é a de maior data.</small></label>
+<label><input type="radio" name="e1"><span>Cria-se um link entre o aluno e o telefone</span><small>O telefone não é uma entidade com vida própria. É um atributo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Por que a versão 2.0 usa um hash no lugar de um número sequencial?</legend>
+<label><input type="radio" name="e2"><span>Porque o hash ocupa menos espaço</span><small>Ocupa mais. Um MD5 em texto tem 32 letras.</small></label>
+<label><input type="radio" name="e2"><span>Porque o hash esconde o CNPJ por segurança</span><small>CNPJs podem ser testados um a um até achar o código. Não é uma proteção.</small></label>
+<label><input type="radio" name="e2"><span>Porque o banco ordena melhor</span><small>Os códigos são espalhados, o que costuma atrapalhar a ordenação.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Porque cada carga calcula a chave sozinha, sem esperar a do hub</span><small>Hubs, links e satélites podem ser carregados ao mesmo tempo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A mesma empresa aparece como <code>12.345.678/0001-90</code> num sistema e <code>12345678000190</code> em outro. O que acontece se ninguém tratar isso?</legend>
+<label><input type="radio" name="e3"><span>O hash corrige a diferença</span><small>Ele amplia: uma letra diferente produz outro código.</small></label>
+<label><input type="radio" name="e3"><span>A segunda carga falha com erro de chave repetida</span><small>As chaves são diferentes para o banco. Nada falha, e isso é o pior.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O hub ganha duas linhas para a mesma empresa, e os satélites ficam separados</span><small>O hash compara letras. A integração, que era o objetivo, não acontece.</small></label>
+<label><input type="radio" name="e3"><span>O link junta as duas automaticamente</span><small>O link só liga o que a carga mandar ligar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um analista reclama que precisa de nove junções para fazer um relatório simples no cofre. Qual é a resposta do método?</legend>
+<label><input type="radio" name="e4"><span>Ele precisa de treinamento em SQL</span><small>Mesmo com treinamento, a consulta continua longa e arriscada.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O cofre não é para consulta direta: falta a camada de estrelas ou tabelas largas</span><small>O método separa o lugar de guardar do lugar de responder.</small></label>
+<label><input type="radio" name="e4"><span>Os satélites devem ser unidos ao hub</span><small>Isso desfaz a separação que permite acrescentar origens.</small></label>
+<label><input type="radio" name="e4"><span>O banco precisa de mais máquinas</span><small>Deixaria mais rápido, e a consulta continuaria difícil de escrever.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um satélite em trinta linhas.</strong> Em Python, com SQLite, crie um hub e um satélite de clientes. Escreva uma função de carga que receba uma data e uma lista de clientes, e só acrescente o que for novo. Carregue o dia 14, repita o dia 14, e carregue o dia 16 com o representante de um deles trocado. Depois, pergunte quem atendia no dia 15.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import hashlib
+import sqlite3
+
+b = sqlite3.connect(":memory:")
+b.executescript("""
+CREATE TABLE hub (
+  hk TEXT PRIMARY KEY, cnpj TEXT,
+  carga TEXT, origem TEXT);
+CREATE TABLE sat (
+  hk TEXT, carga TEXT,
+  origem TEXT, repres TEXT,
+  PRIMARY KEY (hk, carga));
+""")
+
+def carrega(dia, linhas):
+    for cnpj, rep in linhas:
+        hk = hashlib.md5(
+            cnpj.encode()).hexdigest()
+        b.execute(
+            "INSERT OR IGNORE INTO hub"
+            " VALUES (?, ?, ?, 'erp')",
+            (hk, cnpj, dia))
+        ult = b.execute(
+            "SELECT repres FROM sat"
+            " WHERE hk = ?"
+            " ORDER BY carga DESC",
+            (hk,)).fetchone()
+        if ult != (rep,):
+            b.execute(
+              "INSERT INTO sat"
+              " VALUES (?,?,'erp',?)",
+              (hk, dia, rep))
+    print(dia, [b.execute(
+        f"SELECT count(*) FROM {t}"
+        ).fetchone()[0]
+        for t in ("hub", "sat")])
+
+antes = [("111", "Jonas"),
+         ("222", "Lúcia")]
+depois = [("111", "Ivone"),
+          ("222", "Lúcia")]
+carrega("2025-08-14", antes)
+carrega("2025-08-14", antes)
+carrega("2025-08-16", depois)
+
+print(b.execute("""
+SELECT s.repres FROM sat s
+JOIN hub h USING (hk)
+WHERE h.cnpj = '111'
+  AND s.carga &lt;= '2025-08-15'
+ORDER BY s.carga DESC LIMIT 1
+""").fetchone()[0])</pre>
+
+<p>As contagens são 2 e 2 no dia 14, 2 e 2 na repetição e 2 e 3 no dia 16. A última linha imprime <code>Jonas</code>.</p>
+<p>A repetição não mudou nada, e nenhuma instrução alterou uma linha existente. Um caso ainda falha: se um cliente for apagado no ERP, a carga não percebe. O método completo trata disso com um registro de quando cada chave foi vista pela última vez.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Classifique e desenhe.</strong> Uma empresa aérea tem passageiros, voos, aeronaves e reservas. Diga o que é hub, link e satélite. Depois, a empresa compra outra, com um programa de pontos. O que muda no desenho?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Hubs:</strong> passageiro (documento), voo (número e data), aeronave (matrícula) e reserva (código localizador).</p>
+<p><strong>Links:</strong> reserva com passageiro e voo; voo com aeronave.</p>
+<p><strong>Satélites:</strong> dados do passageiro, horários do voo, situação da reserva, configuração da aeronave.</p>
+<p>A troca de aeronave na última hora é um bom teste. O link entre voo e aeronave ganha uma segunda linha, e é preciso um satélite nele para dizer qual das duas está valendo.</p>
+<p><strong>Com a compra,</strong> entra um hub de conta de pontos, um link entre conta e passageiro, um satélite com o saldo e outro satélite de passageiro, com os dados do sistema comprado. Nenhuma tabela antiga muda. O trabalho difícil fica fora do desenho: descobrir se o documento foi digitado do mesmo jeito nos dois lados.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas origens de dados novas chegaram ao seu trabalho no último ano? Quantas tabelas antigas mudaram por causa delas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Duas, e mexemos em sete tabelas. Se fossem dez por ano, o custo já justificaria outro desenho.</p></details></li>
+<li>Alguém já pediu o número "como ele era"? O que você conseguiu mostrar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sim, numa auditoria. Achamos um PDF do relatório num e-mail. A tabela já tinha outro valor, e não soubemos explicar a diferença.</p></details></li>
+<li>Que chave as pessoas usam para falar de um cliente? Ela é a mesma em todos os sistemas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O nome fantasia, na conversa. Os sistemas usam códigos próprios. O CNPJ existe em dois dos quatro.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Dan Linstedt e Michael Olschimke, <a href="https://www.oreilly.com/library/view/building-a-scalable/9780128026489/B9780128025109000040/B9780128025109000040.xhtml"><em>Building a Scalable Data Warehouse with Data Vault 2.0</em></a> (Morgan Kaufmann, 2015). Capítulo 4, com hubs, links e satélites.</li>
+<li><span class="tp">Artigo</span>dbt Labs, <a href="https://docs.getdbt.com/blog/data-vault-with-dbt-cloud"><em>Data Vault 2.0 with dbt Cloud</em></a>. Quando usar e quando não usar, com um exemplo.</li>
+<li><span class="tp">Artigo</span>Teradata, <a href="https://www.teradata.com/insights/data-architecture/what-is-data-vault-modeling"><em>What Is Data Vault Modeling?</em></a>. As camadas do cofre e o uso do hash. É a visão de um fornecedor.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, com o modelo ao lado dos de Inmon e Kimball.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O código foi executado e os números vêm do banco da Aurora (região Serra, 2025). A decisão final é deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>One Big Table</title>
+<meta name="description" content="Tudo numa tabela só, larga, com os nomes já do lado dos números. Por que o banco colunar aguenta, o que medimos contra a estrela, onde a soma engana e como usar sem perder o modelo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ideia">A ideia</a></li>
+    <li><a href="#colunar">Por que funciona</a></li>
+    <li><a href="#tempo">É mais rápida?</a></li>
+    <li><a href="#engana">Onde a soma engana</a></li>
+    <li><a href="#mudar">Mudar é caro</a></li>
+    <li><a href="#usar">Como usar bem</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem · uma tabela larga</div>
+<h1>One Big Table</h1>
+<p class="lead">Uma analista abre o warehouse e encontra 40 tabelas. A colega ao lado abre uma só, com 80 colunas, arrasta "cidade" e "valor" para a tela e termina antes do café. A One Big Table é essa segunda tabela: tudo já junto, pronto para filtrar. Durante décadas isso foi tratado como desleixo. Os bancos colunares mudaram parte da conta, e hoje a pergunta é em que ponto do caminho a tabela larga ajuda e onde ela começa a mentir.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ideia">Uma tabela, nenhuma junção</h2>
+<p>Pegue o <a href="../estrela/">modelo estrela</a> e faça todas as junções de uma vez, com antecedência. Cada linha de venda passa a carregar o nome do cliente, a cidade, o produto, a categoria e o mês:</p>
+<pre class="trace">dia   cliente    cidade categ.  valor
+03-01 Bom Prato  Serra  Bebidas  96,00
+03-01 Bom Prato  Serra  Frios   146,00
+03-02 Sabor Real Vale   Bebidas  48,00</pre>
+
+<div class="def"><strong>One Big Table</strong>, ou OBT (uma tabela grande), é um desenho em que medidas e contexto ficam na mesma tabela larga, para que a consulta não precise de junções.</div>
+
+<p>Ela tem outros nomes: tabela larga, tabela achatada, <em>wide table</em>. A consulta fica do tamanho da pergunta:</p>
+<pre class="trace"><span class="k">SELECT</span> cidade, sum(valor)
+<span class="k">FROM</span> vendas_larga
+<span class="k">WHERE</span> categoria = 'Congelados'
+  <span class="k">AND</span> mes = 3
+<span class="k">GROUP</span> <span class="k">BY</span> cidade;</pre>
+
+<p>Quem usa não precisa saber que cliente e produto vieram de sistemas diferentes, nem em qual tabela está a cidade. Para uma planilha, uma ferramenta de painel simples ou um modelo de aprendizado de máquina, que esperam uma tabela só, é o formato natural.</p>
+<p>Pela <a href="../normalizacao/">normalização</a>, é a planilha que se contradiz. A defesa é a mesma da dimensão plana: ninguém edita esta tabela. Um programa a refaz.</p>
+<h3>Quem costuma pedir</h3>
+<p>Três situações levam a uma tabela larga quase sozinhas. A primeira é a ferramenta que não sabe juntar: planilhas, exportações para um parceiro, alguns painéis. A segunda é a pessoa que consulta de vez em quando e não vai decorar o caminho entre as tabelas. A terceira é o treino de um modelo de previsão, que quer uma linha por exemplo e uma coluna por característica.</p>
+<p>Nos três casos, a junção vai acontecer de qualquer jeito. A diferença é quem a faz. Se cada pessoa faz a sua, cada uma erra do seu jeito. Se ela vem pronta, foi escrita uma vez, revisada e testada.</p>
+<h2 id="colunar">Por que o banco colunar aguenta</h2>
+<p>Num banco que guarda por linha, ler a cidade obriga a ler as outras 79 colunas. A tabela larga seria um desastre. No banco colunar, cada coluna fica separada no disco, e a consulta lê só as que usa. É o assunto de <a href="../../armazenamento/linha-e-coluna/">Linha e coluna</a>.</p>
+<p>A repetição também encolhe. "Congelados" escrito dois milhões de vezes vira uma lista curta de categorias e um número pequeno por linha, como mostra <a href="../../armazenamento/compressao/">Compressão</a>.</p>
+<p>Para ver quanto sobra desse custo, geramos 10&nbsp;milhões de vendas, 5&nbsp;mil clientes e 2&nbsp;mil produtos, e guardamos dos dois jeitos no DuckDB:</p>
+<figure class="fig" aria-label="Tamanho da estrela e da tabela larga em CSV e no formato do DuckDB">
+<dl class="barras"><dt>Estrela, CSV</dt><dd style="--p:0.213">289&nbsp;MB</dd><dt>Larga, CSV</dt><dd style="--p:1.000">1.355&nbsp;MB</dd><dt>Estrela, DuckDB</dt><dd style="--p:0.048">65&nbsp;MB</dd><dt>Larga, DuckDB</dt><dd style="--p:0.125">170&nbsp;MB</dd></dl>
+<figcaption>Em texto, só a tabela fato entrou na conta da estrela. As dimensões somam menos de 1&nbsp;MB.</figcaption>
+</figure>
+
+<p>Em texto, a larga ocupa 4,7 vezes o espaço. No formato colunar, 2,6 vezes. A compressão não apaga a diferença, mas a deixa pagável: guardar 170&nbsp;MB custa quase o mesmo que guardar 65.</p>
+<h2 id="tempo">Mais rápida? Depende da pergunta</h2>
+<p>O argumento mais ouvido a favor da tabela larga é a velocidade. Medimos três consultas, com a mediana de nove execuções:</p>
+<div class="tw"><table>
+<tr><th>Consulta</th><th>Estrela</th><th>Larga</th></tr>
+<tr><td><strong>Soma por categoria e tipo de cliente</strong></td><td>42&nbsp;ms</td><td>32&nbsp;ms</td></tr>
+<tr><td><strong>Soma por cidade</strong></td><td>15&nbsp;ms</td><td>12&nbsp;ms</td></tr>
+<tr><td><strong>Soma de um cliente, pelo nome</strong></td><td>6&nbsp;ms</td><td>9&nbsp;ms</td></tr>
+</table></div>
+<p>A larga ganhou nas duas primeiras, por cerca de um quarto. Perdeu na terceira. A estrela procura o nome entre 5&nbsp;mil clientes e depois busca um número no fato. A larga compara o nome em 10&nbsp;milhões de linhas.</p>
+<p>Outros testes contam histórias parecidas. A Fivetran comparou os dois desenhos em 2022 e publicou ganhos da tabela larga de 25% a 30% no Redshift, cerca de 25% no Snowflake e cerca de 50% no BigQuery. Um estudo acadêmico de 2024, com outro conjunto de testes, concluiu que juntar tudo não garante desempenho melhor: o resultado mudou conforme o banco e o esquema.</p>
+<p>A documentação do BigQuery resume bem a dúvida. Ela diz que a estrela já costuma ser um formato otimizado para análise, e que achatar mais pode não fazer diferença notável.</p>
+<div class="nota"><b>Velocidade é um motivo fraco.</b> Um quarto a menos em 40 milissegundos ninguém percebe. O motivo forte da tabela larga é a facilidade de quem consulta. <em>(opinião deste site)</em></div>
+
+<h3>O que o nosso teste não mostra</h3>
+<p>Os 10&nbsp;milhões de linhas cabiam na memória de uma máquina só, e as dimensões eram pequenas. Num cluster, juntar duas tabelas grandes obriga as máquinas a trocar dados pela rede, e aí evitar a junção pode render muito mais. Dimensões com milhões de linhas também mudam a conta.</p>
+<p>Vale repetir o teste com os seus dados e as suas dez consultas mais usadas. Compare o tempo e também os bytes lidos, porque vários serviços cobram por eles. A tabela larga lê menos tabelas, mas lê colunas de texto onde a estrela leria números.</p>
+<h2 id="engana">Onde a soma engana</h2>
+<p>O problema mais sério não aparece em teste de velocidade. Uma tabela tem um grão só, e a larga convida a esquecer qual é.</p>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, imagine a tabela larga com uma linha por item, e alguém pedindo "põe também o valor da nota". A coluna entra, repetida em cada item. Na região Serra, em 2025:</p>
+<div class="tw"><table>
+<tr><th>Conta</th><th>Resultado</th></tr>
+<tr><td><strong>Soma do valor do item</strong></td><td>R$&nbsp;2.315.636,98</td></tr>
+<tr><td><strong>Soma do valor da nota</strong></td><td>R$&nbsp;9.394.631,80</td></tr>
+</table></div>
+<p>A segunda é quatro vezes maior. Nada na tabela avisa que aquela coluna não pode ser somada. Na estrela, a nota e o item estariam em tabelas separadas, e a pessoa precisaria se esforçar para errar.</p>
+<p>As contagens sofrem do mesmo mal. <code>count(*)</code> conta itens, e quem lê "vendas" pensa em pedidos. Para contar pedidos é preciso <code>count(DISTINCT pedido_<wbr>id)</code>, e para contar clientes, <code>count(DISTINCT cnpj)</code>.</p>
+<p>Existe ainda o que a tabela não mostra: a ausência. Um produto que não vendeu em março não tem linha, então não aparece com zero. Some do relatório. Com uma dimensão separada, dá para partir da lista de produtos e perguntar quais não venderam.</p>
+<h3>Uma coluna, vários sentidos</h3>
+<p>A larga cresce por pedido. Alguém quer a devolução, outra pessoa, o frete. Se tudo entra na mesma tabela, as linhas passam a ser coisas diferentes: algumas são vendas, outras devoluções, e metade das colunas fica vazia em cada caso. A partir daí toda consulta precisa de um filtro que só o autor conhece.</p>
+<h2 id="mudar">Mudar é caro</h2>
+<p>A outra conta é a da manutenção. Um cliente muda de cidade, e uma categoria muda de nome. Contamos as linhas que cada desenho precisa tocar, no mesmo teste de 10&nbsp;milhões:</p>
+<div class="tw"><table>
+<tr><th>Mudança</th><th>Estrela</th><th>Larga</th></tr>
+<tr><td><strong>Cidade de um cliente</strong></td><td>1&nbsp;linha, 2&nbsp;ms</td><td>1.984&nbsp;linhas, 143&nbsp;ms</td></tr>
+<tr><td><strong>Nome de uma categoria</strong></td><td>167&nbsp;linhas, 2&nbsp;ms</td><td>835.904&nbsp;linhas, 137&nbsp;ms</td></tr>
+</table></div>
+<p>Os tempos são pequenos nos dois casos. Num warehouse na nuvem, em que alterar uma linha reescreve o arquivo inteiro, a diferença vira dinheiro. Na prática quase ninguém altera: refaz a tabela. Isso leva a uma escolha que precisa ser consciente.</p>
+<p>Se a tabela é refeita inteira, o passado muda junto: as vendas de março aparecem na cidade nova. Se só o mês atual é refeito, março fica com a cidade velha, e abril, com a nova. As duas respostas podem ser as certas. Alguém tem de decidir, e a tabela larga não obriga ninguém a pensar nisso. O assunto é <a href="../../modelagem-dimensional/#historico-de-mudancas">Histórico de mudanças</a>.</p>
+<h2 id="usar">Como usar sem perder o modelo</h2>
+<p>A discussão "estrela ou tabela larga" costuma tratar as duas como rivais. Elas funcionam melhor em sequência: a estrela guarda as definições, e a larga é uma saída dela, para um uso.</p>
+<figure class="fig" aria-label="A tabela larga é gerada a partir da estrela, uma por uso">
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Estrela</b>fatos e dimensões, uma definição</div><div class="caixa"><b>Larga de vendas</b>para o painel comercial</div><div class="caixa"><b>Larga de compras</b>para a planilha da compradora</div><div class="caixa"><b>Larga do modelo</b>para a previsão</div></div>
+<figcaption>Se uma tabela larga der problema, ela é apagada e refeita. A definição não se perde.</figcaption>
+</figure>
+
+<p>O risco do caminho oposto é ter só tabelas largas. Cada uma nasce de uma consulta própria, com sua regra de cancelamento e seu jeito de limpar o CNPJ. Em um ano há dez, e "valor" significa quatro coisas.</p>
+<p>Algumas regras simples evitam o pior:</p>
+<ul>
+<li><strong>Uma tabela por processo e por grão</strong>, com o grão no nome: <code>vendas_por_item</code>.</li>
+<li><strong>Só medidas daquele grão.</strong> O valor da nota não entra na tabela de itens.</li>
+<li><strong>Comece com uma visão.</strong> Uma <a href="../../../glossario/#view">view</a> é uma consulta com nome, e não ocupa espaço. Só a transforme em tabela se ficar lenta.</li>
+<li><strong>Tire as colunas que ninguém usa.</strong> Oitenta colunas são tão difíceis de ler quanto quarenta tabelas.</li>
+</ul>
+<h3>O nome da coluna vira documentação</h3>
+<p>Na estrela, o lugar da coluna ajuda a entender: <code>cidade</code> dentro de <code>dim_cliente</code> só pode ser a do cliente. Na tabela larga, a coluna perde o endereço. <code>cidade</code> pode ser a do cliente, a da entrega ou a da filial, e <code>data</code> pode ser qualquer uma.</p>
+<p>Por isso os nomes precisam ser mais longos: <code>cliente_cidade</code>, <code>entrega_cidade</code>, <code>nota_emitida_em</code>. Agrupe as colunas pelo começo do nome, para que as do cliente fiquem juntas na lista. E marque o que não se soma já no nome, como <code>produto_preco_tabela</code>.</p>
+<h3>Um meio-termo: listas dentro da linha</h3>
+<p>Alguns bancos aceitam uma lista dentro de uma coluna. A tabela tem uma linha por nota, e nela uma coluna com a lista dos itens. O valor da nota aparece uma vez, e os itens estão ali, sem junção. É o formato que o Google recomenda no BigQuery para dados em que um pertence ao outro e que são lidos juntos. O preço é um SQL menos conhecido, e muitas ferramentas de painel ainda tropeçam nele.</p>
+<h2 id="aurora">Na Aurora: a tabela do Renato</h2>
+<p>Renato, o gerente comercial, exporta os pedidos do ERP toda semana e monta a própria planilha. Ele pediu <a href="../../../aurora/#tempo-real">um painel em tempo real</a>, e o que falta mesmo é ver as vendas de ontem na reunião das 9h. Ele não vai aprender a juntar tabelas, e não deveria precisar.</p>
+<p>É o caso para uma tabela larga, tirada da estrela da aula anterior:</p>
+<div class="tw"><table>
+<tr><th>Decisão</th><th>Escolha</th></tr>
+<tr><td><strong>Grão</strong></td><td>Um item de nota emitida</td></tr>
+<tr><td><strong>Colunas</strong></td><td>12: datas, cliente, cidade, produto, categoria, representante, quantidade, valor</td></tr>
+<tr><td><strong>Forma</strong></td><td>Visão, até ficar lenta</td></tr>
+<tr><td><strong>Fica de fora</strong></td><td>Valor da nota, comissão, telefone do contato</td></tr>
+</table></div>
+<p>O valor da nota fica fora por causa da soma. A comissão, porque <a href="../../../aurora/#acesso">hoje todos veem a dos colegas</a>, e uma tabela feita para ser exportada é o pior lugar para ela. As devoluções também não entram: têm outro grão, e a visão ganha uma irmã, <code>devolucoes_por_nota</code>.</p>
+<p>São 10.191&nbsp;linhas na região Serra. Na empresa inteira, seriam cerca de 1,7&nbsp;milhão por ano, e o Excel para em 1.048.576&nbsp;linhas. Renato vai precisar filtrar por região ou por mês antes de exportar, e a visão já oferece as duas colunas.</p>
+<p>O custo assumido é uma pergunta que a tabela não responde bem: quais clientes <strong>não</strong> compraram este mês. Ela só tem quem comprou. Para isso existe a lista de clientes para ligar, que parte da dimensão. Se Renato tentar tirar a resposta da tabela larga, vai concluir que todo mundo comprou. O aviso está na descrição da visão, e também na conversa em que ela foi entregue.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A One Big Table faz as junções antes e entrega uma tabela larga, simples de consultar.</li>
+<li>Bancos colunares leem só as colunas usadas e comprimem a repetição. No nosso teste, ela ocupou 2,6 vezes o espaço da estrela.</li>
+<li>O ganho de velocidade varia com o banco e a pergunta, e às vezes é negativo.</li>
+<li>A tabela tem um grão só. Medidas de outro nível inflam a soma sem nenhum aviso.</li>
+<li>Ela rende mais como saída de uma estrela, feita para um uso, do que como o único modelo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela larga de hotel tem uma linha por diária, com a coluna <code>valor_da_reserva</code>. Uma reserva de quatro noites custa R$&nbsp;800. O que a soma da coluna mostra para ela?</legend>
+<label><input type="radio" name="e1"><span>R$&nbsp;800</span><small>Seria assim se houvesse uma linha por reserva.</small></label>
+<label><input type="radio" name="e1"><span>R$&nbsp;200</span><small>É o valor de uma diária. A coluna guarda o da reserva inteira.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>R$&nbsp;3.200</span><small>O valor aparece em quatro linhas. A medida é da reserva, e o grão da tabela é a diária.</small></label>
+<label><input type="radio" name="e1"><span>Depende do banco</span><small>A aritmética é a mesma em todos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Por que a tabela larga ficou viável com os bancos colunares?</legend>
+<label><input type="radio" name="e2"><span>Porque eles proíbem junções</span><small>Fazem junções normalmente, e muito bem.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Porque leem só as colunas pedidas e comprimem os valores repetidos</span><small>As 80 colunas não pesam na consulta que usa duas, e a repetição encolhe.</small></label>
+<label><input type="radio" name="e2"><span>Porque eles normalizam a tabela por dentro</span><small>A compressão usa uma lista de valores, mas a tabela continua larga e a atualização continua cara.</small></label>
+<label><input type="radio" name="e2"><span>Porque cabem mais linhas por tabela</span><small>A quantidade de linhas é a mesma da tabela fato.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. No nosso teste, por que buscar um cliente pelo nome foi mais rápido na estrela?</legend>
+<label><input type="radio" name="e3"><span>Porque a estrela tem menos linhas no fato</span><small>As duas têm 10&nbsp;milhões.</small></label>
+<label><input type="radio" name="e3"><span>Porque a tabela larga não tem a coluna de nome</span><small>Tem, repetida em cada linha.</small></label>
+<label><input type="radio" name="e3"><span>Foi acaso da medição</span><small>A mediana de nove execuções reduz o acaso, e há uma explicação.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque ela procura o texto entre 5&nbsp;mil clientes, e a larga, em 10&nbsp;milhões de linhas</span><small>Depois de achar o código, a estrela compara números, que é mais barato.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma empresa tem doze tabelas largas, cada uma criada direto das origens para um painel. O faturamento diverge entre elas. Qual medida ataca a causa?</legend>
+<label><input type="radio" name="e4"><span>Juntar as doze em uma tabela só, com todas as colunas</span><small>Misturaria os grãos e manteria as doze regras, agora lado a lado.</small></label>
+<label><input type="radio" name="e4"><span>Pedir que cada área confira o próprio painel</span><small>Cada uma está certa dentro da própria regra.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Criar uma estrela com a regra única e gerar as tabelas largas a partir dela</span><small>As doze passam a herdar a mesma definição. O formato delas pode continuar igual.</small></label>
+<label><input type="radio" name="e4"><span>Trocar por um banco mais rápido</span><small>A divergência chegaria mais cedo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Faça a tabela mentir.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, monte uma visão larga com uma linha por item de nota emitida, com cidade, categoria, valor do item e valor da nota. Some as duas colunas. Depois, conte notas dos dois jeitos: com <code>count(*)</code> e do jeito certo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">VIEW</span> larga <span class="k">AS</span>
+<span class="k">SELECT</span> n.nota_id, n.emitida_em,
+  c.cidade, pr.categoria,
+  i.quantidade * i.preco_unitario
+    <span class="k">AS</span> valor_item,
+  n.valor <span class="k">AS</span> valor_nota
+<span class="k">FROM</span> erp_itens_pedido i
+<span class="k">JOIN</span> erp_notas_fiscais n
+  <span class="k">ON</span> n.nota_id = i.nota_id
+<span class="k">JOIN</span> erp_pedidos p
+  <span class="k">ON</span> p.pedido_id = n.pedido_id
+<span class="k">JOIN</span> erp_clientes c
+  <span class="k">ON</span> c.cliente_id = p.cliente_id
+<span class="k">JOIN</span> erp_produtos pr
+  <span class="k">ON</span> pr.produto_id = i.produto_id
+<span class="k">WHERE</span> n.situacao = 'emitida';
+
+<span class="k">SELECT</span> round(sum(valor_item), 2),
+  round(sum(valor_nota), 2),
+  count(*),
+  count(<span class="k">DISTINCT</span> nota_id)
+<span class="k">FROM</span> larga;</pre>
+
+<p>O item soma R$&nbsp;2.315.636,98. A coluna da nota soma R$&nbsp;9.394.631,80, porque cada nota se repete em todos os seus itens. São 10.191&nbsp;linhas e 2.862 notas.</p>
+<p>O teste que pega esse erro é comparar com a origem: some <code>valor</code> direto em <code>erp_notas_fiscais</code>, só das emitidas. Se a tabela larga não bater com ela, há uma medida no grão errado ou uma junção que multiplicou.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Que tabela entregar?</strong> Uma rede de cursos tem uma estrela com matrículas, pagamentos e aulas assistidas. A coordenadora pede "uma planilha com tudo". Diga o que você entrega, com o grão, as colunas e o que fica de fora. Escreva a pergunta que faria antes.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>A pergunta antes:</strong> "Que decisão você toma com ela?" Suponha que a resposta seja ligar para quem está prestes a desistir.</p>
+<p><strong>O grão:</strong> um aluno matriculado em um curso, hoje. É o que ela vai percorrer linha por linha.</p>
+<p><strong>As colunas:</strong> nome, curso, unidade, dias desde a última aula, aulas assistidas no mês, parcelas em atraso e telefone. As aulas e os pagamentos entram já resumidos para o grão do aluno, um número por linha.</p>
+<p><strong>De fora:</strong> cada aula e cada pagamento, que têm outro grão. Também ficam fora documento e endereço, que ninguém usa para ligar.</p>
+<p>O telefone é dado pessoal, e nesta tabela ele é necessário. A lista precisa de acesso restrito e de prazo para ser apagada. "Tudo" quase nunca é o que a pessoa quer. Costuma ser o que ela pede quando não sabe se vai conseguir pedir de novo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Você já viu uma soma impossível num relatório? Era um problema de grão?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O total de participantes era maior que o de funcionários. A tabela tinha uma linha por presença, e alguém somou a coluna com a lotação da turma.</p></details></li>
+<li>Se a sua tabela mais usada fosse apagada hoje, o que se perderia além dela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>As regras. Ela é refeita por uma consulta de 300&nbsp;linhas, e metade dos filtros só existe ali. É a definição, disfarçada de tabela.</p></details></li>
+<li>Quantas colunas da sua tabela mais larga alguém usou neste mês?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Umas quinze, de noventa. As outras entraram "por via das dúvidas". Ninguém sabe dizer se algumas ainda são preenchidas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, com as tabelas largas entre as formas de modelar.</li>
+<li><span class="tp">Artigo</span>Fivetran, <a href="https://fivetran.com/blog/star-schema-vs-obt"><em>Star Schema vs. OBT</em></a> (2022). O teste em Redshift, Snowflake e BigQuery. É uma empresa que vende para esse mercado.</li>
+<li><span class="tp">Artigo</span><a href="https://scitepress.org/publishedPapers/2024/125462/pdf/index.html"><em>A Performance Analysis for Efficient Schema Design in Cloud-Based Distributed Data Warehouses</em></a> (2024). O estudo que não encontrou garantia de ganho.</li>
+<li><span class="tp">Documentação</span>Google Cloud, <a href="https://docs.cloud.google.com/bigquery/docs/best-practices-performance-nested"><em>Use nested and repeated fields</em></a>. As listas dentro da linha e o aviso sobre a estrela.</li>
+<li><span class="tp">Curso</span>DeepLearning.AI, <a href="https://www.deeplearning.ai/specializations/data-engineering/lesson/txwaf2/one-big-table"><em>One Big Table</em></a>, aula do curso de Joe Reis.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos por este site com o DuckDB numa máquina de 4 núcleos e 10&nbsp;milhões de linhas geradas. Os outros números são do banco da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
