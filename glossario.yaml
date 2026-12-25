@@ -222,6 +222,20 @@
   resumo: O identificador que as pessoas usam para uma coisa, como CNPJ ou número da nota, igual em mais de um sistema.
   onde: [modelagem/data-vault, modelagem/niveis]
 
+- id: chave-duravel
+  termo: Chave durável
+  nome: durable key
+  categoria: Conceito
+  resumo: Identificador dado uma vez a uma pessoa ou empresa e igual em todas as versões dela na dimensão.
+  onde: [modelagem-dimensional/chaves-substitutas]
+
+- id: chave-substituta
+  termo: Chave substituta
+  nome: surrogate key
+  categoria: Conceito
+  resumo: Identificador criado pelo warehouse para cada linha de uma dimensão, sem relação com os códigos dos sistemas de origem.
+  onde: [modelagem-dimensional/chaves-substitutas]
+
 - id: cluster
   termo: Cluster
   categoria: Arquitetura
@@ -461,7 +475,28 @@
   nome: dimension
   categoria: Armazenamento
   resumo: "Tabela com o contexto usado para filtrar e agrupar os fatos: quem, o quê, onde e quando."
-  onde: [modelagem/estrela]
+  onde: [modelagem/estrela, modelagem-dimensional/dimensoes]
+
+- id: dimensao-conformada
+  termo: Dimensão conformada
+  nome: conformed dimension
+  categoria: Conceito
+  resumo: Dimensão com o mesmo significado e os mesmos valores em todos os fatos que a usam, o que permite comparar processos lado a lado.
+  onde: [modelagem-dimensional/dimensoes-conformadas]
+
+- id: dimensao-de-combinacoes
+  termo: Dimensão de combinações
+  nome: junk dimension
+  categoria: Conceito
+  resumo: Tabela pequena que reúne vários sinalizadores soltos e guarda só as combinações que aparecem nos dados.
+  onde: [modelagem-dimensional/dimensoes-especiais]
+
+- id: dimensao-degenerada
+  termo: Dimensão degenerada
+  nome: degenerate dimension
+  categoria: Conceito
+  resumo: Identificador, como o número da nota, que fica direto na tabela fato por não ter atributos próprios.
+  onde: [modelagem-dimensional/dimensoes-especiais]
 
 - id: duas-fases
   termo: Confirmação em duas fases
@@ -554,6 +589,13 @@
   resumo: Troca da máquina principal por uma réplica quando a principal para. O que ainda não tinha sido copiado pode se perder.
   onde: [sistemas-distribuidos/replicacao]
 
+- id: fato-de-acompanhamento
+  termo: Fato de acompanhamento
+  nome: accumulating snapshot
+  categoria: Conceito
+  resumo: Tabela fato com uma linha por caso e uma data para cada etapa, alterada conforme o caso avança.
+  onde: [modelagem-dimensional/tipos-de-fato]
+
 - id: fila-de-erro
   termo: Fila de mensagens com erro
   nome: dead-letter queue
@@ -595,6 +637,13 @@
   categoria: Armazenamento
   resumo: Conjunto de regras para manter um registro dos arquivos que formam uma tabela. Delta, Iceberg e Hudi são os mais usados.
   onde: [formatos-de-tabela/tabela-sobre-arquivos, formatos-de-tabela/delta-iceberg-e-hudi]
+
+- id: foto-periodica
+  termo: Foto periódica
+  nome: periodic snapshot
+  categoria: Conceito
+  resumo: Tabela fato que registra a situação em datas marcadas, como o estoque no fim de cada dia, mesmo que nada tenha mudado.
+  onde: [modelagem-dimensional/tipos-de-fato]
 
 - id: funcao-de-janela
   termo: Função de janela
@@ -729,12 +778,26 @@
   resumo: Valor que diz até onde a última carga leu, como a maior data de alteração. A próxima pede o que vem depois dele, com uma folga.
   onde: [ingestao/completa-e-incremental, ingestao/extracao-de-apis]
 
+- id: matriz-de-barramento
+  termo: Matriz de barramento
+  nome: bus matrix
+  categoria: Gestão
+  resumo: Tabela com os processos do negócio nas linhas e as dimensões nas colunas. Mostra o que precisa ser comum e por onde começar.
+  onde: [modelagem-dimensional/dimensoes-conformadas]
+
 - id: mdm
   termo: MDM
   nome: Master Data Management — gestão de dados mestres
   categoria: Gestão
   resumo: Conjunto de processos e regras para manter um cadastro único e confiável das entidades centrais da empresa — como clientes, produtos e fornecedores — entre vários sistemas.
   onde: [governanca/dados-mestres, arquitetura]
+
+- id: medida-semiaditiva
+  termo: Medida semiaditiva
+  nome: semi-additive fact
+  categoria: Conceito
+  resumo: Medida que pode ser somada entre produtos ou contas, e não ao longo do tempo, como saldo e estoque.
+  onde: [modelagem-dimensional/tipos-de-fato]
 
 - id: merge-on-read
   termo: Juntar ao ler
@@ -916,6 +979,13 @@
   resumo: Linha de trabalho separada dentro do Git. O principal continua pronto para uso enquanto a mudança é feita ao lado.
   onde: [engenharia-de-software/versionamento]
 
+- id: rateio
+  termo: Rateio
+  nome: allocation
+  categoria: Conceito
+  resumo: Divisão de um valor de nível mais alto, como o frete da nota, entre as linhas de um nível mais baixo, por um critério combinado.
+  onde: [modelagem-dimensional/grao]
+
 - id: registro-de-decisao
   termo: Registro de decisão
   nome: architecture decision record, ADR
@@ -985,6 +1055,13 @@
   resumo: Sequência de transações em sistemas diferentes, em que cada etapa tem uma operação que a desfaz se uma etapa seguinte falhar.
   onde: [sistemas-distribuidos/transacoes-distribuidas]
 
+- id: scd
+  termo: Dimensão de mudança lenta
+  nome: SCD, slowly changing dimension
+  categoria: Conceito
+  resumo: "Dimensão cujos atributos mudam de vez em quando, como o representante de um cliente. A sigla também nomeia as técnicas: sobrescrever, criar uma versão ou guardar os dois valores."
+  onde: [modelagem-dimensional/historico-de-mudancas]
+
 - id: schema
   termo: Schema
   nome: esquema de dados
@@ -1039,7 +1116,14 @@
   nome: fact table
   categoria: Armazenamento
   resumo: A tabela central de um modelo estrela. Guarda o que aconteceu, com os números e as chaves das dimensões.
-  onde: [modelagem/estrela]
+  onde: [modelagem/estrela, modelagem-dimensional/tipos-de-fato]
+
+- id: tabela-ponte
+  termo: Tabela ponte
+  nome: bridge table
+  categoria: Conceito
+  resumo: Tabela com um par por linha, usada quando um fato pertence a vários itens da dimensão ou quando a hierarquia não tem número fixo de níveis.
+  onde: [modelagem-dimensional/hierarquias-e-pontes]
 
 - id: teorema-cap
   termo: Teorema CAP

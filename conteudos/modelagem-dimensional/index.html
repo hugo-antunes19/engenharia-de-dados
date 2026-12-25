@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modelagem dimensional</title>
+<meta name="description" content="O modelo estrela levado a sério. As decisões que aparecem quando o desenho simples encontra dados de verdade, em que ordem tomá-las e o que cada uma evita.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#aberto">O que fica em aberto</a></li>
+    <li><a href="#defeitos">O total não bate</a></li>
+    <li><a href="#ordem-decisoes">A ordem das decisões</a></li>
+    <li><a href="#atual">Ainda vale?</a></li>
+    <li><a href="#ler">Ler um modelo</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#ordem">Por onde começar</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · a estrela em detalhe</div>
+<h1>Modelagem dimensional</h1>
+<p class="lead">Desenhar uma estrela no quadro leva cinco minutos: um fato no meio, quatro dimensões em volta. O trabalho começa no dia seguinte, quando aparecem um pedido sem vendedor, um cliente que mudou de cidade, um frete cobrado por nota e duas áreas com listas diferentes de regiões. Este tema trata desses casos. Cada um tem solução conhecida há décadas, com nome e com preço.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="aberto">O que a estrela simples deixa em aberto</h2>
+<p>A aula <a href="../modelagem/estrela/">Modelo estrela</a> apresenta o desenho: medidas no centro, contexto em volta. Ele responde "quanto, por qual recorte". Faltam as perguntas que os dados reais fazem:</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Pergunta</th><th>Aula</th></tr>
+<tr><td><strong>Uma nota tem vários itens</strong></td><td>O que é uma linha?</td><td>Grão</td></tr>
+<tr><td><strong>O estoque é um saldo</strong></td><td>Posso somar no tempo?</td><td>Tipos de fato</td></tr>
+<tr><td><strong>O pedido não tem vendedor</strong></td><td>O que aparece no relatório?</td><td>Dimensões</td></tr>
+<tr><td><strong>O ERP vai ser trocado</strong></td><td>Que código usar?</td><td>Chaves substitutas</td></tr>
+<tr><td><strong>O cliente mudou de vendedor</strong></td><td>De quem é a venda antiga?</td><td>Histórico de mudanças</td></tr>
+<tr><td><strong>Duas áreas, duas listas</strong></td><td>Dá para comparar?</td><td>Dimensões conformadas</td></tr>
+<tr><td><strong>Três datas no mesmo pedido</strong></td><td>Qual delas é "março"?</td><td>Dimensões especiais</td></tr>
+<tr><td><strong>Uma conta, dois donos</strong></td><td>A quem pertence o saldo?</td><td>Hierarquias e pontes</td></tr>
+</table></div>
+<div class="def"><strong>Modelagem dimensional</strong> é o conjunto de técnicas para organizar dados de análise em fatos e dimensões, de modo que as pessoas consigam consultar e que o passado continue fazendo sentido.</div>
+
+<p>Ralph Kimball e Margy Ross reuniram a maior parte delas em <em>The Data Warehouse Toolkit</em>, e os nomes usados aqui são os deles. O livro parte de casos, como varejo, estoque e pedidos. Aqui partimos das perguntas, porque é assim que elas chegam.</p>
+<h3>O vocabulário em um exemplo</h3>
+<p>Uma linha do fato de vendas da Aurora diz: em 28 de janeiro, o cliente 17 comprou 30 caixas de manteiga, o produto 113, por um valor, na nota 50172. O <strong>grão</strong> é o item de nota. Quantidade e valor são <strong>medidas</strong>. Cliente, produto e data são <strong>chaves</strong>, que levam às <strong>dimensões</strong>, onde estão o nome, a cidade e a categoria. O número da nota fica na própria linha, porque não há mais nada a dizer sobre ele.</p>
+<p>Quase todo o tema cabe em perguntas sobre essa linha. E se o cliente 17 tiver dois cadastros? E se ele mudar de cidade em fevereiro? E se dez caixas voltarem? As aulas pegam uma de cada vez.</p>
+<h2 id="defeitos">Quando o total não bate</h2>
+<p>Vale olhar o tema pelo avesso. Quando um total não bate, a causa costuma ser uma destas:</p>
+
+<div class="etapa"><h3>O total está alto demais</h3>
+<p>Duas medidas de níveis diferentes na mesma tabela, uma dimensão com linha repetida, versões de cliente juntadas sem a data ou uma ponte somada. Em todos, uma linha do fato encontrou mais de uma do outro lado.</p></div>
+
+<div class="etapa"><h3>O total está baixo demais</h3>
+<p>Uma junção descartou linhas sem par: pedidos sem vendedor, cidades sem devolução, clientes que ainda não chegaram à dimensão.</p></div>
+
+<div class="etapa"><h3>O total bate, e a divisão está errada</h3>
+<p>O passado foi reescrito pelo cadastro de hoje, ou um valor foi rateado por um critério que ninguém combinou.</p></div>
+
+<div class="etapa"><h3>O total mudou desde ontem</h3>
+<p>Alguém corrigiu a origem, ou um registro chegou atrasado. Faltou guardar a foto do que foi publicado.</p></div>
+
+<p>Os números da <a href="../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia deste site, mostram o tamanho de cada estrago. O faturamento de 2025 na região Serra é R$&nbsp;2.315.636,98:</p>
+<dl class="barras"><dt>Valor certo</dt><dd style="--p:0.774">2.315.637</dd><dt>Versões sem a data</dt><dd style="--p:1.000">2.991.852</dd><dt>Junção que descarta</dt><dd style="--p:0.579">1.731.072</dd></dl>
+
+<p>As duas barras erradas saem de consultas curtas, que rodam sem nenhum aviso. A segunda parece um bom ano, e a terceira, um ano ruim. Nenhuma parece um defeito.</p>
+<h3>Duas conferências que pegam quase tudo</h3>
+<p>A primeira é comparar o total do fato com o da origem, depois de cada carga. A segunda é repetir a soma depois de cada junção com uma dimensão: o valor não pode mudar. São duas consultas pequenas, e podem rodar sozinhas todos os dias, como mostra <a href="../qualidade/#reconciliacao">Reconciliação</a>.</p>
+<h2 id="ordem-decisoes">A ordem das decisões</h2>
+<p>As oito aulas são independentes, e as decisões não. Uma ordem que evita retrabalho:</p>
+<figure class="fig" aria-label="As decisões em sequência, do processo às exceções">
+<div class="fluxo em-pe"><div class="caixa verde"><b>Grão</b>o que é uma linha</div><div class="caixa" data-passo="define"><b>Tipo de fato</b>evento, foto ou processo</div><div class="caixa" data-passo="pede"><b>Dimensões</b>quem, o quê, quando</div><div class="caixa" data-passo="detalha"><b>Chaves e história</b>o que guardar do passado</div><div class="caixa" data-passo="completa"><b>Exceções</b>papéis, combinações e pontes</div></div>
+<figcaption>Voltar um passo é normal. Pular o primeiro sai caro.</figcaption>
+</figure>
+
+<p>O grão vem primeiro porque responde às outras. Se uma linha é "um item de nota emitida", o tipo é transação, as dimensões são as que têm um valor só por item, e o frete da nota fica de fora.</p>
+<p>A história vem antes das exceções por um motivo prático: é a única que não pode ser adiada. Uma dimensão de combinações pode ser criada daqui a um ano. O cadastro de hoje, se não for copiado hoje, se perde.</p>
+<p>As dimensões conformadas ficam fora da sequência. Elas atravessam o projeto: antes da segunda estrela, alguém precisa olhar as duas e dizer o que é comum.</p>
+<h3>O que pode esperar</h3>
+<p>Um modelo pequeno não precisa de tudo. Para o primeiro processo de uma empresa, bastam o grão escrito, uma transação, três ou quatro dimensões com linha padrão para os vazios, uma tabela de datas e uma cópia diária dos cadastros. Pontes, faixas e combinações entram quando uma pergunta real pedir.</p>
+<h2 id="atual">Quanto disso ainda vale</h2>
+<p>As técnicas nasceram nos anos 1990, com disco caro e bancos que guardavam por linha. Uma pergunta justa é quais sobreviveram.</p>
+
+<div class="cols">
+<div><b>Continua igual</b>Grão, linha padrão para vazios, dimensões comuns, cuidado com somas no tempo. São questões de significado, e nenhuma máquina mais rápida as resolve.</div>
+<div><b>Mudou de motivo</b>Chaves próprias eram defendidas pela velocidade. Hoje valem pelo controle. Tabelas de combinações economizavam espaço, e agora servem para organizar.</div>
+<div><b>Ganhou alternativa</b>Versões linha a linha disputam lugar com cópias diárias inteiras. A estrela disputa com a <a href="../modelagem/one-big-table/">tabela larga</a> na entrega final.</div>
+</div>
+
+<p>O livro de Joe Reis e Matt Housley apresenta a modelagem dimensional como uma entre várias, e lembra que ela nasceu para cargas em lote. Dados que chegam em fluxo contínuo encaixam pior, sobretudo quando um evento chega antes do cadastro que o explica.</p>
+<p>Há também um exagero a evitar. Com oito tipos de mudança numerados e três de fato, é fácil transformar o modelo num exercício de catálogo. A técnica entra para responder a uma pergunta. Se ninguém consegue dizer qual, deixe de fora <em>(opinião deste site)</em>.</p>
+<h3>E as máquinas que escrevem consultas?</h3>
+<p>Assistentes que transformam perguntas em SQL aumentaram a importância do modelo <em>(opinião deste site)</em>. Uma pessoa experiente sabe que não deve somar o estoque de trinta dias. Uma ferramenta que só vê nomes de colunas não tem como saber. Uma tabela com o grão escrito na descrição, colunas com nomes claros e uma linha para "sem representante" ajuda quem lê e quem gera a consulta. O tema volta em <a href="../dados-para-ia/#agentes-e-dados">Agentes e dados</a>.</p>
+<h2 id="ler">Como ler um modelo dos outros</h2>
+<p>Na maior parte da carreira, você vai encontrar estrelas prontas. Um roteiro de quinze minutos para entender uma:</p>
+
+<div class="etapa"><h3>Ache o fato e escreva o grão</h3>
+<p>Conte as linhas, conte as chaves distintas e teste a sua frase.</p></div>
+
+<div class="etapa"><h3>Procure a linha padrão</h3>
+<p>Existe um -1 ou um "não informado" nas dimensões? Se não, veja quantos fatos têm chave vazia.</p></div>
+
+<div class="etapa"><h3>Descubra o que acontece quando algo muda</h3>
+<p>Há colunas de início e fim? Um código que se repete na dimensão? Se nada disso existe, o passado mostra o presente.</p></div>
+
+<div class="etapa"><h3>Compare um total com a origem</h3>
+<p>Escolha um mês fechado. Se não bater, você já tem por onde começar.</p></div>
+
+<p>Esse roteiro serve também para revisar o próprio trabalho. Peça a um colega que o siga, sem ajuda. O que ele não conseguir descobrir é o que falta documentar.</p>
+<h2 id="aurora">Na Aurora: o que foi decidido</h2>
+<p>Cada aula termina com uma decisão para a Aurora, que tem uma pessoa de dados e seis origens. Reunidas:</p>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>Decisão</th></tr>
+<tr><td><strong>Grão</strong></td><td>Vendas por item; entregas por tentativa</td></tr>
+<tr><td><strong>Fatos</strong></td><td>Vendas, devoluções e entregas; uma foto dos fechamentos</td></tr>
+<tr><td><strong>Vazios</strong></td><td>"Venda sem representante", no lugar do vazio</td></tr>
+<tr><td><strong>Chaves</strong></td><td>Própria para cliente; código do ERP para produto</td></tr>
+<tr><td><strong>História</strong></td><td>Versões só do representante; cópia diária do resto</td></tr>
+<tr><td><strong>Régua comum</strong></td><td>Um cliente por CNPJ em todos os fatos</td></tr>
+<tr><td><strong>Datas</strong></td><td>A da nota é a padrão; a do pedido fica ao lado</td></tr>
+<tr><td><strong>Devolução por produto</strong></td><td>Contar notas envolvidas, sem dividir valores</td></tr>
+</table></div>
+<p>O fio que liga todas é <a href="../../aurora/#sem-historico">o passado que some</a>. A tabela de relatórios de hoje é apagada e refeita toda noite, e o ano inteiro muda quando um cadastro muda. A foto dos fechamentos, a chave própria e as versões existem para impedir isso.</p>
+<p>O que ficou simples também foi escolhido. Produto não tem chave própria. Cidade não tem versões. Não há nenhuma ponte. O preço é que algumas perguntas terão a resposta "não sabemos": devolução por produto em 2025 é uma delas. O modelo diz isso às claras, com um aviso no painel, e a planilha já ganhou uma coluna para que 2026 seja diferente.</p>
+<p>Se um segundo analista chegar amanhã, a tabela acima é a primeira coisa que ele deve ler. Ela cabe em um arquivo do repositório, com o nome de quem concordou com cada linha.</p>
+<h3>O que faria mudar de ideia</h3>
+<p>Decisões assim têm prazo de validade. Três acontecimentos reabrem a tabela. Se a Aurora comprar outra distribuidora, os códigos de produto vão colidir, e produto ganha chave própria. Se a transportadora passar a cobrar segunda viagem, o número da tentativa deixa de ser sempre 1. Se Sônia, do financeiro, anotar o produto em todas as devoluções de 2026, o fato de devoluções muda de grão, de nota para item, e o histórico de 2025 fica numa tabela à parte, com o grão antigo no nome.</p>
+<h2 id="ordem">A ordem das aulas</h2>
+<p><strong>1.</strong> <a href="grao/">Grão</a> · o que é uma linha, e o que fazer com valores de outro nível.</p>
+<p><strong>2.</strong> <a href="tipos-de-fato/">Tipos de fato</a> · evento, foto e acompanhamento.</p>
+<p><strong>3.</strong> <a href="dimensoes/">Dimensões</a> · palavras, vazios e a tabela de datas.</p>
+<p><strong>4.</strong> <a href="chaves-substitutas/">Chaves substitutas</a> · um código que só o warehouse controla.</p>
+<p><strong>5.</strong> <a href="historico-de-mudancas/">Histórico de mudanças</a> · o que fazer quando o cliente muda.</p>
+<p><strong>6.</strong> <a href="dimensoes-conformadas/">Dimensões conformadas</a> · a mesma régua em todos os processos.</p>
+<p><strong>7.</strong> <a href="dimensoes-especiais/">Dimensões especiais</a> · papéis, combinações e números sem tabela.</p>
+<p><strong>8.</strong> <a href="hierarquias-e-pontes/">Hierarquias e pontes</a> · níveis, árvores e muitos para muitos.</p>
+<p>Com pouco tempo, leia Grão e Histórico de mudanças. São as duas em que uma escolha errada não tem conserto depois.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A estrela simples deixa em aberto o que é uma linha, o que fazer com vazios e como tratar mudanças. Este tema responde.</li>
+<li>Total alto demais: alguma linha encontrou mais de um par. Total baixo demais: alguma linha ficou sem par.</li>
+<li>Decida primeiro o grão. Copie os cadastros desde o primeiro dia, porque o passado não espera.</li>
+<li>Parte das técnicas nasceu para economizar espaço. As que tratam de significado continuam valendo.</li>
+<li>Use cada técnica para responder a uma pergunta que alguém fez.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Depois de juntar o fato com a dimensão de lojas, o total de vendas subiu 4%. O que procurar primeiro?</legend>
+<label><input type="radio" name="e1"><span>Vendas sem loja</span><small>Elas sumiriam com a junção, e o total cairia.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Lojas repetidas na dimensão</span><small>Cada venda de uma loja repetida encontra duas linhas e conta em dobro.</small></label>
+<label><input type="radio" name="e1"><span>Vendas canceladas incluídas</span><small>Elas já estariam no total antes da junção.</small></label>
+<label><input type="radio" name="e1"><span>Lojas sem vendas</span><small>Não alteram a soma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um projeto novo tem tempo para uma única providência além do primeiro fato. Qual rende mais no futuro?</legend>
+<label><input type="radio" name="e2"><span>Criar dimensões de combinações para os sinalizadores</span><small>Pode ser feito quando alguém pedir, sem perda.</small></label>
+<label><input type="radio" name="e2"><span>Montar a ponte do organograma</span><small>Também pode esperar.</small></label>
+<label><input type="radio" name="e2"><span>Trocar os códigos por hash</span><small>Ajuda pouco com uma origem só.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Guardar uma cópia diária dos cadastros</span><small>É a única que não dá para fazer depois. O valor de ontem some da origem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destas técnicas perdeu parte do motivo original com os bancos colunares?</legend>
+<label><input type="radio" name="e3"><span>Declarar o grão</span><small>Continua sendo a primeira decisão, em qualquer banco.</small></label>
+<label><input type="radio" name="e3"><span>Usar uma linha padrão para contexto ausente</span><small>A junção descarta vazios do mesmo jeito.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Juntar sinalizadores em uma dimensão para economizar espaço</span><small>O texto repetido comprime bem. O que resta é a organização.</small></label>
+<label><input type="radio" name="e3"><span>Não somar saldos ao longo do tempo</span><small>É uma questão de significado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Diagnóstico em quatro casos.</strong> Para cada relato, diga a causa mais provável e a consulta que você faria para confirmar. (a) "Somando os vendedores, falta um quarto do faturamento." (b) "O estoque médio de março deu 6&nbsp;mil caixas, e o depósito só comporta 300." (c) "O relatório de janeiro que imprimi em fevereiro não bate com o de hoje." (d) "A região Norte cresceu 40% no mês em que redesenhamos as regiões."</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a) Vendas sem vendedor descartadas pela junção.</strong> Conte os fatos com a chave vazia. Na Aurora, é exatamente isso: a loja online responde por 25% e não tem representante.</p>
+<p><strong>(b) Saldos somados no tempo.</strong> Alguém somou os dias. 200 caixas por 30&nbsp;dias dão 6&nbsp;mil. Confira se a consulta usa <code>sum</code> onde deveria usar <code>avg</code>.</p>
+<p><strong>(c) Registro que chegou depois do fechamento.</strong> Procure lançamentos de fevereiro com data de janeiro. Se não houver a data do lançamento, não dá para provar, e fica a lição.</p>
+<p><strong>(d) Dimensão sobrescrita.</strong> As cidades que entraram na região levaram o passado delas ou não levaram, conforme a tabela tenha sido refeita. Compare a lista de cidades da região antes e depois, com uma cópia antiga do cadastro.</p>
+<p>Repare que só o primeiro caso se resolve com os dados de hoje. Os outros três dependem de algo que precisava ter sido guardado.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual dos oito casos da primeira tabela já aconteceu no seu trabalho? Como descobriram?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O pedido sem vendedor. Um diretor somou as linhas na calculadora durante a reunião. Faltavam 800&nbsp;mil.</p></details></li>
+<li>Que resposta "não sabemos" o seu painel deveria dar e não dá?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Satisfação dos clientes que cancelaram. O gráfico mostra a nota média de quem ficou, com o título "satisfação dos clientes".</p></details></li>
+<li>Se você saísse amanhã, onde estariam escritas as decisões do modelo que usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Metade em comentários no SQL. A outra metade em conversas que só eu lembro. Vou começar por cinco linhas em um arquivo.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). A referência do tema inteiro.</li>
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/"><em>Dimensional Modeling Techniques</em></a>. A lista de técnicas, com um parágrafo para cada uma.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, com a modelagem dimensional entre as outras formas.</li>
+<li><span class="tp">Livro</span>Lawrence Corr e Jim Stagnitto, <em>Agile Data Warehouse Design</em> (2011). Como chegar ao modelo conversando com o negócio.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025). A lista de defeitos e a ordem das decisões são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -67,7 +67,7 @@
 </table></div>
 <h3>Na dúvida, veja como se usa</h3>
 <p>Algumas colunas parecem servir aos dois lados. O preço de tabela é um número, e ninguém soma preços de tabela. Ele descreve o produto, então fica na dimensão. O preço cobrado naquele item muda a cada venda e entra na conta, então fica no fato.</p>
-<p>O teste é o uso. Se a pessoa vai somar ou tirar média entre as linhas, é medida. Se vai filtrar ou agrupar, é atributo de dimensão. Existem exceções, tratadas em <a href="../../modelagem-dimensional/#dimensoes-especiais">Dimensões especiais</a>.</p>
+<p>O teste é o uso. Se a pessoa vai somar ou tirar média entre as linhas, é medida. Se vai filtrar ou agrupar, é atributo de dimensão. Existem exceções, tratadas em <a href="../../modelagem-dimensional/dimensoes-especiais/">Dimensões especiais</a>.</p>
 <h2 id="consulta">A mesma pergunta, duas consultas</h2>
 <p>Com a estrela montada, a pergunta do começo fica assim:</p>
 <pre class="trace"><span class="k">SELECT</span> c.cidade,
@@ -93,7 +93,7 @@
 <p>Os bancos gostam do formato também. Uma tabela grande ligada a várias pequenas é o caso em que a junção por <a href="../../internos-de-bancos/consultas/">tabela de dispersão</a> funciona melhor: as pequenas cabem na memória, e a grande é lida uma vez.</p>
 <h3>Medidas que não se somam</h3>
 <p>Nem todo número do fato aceita soma. Um percentual de desconto somado por mês não significa nada, e a média de duas médias quase sempre sai errada. O caminho é guardar os pedaços: valor de tabela e valor cobrado, em reais. O percentual se calcula no fim, depois de somar cada um.</p>
-<p>O saldo de estoque é outro caso. Somar o estoque dos produtos de um dia faz sentido. Somar o de segunda com o de terça conta a mesma caixa duas vezes. Medidas assim pedem outro tipo de tabela, assunto de <a href="../../modelagem-dimensional/#tipos-de-fato">Tipos de fato</a>.</p>
+<p>O saldo de estoque é outro caso. Somar o estoque dos produtos de um dia faz sentido. Somar o de segunda com o de terça conta a mesma caixa duas vezes. Medidas assim pedem outro tipo de tabela, assunto de <a href="../../modelagem-dimensional/tipos-de-fato/">Tipos de fato</a>.</p>
 <p>A regra prática é perguntar, para cada coluna numérica, em quais recortes ela pode ser somada, e escrever a resposta junto da tabela. Vendas em reais podem ser somadas por todos.</p>
 <h2 id="plana">Por que a dimensão repete</h2>
 <p>A tabela de produtos tem 22&nbsp;linhas e 4 categorias. "Mercearia" aparece várias vezes. Pela <a href="../normalizacao/">normalização</a>, a categoria deveria ter uma tabela própria.</p>
@@ -108,7 +108,7 @@
 <p>O risco da repetição é a contradição, e aqui ele está controlado: a dimensão é refeita por um programa. Mesmo assim, há casos em que separar compensa. Uma dimensão com milhões de clientes, em que vinte colunas descrevem a cidade, é um deles. O próprio Kimball, num texto de 1997, aceitava o floco quando ele deixasse o modelo mais claro para quem usa.</p>
 <h3>O que acontece quando a dimensão muda</h3>
 <p>Um cliente muda de cidade, e a dimensão é refeita com o valor novo. Todas as vendas antigas dele passam a aparecer na cidade nova, porque o fato só guarda o código. Às vezes é o que se quer. Em outras, o relatório de março muda em agosto sem que ninguém tenha mexido nele.</p>
-<p>A estrela permite as duas respostas. Para preservar o passado, a dimensão guarda uma linha por versão do cliente, e cada venda aponta para a versão da época. A técnica está em <a href="../../modelagem-dimensional/#historico-de-mudancas">Histórico de mudanças</a>. Decida isso por coluna: corrigir a grafia do nome não merece uma versão, e trocar de representante merece.</p>
+<p>A estrela permite as duas respostas. Para preservar o passado, a dimensão guarda uma linha por versão do cliente, e cada venda aponta para a versão da época. A técnica está em <a href="../../modelagem-dimensional/historico-de-mudancas/">Histórico de mudanças</a>. Decida isso por coluna: corrigir a grafia do nome não merece uma versão, e trocar de representante merece.</p>
 <h2 id="passos">As quatro decisões do desenho</h2>
 <p>Kimball e Ross ensinam a desenhar em quatro passos, sempre na mesma ordem:</p>
 
@@ -116,7 +116,7 @@
 <p>Escolha uma atividade da empresa, como vender, entregar ou devolver. "Relatório do Renato" não é processo: ele mistura vários e muda no mês que vem.</p></div>
 
 <div class="etapa"><h3>O grão</h3>
-<p>Diga o que uma linha do fato representa. "Um item de uma nota fiscal emitida." É a decisão que mais pesa, e tem <a href="../../modelagem-dimensional/#grao">aula própria</a>.</p></div>
+<p>Diga o que uma linha do fato representa. "Um item de uma nota fiscal emitida." É a decisão que mais pesa, e tem <a href="../../modelagem-dimensional/grao/">aula própria</a>.</p></div>
 
 <div class="etapa"><h3>As dimensões</h3>
 <p>Para uma linha desse grão, quem, o quê, onde, quando? Só entra o que tem um valor único para aquela linha.</p></div>
@@ -156,7 +156,7 @@
 </figure>
 
 <p>Com <code>FULL JOIN</code> no último passo, uma cidade que só teve devolução também aparece. Com a junção comum, ela sumiria do relatório, e a perda junto com ela.</p>
-<p>O total de março é o mesmo que o financeiro publica. A exigência de usar a mesma tabela de clientes nos dois lados tem nome, <a href="../../modelagem-dimensional/#dimensoes-conformadas">dimensão conformada</a>, e é ela que permite crescer de um processo para cinco.</p>
+<p>O total de março é o mesmo que o financeiro publica. A exigência de usar a mesma tabela de clientes nos dois lados tem nome, <a href="../../modelagem-dimensional/dimensoes-conformadas/">dimensão conformada</a>, e é ela que permite crescer de um processo para cinco.</p>
 <h2 id="aurora">Na Aurora: a primeira estrela</h2>
 <p>A aula de <a href="../../padroes-de-arquitetura/data-warehouse/">Data warehouse</a> escolheu o primeiro processo da Aurora: vendas líquidas, porque <a href="../../../aurora/#faturamento">o faturamento nunca bate</a>. Agora dá para desenhar.</p>
 <div class="tw"><table>
@@ -261,7 +261,7 @@
 <p><strong>Processo:</strong> emprestar. <strong>Grão:</strong> um exemplar emprestado uma vez.</p>
 <p><strong>Dimensões:</strong> data, livro (título, gênero, editora), unidade (nome, bairro) e leitor (faixa de idade, bairro). O leitor não precisa de nome nem telefone para essas perguntas, então eles ficam de fora.</p>
 <p><strong>Medidas:</strong> uma contagem, que é sempre 1 por linha. Muitas tabelas fato são assim, e está certo: a pergunta é "quantos".</p>
-<p><strong>O atraso</strong> é uma medida em dias, e só existe depois da devolução. Há dois desenhos. No primeiro, a linha do empréstimo é atualizada quando o livro volta. No segundo, a devolução é outro fato, com grão próprio. O primeiro é mais simples para esta pergunta, e o tipo de tabela que ele cria está em <a href="../../modelagem-dimensional/#tipos-de-fato">Tipos de fato</a>.</p>
+<p><strong>O atraso</strong> é uma medida em dias, e só existe depois da devolução. Há dois desenhos. No primeiro, a linha do empréstimo é atualizada quando o livro volta. No segundo, a devolução é outro fato, com grão próprio. O primeiro é mais simples para esta pergunta, e o tipo de tabela que ele cria está em <a href="../../modelagem-dimensional/tipos-de-fato/">Tipos de fato</a>.</p>
 </details>
 </div>
 

@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hierarquias e pontes</title>
+<meta name="description" content="Categorias dentro de categorias, organogramas sem número fixo de níveis e relações em que um fato pertence a vários ao mesmo tempo. Como modelar cada caso sem contar o mesmo valor duas vezes.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#fixa">Níveis fixos</a></li>
+    <li><a href="#irregular">Falta um degrau</a></li>
+    <li><a href="#arvore">Árvores</a></li>
+    <li><a href="#muitos">Vários donos</a></li>
+    <li><a href="#medida">Medindo com dados</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem dimensional · níveis e muitos para muitos</div>
+<h1>Hierarquias e pontes</h1>
+<p class="lead">O relatório mostra o Brasil. Um clique abre as regiões, outro abre os estados, outro, as cidades. Parece natural, e funciona porque cada cidade está em um estado só. Agora tente o mesmo com uma conta bancária de dois titulares, ou com uma empresa em que há diretores com três níveis abaixo deles e diretores com nove. A estrela simples tropeça nesses casos, e há saídas conhecidas para cada um.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="fixa">Níveis que sobem de um em um</h2>
+<div class="def"><strong>Hierarquia</strong> é uma sequência de níveis em que cada item pertence a um só do nível acima, como cidade, estado e país.</div>
+
+<p>O caso fácil é o de níveis fixos e com nome. Todo produto tem uma categoria, e toda categoria, um departamento. A recomendação do Kimball Group é uma coluna por nível, na mesma dimensão:</p>
+<pre class="trace">produto         categoria  setor
+Café torrado    Mercearia  Seco
+Batata cong.    Congelados Frio
+Queijo muçarela Laticínios Frio</pre>
+
+<p>O painel usa as colunas em ordem e oferece o "clique para abrir". Quem escreve SQL agrupa pelo nível que quiser. Não há junção a mais.</p>
+<p>A dimensão pode ter várias hierarquias ao mesmo tempo. A data sobe por mês e ano, e também por semana. O cliente sobe por cidade e estado, e também por segmento. Elas não precisam conversar. Um erro comum é misturá-las: semanas não cabem em meses. A semana de 28 de abril a 4 de maio pertence a dois, então a soma por semana não bate com a do mês.</p>
+<figure class="fig" aria-label="Do dia sobem dois caminhos, e eles não se encontram">
+<div class="leque" style="--n:2"><div class="caixa verde"><b>Dia</b>28/04/2025</div><div class="caixa"><b>Mês</b>abril, depois 2025</div><div class="caixa"><b>Semana</b>28/04 a 04/05</div></div>
+<figcaption>Os dois caminhos somam o mesmo ano. No meio, as barras não podem ser comparadas entre si.</figcaption>
+</figure>
+
+<h3>Teste se é mesmo uma hierarquia</h3>
+<p>"Cada cidade está em um estado só" pode ser conferido. Procure um item com dois pais:</p>
+<pre class="trace"><span class="k">SELECT</span> cidade,
+  count(<span class="k">DISTINCT</span> estado) <span class="k">AS</span> estados
+<span class="k">FROM</span> dim_cliente
+<span class="k">GROUP</span> <span class="k">BY</span> cidade
+<span class="k">HAVING</span> count(<span class="k">DISTINCT</span> estado) &gt; 1;</pre>
+
+<p>No Brasil, essa consulta devolve várias cidades. Bom Jesus existe em cinco estados. O nível "cidade" precisa ser "cidade e estado", ou o código do IBGE. Sem isso, o painel soma municípios diferentes.</p>
+<h2 id="irregular">Quando falta um degrau</h2>
+<p>Alguns galhos são mais curtos. O Distrito Federal não tem municípios como os outros. Uma categoria pequena não tem subcategoria. A hierarquia tem níveis com nome, e alguns ficam vazios.</p>
+<p>Se a diferença é pequena, preencha o buraco repetindo o nível de cima:</p>
+<div class="tw"><table>
+<tr><th>Categoria</th><th>Subcategoria</th><th>Produto</th></tr>
+<tr><td><strong>Bebidas</strong></td><td>Refrigerantes</td><td>Refrigerante de cola 2 L</td></tr>
+<tr><td><strong>Mercearia</strong></td><td>Mercearia</td><td>Sal refinado 1 kg</td></tr>
+</table></div>
+<p>Quem abre "Mercearia" encontra "Mercearia" e segue adiante. É melhor que uma linha vazia, que alguém filtraria. A regra de repetir precisa ser a mesma em toda a dimensão, e deve estar escrita.</p>
+<p>Funciona bem até uns poucos níveis de diferença. Quando há galhos com três níveis e galhos com nove, a tabela vira uma sequência de <code>nivel_1</code> a <code>nivel_9</code>, e ninguém sabe em qual deles está o gerente.</p>
+<h3>Quando o nível muda de lugar</h3>
+<p>Hierarquias também mudam. Um produto troca de categoria, e uma cidade passa para outra região de vendas. O problema é o mesmo do representante em <a href="../historico-de-mudancas/">Histórico de mudanças</a>, com um agravante: a mudança afeta um grupo inteiro de uma vez. Quando "Congelados" se divide em dois, o gráfico do ano passado perde uma barra e ganha duas, ou a barra antiga morre em julho e duas novas nascem.</p>
+<p>Para comparar os anos, costuma-se reclassificar o passado e guardar a categoria antiga em outra coluna. É um caso em que o tipo 3, com os dois valores lado a lado, faz sentido: a mudança é única, atinge todos e tem data.</p>
+<h2 id="arvore">Árvores de qualquer tamanho</h2>
+<p>Organogramas, grupos de empresas e listas de peças não têm número fixo de níveis. Na origem, costumam ser uma tabela em que cada linha aponta para o próprio pai:</p>
+<pre class="trace">id nome      chefe_id
+1  Diretora  -
+2  Gerente A 1
+3  Gerente B 1
+4  Analista  2</pre>
+
+<p>É compacto e ruim de consultar. "Quanto vendeu a equipe da Diretora, em todos os níveis?" exige descer a árvore sem saber até onde. O SQL faz isso com uma consulta recursiva, que pede cuidado e raramente cabe numa ferramenta de painel. A forma dela está em <a href="../../sql/ctes/">CTEs</a>.</p>
+<p>A alternativa é calcular os caminhos antes e guardá-los numa <strong>ponte</strong>: uma linha para cada par de pessoa e subordinado, em qualquer distância, incluindo a própria pessoa.</p>
+<pre class="trace">acima     abaixo    distancia
+Diretora  Diretora  0
+Diretora  Gerente A 1
+Diretora  Gerente B 1
+Diretora  Analista  2
+Gerente A Gerente A 0
+Gerente A Analista  1
+Gerente B Gerente B 0
+Analista  Analista  0</pre>
+
+<p>Agora, "a equipe da Diretora" é um filtro simples: <code>acima = 'Diretora'</code>. "Só os subordinados diretos" é <code>distancia = 1</code>.</p>
+<figure class="fig" aria-label="A ponte fica entre a dimensão e o fato">
+<div class="fluxo"><div class="caixa"><b>dim_pessoa</b>quem você filtrou</div><div class="caixa ambar" data-passo="acima"><b>ponte</b>todos abaixo dela</div><div class="caixa verde" data-passo="abaixo"><b>fato_vendas</b>vendas de cada um</div></div>
+<figcaption>Filtrar uma pessoa de cima é seguro. Agrupar por todas ao mesmo tempo conta cada venda uma vez por chefe.</figcaption>
+</figure>
+
+<p>A legenda guarda a armadilha. A venda do Analista aparece na linha dele, na do Gerente A e na da Diretora. As três estão certas, e somá-las triplica a venda. Num relatório com todas as pessoas, o total precisa vir do fato, e nunca da soma das linhas.</p>
+<p>O tamanho também conta. Uma árvore de mil pessoas com seis níveis dá uns poucos milhares de linhas, o que é tranquilo. Se o organograma muda, a ponte precisa ser refeita, e guardar o passado dela dá trabalho.</p>
+<p>Antes de construir uma ponte, pergunte quantos níveis as pessoas usam de verdade. Se todos os relatórios param na diretoria e na gerência, duas colunas na dimensão de pessoa resolvem, e o resto do organograma continua no sistema de RH.</p>
+<h2 id="muitos">Um fato, vários donos</h2>
+<p>O outro caso difícil é a relação de muitos para muitos entre fato e dimensão. Uma conta tem dois titulares. Uma consulta trata de três diagnósticos. Um artigo tem quatro autores. O <a href="../grao/">teste do grão</a> falha: para uma linha do fato, há vários valores na dimensão.</p>
+<p>Antes de criar uma ponte, tente saídas mais simples. O Kimball Group lista algumas, e estas costumam resolver:</p>
+<ul>
+<li><strong>Mudar o grão.</strong> Se a medida pode ser registrada por diagnóstico, faça uma linha para cada um.</li>
+<li><strong>Eleger um principal.</strong> O primeiro autor, o titular que abriu a conta. Perde-se informação, e o negócio precisa aceitar.</li>
+<li><strong>Criar colunas</strong>, se o limite for pequeno e fixo: piloto e copiloto.</li>
+</ul>
+<p>Quando nenhuma serve, entra a ponte: uma tabela com um par por linha. Ela resolve a ligação e traz de volta o problema da multiplicação.</p>
+<p>A ponte também muda a consulta de quem não pensou nela. Alguém que só quer o saldo total, sem titular nenhum, não deve passar por ela. Se a ferramenta de painel junta todas as tabelas por conta própria, o total geral já sai errado, e ninguém filtrou nada. Por isso muitas equipes deixam a ponte fora do painel principal e oferecem uma visão à parte, com o nome dizendo o que ela conta: <code>saldo_<wbr>por_<wbr>titular_<wbr>com_<wbr>peso</code>.</p>
+<p>Há ainda o fato que não tem nenhum par. Uma conta sem titular cadastrado some na junção, como no vazio das <a href="../dimensoes/#vazio">dimensões</a>. A ponte precisa de uma linha para "não informado", com peso 1.</p>
+<h3>Pesos</h3>
+<p>Para que a soma feche, cada par pode ter um peso, e os pesos de um mesmo fato somam 1. Numa conta de dois titulares, 0,5 para cada:</p>
+<pre class="trace">conta titular peso
+700   Ana     0,5
+700   Beto    0,5</pre>
+
+<p><code>sum(saldo * peso)</code> por titular fecha com o total do banco. Sem o peso, a mesma consulta diz quanto dinheiro cada pessoa <strong>alcança</strong>, e a soma passa do total. As duas perguntas existem:</p>
+
+<div class="duo">
+<div><b>Com peso</b>"Como o total se divide?" A soma das linhas bate com o total. O critério de divisão é uma escolha, e aparece no resultado.</div>
+<div><b>Sem peso</b>"Em quanto cada um está envolvido?" Cada linha é verdadeira sozinha. A soma delas não significa nada, e o relatório não deve mostrar total.</div>
+</div>
+
+<p>Kimball chama o segundo de relatório de impacto. Ele é honesto, desde que venha com o aviso.</p>
+<h2 id="medida">Uma devolução, vários produtos</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia deste site, tem um caso real disso. A devolução é registrada por nota, sem dizer o produto. A nota tem vários. Em 2025, a região Serra teve 84 devoluções, com R$&nbsp;48.028,42 no total. Por categoria dos produtos que estavam na nota:</p>
+<div class="tw"><table>
+<tr><th>Categoria</th><th>Notas</th><th>Sem peso</th><th>Com peso pelo valor</th></tr>
+<tr><td><strong>Mercearia</strong></td><td>77</td><td>R$&nbsp;43.632,60</td><td>R$&nbsp;16.614,76</td></tr>
+<tr><td><strong>Congelados</strong></td><td>41</td><td>R$&nbsp;28.872,81</td><td>R$&nbsp;13.637,44</td></tr>
+<tr><td><strong>Frios e laticínios</strong></td><td>59</td><td>R$&nbsp;39.644,79</td><td>R$&nbsp;10.789,31</td></tr>
+<tr><td><strong>Bebidas</strong></td><td>43</td><td>R$&nbsp;28.943,03</td><td>R$&nbsp;6.986,90</td></tr>
+</table></div>
+<p>A coluna de notas soma 220, e houve 84 devoluções. A "sem peso" soma R$&nbsp;141.093,23, quase o triplo do real. A "com peso" fecha em R$&nbsp;48.028,42, com um centavo a menos por causa do arredondamento.</p>
+<p>Qual delas mostrar? A última parece a correta, porque fecha. Olhe de novo o que ela afirma: que R$&nbsp;6.986,90 em bebidas voltaram. Ninguém sabe disso. Se uma nota tinha café e refrigerante, e só o café voltou, o peso inventou uma devolução de refrigerante.</p>
+<p>O fechamento da soma prova que a aritmética está certa. Sobre o critério, ele não diz nada.</p>
+<p>Compare as linhas de congelados e de frios. Sem peso, frios ficam bem à frente. Com peso, congelados passam à frente. A ordem se inverteu, e nenhuma mercadoria mudou de lugar: só a conta mudou. Quando a conclusão depende tanto do método, o método precisa aparecer junto com o número.</p>
+<div class="nota"><b>Peso é uma hipótese.</b> Ele serve quando a divisão existe de fato, como cotas de sócios, ou quando o negócio combinou uma. Para descobrir o que aconteceu, ele não ajuda. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o que Dalva pode saber</h2>
+<p>Dalva, a compradora, quer saber quais categorias dão mais devolução. A aula de <a href="../../modelagem/estrela/#aurora">Modelo estrela</a> já decidiu não dividir o valor entre os itens e pedir que Sônia, do financeiro, anote o produto a partir de janeiro, na <a href="../../../aurora/#planilha">planilha de devoluções</a>. Falta decidir o que mostrar sobre 2025.</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>O que diz</th><th>Problema</th></tr>
+<tr><td><strong>Nada</strong></td><td>"Não sabemos"</td><td>Joga fora uma pista</td></tr>
+<tr><td><strong>Com peso</strong></td><td>Valores que somam 48&nbsp;mil</td><td>Parece uma medição</td></tr>
+<tr><td><strong>Impacto, em notas</strong></td><td>"Havia congelados em 41 das 84"</td><td>Precisa de explicação</td></tr>
+</table></div>
+<p>A decisão é a terceira, sem valores em reais. A frase é verdadeira, e a contagem não convida a somar. Mas ela sozinha engana: mercearia está em 77 das 84 notas devolvidas e também está em 2.450 das 2.862 notas vendidas. O número que interessa é a comparação. De todas as notas com aquela categoria, quantas voltaram?</p>
+<p>O painel ganha essa taxa, e um aviso fixo: "a nota tinha a categoria; não sabemos se foi ela que voltou". Em 2025, as quatro categorias ficam entre 2,8% e 3,4%. Nenhuma se destaca, e isso já responde a Dalva: pela categoria, 2025 não aponta um culpado. O primeiro desafio desta aula refaz a conta. A partir de janeiro, com o produto anotado, a ponte deixa de ser necessária.</p>
+<p>O custo é um gráfico menos bonito, que exige dez segundos de leitura. Quanto às hierarquias, a Aurora só tem uma que importa, de produto para categoria. Ela fica em duas colunas da mesma dimensão. Nenhuma ponte, nenhuma árvore. Quando Nelson, que cuida do ERP, sugerir uma tabela com sete níveis de categoria, a pergunta será quem vai usar o terceiro.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Hierarquia com níveis fixos vira uma coluna por nível, na mesma dimensão.</li>
+<li>Buraco pequeno se preenche repetindo o nível de cima. Árvore de tamanho livre pede uma ponte com todos os pares.</li>
+<li>Em relações de muitos para muitos, tente antes mudar o grão, eleger um principal ou usar colunas fixas.</li>
+<li>Numa ponte, somar as linhas conta o mesmo fato várias vezes. Com peso, a soma fecha.</li>
+<li>Fechar a soma não prova que o critério é verdadeiro. Às vezes, contar envolvidos é mais honesto do que dividir valores.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma rede tem país, estado, cidade e loja, sempre os quatro. Como guardar?</legend>
+<label><input type="radio" name="e1"><span>Quatro tabelas ligadas em sequência</span><small>Funciona, e obriga a três junções para filtrar por país.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Quatro colunas na dimensão de loja</span><small>Os níveis são fixos e têm nome. Uma junção leva a todos.</small></label>
+<label><input type="radio" name="e1"><span>Uma ponte com todos os pares</span><small>Resolve um problema que não existe aqui.</small></label>
+<label><input type="radio" name="e1"><span>Uma coluna com o texto "Brasil/SC/Lages/Centro"</span><small>Agrupar por estado exigiria quebrar o texto em cada consulta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um relatório lista cada gerente com as vendas de toda a equipe abaixo dele. A soma das linhas é três vezes o total da empresa. O que está errado?</legend>
+<label><input type="radio" name="e2"><span>As vendas foram duplicadas na carga</span><small>O total da empresa está certo. A repetição está no relatório.</small></label>
+<label><input type="radio" name="e2"><span>Falta um peso na ponte</span><small>Com peso, a venda da equipe seria fatiada entre os chefes, e a pergunta não é essa.</small></label>
+<label><input type="radio" name="e2"><span>A árvore tem um ciclo</span><small>Um ciclo faria a consulta não terminar ou dar números absurdos.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Nada nas linhas. Elas se sobrepõem, e por isso não devem ser somadas</span><small>A mesma venda pertence ao gerente e ao diretor dele. O total vem direto do fato.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um filme tem de um a cinco gêneros. A bilheteria é por filme. Para responder "como a bilheteria se divide por gênero", o que usar?</legend>
+<label><input type="radio" name="e3"><span>A soma da bilheteria por gênero, sem peso</span><small>Um filme de três gêneros entraria três vezes, e o total passaria do real.</small></label>
+<label><input type="radio" name="e3"><span>Só o primeiro gênero em ordem alfabética</span><small>É um critério sem relação com o filme. "Ação" venceria sempre.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Uma ponte com pesos, e o critério escrito ao lado do gráfico</span><small>A soma fecha, e quem lê sabe que a divisão foi combinada.</small></label>
+<label><input type="radio" name="e3"><span>Cinco colunas de gênero e um filtro</span><small>Cada consulta teria de olhar as cinco.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que a soma por semana não bate com a soma do mês?</legend>
+<label><input type="radio" name="e4"><span>Porque semanas têm dias úteis diferentes</span><small>Isso explica variações de venda, e não a diferença entre as somas.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque uma semana pode pertencer a dois meses</span><small>São duas hierarquias separadas a partir do dia. Uma não cabe na outra.</small></label>
+<label><input type="radio" name="e4"><span>Porque falta uma ponte entre semana e mês</span><small>A ponte criaria pesos para algo que o dia já resolve.</small></label>
+<label><input type="radio" name="e4"><span>Porque a semana começa no domingo</span><small>A diferença existe em qualquer começo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A taxa que interessa.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte, para cada categoria, quantas notas emitidas a continham e quantas dessas foram devolvidas. Calcule a taxa. Compare com o tamanho das barras do valor sem peso.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> nota_categoria <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span> i.nota_id,
+    p.categoria
+  <span class="k">FROM</span> erp_itens_pedido i
+  <span class="k">JOIN</span> erp_produtos p
+    <span class="k">USING</span> (produto_id)
+  <span class="k">JOIN</span> erp_notas_fiscais n
+    <span class="k">ON</span> n.nota_id = i.nota_id
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+)
+<span class="k">SELECT</span> nc.categoria,
+  count(*) <span class="k">AS</span> notas,
+  count(d.nota_id) <span class="k">AS</span> devolvidas,
+  round(100.0 * count(d.nota_id)
+    / count(*), 1) <span class="k">AS</span> taxa
+<span class="k">FROM</span> nota_categoria nc
+<span class="k">LEFT</span> <span class="k">JOIN</span> devolucoes d
+  <span class="k">USING</span> (nota_id)
+<span class="k">GROUP</span> <span class="k">BY</span> nc.categoria
+<span class="k">ORDER</span> <span class="k">BY</span> taxa <span class="k">DESC</span>;</pre>
+
+<div class="tw"><table>
+<tr><th>Categoria</th><th>Notas</th><th>Voltaram</th><th>Taxa</th></tr>
+<tr><td><strong>Bebidas</strong></td><td>1.262</td><td>43</td><td>3,4%</td></tr>
+<tr><td><strong>Frios e laticínios</strong></td><td>1.843</td><td>59</td><td>3,2%</td></tr>
+<tr><td><strong>Mercearia</strong></td><td>2.450</td><td>77</td><td>3,1%</td></tr>
+<tr><td><strong>Congelados</strong></td><td>1.442</td><td>41</td><td>2,8%</td></tr>
+</table></div>
+<p>As quatro são quase iguais. Mercearia tinha a maior barra na conta sem peso porque está em quase todas as notas, e bebidas, a menor na conta com peso, fica no topo da taxa. Com diferenças tão pequenas e tão poucas devoluções, o honesto é dizer que nenhuma categoria se destaca.</p>
+<p>O <code>DISTINCT</code> é a ponte: um par de nota e categoria por linha. Sem ele, a nota com três itens de mercearia contaria três vezes.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A árvore em SQL.</strong> Crie no SQLite a tabela de quatro pessoas da aula, com o chefe de cada uma. Escreva a consulta recursiva que monta a ponte com todos os pares e a distância. Confira que saem oito linhas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> pessoa (
+  id INTEGER, nome TEXT,
+  chefe_id INTEGER);
+<span class="k">INSERT</span> <span class="k">INTO</span> pessoa <span class="k">VALUES</span>
+  (1, 'Diretora', <span class="k">NULL</span>),
+  (2, 'Gerente A', 1),
+  (3, 'Gerente B', 1),
+  (4, 'Analista', 2);
+
+<span class="k">WITH</span> <span class="k">RECURSIVE</span> ponte <span class="k">AS</span> (
+  <span class="k">SELECT</span> id <span class="k">AS</span> acima, id <span class="k">AS</span> abaixo,
+    0 <span class="k">AS</span> distancia
+  <span class="k">FROM</span> pessoa
+  <span class="k">UNION</span> <span class="k">ALL</span>
+  <span class="k">SELECT</span> p.acima, f.id,
+    p.distancia + 1
+  <span class="k">FROM</span> ponte p
+  <span class="k">JOIN</span> pessoa f
+    <span class="k">ON</span> f.chefe_id = p.abaixo
+)
+<span class="k">SELECT</span> * <span class="k">FROM</span> ponte
+<span class="k">ORDER</span> <span class="k">BY</span> acima, distancia;</pre>
+
+<p>A primeira parte cria o par de cada pessoa com ela mesma. A segunda pega cada par e acrescenta os subordinados de quem está embaixo, até não achar mais ninguém. Saem quatro linhas para a Diretora, duas para o Gerente A e uma para cada um dos outros.</p>
+<p>Se alguém for cadastrado como chefe do próprio chefe, a consulta não termina. Uma proteção simples é parar em uma distância que nenhuma empresa teria: <code>WHERE p.<wbr>distancia &lt; 20</code>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que classificação do seu trabalho tem itens em mais de um grupo? Como os relatórios lidam com isso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Projetos com dois patrocinadores. Cada diretoria mostra o orçamento inteiro no seu painel. Somando as diretorias, gastamos 130% do que temos.</p></details></li>
+<li>Alguma hierarquia do seu sistema tem níveis que ninguém usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A de produtos tem seis. Os relatórios usam o primeiro e o último. Os do meio foram preenchidos em 2016 e estão desatualizados.</p></details></li>
+<li>Existe algum valor dividido por um critério que as pessoas já esqueceram ser um critério?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A receita de pacotes, dividida meio a meio entre os dois produtos. Um deles quase não é usado, e o gráfico diz que é um sucesso.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/ragged-variable-depth-hierarchy/"><em>Ragged/Variable Depth Hierarchies</em></a>. As árvores e a ponte com todos os caminhos.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2014/05/design-tip-166-potential-bridge-table-detours/"><em>Potential Bridge (Table) Detours</em></a> (2014). O que tentar antes de criar uma ponte.</li>
+<li><span class="tp">Artigo</span>Ralph Kimball, <a href="http://www.kimballgroup.com/wp-content/uploads/2014/11/Building-the-Hierarchy-Bridge-Table.pdf"><em>Building the Hierarchy Bridge Table</em></a> (PDF). O passo a passo da construção.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2008/09/design-tip-105-snowflakes-outriggers-and-bridges/"><em>Snowflakes, Outriggers, and Bridges</em></a> (2008). A diferença entre os três desenhos.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). Hierarquias, pontes e pesos, em vários dos casos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025), e as consultas foram executadas. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem dimensional</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

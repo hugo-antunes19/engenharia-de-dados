@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tipos de fato</title>
+<meta name="description" content="Transação, foto periódica e acompanhamento de processo. Qual pergunta cada um responde, o que pode ser somado em cada um e por que o fechamento de um mês merece uma tabela só dele.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tres">Três perguntas</a></li>
+    <li><a href="#transacao">Transação</a></li>
+    <li><a href="#foto">Foto periódica</a></li>
+    <li><a href="#acompanhamento">Acompanhamento</a></li>
+    <li><a href="#comparacao">Lado a lado</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem dimensional · evento, saldo e processo</div>
+<h1>Tipos de fato</h1>
+<p class="lead">O extrato do banco tem duas informações diferentes: cada compra que você fez e o saldo no fim do dia. Dá para calcular o saldo somando as compras desde a abertura da conta, e ninguém faz isso no caixa eletrônico. Já o financiamento da casa é outra história: tem uma data de pedido, uma de aprovação e uma de entrega das chaves, e o que importa é o tempo entre elas. São três perguntas, e cada uma pede um tipo de tabela fato.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tres">Três perguntas, três tabelas</h2>
+<p>Toda tabela fato registra medidas de um processo. O que varia é a relação da linha com o tempo:</p>
+<div class="tw"><table>
+<tr><th>Tipo</th><th>Uma linha é</th><th>Pergunta típica</th></tr>
+<tr><td><strong>Transação</strong></td><td>Algo que aconteceu</td><td>Quanto vendemos na terça?</td></tr>
+<tr><td><strong>Foto periódica</strong></td><td>A situação em uma data</td><td>Quanto havia em estoque no dia 31?</td></tr>
+<tr><td><strong>Acompanhamento</strong></td><td>Um caso, do começo ao fim</td><td>Quanto tempo leva da compra à entrega?</td></tr>
+</table></div>
+<p>Os nomes em inglês são <em>transaction</em>, <em>periodic snapshot</em> e <em>accumulating snapshot</em>, e aparecem assim nas ferramentas e nos livros. A classificação é do Kimball Group.</p>
+<p>A escolha acompanha o <a href="../grao/">grão</a>. "Um item vendido" leva a uma transação. "Um produto em estoque no fim do dia", a uma foto. "Um pedido, até ser entregue", a um acompanhamento. Quando a frase do grão está clara, o tipo já está decidido.</p>
+<p>Um mesmo assunto pode ter os três. Uma locadora de carros guarda cada diária, a quantidade de carros parados no pátio toda noite e o percurso de cada reserva, da solicitação à devolução. As tabelas se completam, e nenhuma é um resumo das outras.</p>
+<h2 id="transacao">Transação: o que aconteceu</h2>
+<p>É o tipo mais comum e o mais simples. Um evento acontece, uma linha nasce. Se nada acontece, não há linha. A tabela só cresce, e as linhas antigas não mudam.</p>
+<p>Vendas, pagamentos, cliques e devoluções são assim. As medidas costumam poder ser somadas por qualquer recorte: por dia, por cliente, por produto, por todos juntos.</p>
+<p>A ausência é o ponto cego. A tabela de vendas da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia deste site, sabe tudo sobre quem comprou. Em abril, 101 dos 114 clientes da região Serra receberam alguma nota. Os outros 13 não aparecem em lugar nenhum da tabela, e são justamente os que Renato, o gerente comercial, gostaria de ver.</p>
+<h3>Fatos sem medida</h3>
+<p>Algumas transações não têm número. Um aluno esteve na aula. Um cliente recebeu uma visita. A linha só liga aluno, turma e dia, e a medida é a contagem. O nome é <strong>fato sem medida</strong> (<em>factless fact</em>).</p>
+<p>Ela também serve para registrar o que <strong>podia</strong> acontecer: os produtos em promoção na semana, os alunos matriculados. Com a lista do possível e a lista do que aconteceu, a diferença entre as duas responde "quem não veio".</p>
+<h3>Quando uma transação é corrigida</h3>
+<p>Dizer que as linhas não mudam é uma escolha de desenho. No mundo, vendas são canceladas e valores são corrigidos. Há duas formas de registrar isso sem alterar o que já foi gravado.</p>
+<p>Uma é o <strong>estorno</strong>: uma linha nova com o valor negativo, na data da correção. A soma fica certa, e o mês passado não se mexe. É como a contabilidade trabalha há séculos. A outra é tratar a correção como outro processo, com a sua tabela, que é o caso das devoluções da Aurora.</p>
+<p>As duas pedem uma decisão sobre a data. Um estorno de fevereiro para uma venda de janeiro reduz fevereiro. Quem analisa a qualidade das vendas de janeiro prefere ver o desconto lá. Guarde as duas datas na linha, e cada pergunta escolhe a sua.</p>
+<h2 id="foto">Foto periódica: como estava</h2>
+<p>A foto registra a situação em intervalos fixos, aconteça ou não alguma coisa. Todo cliente aparece em todo mês. Todo produto, em todo dia. O que não teve movimento aparece com zero, e aí a ausência fica visível.</p>
+<p>O preço é o tamanho previsível, e às vezes grande. Uma foto mensal dos 114 clientes da Serra tem 1.368&nbsp;linhas por ano, mesmo que só 1.161 delas tenham alguma compra. Uma foto diária de 5&nbsp;mil clientes passa de 1,8&nbsp;milhão.</p>
+<h3>O que não se soma</h3>
+<p>Aqui mora uma armadilha. O estoque de segunda foi de 200 caixas, e o de terça, 190. Somar dá 390 caixas que nunca existiram. O mesmo vale para saldo, número de funcionários e quantidade de assinantes.</p>
+<p>Essas medidas são <strong>semiaditivas</strong>: podem ser somadas entre produtos ou lojas, e não ao longo do tempo. No tempo, usa-se a média ou o último valor.</p>
+
+<div class="duo">
+<div><b>Pode somar</b>O estoque de todos os produtos no dia 31. O saldo de todas as contas numa mesma noite. É uma foto só, com várias pessoas nela.</div>
+<div><b>Não pode somar</b>O estoque do mesmo produto em 30&nbsp;dias. É a mesma pessoa em 30 fotos.</div>
+</div>
+
+<p>Existem também as que não se somam nunca, como percentuais, preços e temperaturas. A saída, vista em <a href="../../modelagem/estrela/">Modelo estrela</a>, é guardar as partes e calcular o percentual no fim.</p>
+<h3>Por que não calcular na hora</h3>
+<p>Se todas as entradas e saídas estão guardadas, o estoque de qualquer dia pode ser calculado. Às vezes isso basta. A foto ganha em três casos: quando a conta é longa e a pergunta é frequente, quando a origem só oferece o saldo atual e quando o passado pode ser corrigido depois. O terceiro caso aparece no fim desta aula, e é o que mais surpreende.</p>
+<h2 id="acompanhamento">Acompanhamento: em que pé está</h2>
+<p>Alguns processos têm etapas conhecidas: pedido, separação, nota, entrega. O que se quer saber é o tempo entre elas e onde os casos param.</p>
+<p>O fato de acompanhamento tem uma linha por caso, com uma coluna de data para cada etapa. A linha nasce no começo, com quase tudo vazio, e vai sendo preenchida. É o único dos três tipos em que as linhas são <strong>alteradas</strong> de propósito.</p>
+<figure class="fig quadros" aria-label="A linha de um pedido da loja sendo preenchida">
+<div class="palco">
+<div><p class="raia">1. O pedido entra</p>
+<div class="fluxo"><div class="caixa verde"><b>Pedido</b>08/01</div><div class="caixa"><b>Nota</b>vazia</div><div class="caixa"><b>Entrega</b>vazia</div></div>
+
+<p>O cliente pede. A linha nasce com uma data e duas vazias.</p></div>
+<div><p class="raia">2. A nota sai</p>
+<div class="fluxo"><div class="caixa verde"><b>Pedido</b>08/01</div><div class="caixa verde" data-passo="2 dias"><b>Nota</b>10/01</div><div class="caixa"><b>Entrega</b>vazia</div></div>
+
+<p>A mesma linha é alterada. Já dá para calcular a primeira espera.</p></div>
+<div><p class="raia">3. A entrega chega</p>
+<div class="fluxo"><div class="caixa verde"><b>Pedido</b>08/01</div><div class="caixa verde" data-passo="2 dias"><b>Nota</b>10/01</div><div class="caixa verde" data-passo="3 dias"><b>Entrega</b>13/01</div></div>
+
+<p>O caso terminou, e a linha não muda mais.</p></div>
+</div>
+<figcaption>Uma linha por pedido. As datas são ilustrativas.</figcaption>
+</figure>
+
+<p>As medidas naturais são as esperas. Na região Serra, nos 2.728 pedidos faturados de 2025, a primeira nota saiu em média 1,71&nbsp;dia depois do pedido. Em 1.625 deles, saiu no dia seguinte. Em 242, levou mais de três dias. A média sozinha esconderia esse grupo.</p>
+<p>As vazias também informam. Um pedido com a nota vazia há oito dias é um caso parado, e uma consulta de uma linha lista todos.</p>
+<h3>Quando o desenho não serve</h3>
+<p>Ele exige etapas em número fixo e ordem mais ou menos estável. Um chamado de suporte que vai e volta entre equipes dez vezes não cabe em cinco colunas de data. Para esse caso, use uma transação por mudança de situação, e calcule as esperas com <a href="../../sql/funcoes-de-janela/">funções de janela</a>.</p>
+<p>Alterar linhas também custa caro em alguns bancos analíticos, e apaga o histórico: a tabela diz como o caso está hoje, e não como estava na sexta. Se isso importa, as mudanças precisam ser guardadas à parte.</p>
+<h3>O caso que volta atrás</h3>
+<p>Um pedido que tem a nota cancelada e emitida de novo volta uma casa. A coluna "data da nota" fica com a primeira ou com a última? Em 2025, 134 pedidos da região Serra tiveram duas notas emitidas ou mais, porque foram faturados em partes. A média de 1,71&nbsp;dia usa a <strong>primeira</strong> nota de cada um. Com a última, o número seria outro, e responderia a outra pergunta: quanto demora até o pedido sair inteiro.</p>
+<p>O desenho aceita as duas colunas, <code>primeira_nota</code> e <code>ultima_nota</code>. O que ele não aceita é uma coluna chamada <code>data_nota</code> sem ninguém saber qual das duas ela guarda.</p>
+<h2 id="comparacao">Os três lado a lado</h2>
+<div class="tw"><table>
+<tr><th>Aspecto</th><th>Transação</th><th>Foto</th><th>Acompanhamento</th></tr>
+<tr><td><strong>Linha nasce</strong></td><td>Quando acontece</td><td>Em data marcada</td><td>No início do caso</td></tr>
+<tr><td><strong>Linha muda</strong></td><td>Nunca</td><td>Nunca</td><td>A cada etapa</td></tr>
+<tr><td><strong>Mostra ausência</strong></td><td>Não</td><td>Sim</td><td>Só do que começou</td></tr>
+<tr><td><strong>Soma no tempo</strong></td><td>Sim</td><td>Em geral não</td><td>As esperas viram média</td></tr>
+</table></div>
+<p>Na prática, a transação vem primeiro, porque é a mais próxima do que o sistema registra. As outras duas costumam ser construídas a partir dela.</p>
+<p>Há uma exceção importante. Se a origem não guarda os movimentos, só o valor atual, a foto é a <strong>única</strong> chance. O preço de tabela do ERP é sobrescrito a cada reajuste. Sem uma foto diária, o preço de ontem não existe em lugar nenhum. Esse é um bom motivo para começar a tirar fotos antes de saber para que servirão.</p>
+<p>Os tipos também envelhecem de modos diferentes. Uma transação antiga pode ser resumida ou levada para um armazenamento mais barato. Uma foto diária pode virar mensal depois de um ano, guardando só o último dia de cada mês, porque raramente alguém pergunta o estoque de uma quarta-feira de três anos atrás. O acompanhamento quase não cresce, e o cuidado dele é outro: casos que nunca terminam ficam abertos para sempre e entram na média de espera. Defina um limite e marque esses casos como abandonados.</p>
+<div class="nota"><b>Escolha pelo nome da pergunta.</b> "Quanto" costuma pedir transação. "Quanto tem", foto. "Quanto demora", acompanhamento. <em>(regra prática deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o fechamento é uma foto</h2>
+<p>Otávio, o diretor financeiro, quer ver <a href="../../../aurora/#sem-historico">o faturamento de março como foi apresentado em abril</a>. A primeira reação é achar que basta somar as notas de março outra vez. Para março, funciona. Para janeiro, não:</p>
+<div class="tw"><table>
+<tr><th>2025 (em R$)</th><th>Ao fechar</th><th>Hoje</th></tr>
+<tr><td><strong>Janeiro</strong></td><td>173.903,75</td><td>170.717,75</td></tr>
+<tr><td><strong>Março</strong></td><td>173.247,44</td><td>173.247,44</td></tr>
+<tr><td><strong>Julho</strong></td><td>217.007,99</td><td>215.135,99</td></tr>
+<tr><td><strong>Novembro</strong></td><td>184.821,38</td><td>180.846,37</td></tr>
+</table></div>
+<p>A diferença vem das devoluções. Uma nota de R$&nbsp;3.186,00 voltou em 30 de janeiro, e Sônia, a analista financeira, só a lançou em 3 de fevereiro. Quem fechou janeiro no dia 31 não tinha como saber. Aconteceu em seis dos doze meses, com nove devoluções no total.</p>
+<p>Os dois valores estão certos e respondem a perguntas diferentes. "Quanto janeiro rendeu?" pede o de hoje. "O que mostramos ao conselho em fevereiro?" pede o do dia.</p>
+<p>A decisão é ter duas tabelas:</p>
+<ul>
+<li><strong><code>fato_devolucoes</code></strong>, uma transação, com a data em que a mercadoria voltou e a data em que foi lançada.</li>
+<li><strong><code>fechamentos</code></strong>, uma foto periódica: uma linha por mês fechado, com vendas, devoluções, líquido e o dia do fechamento. Depois de gravada, ninguém altera.</li>
+</ul>
+<p>A segunda data da transação é o que permitiu montar a tabela acima. Sem ela, 2025 estaria perdido. Com ela, dá para reconstruir os fechamentos antigos como teriam sido, e a coluna <code>reconstruido</code> avisa que ninguém os viu assim na época.</p>
+<p>O custo é conviver com dois números para o mesmo mês, e alguém sempre vai perguntar qual é o certo. A resposta fica no próprio relatório, numa linha: "janeiro mudou R$&nbsp;3.186,00 depois do fechamento, por uma devolução lançada em fevereiro". A alternativa seria proibir lançamentos atrasados, e aí a planilha é que deixaria de dizer a verdade.</p>
+<p>O acompanhamento de pedidos, com as esperas até a nota, fica para depois. Os arquivos da transportadora trazem a data de entrega, e cobrem só 591 das 2.862 notas da região Serra. Nas demais, a última etapa ficaria vazia, e Tânia, da logística, precisaria primeiro de um registro das entregas feitas com caminhão próprio.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Transação registra o que aconteceu. Foto registra a situação em datas fixas. Acompanhamento segue cada caso por suas etapas.</li>
+<li>A transação não mostra quem ficou parado. A foto mostra, porque todos aparecem em todas as datas.</li>
+<li>Saldos e estoques podem ser somados entre produtos, e nunca ao longo do tempo.</li>
+<li>No acompanhamento, a linha é alterada a cada etapa. Ele serve para processos com etapas fixas.</li>
+<li>Se a origem só guarda o valor atual, ou se o passado pode ser corrigido, a foto é o que preserva o que se via.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um hospital quer saber quantos leitos estavam ocupados em cada noite do ano. Que tipo de fato atende melhor?</legend>
+<label><input type="radio" name="e1"><span>Transação, com uma linha por internação</span><small>Dá para calcular a partir dela, com uma consulta trabalhosa a cada pergunta.</small></label>
+<label><input type="radio" name="e1"><span>Acompanhamento, com uma linha por paciente</span><small>Ele mostra as etapas de cada caso. A ocupação por noite ainda teria de ser calculada.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Foto periódica, com uma linha por ala e noite</span><small>A pergunta é sobre a situação em datas fixas, inclusive nas noites vazias.</small></label>
+<label><input type="radio" name="e1"><span>Fato sem medida, com uma linha por leito</span><small>Falta a data, que é o centro da pergunta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela tem o número de assinantes no fim de cada dia. Alguém soma a coluna em março e obtém 310&nbsp;mil. O que esse número representa?</legend>
+<label><input type="radio" name="e2"><span>O total de assinantes de março</span><small>Um assinante que ficou o mês inteiro foi contado 31 vezes.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Nada útil: a mesma pessoa foi contada uma vez por dia</span><small>A medida é semiaditiva. No tempo, use a média ou o último dia.</small></label>
+<label><input type="radio" name="e2"><span>O número de novas assinaturas</span><small>Novas assinaturas são outra medida, de transação.</small></label>
+<label><input type="radio" name="e2"><span>A média diária multiplicada por 12</span><small>A soma é a média multiplicada por 31, e não tem significado próprio.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma equipe usa um fato de acompanhamento para chamados que passam por equipes em qualquer ordem, até vinte vezes. Qual é o sintoma mais provável?</legend>
+<label><input type="radio" name="e3"><span>As somas ficam infladas</span><small>O grão está certo: uma linha por chamado. O problema é outro.</small></label>
+<label><input type="radio" name="e3"><span>A tabela cresce demais</span><small>Continua com uma linha por chamado.</small></label>
+<label><input type="radio" name="e3"><span>Os chamados abertos somem</span><small>Eles aparecem, com as últimas datas vazias.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>As colunas de data não bastam, e as passagens repetidas se perdem</span><small>O tipo pede etapas fixas. Uma linha por mudança de situação guarda tudo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que a tabela de fechamentos não deve ser recalculada toda noite?</legend>
+<label><input type="radio" name="e4"><span>Porque recalcular é lento</span><small>São doze linhas por ano. O tempo não é o problema.</small></label>
+<label><input type="radio" name="e4"><span>Porque as notas de meses anteriores são apagadas</span><small>Elas continuam no banco.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque ela guarda o que foi mostrado no dia, e um recálculo traria informação que chegou depois</span><small>O valor de hoje já existe em outra consulta. O da época só existe na foto.</small></label>
+<label><input type="radio" name="e4"><span>Porque fotos não aceitam correção de nenhum tipo</span><small>Um erro na foto pode ser corrigido com registro. O que não se faz é atualizar em silêncio.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Refaça o fechamento de janeiro.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule o líquido de cada mês de duas formas: com todas as devoluções do mês e só com as que já tinham sido lançadas até o fim dele. Liste os meses em que os dois diferem.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> v <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> vendas
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">GROUP</span> <span class="k">BY</span> mes
+), d <span class="k">AS</span> (
+  <span class="k">SELECT</span> substr(devolvida_em, 1, 7)
+      <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> todas,
+    sum(<span class="k">CASE</span> <span class="k">WHEN</span>
+      substr(lancada_em, 1, 7) =
+      substr(devolvida_em, 1, 7)
+      <span class="k">THEN</span> valor <span class="k">ELSE</span> 0 <span class="k">END</span>) <span class="k">AS</span> no_mes
+  <span class="k">FROM</span> devolucoes
+  <span class="k">GROUP</span> <span class="k">BY</span> 1
+)
+<span class="k">SELECT</span> mes,
+  round(vendas - no_mes, 2) <span class="k">AS</span> no_dia,
+  round(vendas - todas, 2) <span class="k">AS</span> hoje
+<span class="k">FROM</span> v <span class="k">JOIN</span> d <span class="k">USING</span> (mes)
+<span class="k">WHERE</span> todas &lt;&gt; no_mes;</pre>
+
+<p>Voltam seis meses: janeiro, abril, julho, setembro, outubro e novembro. Em janeiro são R$&nbsp;173.903,75 no dia e R$&nbsp;170.717,75 hoje. Novembro tem a maior diferença, R$&nbsp;3.975,01, com quatro devoluções lançadas em 1º de dezembro.</p>
+<p>A consulta supõe que o fechamento acontece no último dia do mês. Se Sônia fecha no terceiro dia útil, a devolução de 3 de fevereiro talvez entre. É mais um motivo para gravar a foto no momento em que ela é usada, em vez de reconstruí-la.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Três tabelas para uma pizzaria.</strong> Uma pizzaria com entrega própria quer saber: quais sabores vendem mais por dia da semana, quanto queijo havia no fim de cada noite e quanto tempo um pedido leva do telefone à porta. Defina os três fatos, com grão e medidas. Diga qual deles a pizzaria deveria começar a gravar hoje.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Vendas (transação):</strong> uma linha é um item de um pedido. Medidas: quantidade e valor. O sabor é dimensão. A pizza meio a meio merece uma decisão: duas linhas com meia unidade cada resolvem bem.</p>
+<p><strong>Estoque (foto):</strong> uma linha é um ingrediente no fim de uma noite. Medida: quilos. Soma entre ingredientes não faz sentido aqui, e ao longo do tempo também não.</p>
+<p><strong>Entregas (acompanhamento):</strong> uma linha é um pedido, com as horas de telefonema, forno, saída e chegada. Medidas: os minutos entre as etapas. As horas das etapas precisam da data junto, porque a pizzaria passa da meia-noite.</p>
+<p><strong>Hoje, o estoque.</strong> As vendas já estão no caixa, e as horas talvez estejam no aplicativo do entregador. O queijo de ontem, se ninguém pesou, não pode ser recuperado.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que número do seu trabalho muda depois de publicado? Alguém guarda a versão antiga?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O número de usuários do mês. Contas falsas são removidas depois, e o gráfico do ano passado encolhe um pouco a cada trimestre. Só temos as versões antigas em apresentações.</p></details></li>
+<li>Existe alguma informação que o seu sistema só mostra no presente?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A fila de espera. Sabemos quantos estão nela agora. Quando perguntaram se ela cresceu no ano, ninguém soube responder.</p></details></li>
+<li>Que processo você acompanha e em qual etapa ele costuma parar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Contratação. Achávamos que era na entrevista. Ao pôr as datas lado a lado, vimos que metade do tempo passa esperando a aprovação da vaga.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2008/11/fact-tables/"><em>Fact Tables</em></a> (2008). Os três tipos, com o cuidado de cada um.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2014/06/design-tip-167-complementary-fact-table-types/"><em>Complementary Fact Table Types</em></a> (2014). Como os tipos se completam no mesmo processo.</li>
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/wp-content/uploads/2013/08/2013.09-Kimball-Dimensional-Modeling-Techniques11.pdf"><em>Kimball Dimensional Modeling Techniques</em></a> (2013, PDF). Medidas aditivas, semiaditivas e fatos sem medida, em uma página cada.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). Os casos de estoque e de gestão de pedidos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025). A tabela de fechamentos foi reconstruída com as datas de lançamento das devoluções. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem dimensional</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
