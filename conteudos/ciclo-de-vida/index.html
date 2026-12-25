@@ -76,7 +76,7 @@
   <text x="360" y="280" font-size="12.5" fill="var(--suave)">Segurança, governança, modelagem, arquitetura, orquestração, DataOps e engenharia de software atravessam tudo isso</text>
 </g>
 </svg>
-<figcaption>O livro lista cinco etapas: geração, armazenamento, ingestão, transformação e disponibilização. Aqui o armazenamento aparece como base comum, e não como um passo da sequência. A razão está na <a href="#critica">leitura crítica</a>.</figcaption>
+<figcaption>O livro lista cinco etapas: geração, armazenamento, ingestão, transformação e disponibilização. Como no diagrama dos autores, o armazenamento aparece como base, e não como um passo da sequência. Aqui a base vai também até a geração. A razão está na <a href="#critica">leitura crítica</a>.</figcaption>
 </figure>
 
 <h2 id="etapas">As cinco etapas</h2>
@@ -94,10 +94,10 @@
 <div class="etapa" id="armazenamento">
 <h3>2. Armazenamento</h3>
 <p>Onde e como o dado fica guardado: bancos relacionais, data warehouses, armazenamento de objetos (S3, GCS, ADLS), formatos de arquivo (CSV, Parquet, Avro), formatos de tabela (Delta, Iceberg). A escolha define custo, velocidade de leitura e o que dá para fazer depois.</p>
-<p>Uma ideia útil é a <strong>temperatura do dado</strong>. Dado <em>quente</em> é acessado o tempo todo e precisa de leitura rápida. Dado <em>frio</em> quase nunca é lido e pode ir para um armazenamento barato e lento. Muito do custo de uma plataforma vem de guardar dado frio como se fosse quente.</p>
+<p>Uma ideia útil é a <strong>temperatura do dado</strong>. Dado <em>quente</em> é acessado o tempo todo e precisa de leitura rápida. Dado <em>frio</em> quase nunca é lido e pode ir para um armazenamento barato e lento. Guardar dado frio como se fosse quente é desperdício, mas nem sempre é o maior: em warehouses na nuvem, quem costuma pesar na conta é a computação. No exemplo de fatura da <a href="https://docs.snowflake.com/en/user-guide/cost-understanding-overall">documentação do Snowflake</a>, ela é 86% do total.</p>
 <p><b>Na Aurora:</b> a tabela dos relatórios é apagada e refeita toda noite. É simples, mas <a href="../../aurora/#sem-historico">o passado some</a>: ninguém consegue mostrar o faturamento de março como ele foi apresentado em abril.</p>
 <div class="q"><b>Perguntas típicas:</b> quem vai ler isso, com que frequência e com que latência? Por quanto tempo precisa ser guardado? O formato aguenta o volume dos próximos anos? Quanto custa guardar e quanto custa ler?</div>
-<div class="mais">Página própria: armazenamento <span class="soon">em breve</span> · ligado a <a href="../internos-de-bancos/indexacao-e-consultas/">internos de bancos</a></div>
+<div class="mais">Página própria: armazenamento <span class="soon">em breve</span> · ligado a <a href="../internos-de-bancos/paginas-e-memoria/">internos de bancos</a></div>
 </div>
 
 <div class="etapa" id="ingestao">
@@ -135,7 +135,7 @@
 <p>O modelo do livro é um bom ponto de partida, mas simplifica algumas coisas.</p>
 
 <h3>Armazenamento não é uma etapa</h3>
-<p>O livro põe armazenamento em segundo lugar, entre geração e ingestão, e ele mesmo reconhece que essa posição é estranha: o dado é armazenado na origem, de novo ao chegar, entre cada transformação e na camada entregue. Armazenamento é uma <em>decisão que se repete em todas as etapas</em>, e não um momento do fluxo. Por isso o mapa acima o desenha como base.</p>
+<p>Na lista do livro, armazenamento vem em segundo lugar, entre geração e ingestão. Os próprios autores avisam que a lista engana: o dado é armazenado na origem, de novo ao chegar, entre cada transformação e na camada entregue. Por isso o diagrama deles já o desenha como base, sob ingestão, transformação e disponibilização. O mapa acima segue a mesma ideia e estende a base até a geração. Armazenamento é uma <em>decisão que se repete em todas as etapas</em>, e não um momento do fluxo.</p>
 
 <h3>A sequência é menos linear do que parece</h3>
 <ul>
@@ -147,8 +147,8 @@
 <h3>Os "elementos subjacentes" não são secundários</h3>
 <p>O livro chama segurança, gestão de dados, DataOps, arquitetura, orquestração e engenharia de software de <em>undercurrents</em> (correntes subjacentes): coisas que correm por baixo do ciclo. A intenção é dizer que elas permeiam tudo, mas o efeito é fazer parecer que são menos importantes que as etapas. <span class="nota" style="display:block"><b>Posição deste site:</b> essas áreas não são coadjuvantes. Um vazamento de dados (segurança) ou um número errado no relatório da diretoria (governança, qualidade) pesam tanto quanto um pipeline parado. Por isso, aqui, cada uma é uma área própria, no mesmo nível do ciclo de vida.</span></p>
 
-<h3>Modelagem fica sem lugar</h3>
-<p>No livro, modelagem de dados aparece dentro de transformação. Só que modelagem é uma disciplina com teoria própria (modelo conceitual, lógico e físico; Kimball, Inmon, Data Vault) e decisões que valem anos. Aqui ela tem uma área própria, e a transformação é onde ela é aplicada.</p>
+<h3>Modelagem fica dividida</h3>
+<p>No livro, modelagem de dados aparece em dois lugares: em poucos parágrafos sobre gestão de dados, uma das correntes subjacentes, e em cerca de vinte páginas do capítulo de transformação. Só que modelagem é uma disciplina com teoria própria (modelo conceitual, lógico e físico; Kimball, Inmon, Data Vault) e decisões que valem anos. Aqui ela tem uma área própria, e a transformação é onde ela é aplicada.</p>
 
 <h2 id="visoes">Outras visões do ciclo</h2>
 <p>O ciclo do livro não é o único jeito de enxergar o caminho do dado. Cada visão destaca um aspecto diferente:</p>
@@ -183,7 +183,7 @@
 <div><b>Segurança</b>Quem pode ver o quê: acesso, criptografia, mascaramento, LGPD. <span class="soon">em breve</span></div>
 <div><b>Governança</b>Catálogo, linhagem, qualidade e quem é dono de cada dado. <span class="soon">em breve</span></div>
 <div><b>Engenharia de software</b>Pipeline é código: versionamento, revisão, testes. <span class="soon">em breve</span></div>
-<div><b>Internos de bancos</b>Como um banco de dados funciona por dentro. <a href="../internos-de-bancos/indexacao-e-consultas/">Ver conteúdos</a></div>
+<div><b>Internos de bancos</b>Como um banco de dados funciona por dentro. <a href="../internos-de-bancos/">Ver conteúdos</a></div>
 </div>
 
 <h2 id="resumo">Em resumo</h2>
@@ -229,7 +229,7 @@
 <h3>Armazenamento</h3>
 <ul class="rec">
 <li><span class="tp">Livro</span><em>Designing Data-Intensive Applications</em>, capítulo <em>Storage and Retrieval</em>.</li>
-<li><span class="tp">Curso</span><a href="https://15445.courses.cs.cmu.edu/">CMU 15-445, Database Systems</a>, de Andy Pavlo. As aulas gravadas estão no canal <a href="https://www.youtube.com/@CMUDatabaseGroup">CMU Database Group</a>. Conversa direto com a área de <a href="../internos-de-bancos/indexacao-e-consultas/">internos de bancos</a>.</li>
+<li><span class="tp">Curso</span><a href="https://15445.courses.cs.cmu.edu/">CMU 15-445, Database Systems</a>, de Andy Pavlo. As aulas gravadas estão no canal <a href="https://www.youtube.com/@CMUDatabaseGroup">CMU Database Group</a>. Conversa direto com a área de <a href="../internos-de-bancos/">internos de bancos</a>.</li>
 <li><span class="tp">Livro</span><em>Database Internals</em>, de Alex Petrov (O’Reilly): como os motores de armazenamento funcionam por dentro.</li>
 <li><span class="tp">Artigo</span><a href="https://www.cidrdb.org/cidr2021/papers/cidr2021_paper17.pdf"><em>Lakehouse: A New Generation of Open Platforms…</em></a>, de Armbrust et al. (CIDR 2021): o artigo que define o lakehouse.</li>
 <li><span class="tp">Docs</span><a href="https://parquet.apache.org/docs/">Apache Parquet</a> e <a href="https://iceberg.apache.org/docs/latest/">Apache Iceberg</a>: o formato de arquivo e o formato de tabela mais usados em data lakes.</li>

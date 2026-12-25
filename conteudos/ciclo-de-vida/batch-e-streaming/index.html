@@ -61,7 +61,7 @@
 </div>
 <div class="etapa">
 <h3>3. Tempo de processamento <span class="fase">(processing time)</span></h3>
-<p>É a hora da máquina que executa a agregação — por exemplo, 14h38min02s — mais a duração que o cálculo leva para terminar.</p>
+<p>É a hora que o relógio da máquina marca quando ela executa a agregação, por exemplo 14h38min02s. É um instante, não uma duração: quanto o cálculo demora é outra medida. Cuidado com os nomes, porque Reis e Housley chamam o instante de <em>process time</em> e usam <em>processing time</em> para a duração. Aqui vale o sentido do Flink e do Beam.</p>
 <div class="q"><b>Por que importa:</b> é fácil de usar por não depender da origem, mas distorce o negócio sempre que há atrasos ou filas acumuladas.</div>
 </div>
 <p>Esse caminhão é um <a href="../../../aurora/#caminhao">caso da Aurora</a>. Em 13 de novembro de 2025, o C2 passou quarenta minutos sem sinal de celular na serra, e a refrigeração falhou justo nesse trecho: o baú passou de 7&nbsp;°C às 14h08. O sensor guardou as leituras e, ao reconectar, enviou tudo de uma vez. Se o pipeline agrupar pelo <em>tempo de processamento</em>, quarenta minutos de temperatura aparecem concentrados no instante da reconexão — e, num reprocessamento futuro, mudam de horário de novo.</p>
@@ -178,7 +178,7 @@
 <p>Repare num detalhe importante na coluna do meio: o micro-batch costuma sofrer com um efeito colateral silencioso chamado <em>small files problem</em> (problema dos arquivos pequenos). Se você grava um novo arquivo Parquet no armazenamento de objetos a cada trinta segundos, ao fim de um mês terá quase noventa mil arquivos minúsculos, deixando qualquer leitura analítica futura lenta se não houver uma rotina periódica de compactação.</p>
 
 <h2 id="decidir">Como decidir de verdade sem cair no tempo real por vaidade</h2>
-<p>Um erro recorrente em projetos de dados é exigir "tempo real" apenas porque soa moderno. Um painel de faturamento atualizado a cada segundo não gera valor extra se a diretoria só o consulta às segundas-feiras de manhã. Reis e Housley chamam isso de projeto de vaidade: pagar o custo técnico e financeiro da alta complexidade para atender uma decisão que continua diária.</p>
+<p>Um erro recorrente em projetos de dados é exigir "tempo real" apenas porque soa moderno. Um painel de faturamento atualizado a cada segundo não gera valor extra se a diretoria só o consulta às segundas-feiras de manhã. É parente do que Reis e Housley chamam de projeto de vaidade. No livro, o termo vale para juntar montanhas de dados que ninguém usa. Aqui, o desperdício é pagar o custo técnico e financeiro da alta complexidade para atender uma decisão que continua diária.</p>
 <p>Como mostramos em <a href="../requisitos/">levantar requisitos</a>, a pergunta certa nunca é "qual motor é mais rápido?", e sim: <strong>qual decisão muda se o dado chegar em 2 segundos em vez de 1 hora ou 1 dia?</strong></p>
 
 <div class="duo">
