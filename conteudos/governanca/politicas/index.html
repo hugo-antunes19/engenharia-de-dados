@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Políticas e padrões</title>
+<meta name="description" content="Regras curtas que as pessoas seguem e o sistema ajuda a cumprir. A diferença entre política, padrão e procedimento, como escrever uma regra que dá para conferir, tratar exceções com prazo e transformar parte delas em teste.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tipos">Três tipos de texto</a></li>
+    <li><a href="#escrever">Escrever a regra</a></li>
+    <li><a href="#padroes">Padrões úteis cedo</a></li>
+    <li><a href="#codigo">A regra como teste</a></li>
+    <li><a href="#excecoes">Exceções</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Governança · a regra que se cumpre</div>
+<h1>Políticas e padrões</h1>
+<p class="lead">A política de dados tem 38 páginas, foi aprovada pela diretoria e mora numa pasta que oito pessoas abriram. Enquanto isso, a planilha com o telefone dos clientes foi enviada por e-mail pela terceira vez no mês. Quem enviou não desobedeceu a regra nenhuma, porque nunca soube que ela existia.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tipos">Três tipos de texto</h2>
+<p>Regras sobre dados costumam vir misturadas num documento só. Separar em três níveis ajuda, porque mudam em velocidades diferentes e têm leitores diferentes:</p>
+<div class="tw"><table>
+<tr><th>Nível</th><th>O que diz</th></tr>
+<tr><td><strong>Política</strong></td><td>o que se quer proteger ou garantir, e quem responde</td></tr>
+<tr><td><strong>Padrão</strong></td><td>como é feito, com valores que dá para conferir</td></tr>
+<tr><td><strong>Procedimento</strong></td><td>o passo a passo, numa ferramenta específica</td></tr>
+</table></div>
+<p>Com um exemplo só, do geral para o concreto:</p>
+<figure class="fig" aria-label="Da intenção ao comando">
+<div class="fluxo em-pe"><div class="caixa verde"><b>Política</b>dado pessoal só para quem precisa dele no trabalho</div><div class="caixa" data-passo="vira"><b>Padrão</b>coluna pessoal leva a marca "pessoal" e some da visão comum</div><div class="caixa" data-passo="vira"><b>Procedimento</b>como criar a visão sem as colunas marcadas</div></div>
+<figcaption>A política dura anos. O procedimento muda junto com a ferramenta.</figcaption>
+</figure>
+
+<div class="def"><strong>Política</strong> é uma regra que vale para a organização, aprovada por quem tem autoridade. <strong>Padrão</strong> é a forma combinada de cumpri-la, escrita de um jeito que permite dizer sim ou não.</div>
+
+<p>O erro mais comum é parar no primeiro nível. "Os dados devem ter qualidade" é uma intenção. Ninguém consegue descumpri-la, porque ninguém consegue apontar o descumprimento. O erro oposto é começar pelo último, com vinte páginas de cliques que ficam velhas na primeira atualização do produto.</p>
+<h2 id="escrever">Escrever uma regra que funciona</h2>
+<p>Uma regra útil diz a que se aplica, o que fazer, por que e quem responde, em poucas linhas:</p>
+<pre class="trace">regra: contato-de-cliente
+vale_para: &gt;
+  nome, e-mail e telefone de quem
+  compra, em qualquer lugar
+o_que: &gt;
+  não sai do CRM. Quem precisa ligar
+  consulta lá.
+por_que: &gt;
+  a pessoa pode pedir para apagar, e
+  só achamos o que está num lugar.
+exige: nenhuma tabela pronta ou
+  exportação com essas colunas
+responde: Renato
+excecao: pedido a Renato, vale 30 dias
+conferida_por: teste diário</pre>
+
+<p>O campo mais importante para quem lê é o <strong>por quê</strong>. Sem ele, a pessoa cumpre enquanto é fácil. Com ele, consegue julgar o caso que a regra não previu. O campo <strong>o que</strong> diz também a alternativa: "não sai do CRM" sozinho trava o trabalho, e "consulta lá" o resolve.</p>
+<p>Compare duas redações da mesma ideia:</p>
+
+<div class="duo">
+<div><b>Não dá para conferir</b>"Os colaboradores devem zelar pela qualidade e adequada documentação dos ativos de dados."</div>
+<div><b>Dá para conferir</b>"Toda tabela da camada pronta tem descrição e dono na ficha. Sem os dois, não é publicada."</div>
+</div>
+
+<p>A segunda pode ser descumprida, e por isso serve. Um bom teste de redação é entregar a regra e uma tabela a duas pessoas e perguntar se ela cumpre. Se as respostas forem diferentes, falta reescrever.</p>
+<h3>Poucas</h3>
+<p>Cada regra ocupa um pedaço da atenção de todos, e a atenção acaba. Dez regras lembradas protegem mais do que cem arquivadas. Para entrar uma nova, pergunte qual problema <strong>já aconteceu</strong> ou qual lei a exige. Regras contra perigos imaginados são as primeiras a serem ignoradas e levam as outras junto. <em>(opinião deste site)</em></p>
+<h3>De onde vem a regra</h3>
+<p>Uma regra pode nascer de três lugares, e convém dizer qual no próprio texto, porque isso define quem pode mudá-la:</p>
+
+<div class="cols">
+<div><b>Da lei ou de um contrato</b>O prazo para guardar uma nota, o cuidado com dado pessoal. A empresa escolhe como cumprir, e não se cumpre.</div>
+<div><b>De um problema vivido</b>O relatório que mudou depois de apresentado. Pode ser revista quando o problema deixar de existir.</div>
+<div><b>De uma preferência</b>Nome de coluna, ordem dos campos. Qualquer escolha serve, desde que seja uma só.</div>
+</div>
+
+<p>Misturar as origens enfraquece as fortes. Num documento em que "nomes em minúsculas" aparece ao lado de "não envie dado de saúde por mensagem", as duas parecem ter o mesmo peso.</p>
+<h2 id="padroes">Padrões que valem a pena cedo</h2>
+<p>Alguns padrões custam quase nada no começo e muito depois:</p>
+
+<div class="conf"><h3>Nomes</h3>
+<p>Uma palavra por conceito. Data termina em <code>_em</code>, identificador, em <code>_id</code>. Escolha minúsculas com sublinhado e não discuta mais.</p></div>
+
+<div class="conf"><h3>Datas e valores</h3>
+<p>Data como <code>2025-03-31</code>. Instante com fuso. Valor em número, com a moeda no nome se houver mais de uma.</p></div>
+
+<div class="conf"><h3>Classificação</h3>
+<p>Três níveis bastam: público, interno e pessoal. A marca fica na coluna.</p></div>
+
+<div class="conf"><h3>Ficha mínima</h3>
+<p>O que é uma linha, dono, de onde veio, de quanto em quanto tempo atualiza. Quatro frases.</p></div>
+
+<div class="conf"><h3>Aviso de mudança</h3>
+<p>Quem altera algo usado por outros avisa com um prazo combinado.</p></div>
+
+<p>O banco de exemplo da <a href="../../../aurora/">Distribuidora Aurora</a>, uma distribuidora de alimentos fictícia criada para este site, mostra a falta deles. Ele tem 76 colunas, e 16 guardam datas ou horários. Catorze terminam em <code>_em</code>. As outras duas se chamam <code>dia</code> e <code>data</code>. Nada quebra por isso. Mas quem escreve um programa para achar todas as datas encontra catorze e acredita que acabou.</p>
+<p>O CNPJ é pior, porque o padrão que falta é o do <strong>conteúdo</strong>. No ERP e na loja ele tem 14 caracteres, só números. No CRM tem 18, com pontos e barra. A coluna tem o mesmo nome nos três lugares, e uma junção direta entre ERP e CRM devolve zero linhas, sem erro.</p>
+<div class="nota"><b>Padrão novo não obriga a reformar o velho.</b> Ele vale dali em diante, e o que já existe é corrigido quando alguém for mexer. Renomear 76 colunas por estética quebra relatórios de graça.</div>
+
+<h2 id="codigo">A regra como teste</h2>
+<p>Quando o padrão permite sim ou não, um programa pode conferir. A ideia se chama <em>policy as code</em>, política como código: a regra é escrita num formato que a máquina executa, separada do sistema que ela vigia. Um produto conhecido é o Open Policy Agent, que recebe uma pergunta ("esta publicação pode?") e responde a partir de regras escritas numa linguagem própria. Quem perguntou aplica a resposta.</p>
+<p>Para começar, um teste comum basta. Este lê a estrutura do banco e aponta três tipos de descumprimento:</p>
+<pre class="trace">import re
+import sqlite3
+
+banco = sqlite3.connect("aurora.db")
+suspeitas = re.compile(
+    r"mail|fone|contato|cpf")
+marcadas = {"crm_clientes.email"}
+
+def colunas():
+    return banco.execute("""
+        SELECT m.name, p.name, p.type
+        FROM sqlite_master m,
+             pragma_table_info(m.name) p
+        WHERE m.type = 'table'""")
+
+for tabela, coluna, tipo in colunas():
+    nome = f"{tabela}.{coluna}"
+    if (suspeitas.search(coluna)
+            and nome not in marcadas):
+        print("sem marca:", nome)
+    if coluna in ("dia", "data"):
+        print("fora do padrão:", nome)
+    if (coluna == "valor"
+            and tipo == "TEXT"):
+        print("valor em texto:", nome)</pre>
+
+<p>A saída tem cinco linhas: <code>contato</code> e <code>telefone</code> do CRM sem marca, as duas datas fora do padrão e o valor em texto da planilha de devoluções. O programa não leu nenhum dado. Bastou a <a href="../metadados/">descrição das tabelas</a>.</p>
+<p>Repare no que ele <strong>não</strong> pega. Uma coluna chamada <code>observacao</code> com um telefone digitado dentro passa. O nome de uma pessoa física na coluna <code>nome</code> também. A conferência pelo nome acha o caso comum e barato. O resto pede amostras do conteúdo e leitura humana.</p>
+<h3>Onde colocar o teste</h3>
+<figure class="fig quadros" aria-label="O mesmo descumprimento, encontrado em três momentos">
+<div class="palco">
+<div><p class="raia">1. Na revisão, antes de publicar</p>
+<div class="fluxo"><div class="caixa"><b>Autor</b>abre a mudança</div><div class="caixa verde" data-passo="1 min"><b>Teste</b>aponta a coluna</div><div class="caixa" data-passo="motivo"><b>Autor</b>corrige</div></div>
+
+<p>Custa minutos. Ninguém de fora viu.</p></div>
+<div><p class="raia">2. Na conferência da noite</p>
+<div class="fluxo"><div class="caixa"><b>Tabela</b>já publicada</div><div class="caixa ambar" data-passo="no dia"><b>Teste</b>acha às 6h</div><div class="caixa" data-passo="avisa"><b>Dono</b>corrige</div></div>
+
+<p>Pega o que entrou por outro caminho, como uma tabela criada à mão.</p></div>
+<div><p class="raia">3. Numa auditoria anual</p>
+<div class="fluxo"><div class="caixa"><b>Tabela</b>há 11 meses</div><div class="caixa ambar" data-passo="gerou"><b>Planilhas</b>40 cópias</div><div class="caixa ambar" data-passo="procura"><b>Dono</b>não sabe onde</div></div>
+
+<p>A correção já não alcança as cópias que saíram.</p></div>
+</div>
+<figcaption>Quanto mais cedo a regra fala, menor o conserto e menos gente envolvida.</figcaption>
+</figure>
+
+<h3>Avisar ou impedir</h3>
+<p>Um teste pode só avisar ou pode bloquear. Comece avisando. Nas primeiras semanas, ele vai apontar dezenas de casos antigos e alguns falsos. Se bloquear desde o primeiro dia, a equipe para e aprende a desligar o teste.</p>
+<p>Uma passagem tranquila tem três fases: o teste lista os descumprimentos sem atrapalhar; em seguida, bloqueia apenas o que é <strong>novo</strong>, deixando os antigos numa lista de exceções que só pode diminuir; por fim, a lista chega a zero e é apagada. A segunda fase é a mais útil. Ela impede que o problema cresça sem exigir que o passado seja consertado de uma vez.</p>
+<p>Alguns casos não esperam. Dado pessoal numa tabela pública bloqueia desde o primeiro dia.</p>
+<h2 id="excecoes">Exceções e o que fazer com o descumprimento</h2>
+<p>Toda regra encontra um caso legítimo que ela atrapalha. Sem caminho para a exceção, a pessoa contorna em silêncio, e você perde a informação. Uma exceção bem tratada tem quatro partes: quem pediu, por quê, quem aprovou e <strong>até quando</strong>. A última evita que ela vire a regra nova.</p>
+<pre class="trace">2026-02-10  contato-de-cliente
+quem:   Tânia
+motivo: avisar entregas no feriado
+aprova: Renato
+vence:  2026-03-12</pre>
+
+<p>Uma lista simples, no mesmo lugar das regras, já resolve. O teste da noite pode ler as datas e avisar quais exceções venceram.</p>
+<p>Conte as exceções de cada regra. Uma ou duas por ano é normal. Dez pedidos parecidos por mês dizem que a regra está errada, e mudá-la é o certo.</p>
+<p>Para o descumprimento, comece supondo que a pessoa não sabia ou não tinha alternativa. Na maioria das vezes é isso. Pergunte o que ela precisava fazer e por que o caminho certo não serviu. Punir o primeiro caso ensina os outros a esconder.</p>
+<p>O livro <em>Data Governance: The Definitive Guide</em> dedica o último capítulo à cultura, e o argumento combina com a experiência de quem tentou: ferramenta e documento funcionam quando as pessoas entendem o que está sendo protegido. Uma crítica cabe aí. "Cultura" às vezes vira desculpa para não consertar o caminho difícil. Se o jeito certo leva três dias e o errado, três minutos, treinamento não resolve.</p>
+<h2 id="aurora">Na Aurora: cinco regras numa página</h2>
+<p>A Aurora vende alimentos para mercados e restaurantes, com 110 representantes na rua. Não tem política de dados. Tem um problema concreto: <a href="../../../aurora/#acesso">cada representante vê as vendas e as comissões dos colegas</a>, e o contato de quem compra circula em planilhas, sem prazo para apagar.</p>
+<p>A tentação é copiar o modelo de uma empresa grande. A pergunta útil é outra: quais regras teriam evitado algo que já aconteceu ali?</p>
+<div class="tw"><table>
+<tr><th>Regra</th><th>O que teria evitado</th></tr>
+<tr><td><strong>Contato de cliente fica no CRM</strong></td><td>planilhas com telefone circulando</td></tr>
+<tr><td><strong>Representante vê só as próprias vendas</strong></td><td>comissão dos colegas à vista</td></tr>
+<tr><td><strong>Exportação é apagada em 30&nbsp;dias</strong></td><td>cópias sem prazo</td></tr>
+<tr><td><strong>Número publicado muda com aviso e motivo</strong></td><td>total de março diferente em abril</td></tr>
+<tr><td><strong>Tabela pronta tem dono e ficha</strong></td><td>cliente ativo com duas contas</td></tr>
+</table></div>
+<p><strong>A decisão</strong> é ficar com essas cinco, numa página, no repositório e impressa ao lado da máquina de café. A segunda e a quinta são conferidas por programa. A primeira, em parte: o teste impede que as colunas entrem no warehouse, e ninguém consegue impedir uma captura de tela.</p>
+<p>A terceira é a mais fraca. Nenhum sistema da Aurora sabe onde as planilhas estão. Ela depende de as pessoas apagarem, e o texto da regra admite isso. O que ajuda é tirar o motivo da cópia: se o relatório novo já filtra por representante, quase ninguém precisa exportar.</p>
+<p><strong>O que custa:</strong> meio dia para escrever com os quatro donos, meio dia para o teste e uma conversa de vinte minutos com os representantes. Ivone, uma delas, está entre os prejudicados pela situação atual e pode dizer se as regras fazem sentido na rua.</p>
+<p><strong>O que fica para depois:</strong> a classificação completa das colunas e o prazo de guarda de cada dado, que dependem da <a href="../../privacidade/#lgpd">lei</a> e têm aula própria. Duas regras novas por ano, no máximo, enquanto a empresa tiver uma pessoa cuidando disso.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Política diz o que se quer garantir. Padrão diz como, de um jeito que dá para conferir. Procedimento é o passo a passo.</li>
+<li>Escreva o motivo e a alternativa. Eles fazem a regra ser cumprida quando ninguém olha.</li>
+<li>Tenha poucas. Cada uma deve responder a um problema que aconteceu ou a uma lei.</li>
+<li>O que permite sim ou não vira teste, de preferência antes da publicação.</li>
+<li>Exceção tem motivo, aprovação e data para acabar. Muitas exceções iguais pedem uma regra nova.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas frases é um padrão que dá para conferir?</legend>
+<label><input type="radio" name="e1"><span>"Os dados devem ser tratados com responsabilidade."</span><small>É uma intenção. Ninguém consegue apontar quem descumpre.</small></label>
+<label><input type="radio" name="e1"><span>"As equipes devem buscar a melhoria contínua dos cadastros."</span><small>Também não permite dizer sim ou não.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>"Toda tabela da camada pronta tem dono e data da última atualização."</span><small>Olhando a tabela, a resposta é sim ou não.</small></label>
+<label><input type="radio" name="e1"><span>"A documentação deve ser adequada."</span><small>Adequada para quem? Duas pessoas responderiam diferente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma regra recebe doze pedidos de exceção por mês, quase todos iguais e aprovados. O que fazer?</legend>
+<label><input type="radio" name="e2"><span>Recusar os próximos, para ela ser respeitada</span><small>As pessoas têm um motivo legítimo e passarão a contornar em silêncio.</small></label>
+<label><input type="radio" name="e2"><span>Aprovar automaticamente</span><small>A regra deixa de existir sem que ninguém diga.</small></label>
+<label><input type="radio" name="e2"><span>Aumentar o número de aprovadores</span><small>A fila anda mais rápido na direção errada.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Mudar a regra para incluir o caso</span><small>Ela foi escrita sem prever um uso normal.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um teste procura dados pessoais pelo nome da coluna. O que ele deixa passar?</legend>
+<label><input type="radio" name="e3"><span>Uma coluna chamada <code>email_cliente</code></span><small>É o caso que ele pega.</small></label>
+<label><input type="radio" name="e3"><span>Uma coluna chamada <code>telefone</code> numa tabela nova</span><small>O teste lê a estrutura de todas as tabelas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Um telefone digitado numa coluna de observações</span><small>O nome da coluna não denuncia o conteúdo.</small></label>
+<label><input type="radio" name="e3"><span>Uma tabela criada sem revisão</span><small>Se o teste também roda toda noite, ela aparece.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Reescreva a regra.</strong> Transforme "as informações sensíveis não devem ser compartilhadas indevidamente" numa regra com: a que se aplica, o que fazer, por quê, quem responde, como pedir exceção e como conferir.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">regra: salario-fora-do-warehouse
+vale_para: salário, comissão e desconto
+  de folha, por pessoa
+o_que: ficam no sistema de RH. Análises
+  usam o total por área, com 5 pessoas
+  ou mais.
+por_que: um valor individual não pode
+  ser recolhido depois de visto.
+responde: gerência de RH
+excecao: por escrito ao RH, 30 dias
+conferida_por: teste que recusa colunas
+  de folha nas cargas</pre>
+
+<p>"Sensíveis" virou uma lista. "Indevidamente" virou um limite de cinco pessoas. A regra ficou mais estreita que a original, e é por isso que pode ser cumprida. Outras informações delicadas ganham regras próprias.</p>
+<p>O limite de cinco protege até certo ponto. Se alguém souber quatro dos cinco salários, descobre o quinto. A aula <a href="../../privacidade/#anonimizacao">Anonimização</a> trata desse risco.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Confira o formato.</strong> Usando o <a href="../../../aurora/#banco">banco da Aurora</a>, escreva uma consulta que conte, nas tabelas <code>erp_clientes</code>, <code>loja_pedidos</code> e <code>crm_clientes</code>, quantos CNPJs têm 14 caracteres e quantos têm outro tamanho. Depois escreva a frase do padrão que evitaria a diferença.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  'erp' <span class="k">AS</span> origem,
+  sum(length(cnpj) = 14) <span class="k">AS</span> padrao,
+  sum(length(cnpj) &lt;&gt; 14) <span class="k">AS</span> outro,
+  sum(cnpj <span class="k">IS</span> <span class="k">NULL</span>) <span class="k">AS</span> vazio
+<span class="k">FROM</span> erp_clientes
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> 'loja',
+  sum(length(cnpj) = 14),
+  sum(length(cnpj) &lt;&gt; 14),
+  sum(cnpj <span class="k">IS</span> <span class="k">NULL</span>)
+<span class="k">FROM</span> loja_pedidos
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> 'crm',
+  sum(length(cnpj) = 14),
+  sum(length(cnpj) &lt;&gt; 14),
+  sum(cnpj <span class="k">IS</span> <span class="k">NULL</span>)
+<span class="k">FROM</span> crm_clientes;</pre>
+
+<p>No ERP, 120 no padrão. Na loja, 686. No CRM, nenhum: 109 têm 18 caracteres, e 12 estão vazios.</p>
+<p>O padrão: "CNPJ é texto com 14 caracteres, sem pontuação, nas camadas limpa e pronta". Ele se aplica ao que é nosso. O CRM continua mostrando os pontos na tela, porque ajudam a leitura, e a <a href="../../transformacao/limpeza/">limpeza</a> tira na passagem. Desde julho de 2026, empresas novas podem receber CNPJ com letras, então "só números" seria um padrão errado.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Sem olhar o documento, quais regras sobre dados você sabe que existem na sua empresa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>As que você lembrou são as que funcionam. Compare com a lista oficial.</p></details></li>
+<li>Qual regra você já contornou, e o que o caminho certo exigia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Leve o caso a quem responde por ela. É a melhor informação que essa pessoa pode receber.</p></details></li>
+<li>Se só três regras pudessem existir, quais seriam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escolha pelo estrago que cada uma evita. Costumam sobrar acesso a dado pessoal, dono e aviso de mudança.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-governance-the/9781492063483/">Data Governance: The Definitive Guide</a>, de Eryurek, Gilad, Lakshmanan, Kibunguchy-Grant e Ashdown (O'Reilly, 2021), capítulos 2 e 3, sobre ferramentas, pessoas e processos, e o último, sobre cultura.</li>
+<li><span class="tp">Livro</span><a href="https://dama.org/learning-resources/dama-data-management-body-of-knowledge-dmbok/">DAMA-DMBOK</a>, da DAMA International (2ª edição, 2017), capítulo 3, sobre políticas, padrões e procedimentos.</li>
+<li><span class="tp">Livro</span><a href="https://www.packtpub.com/en-us/product/driving-data-quality-with-data-contracts-9781837635009">Driving Data Quality with Data Contracts</a>, de Andrew Jones (Packt, 2023), capítulo 5, sobre governança embutida nos contratos.</li>
+<li><span class="tp">Documentação</span><a href="https://www.openpolicyagent.org/docs">Open Policy Agent</a>, sobre regras separadas do sistema que as aplica.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O programa de conferência roda no banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Governança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

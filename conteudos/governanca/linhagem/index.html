@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Linhagem</title>
+<meta name="description" content="De onde veio cada número e por quais etapas passou. Como montar o mapa a partir do código, usá-lo nos dois sentidos, descer até a coluna e reconhecer os pontos em que o caminho some.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#caminho">O caminho de um número</a></li>
+    <li><a href="#sentidos">Dois sentidos</a></li>
+    <li><a href="#como">Como obter o mapa</a></li>
+    <li><a href="#coluna">Até a coluna</a></li>
+    <li><a href="#some">Onde o caminho some</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Governança · o caminho do número</div>
+<h1>Linhagem</h1>
+<p class="lead">O faturamento de março apareceu R$&nbsp;14.698,72 menor que as vendas de março. Antes de discutir quem está certo, alguém precisa responder a uma pergunta mais simples: de onde sai cada um desses números? Se a resposta exige abrir seis arquivos e telefonar para uma pessoa, falta um mapa.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="caminho">O caminho de um número</h2>
+<p>Todo número de um painel é o fim de uma sequência. Alguém digitou um pedido, um programa copiou, uma consulta filtrou, outra somou. A sequência existe, esteja ou não escrita em algum lugar.</p>
+<div class="def"><strong>Linhagem</strong> (<em>data lineage</em>) é o registro de onde um dado veio e das transformações pelas quais passou até chegar onde está.</div>
+
+<p>O nome vem das árvores de família, e a comparação funciona: cada tabela tem pais, avós e filhos. O desenho é um <a href="../../orquestracao/dags/#dag">DAG</a>, um conjunto de setas que nunca volta ao começo.</p>
+<figure class="fig" aria-label="A família de um painel de faturamento">
+<div class="fluxo em-pe"><div class="caixa"><b>Notas do ERP</b>cada nota emitida</div><div class="caixa" data-passo="filtra"><b>notas_limpas</b>sem canceladas</div><div class="caixa" data-passo="soma e desconta"><b>faturamento</b>por mês e cidade</div><div class="caixa verde" data-passo="mostra"><b>Painel</b>o número da reunião</div></div>
+<figcaption>As devoluções entram na terceira etapa, vindas de outra família: uma planilha.</figcaption>
+</figure>
+
+<p>Não confunda com a ordem de execução. O orquestrador sabe que a tarefa B roda depois da A. A linhagem sabe que a tabela B <strong>usa</strong> a tabela A. As duas costumam coincidir. Quando não coincidem, há algo a corrigir: ou a tarefa espera à toa, ou usa uma tabela sem esperar por ela.</p>
+<h2 id="sentidos">Duas perguntas, dois sentidos</h2>
+<p>O mesmo mapa responde a perguntas opostas, conforme a direção em que se anda:</p>
+
+<div class="duo">
+<div><b>Para trás</b>"De onde vem este número?" Parte do painel e vai até a origem. Serve para investigar um valor estranho e para explicar um relatório.</div>
+<div><b>Para a frente</b>"Quem usa isto?" Parte da origem e vai até os painéis. Serve para avaliar uma mudança e para avisar quem foi afetado.</div>
+</div>
+
+<p>Em inglês, os termos são <em>upstream</em> (rio acima) e <em>downstream</em> (rio abaixo).</p>
+<figure class="fig quadros" aria-label="A carga de clientes falhou às 2h. Quem precisa saber?">
+<div class="palco">
+<div><p class="raia">1. O ponto de partida</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>clientes</b>dados de ontem</div></div>
+
+<p>Sem o mapa, o aviso vai para todos ou para ninguém.</p></div>
+<div><p class="raia">2. Os filhos</p>
+<div class="leque" style="--n:3"><div class="caixa ambar"><b>clientes</b>dados de ontem</div><div class="caixa ambar"><b>vendas</b>usa a cidade</div><div class="caixa ambar"><b>faturamento</b>usa a cidade</div><div class="caixa"><b>frete</b>não usa clientes</div></div>
+
+<p>Duas tabelas herdam o problema. A de frete está boa.</p></div>
+<div><p class="raia">3. Os netos</p>
+<div class="leque" style="--n:2"><div class="caixa ambar"><b>vendas e faturamento</b>cidade antiga</div><div class="caixa ambar"><b>Painel das 9h</b>Renato</div><div class="caixa ambar"><b>Relatório fiscal</b>Sônia</div></div>
+
+<p>Duas pessoas recebem o aviso. E dá para dizer a elas o que está errado: a cidade dos clientes novos. O total está certo.</p></div>
+</div>
+<figcaption>Andar para a frente transforma "a carga falhou" em "o painel das 9h está sem os clientes cadastrados ontem".</figcaption>
+</figure>
+
+<p>O exemplo mostra também um limite. O mapa diz quem <strong>pode</strong> ter sido afetado. Dizer o que mudou de fato exige olhar os dados.</p>
+<h3>O segundo aviso</h3>
+<p>A lista de afetados serve para mais uma mensagem, a de que tudo voltou ao normal. Quem recebeu "a cidade está desatualizada" às 7h continua desconfiando do painel às 15h se ninguém disser que foi corrigido. Guarde a lista usada no primeiro aviso e mande o segundo para as mesmas pessoas.</p>
+<h3>Os usos do dia a dia</h3>
+<ul>
+<li><strong>Mudar uma coluna</strong> sem quebrar um relatório que você não conhecia.</li>
+<li><strong>Investigar um erro</strong> pela etapa certa, comparando o valor em cada parada.</li>
+<li><strong>Apagar o que ninguém usa.</strong> Uma tabela sem filhos é candidata.</li>
+<li><strong>Achar cópias de dado pessoal.</strong> Quem pede para ser apagado está em quais tabelas?</li>
+<li><strong>Responder a uma auditoria.</strong> Bancos precisam explicar de onde saem os números de risco.</li>
+</ul>
+<p>O último é o mais antigo e continua difícil. No relatório de 2023 sobre os grandes bancos, o Comitê de Basileia aponta sistemas legados, dados espalhados e o custo de manter a linhagem entre os motivos para o atraso. São instituições com orçamento e obrigação legal. Vale a cautela ao prometer um mapa completo.</p>
+<h3>Investigar andando para trás</h3>
+<p>O mapa rende mais quando a investigação tem método. Suponha que o painel mostre 40% menos vendas em Pedra Miúda. Liste as etapas acima dele e compare o valor em cada uma, começando pelo <strong>meio</strong>:</p>
+<ol>
+<li>São quatro etapas. Olhe a segunda. O total de Pedra Miúda está certo ali?</li>
+<li>Se está, o erro nasceu depois dela. Olhe a terceira.</li>
+<li>Se não está, nasceu antes. Olhe a primeira.</li>
+</ol>
+<p>Cada comparação elimina metade do caminho, como uma busca num dicionário. Com oito etapas, três comparações bastam. Anote o valor visto em cada parada, porque a anotação vira a explicação que alguém vai pedir depois. Sem o mapa, a investigação começa pelo SQL mais recente, que é onde a atenção está, e nem sempre é onde está o erro.</p>
+<h2 id="como">Como obter o mapa</h2>
+<p>Há três caminhos, que se combinam:</p>
+
+<div class="etapa"><h3>Declarar</h3>
+<p>Alguém escreve que a tabela B usa a A. É simples e envelhece, a menos que a declaração sirva para rodar. No dbt, o <code>ref()</code> é as duas coisas: aponta a tabela e registra a dependência.</p></div>
+
+<div class="etapa"><h3>Ler o código</h3>
+<p>Um programa lê o SQL e extrai as tabelas citadas. Funciona com o que está no repositório, inclusive o que nunca rodou.</p></div>
+
+<div class="etapa"><h3>Observar a execução</h3>
+<p>O banco ou o orquestrador anota o que cada consulta leu e gravou. Pega tudo o que passa por ele, até a consulta feita à mão.</p></div>
+
+<p>A leitura do código cabe em poucas linhas. Suponha estes modelos, reduzidos ao essencial:</p>
+<pre class="trace">import re
+
+modelos = {
+  "notas_limpas":
+    "SELECT * FROM erp_notas",
+  "devolvido":
+    "SELECT * FROM planilha",
+  "clientes":
+    "SELECT * FROM erp_clientes",
+  "faturamento": """
+    SELECT ... FROM notas_limpas n
+    JOIN clientes c ON ...
+    LEFT JOIN devolvido d ON ...""",
+  "vendas": """
+    SELECT ... FROM erp_pedidos p
+    JOIN clientes c ON ...""",
+  "painel": """
+    SELECT ... FROM faturamento
+    JOIN vendas USING (mes)""",
+}
+
+citada = re.compile(
+    r"\b(?:from|join)\s+(\w+)", re.I)
+pais = {t: set(citada.findall(sql))
+        for t, sql in modelos.items()}
+
+def acima(t):
+    achadas = set()
+    for pai in pais.get(t, ()):
+        achadas |= {pai} | acima(pai)
+    return achadas
+
+def abaixo(t):
+    return {f for f in pais
+            if t in acima(f)}
+
+print(sorted(acima("faturamento")))
+print(sorted(abaixo("clientes")))</pre>
+
+<p>A primeira linha da saída lista <code>clientes</code>, <code>devolvido</code>, <code>erp_clientes</code>, <code>erp_notas</code>, <code>notas_limpas</code> e <code>planilha</code>. A segunda, <code>faturamento</code>, <code>painel</code> e <code>vendas</code>.</p>
+<p>Uma expressão regular é suficiente para ver a ideia e insuficiente para confiar. Ela se perde com nomes entre aspas, comentários que contêm a palavra <em>from</em> e subconsultas nomeadas com <code>WITH</code>, que aparecem como se fossem tabelas. Para uso sério, existe a categoria dos leitores de SQL, que entendem a gramática. Em Python, a biblioteca <code>sqlglot</code> faz isso e traz uma função de linhagem por coluna. O SQLMesh e o DataHub se apoiam nela.</p>
+<h3>Um formato comum</h3>
+<p>Cada ferramenta guardava o mapa do seu jeito, e o <strong>OpenLineage</strong> propõe um formato aberto. A cada execução, o orquestrador ou o motor envia um evento dizendo qual tarefa rodou, o que leu e o que gravou. Quem recebe junta os pedaços de várias ferramentas num desenho só. Para uma empresa com um banco e um repositório, é cedo. Para quem tem quatro ferramentas de carga, resolve um problema real.</p>
+<h2 id="coluna">Até a coluna</h2>
+<p>Saber que o painel usa <code>clientes</code> ajuda pouco se a tabela tem 40 colunas. A pergunta útil é: o painel usa a <strong>cidade</strong>?</p>
+<div class="tw"><table>
+<tr><th>Grão</th><th>Responde</th></tr>
+<tr><td><strong>Entre sistemas</strong></td><td>o painel depende do CRM?</td></tr>
+<tr><td><strong>Entre tabelas</strong></td><td>o painel depende de <code>clientes</code>?</td></tr>
+<tr><td><strong>Entre colunas</strong></td><td>o ticket médio depende de <code>cidade</code>?</td></tr>
+</table></div>
+<p>A linhagem por coluna reduz muito o alarme falso. Se alguém vai mudar o formato do telefone, três tabelas que só usam a cidade saem da lista.</p>
+<p>Ela também é mais ambígua. Uma coluna pode influenciar outra de duas formas. <code>total</code> é a soma de <code>valor</code>: o conteúdo passa de uma para a outra. Já <code>situacao</code>, no <code>WHERE situacao = 'emitida'</code>, não aparece no resultado e muda todos os números. Se a ferramenta mostra só a primeira forma, quem renomeia um valor de <code>situacao</code> acha que não afeta ninguém. Ao avaliar uma ferramenta, faça esse teste.</p>
+<p>Para o DAMA-DMBOK, a linhagem é uma espécie de <a href="../metadados/">metadado</a>. A consequência é prática: ela também precisa de dono, de atualização e de cuidado para não envelhecer.</p>
+<h2 id="some">Onde o caminho some</h2>
+<p>O mapa é completo dentro de uma ferramenta e cego fora dela. Os buracos aparecem sempre nos mesmos lugares:</p>
+
+<div class="etapa"><h3>A planilha no meio</h3>
+<p>Alguém exporta, corrige três células e importa. O valor corrigido não tem mãe.</p></div>
+
+<div class="etapa"><h3>O arquivo lido pelo caminho</h3>
+<p>Se a consulta aponta para uma pasta, a plataforma pode não saber de que tabela se trata.</p></div>
+
+<div class="etapa"><h3>O SQL montado em texto</h3>
+<p>Um programa junta pedaços e executa. Quem lê o código não vê a consulta final.</p></div>
+
+<div class="etapa"><h3>A última milha</h3>
+<p>O painel puxa um arquivo, o e-mail leva um PDF, a reunião usa um print.</p></div>
+
+<p>As plataformas documentam parte disso. No Unity Catalog, da Databricks, a linhagem por coluna não é capturada quando a tabela é lida pelo caminho do arquivo, e o vínculo se perde quando ela muda de nome. Toda ferramenta tem uma lista parecida. Leia antes de prometer a alguém que "o mapa mostra tudo".</p>
+<p>Para a última milha, o remendo mais honesto é declarar à mão. O dbt tem um campo para isso, a <em>exposure</em>: um registro que diz que certo painel existe, de quais tabelas ele depende e quem é o responsável.</p>
+<pre class="trace">exposures:
+  - name: painel_das_9h
+    type: dashboard
+    owner:
+      name: Renato
+      email: renato@aurora.example
+    depends_on:
+      - ref('faturamento')
+      - ref('vendas')</pre>
+
+<p>Dez declarações dessas, nos dez relatórios que importam, valem o esforço. Duzentas não serão mantidas.</p>
+<div class="nota"><b>Linhagem não é prova de que está certo.</b> Ela mostra que o número veio da tabela de notas. Se a conta no meio do caminho está errada, o mapa mostra o caminho errado com perfeição. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o faturamento que nunca bate</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia de alimentos que acompanha estas aulas, <a href="../../../aurora/#faturamento">o faturamento do financeiro e o do comercial nunca batem</a>. Traçar os dois caminhos cabe numa tarde:</p>
+<div class="tw"><table>
+<tr><th>Etapa</th><th>Financeiro</th><th>Comercial</th></tr>
+<tr><td><strong>Origem</strong></td><td>notas do ERP</td><td>pedidos do ERP</td></tr>
+<tr><td><strong>Filtro</strong></td><td>sem canceladas</td><td>sem cancelados</td></tr>
+<tr><td><strong>Data usada</strong></td><td>emissão da nota</td><td>data do pedido</td></tr>
+<tr><td><strong>Desconto</strong></td><td>devoluções da planilha</td><td>nenhum</td></tr>
+</table></div>
+<p>Em março, na região Serra, o primeiro caminho dá R$&nbsp;173.247,44, e o segundo, R$&nbsp;187.946,16.</p>
+<p>Com o caminho aberto, a diferença deixa de ser misteriosa. Dos R$&nbsp;14.698,72, R$&nbsp;6.069,80 são as devoluções de março. O resto vem de pedidos que viraram nota em outro mês ou que não viraram nota. Cada linha da tabela é uma decisão que alguém pode defender ou mudar.</p>
+<p>O traçado revela um ponto cego. As devoluções entram por uma planilha digitada por Sônia. O caminho termina ali: a planilha não diz quem informou o valor, nem quando. É o trecho mais frágil do faturamento e o único sem registro.</p>
+<p><strong>A decisão</strong> tem três partes:</p>
+<ul>
+<li>O mapa sai do próprio repositório <code>aurora-dados</code>. O programa da aula, com um leitor de SQL no lugar da expressão regular, roda a cada mudança e grava o desenho numa página.</li>
+<li>Os quatro relatórios que importam são declarados à mão, com responsável.</li>
+<li>Na revisão de código, toda mudança mostra a lista do que está rio abaixo. A pergunta "algum painel usa isto?" passa a ter resposta automática.</li>
+</ul>
+<p><strong>O que não será feito:</strong> linhagem por coluna e ferramenta própria. São cerca de vinte e cinco tabelas, e um erro na lista de afetados se resolve com uma conversa.</p>
+<p><strong>O que custa:</strong> um dia para montar e a disciplina de não criar tabela fora do repositório. Uma tabela feita à mão no banco não aparece no mapa. A conferência da noite procura essas órfãs e avisa.</p>
+<p><strong>O que continua cego:</strong> a planilha da Sônia. O mapa a mostra como origem, com uma marca de "digitado". O conserto é outro, e está em <a href="../../geracao/arquivos-e-planilhas/">Arquivos e planilhas</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Linhagem registra de onde o dado veio e por onde passou.</li>
+<li>Para trás, ela explica um número. Para a frente, mostra quem é afetado por uma mudança.</li>
+<li>O mapa pode ser declarado, lido do código ou observado na execução. O melhor é o que sai do trabalho sem esforço extra.</li>
+<li>Por coluna, os alarmes falsos diminuem. Confira se os filtros também contam.</li>
+<li>Planilhas, exportações e SQL montado em texto deixam buracos. Declare à mão os destinos importantes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Você vai mudar o formato da coluna <code>cidade</code> em <code>clientes</code>. Qual consulta ao mapa você faz?</legend>
+<label><input type="radio" name="e1"><span>Para trás, a partir de <code>clientes</code></span><small>Mostra de onde a cidade vem. Quem a usa está do outro lado.</small></label>
+<label><input type="radio" name="e1"><span>Para trás, a partir do painel mais importante</span><small>Mostra se ele usa <code>clientes</code> e esquece os outros painéis.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Para a frente, a partir de <code>clientes</code>, por coluna se possível</span><small>Lista todos os que dependem dela e descarta os que só usam outras colunas.</small></label>
+<label><input type="radio" name="e1"><span>Nenhuma, basta conferir a ordem de execução</span><small>Ordem mostra quem roda depois. Pode haver quem use sem estar na mesma sequência.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A linhagem mostra que <code>total</code> vem só de <code>valor</code>. A consulta tem <code>WHERE situacao = 'emitida'</code>. Por que isso é um risco?</legend>
+<label><input type="radio" name="e2"><span>O total está errado</span><small>Está certo. O problema é a informação sobre ele.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Quem mudar os valores de <code>situacao</code> não verá <code>total</code> na lista de afetados</span><small>O filtro influencia o número sem passar conteúdo para ele.</small></label>
+<label><input type="radio" name="e2"><span>A coluna <code>situacao</code> deveria aparecer no painel</span><small>Ela não precisa aparecer para influenciar.</small></label>
+<label><input type="radio" name="e2"><span>A linhagem por coluna nunca funciona</span><small>Funciona, com limites que variam de uma ferramenta para outra.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um analista exporta uma tabela, corrige valores numa planilha e importa de volta com outro nome. O que o mapa automático mostra?</legend>
+<label><input type="radio" name="e3"><span>O caminho completo, com a planilha no meio</span><small>Nenhuma ferramenta viu o que aconteceu na planilha.</small></label>
+<label><input type="radio" name="e3"><span>Um erro, porque a importação é proibida</span><small>A maioria dos bancos aceita sem reclamar.</small></label>
+<label><input type="radio" name="e3"><span>A tabela nova como filha da original</span><small>A ligação passou por fora do banco.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A tabela nova como se fosse uma origem</span><small>O caminho recomeça ali, e a correção fica sem autor.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Encontre as sobras.</strong> Com o programa da aula, acrescente um modelo <code>clientes_2024</code> que lê <code>erp_clientes</code> e não é usado por ninguém. Escreva a função que lista os modelos sem filhos. O painel também aparece. Como distinguir os dois?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import re
+
+modelos = {
+  "clientes":
+    "SELECT * FROM erp_clientes",
+  "clientes_2024":
+    "SELECT * FROM erp_clientes",
+  "vendas":
+    "SELECT * FROM clientes",
+  "painel":
+    "SELECT * FROM vendas",
+}
+citada = re.compile(
+    r"\b(?:from|join)\s+(\w+)", re.I)
+pais = {t: set(citada.findall(s))
+        for t, s in modelos.items()}
+
+usados = set().union(*pais.values())
+print(sorted(set(modelos) - usados))</pre>
+
+<p>A saída tem <code>clientes_2024</code> e <code>painel</code>. O código não distingue os dois, porque para ele ambos são o fim da linha. A diferença está fora: alguém abre o painel. É para isso que serve declarar os destinos. Com uma lista <code>destinos = {"painel"}</code>, o que sobra é candidato a sair.</p>
+<p>Antes de apagar, consulte o histórico de leituras do banco. Pode haver uma planilha que lê <code>clientes_2024</code> todo dia 5.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Trace um número à mão.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule para março de 2025 o valor das notas emitidas e o das devoluções lançadas. Depois escreva, em cinco linhas, o caminho do faturamento desde a origem, com a decisão tomada em cada etapa.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> round(sum(valor), 2) <span class="k">AS</span> notas
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">AND</span> emitida_em &gt;= '2025-03-01'
+  <span class="k">AND</span> emitida_em &lt; '2025-04-01';
+
+<span class="k">SELECT</span> round(sum(valor), 2) <span class="k">AS</span> devolvido
+<span class="k">FROM</span> devolucoes
+<span class="k">WHERE</span> lancada_em &gt;= '2025-03-01'
+  <span class="k">AND</span> lancada_em &lt; '2025-04-01';</pre>
+
+<p>Notas: R$&nbsp;179.317,24. Devoluções: R$&nbsp;6.069,80. Diferença: R$&nbsp;173.247,44.</p>
+<ol>
+<li>Nota gerada no ERP quando o pedido é separado. Decisão: conta a nota, e não o pedido.</li>
+<li>Notas canceladas saem.</li>
+<li>O mês é o da emissão.</li>
+<li>A devolução chega pela planilha e é limpa. Decisão: vale a data do <strong>lançamento</strong>, e não a da volta da mercadoria.</li>
+<li>Uma menos a outra.</li>
+</ol>
+<p>A quarta linha é a menos conhecida e a mais discutível. Uma devolução de fevereiro lançada em março diminui março. É uma escolha contábil comum, porque o mês fechado não muda, e ninguém a descobre olhando o painel.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha um número que você entregou na última semana. Quantas etapas consegue escrever de cabeça até a origem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Onde você parar está o trecho que só outra pessoa conhece.</p></details></li>
+<li>Que tabela da sua empresa ninguém tem coragem de apagar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O medo é falta de mapa. Olhe quem a leu nos últimos 90&nbsp;dias e proponha uma data.</p></details></li>
+<li>Em que ponto do caminho entra uma correção feita à mão?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Esse ponto merece registro: quem corrigiu, quando e o valor anterior.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, em que a linhagem é parte da gestão de dados.</li>
+<li><span class="tp">Livro</span><a href="https://dama.org/learning-resources/dama-data-management-body-of-knowledge-dmbok/">DAMA-DMBOK</a>, da DAMA International (2ª edição, 2017), capítulo 12, sobre metadados.</li>
+<li><span class="tp">Documentação</span><a href="https://openlineage.io/docs/spec/facets/dataset-facets/column_lineage_facet/">OpenLineage: Column Level Lineage</a>, com o formato aberto para registrar o caminho por coluna.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.databricks.com/aws/en/data-governance/unity-catalog/data-lineage.html">Data lineage no Unity Catalog</a>, da Databricks, com a lista de limites.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/docs/build/exposures">dbt: Exposures</a>, sobre declarar painéis e outros destinos.</li>
+<li><span class="tp">Relatório</span><a href="https://www.bis.org/bcbs/publ/d559.htm">Progress in adopting the Principles for effective risk data aggregation and risk reporting</a>, do Comitê de Basileia (2023).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O programa que lê o SQL foi executado. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Governança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

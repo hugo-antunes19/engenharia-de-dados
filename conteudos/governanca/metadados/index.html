@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Metadados</title>
+<meta name="description" content="O dado que descreve o dado, com origem, significado, formato e dono. Os tipos, o que o sistema já sabe sozinho, o que só uma pessoa pode escrever, onde guardar e como evitar que envelheça.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#automatico">O que o sistema já sabe</a></li>
+    <li><a href="#humano">O que só gente escreve</a></li>
+    <li><a href="#onde">Onde guardar</a></li>
+    <li><a href="#envelhece">Por que envelhece</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Governança · o dado sobre o dado</div>
+<h1>Metadados</h1>
+<p class="lead">Uma tabela tem uma coluna chamada <code>situacao</code> com os valores <code>aberto</code>, <code>cancelado</code> e <code>faturado</code>. O banco sabe que ela é texto, que tem 2.822&nbsp;linhas e que nunca está vazia. Não sabe se um pedido cancelado entra no faturamento. Essa segunda informação decide todos os relatórios, e em geral mora na cabeça de alguém.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é um metadado</h2>
+<div class="def"><strong>Metadado</strong> é a informação que descreve outro dado: o que ele significa, de onde veio, que formato tem, quando mudou, quem responde por ele.</div>
+
+<p>A etiqueta de um pacote de arroz é um bom paralelo. Peso, validade, lote e fabricante não são arroz, e sem eles ninguém compraria o saco. O valor <code>9</code> numa célula é arroz sem etiqueta. Com metadados, vira "nove caixas do produto 111, no item 2 do pedido, digitado pelo comercial em 4 de março".</p>
+<p>Há uma divisão usada em quase toda a literatura, com pequenas variações de nome:</p>
+<div class="tw"><table>
+<tr><th>Tipo</th><th>Responde</th></tr>
+<tr><td><strong>De negócio</strong></td><td>o que significa, quem decide, para que serve</td></tr>
+<tr><td><strong>Técnico</strong></td><td>tipo, tamanho, chave, onde está guardado</td></tr>
+<tr><td><strong>Operacional</strong></td><td>quando rodou, quantas linhas, falhou?</td></tr>
+<tr><td><strong>De uso</strong></td><td>quem consulta, com que frequência</td></tr>
+</table></div>
+<p>O último costuma vir junto do operacional. Separamos porque responde a uma pergunta que os outros não alcançam: se o dado <strong>importa</strong> para alguém.</p>
+<p>Os tipos se completam. "A coluna é numérica" sem "em reais, com imposto" leva a erro. "Faturamento do mês" sem "última carga há nove dias" também.</p>
+<h2 id="automatico">O que o sistema já sabe</h2>
+<p>Antes de pedir que alguém escreva algo, colha o que existe. Todo banco mantém tabelas sobre as próprias tabelas, o <strong>catálogo do sistema</strong>. No PostgreSQL, no DuckDB e em outros há um conjunto de visões padronizado, o <code>information_schema</code>:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  table_name,
+  column_name,
+  data_type,
+  is_nullable
+<span class="k">FROM</span> information_schema.columns
+<span class="k">WHERE</span> table_schema = 'pronta'
+<span class="k">ORDER</span> <span class="k">BY</span> table_name, ordinal_position;</pre>
+
+<p>O SQLite faz do jeito dele. É nele que está o banco para baixar da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. Esta consulta lista todas as colunas:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  m.name <span class="k">AS</span> tabela,
+  p.name <span class="k">AS</span> coluna,
+  p.type <span class="k">AS</span> tipo
+<span class="k">FROM</span> sqlite_master m,
+     pragma_table_info(m.name) p
+<span class="k">WHERE</span> m.type = 'table'
+<span class="k">ORDER</span> <span class="k">BY</span> m.name, p.cid;</pre>
+
+<p>São 12 tabelas e 76 colunas, sem que ninguém tenha digitado nada. Com mais algumas consultas dá para juntar contagem de linhas, primeira e última data, porcentagem de vazios e valores mais comuns, que é o <a href="../../qualidade/perfil-dos-dados/">perfil dos dados</a>.</p>
+<p>Outras fontes automáticas costumam ficar esquecidas:</p>
+
+<div class="etapa"><h3>O histórico de consultas</h3>
+<p>Diz quais tabelas são lidas, por quem e com quais colunas. Warehouses guardam por meses.</p></div>
+
+<div class="etapa"><h3>O registro das execuções</h3>
+<p>Quando cada carga terminou e quantas linhas trouxe. A <a href="../../dataops/observabilidade/">observabilidade</a> já produz isso.</p></div>
+
+<div class="etapa"><h3>O repositório de código</h3>
+<p>Quem mudou a transformação, quando e por quê. A explicação está no texto da mudança.</p></div>
+
+<h3>O tipo não conta tudo</h3>
+<p>Na lista da Aurora, 48 das 76 colunas são <code>TEXT</code>. Entre elas há nomes, datas, CNPJs, um JSON inteiro e valores em reais que alguém digitou numa planilha. A coluna <code>cnpj</code> aparece em três tabelas, com o mesmo nome e o mesmo tipo, e em uma delas os números vêm com pontos e barra. O metadado técnico diz que as três são iguais. A junção com essa última não devolve nada.</p>
+<p>O tipo descreve a <strong>caixa</strong>. Para saber o que há dentro, alguém precisa abrir.</p>
+<h3>Comparar o que o sistema diz com o que há</h3>
+<p>O metadado técnico serve também para achar surpresas. Junte a lista de colunas com uma amostra dos valores e procure desencontros:</p>
+<div class="tw"><table>
+<tr><th>O tipo diz</th><th>O conteúdo mostra</th></tr>
+<tr><td><strong>texto</strong></td><td>só datas, em três formatos</td></tr>
+<tr><td><strong>texto</strong></td><td>só números, com vírgula, ponto ou R$</td></tr>
+<tr><td><strong>número</strong></td><td>só 0 e 1</td></tr>
+<tr><td><strong>qualquer um</strong></td><td>um único valor em todas as linhas</td></tr>
+</table></div>
+<p>Cada linha dessas é uma descrição que falta ou uma <a href="../../transformacao/limpeza/">limpeza</a> a fazer. No banco da Aurora, a coluna <code>data</code> da planilha de devoluções está no primeiro caso, e <code>valor</code>, da mesma planilha, no segundo. Uma tarde com essa tabela na mão mostra mais sobre um banco desconhecido do que uma semana lendo o manual.</p>
+<h2 id="humano">O que só uma pessoa escreve</h2>
+<p>O significado, a armadilha e o motivo não estão em lugar nenhum do sistema. Como o tempo de quem sabe é curto, peça pouco e peça o que muda decisões:</p>
+<figure class="fig quadros" aria-label="A descrição de uma coluna, melhorada em três passos">
+<div class="palco">
+<div><p class="raia">1. O que se costuma escrever</p>
+<pre class="trace">valor: valor do pedido</pre>
+
+<p>A frase repete o nome. Quem não sabia continua sem saber.</p></div>
+<div><p class="raia">2. O que é</p>
+<pre class="trace">valor: soma dos itens do pedido, em
+reais, com imposto, sem frete.</pre>
+
+<p>Agora dá para comparar com outro número. Unidade, o que entra e o que fica de fora.</p></div>
+<div><p class="raia">3. O que é, e onde se erra</p>
+<pre class="trace">valor: soma dos itens do pedido, em
+reais, com imposto, sem frete.
+Inclui pedidos cancelados: filtre
+situacao. Para faturamento, use a
+nota, não o pedido.</pre>
+
+<p>A última parte evita o erro que todo mundo comete na primeira semana.</p></div>
+</div>
+<figcaption>As regras da terceira versão são ilustrativas. A receita serve para qualquer coluna: o que é, em que unidade, qual a armadilha.</figcaption>
+</figure>
+
+<p>O melhor momento para escrever é logo depois de alguém errar. A dúvida respondida numa mensagem vira uma linha na descrição, e a próxima pessoa não pergunta.</p>
+<p>Nem toda coluna merece isso. Descrever <code>cidade</code> como "cidade" gasta tempo e ensina a pular as descrições. Comece pelas que têm código, unidade ou filtro escondido, e pela frase que falta em quase todas as tabelas: <strong>o que é uma linha</strong>.</p>
+<h2 id="onde">Onde guardar</h2>
+<p>A distância entre o dado e a descrição decide se ela vai sobreviver:</p>
+
+<div class="duo">
+<div><b>Longe do dado</b>Documento, planilha, página interna. Fácil de escrever, com imagens e contexto. Ninguém lembra de atualizar quando a coluna muda.</div>
+<div><b>Junto do dado</b>No código da transformação ou no próprio banco. Muda na mesma revisão que muda a coluna. Escrever dá um pouco mais de trabalho.</div>
+</div>
+
+<p>Para descrições de tabelas e colunas, prefira a segunda. No banco, o comando é padrão em vários produtos:</p>
+<pre class="trace">COMMENT <span class="k">ON</span> <span class="k">TABLE</span> pedidos <span class="k">IS</span>
+  'Uma linha por pedido digitado.';
+COMMENT <span class="k">ON</span> <span class="k">COLUMN</span> pedidos.valor <span class="k">IS</span>
+  'Reais, com imposto, sem frete.';</pre>
+
+<p>No DuckDB, os comentários aparecem na coluna <code>comment</code> das funções que listam tabelas e colunas. No SQL Server, o ERP da Aurora, o equivalente são as <em>propriedades estendidas</em>, com outra sintaxe.</p>
+<p>O comentário no banco some se a tabela for apagada e recriada toda noite, o que é comum em análise. Aí o lugar certo é o arquivo da transformação, e a carga reaplica os comentários:</p>
+<pre class="trace">tabela: pedidos
+uma_linha: um pedido digitado
+dono: Renato
+colunas:
+  valor: Reais, com imposto, sem frete.
+  situacao: aberto, cancelado ou
+    faturado. Cancelado não fatura.</pre>
+
+<p>Ferramentas como o dbt usam um arquivo desse tipo para gerar a documentação. O texto fica versionado, e a <a href="../../engenharia-de-software/revisao-de-codigo/">revisão</a> pergunta por ele.</p>
+<p>O documento longe do dado continua útil para o que não pertence a uma tabela: como o processo de devolução funciona, por que a empresa mudou de regra em 2024.</p>
+<h3>Quanto escrever</h3>
+<p>Uma descrição longa é lida uma vez, por quem a escreveu. Três medidas ajudam a manter o tamanho certo:</p>
+<ul>
+<li><strong>Tabela:</strong> uma frase dizendo o que é uma linha e outra com a armadilha principal.</li>
+<li><strong>Coluna:</strong> até duas linhas, e só quando o nome não basta.</li>
+<li><strong>Decisão:</strong> um parágrafo com data, no <a href="../../arquitetura/registro-de-decisoes/">registro de decisões</a>. A descrição aponta para ele.</li>
+</ul>
+<p>Repare que o motivo de uma regra não fica na coluna. "Exclui notas de bonificação" é descrição. "Excluímos porque a diretoria decidiu em março, depois de..." é história, e quem consulta a coluna no meio do trabalho não precisa dela.</p>
+<h2 id="envelhece">Por que envelhece, e o que fazer</h2>
+<p>Um metadado errado causa mais estrago do que a falta dele, porque a pessoa confia. As causas são sempre parecidas: a coluna mudou e o texto não, a equipe mudou e o dono não, o projeto de documentação terminou e ninguém ficou com ela.</p>
+<p>Quatro defesas, da mais barata à mais trabalhosa:</p>
+<ol>
+<li><strong>Não escreva o que dá para gerar.</strong> Contagem de linhas digitada fica errada amanhã. Mostre a que o sistema calcula.</li>
+<li><strong>Teste a presença.</strong> Coluna nova sem descrição reprova na revisão. É a <a href="../politicas/#codigo">regra como teste</a>.</li>
+<li><strong>Teste o conteúdo quando possível.</strong> Se a descrição diz "aberto, cancelado ou faturado", um teste confere se existe um quarto valor.</li>
+<li><strong>Mostre a idade.</strong> "Descrição revista em 03/2024" deixa a pessoa decidir se confia.</li>
+</ol>
+<p>A terceira é a mais interessante. Ela faz a descrição <strong>falhar</strong> quando deixa de ser verdade, em vez de mentir em silêncio.</p>
+<div class="nota"><b>Metadado também pode ser sensível.</b> Uma lista de tabelas com nomes como <code>demissoes_marco</code> conta uma história sozinha. Valores de exemplo podem ser dados pessoais. Trate a descrição com o mesmo cuidado de acesso.</div>
+
+<h3>A pergunta que mede o estado</h3>
+<p>Para saber como está a sua documentação, escolha cinco tabelas ao acaso e entregue as descrições a alguém de outra equipe. Peça três respostas: o que é uma linha, se dá para somar a coluna de valor e a quem perguntar. Conte os acertos de quinze. O número é mais honesto do que a porcentagem de campos preenchidos, e o exercício mostra <strong>qual</strong> pergunta falha. Quase sempre é a segunda.</p>
+<h3>Metadado que faz coisas</h3>
+<p>Quando as marcas estão no lugar, programas podem agir a partir delas. Uma coluna marcada como pessoal some da visão comum. Uma tabela com <code>fim: 2026-06-30</code> é apagada na data. Uma mudança numa coluna usada por três painéis avisa três pessoas. O mercado chama isso de <em>active metadata</em>, metadados ativos. O nome é de fornecedor, e a ideia é antiga: descrever uma vez e deixar a máquina repetir.</p>
+<p>A consequência é que o cuidado muda de natureza. Se a marca controla o acesso, um erro na marca é um vazamento. O metadado passa a merecer revisão como código.</p>
+<h2 id="aurora">Na Aurora: 76 colunas e uma tarde</h2>
+<p>Na Aurora, a carga da noite apaga e refaz a tabela <code>rel.vendas_consolidadas</code>. Ninguém sabe dizer <a href="../../../aurora/#sem-historico">como o faturamento de março era em abril</a>, porque nem o dado antigo nem a informação sobre ele foram guardados. Falta, entre outras coisas, um metadado simples: quando esta linha foi calculada, e com qual regra.</p>
+<p>O plano tem uma camada para cada tipo:</p>
+<div class="tw"><table>
+<tr><th>Tipo</th><th>Como a Aurora vai obter</th></tr>
+<tr><td><strong>Técnico</strong></td><td>consulta ao catálogo do banco, toda noite</td></tr>
+<tr><td><strong>Operacional</strong></td><td>tabela <code>execucoes</code>, uma linha por passo</td></tr>
+<tr><td><strong>De negócio</strong></td><td>arquivo por tabela pronta, com o dono</td></tr>
+<tr><td><strong>De uso</strong></td><td>histórico de consultas do warehouse, uma vez por trimestre</td></tr>
+</table></div>
+<p><strong>A decisão</strong> é escrever à mão só para as tabelas prontas, que são poucas, e nelas descrever só as colunas que confundem. Das 76 colunas das origens, uma passada rápida separa as candidatas: <code>situacao</code>, que existe em três tabelas com três listas de valores, uma delas no feminino; <code>valor</code>, que aparece em quatro e em uma é texto; <code>representante_id</code>, que no cliente é o atual e no pedido é o da época.</p>
+<p>A última é a mais valiosa. Desde que Jonas saiu, em agosto, quem junta vendas pelo cadastro de clientes atribui tudo a quem herdou a carteira. A frase "use o <code>representante_id</code> do pedido, não o do cliente" cabe numa linha e resolve metade da reclamação de Ivone, que recebeu parte dos clientes.</p>
+<p>Duas colunas técnicas entram em toda tabela pronta: <code>calculada_em</code> e <code>versao_da_regra</code>. Com elas, um relatório impresso em abril pode ser explicado em dezembro.</p>
+<p><strong>O que custa:</strong> uma tarde com os donos para as descrições e quase nada por mês, porque o teste cobra na hora em que uma coluna nasce.</p>
+<p><strong>O que não será feito:</strong> documentar o ERP inteiro. Um produto comprado desse tipo costuma ter centenas de tabelas, e as cargas usam seis. Descrever as seis basta.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Metadado descreve o significado, a forma, o funcionamento e o uso do dado.</li>
+<li>Colha primeiro o que o sistema já sabe: estrutura, execuções, consultas e histórico do código.</li>
+<li>Peça às pessoas o que muda decisões: o que é uma linha, a unidade e a armadilha.</li>
+<li>Guarde a descrição junto do código ou da tabela, para mudarem na mesma revisão.</li>
+<li>Gere, teste ou mostre a idade. Descrição errada engana mais do que a ausência.</li>
+<li>Quando a marca controla acesso ou descarte, revise-a como código.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas informações só uma pessoa pode fornecer?</legend>
+<label><input type="radio" name="e1"><span>A quantidade de linhas da tabela</span><small>O banco conta.</small></label>
+<label><input type="radio" name="e1"><span>A data da última carga</span><small>Está no registro das execuções.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Se o valor inclui o frete</span><small>O sistema vê um número e não sabe o que entrou nele.</small></label>
+<label><input type="radio" name="e1"><span>As tabelas mais consultadas</span><small>O histórico de consultas mostra.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela é apagada e recriada toda noite. Onde guardar as descrições das colunas?</legend>
+<label><input type="radio" name="e2"><span>Num comentário feito à mão no banco</span><small>Some na próxima madrugada.</small></label>
+<label><input type="radio" name="e2"><span>Numa planilha compartilhada</span><small>Sobrevive e se afasta do dado a cada mudança.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>No arquivo da transformação, com a carga reaplicando os comentários</span><small>O texto sobrevive à recriação e muda na mesma revisão que a coluna.</small></label>
+<label><input type="radio" name="e2"><span>Em lugar nenhum, porque a tabela é temporária</span><small>O conteúdo é refeito. O significado é o mesmo todo dia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A descrição diz que <code>situacao</code> pode ser aberto, cancelado ou faturado. Como fazer com que ela avise quando deixar de ser verdade?</legend>
+<label><input type="radio" name="e3"><span>Revisar a documentação uma vez por ano</span><small>Pode mentir por onze meses.</small></label>
+<label><input type="radio" name="e3"><span>Pedir que o time do ERP avise</span><small>Ajuda, e depende de alguém lembrar.</small></label>
+<label><input type="radio" name="e3"><span>Apagar a lista de valores, para não envelhecer</span><small>Tira a informação de quem precisa dela.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Criar um teste que falha se aparecer um valor fora da lista</span><small>A descrição passa a ser conferida toda noite.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Procure as palavras repetidas.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, liste os nomes de coluna que aparecem em mais de uma tabela, com a quantidade. Escolha dois que podem confundir quem chega e escreva a descrição.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  p.name <span class="k">AS</span> coluna,
+  count(*) <span class="k">AS</span> vezes
+<span class="k">FROM</span> sqlite_master m,
+     pragma_table_info(m.name) p
+<span class="k">WHERE</span> m.type = 'table'
+<span class="k">GROUP</span> <span class="k">BY</span> p.name
+<span class="k">HAVING</span> count(*) &gt; 1
+<span class="k">ORDER</span> <span class="k">BY</span> vezes <span class="k">DESC</span>, coluna;</pre>
+
+<p>São 11 nomes. <code>nome</code> e <code>valor</code> aparecem quatro vezes, e <code>cnpj</code>, <code>situacao</code> e <code>representante_id</code>, três.</p>
+<p>Duas descrições possíveis:</p>
+<ul>
+<li><code>erp_pedidos.situacao</code>: aberto, cancelado ou faturado. Diferente da nota, que é emitida ou cancelada. Um pedido faturado pode ter uma nota cancelada.</li>
+<li><code>erp_<wbr>clientes.<wbr>representante_<wbr>id</code>: quem atende o cliente <strong>hoje</strong>. Para saber quem vendeu, use a coluna de mesmo nome em <code>erp_pedidos</code>.</li>
+</ul>
+<p>Nomes como <code>pedido_id</code> também se repetem, e isso é bom: é a mesma coisa nos três lugares. A repetição perigosa é a de palavra igual com sentido diferente.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Uma ficha que se preenche.</strong> Escreva um programa que receba o nome de uma tabela do banco e imprima: quantidade de linhas, quantidade de colunas e as colunas com algum valor vazio. Rode para <code>erp_pedidos</code> e <code>crm_clientes</code> e diga o que ainda precisaria ser escrito à mão.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+banco = sqlite3.connect("aurora.db")
+
+def ficha(tabela):
+    cols = [c[1] for c in banco.execute(
+        f"PRAGMA table_info({tabela})")]
+    total = banco.execute(
+        f"SELECT count(*) FROM {tabela}"
+    ).fetchone()[0]
+    print(tabela, total, len(cols))
+    for c in cols:
+        cheias = banco.execute(
+            f"SELECT count({c})"
+            f" FROM {tabela}"
+        ).fetchone()[0]
+        if cheias &lt; total:
+            print("  vazios em", c,
+                  total - cheias)
+
+ficha("erp_pedidos")
+ficha("crm_clientes")</pre>
+
+<p>O primeiro tem 2.822&nbsp;linhas, 8 colunas e 2.134 vazios em <code>pedido_loja</code>, além de 688 em <code>representante_id</code>. O segundo, 121&nbsp;linhas, 9 colunas e 12 vazios em <code>cnpj</code>.</p>
+<p>O programa não sabe que os vazios do primeiro são normais: só pedidos da loja online têm <code>pedido_loja</code>, e só eles ficam sem representante. Também não sabe que o CNPJ vazio do segundo é um problema. Essa é a parte humana da ficha.</p>
+<p>O nome da tabela entra direto no texto do comando. Num programa que recebe esse nome de fora, confira antes se ele está na lista de tabelas, para ninguém injetar SQL.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que coluna da sua empresa engana quem chega?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva hoje a frase que você diria a um colega novo. É a descrição que falta.</p></details></li>
+<li>Onde está a documentação dos seus dados, e quando foi a última mudança nela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare com a última mudança nas tabelas. A diferença mede o quanto confiar.</p></details></li>
+<li>Que pergunta sobre dados você já respondeu mais de três vezes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Ela merece uma linha permanente, no lugar em que a pessoa procura antes de perguntar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://dama.org/learning-resources/dama-data-management-body-of-knowledge-dmbok/">DAMA-DMBOK</a>, da DAMA International (2ª edição, 2017), capítulo 12, sobre gestão de metadados.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, em que a gestão de dados acompanha o ciclo de vida inteiro.</li>
+<li><span class="tp">Documentação</span><a href="https://duckdb.org/docs/2.0/sql/statements/comment_on">COMMENT ON</a>, do DuckDB, e <a href="https://www.postgresql.org/docs/18/sql-comment.html">COMMENT</a>, do PostgreSQL.</li>
+<li><span class="tp">Documentação</span><a href="https://www.duckdb.org/docs/current/sql/meta/duckdb_table_functions">DuckDB Table Functions</a>, com as funções que listam tabelas, colunas e comentários.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas rodam no banco da Aurora para baixar. O exemplo de comentário foi executado no DuckDB 2.0. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Governança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
