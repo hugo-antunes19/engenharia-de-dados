@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compartilhamento</title>
+<meta name="description" content="Como dar acesso a dados para outra área ou outra empresa sem espalhar cópias. Visões, acesso direto à tabela, protocolos abertos e arquivos, o que muda em cada um e o que tirar antes de abrir.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#copia">O problema da cópia</a></li>
+    <li><a href="#dentro">Outra área da empresa</a></li>
+    <li><a href="#fora">Outra empresa</a></li>
+    <li><a href="#tirar">O que tirar antes</a></li>
+    <li><a href="#acordo">O acordo</a></li>
+    <li><a href="#quando-copia">Quando copiar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Disponibilização · acesso no lugar de cópia</div>
+<h1>Compartilhamento</h1>
+<p class="lead">Um fornecedor pede as vendas dos produtos dele. Alguém exporta uma planilha e manda por e-mail. Três meses depois há onze versões, duas com nome de cliente, e ninguém sabe quem ainda tem o quê. Compartilhar bem é dar acesso a um dado que continua num lugar só, e poder tirar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="copia">O problema da cópia</h2>
+<p>Mandar um arquivo é o jeito mais simples de compartilhar, e o que mais envelhece. Depois do envio, quatro coisas saem do controle:</p>
+<ul>
+<li><strong>A versão.</strong> A correção de ontem não chega à cópia de março.</li>
+<li><strong>O acesso.</strong> Quem recebeu pode reenviar, e não há como desfazer.</li>
+<li><strong>O registro.</strong> Ninguém sabe quem abriu.</li>
+<li><strong>O prazo.</strong> O arquivo existe até alguém apagar, ou seja, para sempre.</li>
+</ul>
+<div class="def"><strong>Compartilhar dados</strong> (<em>data sharing</em>), no sentido desta aula, é dar a outra pessoa, área ou empresa a possibilidade de consultar um dado que continua guardado e controlado por quem o produz.</div>
+
+<p>A diferença se parece com a de um documento anexado e um link para o documento. Com o link, todos veem a versão atual, e o acesso pode ser retirado.</p>
+<figure class="fig" aria-label="Cópia e acesso">
+<div class="leque" style="--n:2"><div class="caixa"><b>Vendas por produto</b>a tabela original</div><div class="caixa ambar"><b>Planilha por e-mail</b>onze cópias, sem dono</div><div class="caixa verde"><b>Acesso de leitura</b>uma tabela, com lista de quem lê</div></div>
+<figcaption>Retirar o acesso corta as leituras futuras. O que já foi lido pode ter sido copiado, e nenhuma técnica resolve isso.</figcaption>
+</figure>
+
+<p>A legenda guarda um limite importante. Quem pode ler pode copiar, nem que seja com uma foto da tela. Compartilhar com controle reduz o acidente e o esquecimento. Contra a má-fé, o que vale é mandar menos dado e ter um contrato.</p>
+<h2 id="dentro">Dentro da empresa</h2>
+<p>O caso mais simples: a logística precisa das entregas, e o dado está no warehouse. Em vez de copiar a tabela para a área deles, crie uma <strong>visão</strong> só com o que interessa e dê acesso a ela.</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">VIEW</span> para_logistica <span class="k">AS</span>
+<span class="k">SELECT</span>
+  n.nota_id,
+  n.emitida_em,
+  c.cidade
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">JOIN</span> erp_pedidos p
+  <span class="k">ON</span> p.pedido_id = n.pedido_id
+<span class="k">JOIN</span> erp_clientes c
+  <span class="k">ON</span> c.cliente_id = p.cliente_id
+<span class="k">WHERE</span> n.situacao = 'emitida';</pre>
+
+<p>A visão tira o valor da nota, o CNPJ e as canceladas. Se a pessoa tem acesso à visão e não às tabelas, não há como chegar ao resto.</p>
+<p>Nem todo banco se comporta assim sozinho. No BigQuery, por exemplo, quem consulta uma visão comum precisa ter acesso também às tabelas de baixo. Para evitar isso existe a <em>authorized view</em>, em que o acesso é dado à própria visão. Teste com um usuário de verdade, sem permissão extra, antes de anunciar. O detalhe de permissões por linha e coluna está em <a href="../../seguranca/#linhas-e-colunas">Linhas e colunas</a>.</p>
+<h3>A visão é um contrato</h3>
+<p>Quando outra área passa a depender da visão, as tabelas de baixo podem mudar à vontade, desde que ela continue igual. É um ganho grande para quem produz. O preço é que a visão em si não pode mais mudar sem aviso. Trate-a como uma <a href="../apis-de-dados/">API</a>: acrescentar coluna pode, tirar ou renomear exige combinar.</p>
+<h3>Um nome para cada público</h3>
+<p>Vale criar uma visão por público, mesmo que duas sejam quase iguais. Quando a logística pedir uma coluna nova, só ela a recebe. Com uma visão para todos, cada pedido aumenta o que os outros enxergam, e em um ano ninguém sabe por que a coluna está lá.</p>
+<h2 id="fora">Com outra empresa</h2>
+<p>Do lado de fora, não há usuário no seu banco nem a mesma rede. Existem quatro caminhos.</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>Quem recebe precisa de</th><th>Dá para retirar?</th></tr>
+<tr><td><strong>Arquivo num lugar combinado</strong></td><td>saber baixar</td><td>o próximo, sim</td></tr>
+<tr><td><strong>Acesso no mesmo fornecedor</strong></td><td>conta no mesmo warehouse</td><td>sim</td></tr>
+<tr><td><strong>Protocolo aberto</strong></td><td>um programa que fale o protocolo</td><td>sim</td></tr>
+<tr><td><strong>API</strong></td><td>um programador</td><td>sim</td></tr>
+</table></div>
+<h3>No mesmo fornecedor</h3>
+<p>Vários warehouses em nuvem permitem que uma conta enxergue tabelas de outra. No Snowflake, o recurso não copia nada: o dado fica com quem produz, e quem recebe vê um banco só de leitura. Quem consulta paga a própria máquina.</p>
+<p>Isso funciona porque armazenamento e computação são separados, como explica a aula <a href="../../motores-analiticos/computacao-separada/">Computação separada</a>. A máquina do outro lê os seus arquivos, com a sua permissão. O limite é óbvio: os dois precisam ser clientes do mesmo fornecedor, e às vezes estar na mesma região.</p>
+<h3>Por um protocolo aberto</h3>
+<p>O Delta Sharing nasceu para tirar esse limite. É um protocolo público, criado pela Databricks, em que um servidor confere quem pede e devolve endereços temporários para os arquivos Parquet.</p>
+<figure class="fig quadros" aria-label="Um pedido no Delta Sharing">
+<div class="palco">
+<div><p class="raia">1. O pedido</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Quem recebe</b>mostra a credencial e pede uma tabela</div><div class="caixa verde" data-passo="pede"><b>Servidor de quem produz</b>confere se pode</div></div>
+
+<p>O servidor conhece as tabelas, as credenciais e o que cada uma pode ver.</p></div>
+<div><p class="raia">2. A resposta</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>Servidor de quem produz</b>escolhe os arquivos necessários</div><div class="caixa" data-passo="devolve"><b>Quem recebe</b>ganha endereços que vencem logo</div></div>
+
+<p>Nenhum dado passou pelo servidor. São só endereços.</p></div>
+<div><p class="raia">3. A leitura</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Quem recebe</b>usa os endereços</div><div class="caixa" data-passo="lê"><b>Armazenamento de objetos</b>entrega os arquivos</div></div>
+
+<p>Quem recebe lê direto do armazenamento, com a ferramenta que preferir.</p></div>
+</div>
+<figcaption>É o desenho descrito no anúncio do protocolo, de 2021. Versões atuais também podem entregar uma credencial temporária para a pasta da tabela.</figcaption>
+</figure>
+
+<p>Repare no que é compartilhado: arquivos inteiros. O controle fino, de uma linha ou de uma coluna, precisa ser resolvido <strong>antes</strong>, com uma tabela preparada para aquele destinatário.</p>
+<h3>Por arquivo, com método</h3>
+<p>O arquivo continua sendo o caminho certo para muita gente, porque do outro lado há uma pessoa com uma planilha. Dá para usá-lo melhor:</p>
+<ul>
+<li>um lugar combinado, com acesso nominal, em vez de anexo de e-mail;</li>
+<li>a data do dado no nome, e o arquivo anterior apagado depois de um prazo;</li>
+<li>uma página de descrição ao lado;</li>
+<li>um registro de quem recebeu, com a data.</li>
+</ul>
+<p>É o mesmo cuidado que gostaríamos que os outros tivessem conosco. A aula <a href="../../geracao/acordo-com-a-origem/">Acordo com a origem</a> mostra a lista vista de quem recebe.</p>
+<p>Escolha pelo que existe do outro lado. Um pesquisador com Python lê bem um protocolo aberto. Uma empresa com o mesmo warehouse que o seu ganha tempo com o acesso direto. Um escritório de contabilidade quer uma planilha, e oferecer a ele um servidor de compartilhamento só adia a entrega.</p>
+<h2 id="tirar">O que tirar antes de abrir</h2>
+<p>A pergunta útil é "do que ele <strong>precisa</strong> para fazer o que pediu?". Quase sempre é menos do que a tabela tem.</p>
+<ol>
+<li>Tire as colunas que ninguém pediu.</li>
+<li>Suba o grão: dia vira mês, cliente vira cidade.</li>
+<li>Procure o que ainda identifica alguém.</li>
+</ol>
+<p>O terceiro passo engana. Um total por cidade parece anônimo. Só que, numa cidade pequena, um produto pode ter <strong>um único comprador</strong> no mês, e aí o "total da cidade" é a compra dele.</p>
+<p>Medimos isso no banco da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. O banco traz a região Serra em 2025, com cinco cidades e 22 produtos.</p>
+<div class="tw"><table>
+<tr><th>Uma linha por</th><th>Linhas</th><th>Com um só cliente</th></tr>
+<tr><td><strong>Produto e mês</strong></td><td>264</td><td>0</td></tr>
+<tr><td><strong>Produto, mês e cidade</strong></td><td>1.274</td><td>90</td></tr>
+</table></div>
+<p>Com a cidade na tabela, 90&nbsp;linhas revelam a compra de uma empresa. E 253 têm menos de três compradores: quem é um deles descobre os outros por subtração. Sem a cidade, a linha com menos gente tem 11 clientes.</p>
+<p>A regra comum é não publicar grupos com menos de um certo número de pessoas ou empresas. O número depende do risco. Três é o mínimo para o vizinho não fazer a conta de cabeça, e muitos lugares usam cinco ou dez. O assunto tem aula própria, <a href="../../privacidade/#anonimizacao">Anonimização</a>, porque esconder grupos pequenos ajuda e não resolve tudo.</p>
+<div class="nota">Se você esconde uma cidade e publica o total, dá para descobrir a escondida subtraindo as outras. Esconda pelo menos duas, ou junte as pequenas em "demais cidades".</div>
+
+<h2 id="acordo">Combinar antes de abrir</h2>
+<p>A parte técnica leva um dia. O que evita problema é uma página escrita com quem recebe:</p>
+
+<div class="cols">
+<div><b>Uso</b>Para que serve, o que não pode ser feito, se pode repassar. "Uso interno para planejar entregas" já diz bastante.</div>
+<div><b>Dado</b>O que é uma linha, até quando vai, quando atualiza e o que foi tirado.</div>
+<div><b>Fim</b>Até quando vale, quem renova, o que acontece com cópias no término.</div>
+</div>
+
+<p>A última coluna é a mais esquecida. Todo acesso deveria nascer com data para acabar. Renovar é um e-mail. Descobrir, dois anos depois, um acesso de uma empresa com que não se trabalha mais é um susto.</p>
+<p>Se houver dado de pessoas, a conversa inclui quem responde por ele perante a lei. No Brasil, isso passa pela <a href="../../privacidade/#lgpd">LGPD</a>, e o jurídico precisa participar.</p>
+<p>Combine também o que acontece quando algo dá errado. Quem avisa se o arquivo do mês não chegar? E se chegar com um valor errado, a versão corrigida substitui a antiga ou vem ao lado? São perguntas de cinco minutos antes, e de uma semana de e-mails depois.</p>
+<h3>Uma lista de quem lê</h3>
+<p>Mantenha uma tabela com destinatário, objeto, responsável dos dois lados, data de início e data de fim. Uma vez por trimestre, compare com o registro de uso. Quem não leu em 90&nbsp;dias provavelmente não precisa mais. Essa lista responde, em um minuto, à pergunta que sempre chega com pressa: "quem tem acesso a isso?"</p>
+<h2 id="quando-copia">Quando a cópia é melhor</h2>
+<p>Compartilhar acesso cria uma ligação: se o seu lado cair, o deles para. Há casos em que copiar é o certo.</p>
+<ul>
+<li><strong>Quem recebe precisa funcionar sem você.</strong> Um sistema de entrega não pode parar porque o seu warehouse está em manutenção.</li>
+<li><strong>O dado é uma fotografia.</strong> Um relatório assinado deve ficar como estava na data.</li>
+<li><strong>O volume de leitura é enorme.</strong> Mil consultas por minuto do parceiro disputam recursos com as suas, a não ser que ele pague a própria máquina.</li>
+<li><strong>A lei ou o contrato exige</strong> que o dado fique num lugar específico.</li>
+</ul>
+<p>Nesses casos, faça uma cópia <strong>combinada</strong>: com data, dono, prazo e um jeito de atualizar. O que se quer evitar é a cópia que ninguém sabe que existe.</p>
+<h2 id="aurora">Na Aurora: as vendas para o fornecedor</h2>
+<p>Suponha que o fabricante de congelados peça a Dalva, a compradora, as vendas dos produtos dele por cidade e por semana. Ele quer planejar a produção, e a Aurora ganharia entregas mais certeiras. É um bom motivo.</p>
+<p>O pedido tem três problemas. Semana e cidade juntas deixam muitos grupos com um comprador só. O valor vendido revela a margem da Aurora ao próprio fornecedor. E já existe um hábito ruim: dados de clientes <a href="../../../aurora/#acesso">circulam em planilhas, sem prazo para apagar</a>.</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>O que se oferece</th><th>Motivo</th></tr>
+<tr><td><strong>Por semana</strong></td><td>por mês</td><td>semana tem poucos compradores</td></tr>
+<tr><td><strong>Por cidade</strong></td><td>região inteira</td><td>90&nbsp;linhas teriam um cliente só</td></tr>
+<tr><td><strong>Valor</strong></td><td>caixas</td><td>o preço de venda não é assunto dele</td></tr>
+<tr><td><strong>Todos os produtos</strong></td><td>os do próprio fornecedor</td><td>concorrentes não veem uns aos outros</td></tr>
+</table></div>
+<p>A tabela <code>para_fornecedor</code> tem mês, produto e caixas, e uma conferência que impede a publicação se algum grupo tiver menos de cinco clientes. Do outro lado há uma pessoa com uma planilha, então o caminho é um <strong>arquivo por mês</strong> num espaço com acesso nominal. Protocolo aberto e conta no mesmo warehouse resolveriam um problema que ninguém tem.</p>
+<p>O acordo cabe em meia página: uso para planejar produção, sem repasse, por doze meses. Dalva é a dona da relação, e a lista de quem recebe fica no repositório.</p>
+<p>O custo é a resposta "não" a uma parte do pedido. O fabricante queria cidades. Se ele mostrar que a entrega depende disso, uma saída é juntar as duas menores e refazer a conta dos grupos. Outra é perguntar se a previsão de compra da Dalva, por mês, não serve melhor ao planejamento dele do que as vendas passadas.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Cópia enviada não se atualiza, não se rastreia e não se recolhe.</li>
+<li>Dentro da empresa, uma visão com acesso próprio resolve a maioria dos casos.</li>
+<li>Entre empresas, há o acesso no mesmo fornecedor, o protocolo aberto, a API e o arquivo com método.</li>
+<li>Dê o que a finalidade pede, com menos colunas e grão mais alto.</li>
+<li>Conte quantos estão em cada grupo. Grupo de um é dado de alguém.</li>
+<li>Todo acesso nasce com uso combinado, responsável e data de fim.</li>
+<li>Copie quando o outro lado precisa funcionar sem você, e combine a cópia.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma clínica quer publicar o número de atendimentos por bairro, idade e doença. O que conferir antes?</legend>
+<label><input type="radio" name="e1"><span>Se o arquivo abre em qualquer planilha</span><small>É útil, e não é o risco principal.</small></label>
+<label><input type="radio" name="e1"><span>Se os nomes foram retirados</span><small>Necessário e insuficiente. O grupo pode ter uma pessoa só.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Quantas linhas têm poucos pacientes</span><small>Num bairro pequeno, idade e doença juntas podem apontar para um vizinho.</small></label>
+<label><input type="radio" name="e1"><span>Se a soma bate com o total da clínica</span><small>Boa conferência de qualidade, que não trata da exposição.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você criou uma visão sem a coluna de salário e deu acesso a um colega. Ele consegue ler a tabela original. O que faltou?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque visões sempre escondem as tabelas</span><small>Depende do banco e de como o acesso foi dado.</small></label>
+<label><input type="radio" name="e2"><span>Trocar a visão por uma cópia</span><small>Funcionaria, e criaria o problema das cópias.</small></label>
+<label><input type="radio" name="e2"><span>Pedir que ele não consulte a tabela</span><small>Um pedido não é um controle.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Retirar o acesso dele à tabela e conferir como o banco trata visões</span><small>A visão só protege quando é o único caminho até o dado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma transportadora parceira roda um sistema de rotas 24&nbsp;horas por dia, alimentado pelos seus pedidos. Qual arranjo é mais prudente?</legend>
+<label><input type="radio" name="e3"><span>Acesso direto às suas tabelas, sem cópia</span><small>A sua manutenção de domingo para os caminhões deles.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Uma cópia combinada no ambiente deles, com atualização, prazo e responsável</span><small>O sistema deles precisa funcionar mesmo quando o seu está fora.</small></label>
+<label><input type="radio" name="e3"><span>Uma planilha por e-mail a cada hora</span><small>Vira uma pilha de versões sem dono.</small></label>
+<label><input type="radio" name="e3"><span>Negar o acesso</span><small>O pedido é legítimo e tem uma solução.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Na lista de acessos, uma empresa não consulta a tabela há oito meses. O contrato terminou no ano passado. O que fazer?</legend>
+<label><input type="radio" name="e4"><span>Manter, pois ela não está usando</span><small>O acesso parado é o que ninguém vigia.</small></label>
+<label><input type="radio" name="e4"><span>Apagar a tabela</span><small>Outros destinatários dependem dela.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Avisar o responsável interno e encerrar o acesso</span><small>Era o que a data de fim deveria ter feito sozinha.</small></label>
+<label><input type="radio" name="e4"><span>Mandar um arquivo com os dados atuais</span><small>Ninguém pediu.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Grupos pequenos.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, monte a tabela de caixas vendidas por produto, mês e cidade, só com notas emitidas, e conte quantas linhas têm menos de cinco clientes diferentes. Depois junte as duas cidades com menos clientes em "demais cidades" e conte de novo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> vendas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    i.produto_id,
+    substr(n.emitida_em, 1, 7) <span class="k">AS</span> mes,
+    c.cidade,
+    <span class="k">CASE</span>
+      <span class="k">WHEN</span> c.cidade <span class="k">IN</span> (
+        'São Brás da Serra',
+        'Pedra Miúda')
+      <span class="k">THEN</span> 'demais cidades'
+      <span class="k">ELSE</span> c.cidade
+    <span class="k">END</span> <span class="k">AS</span> grupo,
+    c.cnpj
+  <span class="k">FROM</span> erp_itens_pedido i
+  <span class="k">JOIN</span> erp_notas_fiscais n
+    <span class="k">ON</span> n.nota_id = i.nota_id
+  <span class="k">JOIN</span> erp_pedidos p
+    <span class="k">ON</span> p.pedido_id = n.pedido_id
+  <span class="k">JOIN</span> erp_clientes c
+    <span class="k">ON</span> c.cliente_id = p.cliente_id
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+),
+a <span class="k">AS</span> (
+  <span class="k">SELECT</span> count(<span class="k">DISTINCT</span> cnpj) <span class="k">AS</span> k
+  <span class="k">FROM</span> vendas
+  <span class="k">GROUP</span> <span class="k">BY</span> produto_id, mes, cidade
+),
+b <span class="k">AS</span> (
+  <span class="k">SELECT</span> count(<span class="k">DISTINCT</span> cnpj) <span class="k">AS</span> k
+  <span class="k">FROM</span> vendas
+  <span class="k">GROUP</span> <span class="k">BY</span> produto_id, mes, grupo
+)
+<span class="k">SELECT</span> 'cinco cidades' <span class="k">AS</span> corte,
+  count(*) <span class="k">AS</span> linhas,
+  sum(k &lt; 5) <span class="k">AS</span> pequenas
+<span class="k">FROM</span> a
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> 'quatro grupos',
+  count(*), sum(k &lt; 5)
+<span class="k">FROM</span> b;</pre>
+
+<div class="tw"><table>
+<tr><th>Corte</th><th>Linhas</th><th>Menos de 5 clientes</th></tr>
+<tr><td><strong>Cinco cidades</strong></td><td>1.274</td><td>541</td></tr>
+<tr><td><strong>Quatro grupos</strong></td><td>1.049</td><td>211</td></tr>
+</table></div>
+<p>Juntar as duas cidades menores corta as linhas pequenas em mais da metade, e ainda sobram 211. Para publicar com esse limite, seria preciso trocar mês por trimestre, ou produto por categoria.</p>
+<p>A tabela sem cidade não tem esse problema: a menor linha tem 11 clientes. Foi a escolha da aula.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Meia página de acordo.</strong> Uma escola vai compartilhar com a prefeitura a frequência dos alunos, para um programa de merenda. Escreva o acordo em até dez linhas: uso, dado, o que fica de fora, prazo e responsáveis.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<pre class="trace">Uso: calcular refeições por escola.
+Não pode: repassar ou cruzar com
+  outros cadastros.
+Uma linha: escola, dia e turno.
+Colunas: alunos presentes.
+Fora: nome, turma, nota, endereço.
+Atualiza: toda sexta, às 18h.
+Vale até: dezembro de 2026.
+No fim: as cópias são apagadas,
+  com confirmação por escrito.
+Responsáveis: secretaria da escola
+  e coordenação da merenda.</pre>
+
+<p>A finalidade é contar refeições. Para isso, o número de presentes por turno basta, e nenhum aluno precisa ser identificado. Se a prefeitura pedir nomes, a pergunta é para quê. A resposta muda o acordo, e com dados de crianças a exigência legal é maior.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas planilhas com dados da empresa saíram por e-mail no último mês?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Olhe a sua própria caixa de enviados. Escolha a que se repete e troque por um link com acesso nominal. É o começo mais barato.</p></details></li>
+<li>Se um parceiro perguntasse hoje "que dados meus vocês têm?", em quanto tempo você responderia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta depende de procurar em caixas de e-mail, falta a lista de quem recebe e envia. Ela vale nos dois sentidos.</p></details></li>
+<li>Que coluna você já compartilhou sem que alguém precisasse dela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Costuma ser um telefone, um valor ou um nome que "já estava na tabela". Na próxima vez, comece de uma lista vazia e acrescente.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 9, sobre as formas de servir dados.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.cloud.google.com/bigquery/docs/authorized-views">Authorized views</a>, do BigQuery, sobre dar acesso ao resultado sem dar acesso às tabelas.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/user-guide/data-sharing-intro">About Secure Data Sharing</a>, do Snowflake, sobre leitura entre contas sem cópia.</li>
+<li><span class="tp">Artigo</span><a href="https://www.databricks.com/en/blog/2021/05/26/introducing-delta-sharing-an-open-protocol-for-secure-data-sharing.html">Introducing Delta Sharing</a>, da Databricks (2021), e o <a href="https://www.vldb.org/pvldb/vol18/p5197-puttaswamy.pdf">artigo na VLDB de 2025</a>, que descreve o protocolo em detalhe.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contagens de grupos pequenos vêm do banco da Aurora para baixar. O pedido do fornecedor é uma hipótese. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Disponibilização</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reverse ETL</title>
+<meta name="description" content="Como levar o resultado do warehouse de volta para as ferramentas do dia a dia, como o CRM e o e-mail. O que enviar, como mandar só o que mudou e como não apagar o trabalho de quem usa a ferramenta.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#volta">O caminho de volta</a></li>
+    <li><a href="#mandar">O que mandar</a></li>
+    <li><a href="#par">Achar o par</a></li>
+    <li><a href="#diferenca">Só o que mudou</a></li>
+    <li><a href="#riscos">O que pode dar errado</a></li>
+    <li><a href="#como">Ferramenta ou script</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Disponibilização · o caminho de volta</div>
+<h1>Reverse ETL</h1>
+<p class="lead">O painel mostra os 17 clientes que pararam de comprar. A vendedora trabalha no CRM, o dia inteiro, e nunca abre o painel. A informação existe, está certa e não chega a quem liga para o cliente. <em>Reverse ETL</em> é levar o dado até a tela em que a pessoa já está.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="volta">O caminho de volta</h2>
+<p>Quase todo pipeline vai num sentido: sai dos sistemas, passa por limpeza e regras, e chega ao warehouse. Lá, o dado de várias origens se encontra pela primeira vez. É ali que se descobre que um cliente do CRM não compra há três meses, porque as compras estão no ERP.</p>
+<div class="def"><strong>Reverse ETL</strong> é copiar dados já tratados do warehouse para os sistemas que as pessoas e os programas usam no dia a dia, como CRM, atendimento, e-mail e anúncios.</div>
+
+<figure class="fig" aria-label="Ida e volta">
+<div class="fluxo em-pe"><div class="caixa"><b>ERP e CRM</b>cada um sabe uma parte</div><div class="caixa" data-passo="ida"><b>Warehouse</b>junta as partes e aplica a regra</div><div class="caixa verde" data-passo="volta"><b>CRM</b>ganha um campo que não sabia calcular</div></div>
+<figcaption>O CRM aparece nas duas pontas. Por isso o cuidado principal é não confundir o que é dele com o que veio de fora.</figcaption>
+</figure>
+
+<p>O nome é recente e um pouco estranho, porque o que se faz é o mesmo de sempre: extrair, transformar e carregar. Mudou o destino. Carregar num warehouse é gravar numa tabela sua. Carregar num CRM é mexer no sistema de outra equipe, por uma API com limite de pedidos, onde alguém está digitando agora.</p>
+<h3>Exemplos que costumam valer a pena</h3>
+<ul>
+<li>Vendas: última compra e queda no ritmo, no cadastro do cliente.</li>
+<li>Atendimento: plano e atraso de pagamento, ao lado da conversa.</li>
+<li>E-mail: a lista de quem comprou uma categoria e não voltou.</li>
+<li>Financeiro: um alerta para rever o limite de crédito.</li>
+</ul>
+<p>Em todos, o dado leva a uma <strong>ação dentro daquela ferramenta</strong>. Se ninguém vai agir ali, um painel basta.</p>
+<h2 id="mandar">O que mandar</h2>
+<p>A tentação é copiar trinta colunas "para o caso de precisar". Cada campo vira uma promessa: alguém vai usá-lo, criar um filtro com ele e reclamar quando atrasar. Mande pouco.</p>
+
+<div class="duo">
+<div><b>Bom candidato</b><strong>Resultado</strong> que a ferramenta não consegue calcular: <code>ultima_compra</code>, <code>compra_90_dias</code>, <code>ritmo_em_dias</code>.</div>
+<div><b>Mau candidato</b><strong>Matéria-prima</strong>: todos os pedidos, todos os itens. O CRM não foi feito para guardar isso, e cobra por espaço.</div>
+</div>
+
+<p>Além dos campos, defina o <strong>grão do destino</strong>. No CRM, uma linha é um contato. No warehouse, uma linha é um cliente por CNPJ. Se um cliente tem dois contatos, os dois recebem o mesmo valor. Se um contato não tem CNPJ, não recebe nada, e isso precisa aparecer numa lista.</p>
+<h3>Campo novo ou campo existente?</h3>
+<p>O CRM já tem um campo <code>status</code>, que as pessoas preenchem. A sincronização pode escrever nele ou criar outro. Escreva sempre em <strong>campo próprio</strong>, por três motivos:</p>
+<ol>
+<li>ninguém perde o que digitou;</li>
+<li>dá para comparar os dois e ver onde discordam;</li>
+<li>se a conta estiver errada, basta esconder o campo.</li>
+</ol>
+<p>Dê ao campo um nome que diga a regra, como "Comprou em 90&nbsp;dias", e marque-o como somente leitura para as pessoas. "Status 2" vai gerar perguntas para sempre.</p>
+<h2 id="par">Achar o par do outro lado</h2>
+<p>Para atualizar um contato, é preciso saber <strong>qual</strong>. O destino tem os seus códigos, e a sincronização depende de uma chave que os dois conheçam. O assunto é o mesmo de <a href="../../transformacao/combinar-fontes/">Combinar fontes</a>, com uma diferença: lá, um par errado estraga um relatório. Aqui, estraga o cadastro de alguém.</p>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site. No banco dela, que traz a região Serra em 2025, o CRM tem 121 contatos:</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Contatos</th></tr>
+<tr><td><strong>CNPJ encontrado no ERP</strong></td><td>99</td></tr>
+<tr><td><strong>CNPJ sem cadastro no ERP</strong></td><td>10</td></tr>
+<tr><td><strong>Sem CNPJ</strong></td><td>12</td></tr>
+</table></div>
+<p>Só os 99 podem ser atualizados com segurança. Os dez são prospectos, gente que ainda não comprou, e deles não há o que dizer. Dos doze, dez têm par provável por nome e cidade. Esperam uma pessoa confirmar, e a confirmação fica gravada numa tabela de ligação.</p>
+<div class="nota">Nunca deixe a sincronização <b>criar</b> contatos no primeiro dia. Se a chave falhar, em vez de atualizar cem ela cria cem repetidos, no sistema de outra equipe. Comece com um modo que só atualiza o que já existe.</div>
+
+<p>As ferramentas da área dão nomes a esses modos. Na documentação da Hightouch, por exemplo, <em>update</em> só altera registros existentes, <em>insert</em> só cria, e <em>upsert</em> faz os dois. Há ainda o <em>mirror</em>, que deixa o destino igual à origem, o que inclui apagar. Num CRM, esse último é uma arma carregada.</p>
+<h2 id="diferenca">Mandar só o que mudou</h2>
+<p>Enviar tudo, todo dia, é simples e quase sempre desperdício. APIs de CRM limitam quantos pedidos você faz por minuto ou por dia, e cada gravação pode disparar automações: um e-mail, uma tarefa, uma notificação.</p>
+<p>A saída é guardar uma cópia do que foi enviado da última vez e comparar.</p>
+<figure class="fig quadros" aria-label="A comparação de cada noite">
+<div class="palco">
+<div><p class="raia">1. O que foi enviado ontem</p>
+<pre class="trace">contato  ultima_compra  90_dias
+C9001    2025-12-10     sim
+C9002    2025-09-20     sim
+C9003    2025-12-15     sim</pre>
+
+<p>A cópia fica no warehouse, numa tabela de controle.</p></div>
+<div><p class="raia">2. O que se calculou hoje</p>
+<pre class="trace">contato  ultima_compra  90_dias
+C9001    2025-12-19     sim
+C9002    2025-09-20     não
+C9003    2025-12-15     sim</pre>
+
+<p>Um comprou de novo. Outro passou dos 90&nbsp;dias sem que nada tenha acontecido.</p></div>
+<div><p class="raia">3. O que vai para o CRM</p>
+<pre class="trace">C9001    2025-12-19     sim
+C9002    2025-09-20     não</pre>
+
+<p>Dois envios. O terceiro contato não mudou e fica quieto.</p></div>
+</div>
+<figcaption>Os contatos são inventados. O segundo mostra por que não basta procurar vendas novas: o tempo também muda o resultado.</figcaption>
+</figure>
+
+<p>O ganho depende do que se manda. Em dezembro de 2025, na região Serra, enviar os 99 contatos todos os dias daria 3.069 gravações. Só com as diferenças:</p>
+<dl class="barras"><dt>Tudo, todo dia</dt><dd style="--p:1.000">3069 envios</dd><dt>Mudança na data ou na marca</dt><dd style="--p:0.084">257 envios</dd><dt>Mudança só na marca</dt><dd style="--p:0.002">7 envios</dd></dl>
+
+<p>A terceira barra traz uma pergunta de desenho. A data da última compra muda quase todo dia, e a marca "comprou em 90&nbsp;dias" mudou sete vezes no mês inteiro. Se a vendedora só age pela marca, a data pode ir uma vez por semana, ou nem ir.</p>
+<pre class="trace">def diferenca(ontem, hoje):
+    envios = []
+    for chave, novo in hoje.items():
+        if ontem.get(chave) != novo:
+            envios.append((chave, novo))
+    sumiram = set(ontem) - set(hoje)
+    return envios, sorted(sumiram)
+
+ontem = {
+    "C9001": ("2025-12-10", True),
+    "C9002": ("2025-09-20", True),
+    "C9004": ("2025-11-02", True),
+}
+hoje = {
+    "C9001": ("2025-12-19", True),
+    "C9002": ("2025-09-20", False),
+}
+envios, sumiram = diferenca(ontem, hoje)
+print(envios)
+print(sumiram)</pre>
+
+<p>O programa lista dois envios e, à parte, <code>['C9004']</code>, que existia ontem e não existe hoje. O que fazer com ele é decisão, e não detalhe: limpar o campo, avisar alguém ou deixar como está. O que não pode é ninguém notar.</p>
+<h3>Grave o que foi aceito</h3>
+<p>A cópia de controle só recebe a linha <strong>depois</strong> que o destino confirmou. Se for gravada antes, e o envio falhar, amanhã a comparação dirá que está tudo igual, e o contato fica errado para sempre. É o mesmo princípio do ponto de controle em <a href="../../ingestao/ingestao-de-eventos/">Ingestão de eventos</a>.</p>
+<h2 id="riscos">O que pode dar errado</h2>
+<h3>O círculo</h3>
+<p>O CRM manda o campo <code>status</code> para o warehouse. O warehouse calcula um novo e devolve ao CRM. Na noite seguinte, a ingestão traz de volta o valor que nós mesmos escrevemos, e a regra passa a se alimentar do próprio resultado. Evite de duas formas: escreva em campo próprio e <strong>não leia esse campo na ida</strong>.</p>
+<h3>A freada</h3>
+<p>Um erro na regra marca 90 dos 99 clientes como inativos. Num painel, alguém estranharia. Num CRM, no dia seguinte, 90 clientes recebem o e-mail "sentimos sua falta". Coloque um limite antes do envio: se mudar mais do que uma parte combinada, pare e peça confirmação.</p>
+<p>Em dezembro, o dia com mais mudanças na marca teve duas. Um limite de dez daria folga e seguraria o desastre.</p>
+<h3>O dado pessoal que se espalha</h3>
+<p>Cada destino é mais um lugar com nome, telefone e hábito de compra. Pergunte se a ferramenta precisa daquilo, por quanto tempo, e o que acontece se a pessoa pedir para ser apagada. O envio para plataformas de anúncio merece atenção especial. Veja <a href="../../privacidade/#lgpd">LGPD</a> e <a href="../../privacidade/#pedidos-de-exclusao">Pedidos de exclusão</a>.</p>
+<h3>A dependência invisível</h3>
+<p>Um campo criado para ajudar a vendedora vira filtro de uma campanha, e depois critério de bônus. Quando a definição mudar, ninguém lembrará disso. Registre os destinos junto com a tabela que os alimenta, para saber quem avisar.</p>
+<h2 id="como">Ferramenta, script ou nada</h2>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>Quando serve</th></tr>
+<tr><td><strong>Importar um arquivo à mão</strong></td><td>uma vez por mês, uma pessoa, poucos campos</td></tr>
+<tr><td><strong>Script próprio</strong></td><td>um destino, com API simples</td></tr>
+<tr><td><strong>Ferramenta de reverse ETL</strong></td><td>vários destinos, ou destinos que mudam a API com frequência</td></tr>
+<tr><td><strong>Integração direta entre sistemas</strong></td><td>o dado já nasce pronto num deles</td></tr>
+</table></div>
+<p>A última linha é um lembrete. Se o CRM precisa só do "último pedido", e o ERP sabe a data, uma integração direta dispensa o warehouse. O caminho de volta se justifica quando a resposta depende de <strong>juntar</strong> ou de <strong>calcular</strong>.</p>
+<p>Vale também a pergunta inversa: a pessoa precisa mesmo que o dado esteja lá dentro? Um link no CRM que abre o painel já filtrado naquele cliente custa uma tarde e não copia nada. <em>(sugestão deste site)</em></p>
+<p>Se for escrever o próprio script, reserve tempo para o que não aparece no protótipo: o limite de pedidos da API, a nova tentativa quando ela falha, o contato apagado do outro lado e a credencial que vence. É essa parte que as ferramentas prontas vendem.</p>
+<h3>Com que frequência</h3>
+<p>O intervalo acompanha a ação. Se a vendedora planeja a semana na segunda, uma atualização no domingo à noite atende. Mais frequente que a carga do warehouse não adianta nada: seria reenviar o mesmo valor.</p>
+<h2 id="aurora">Na Aurora: um campo novo no CRM</h2>
+<p><a href="../../../aurora/#cliente-ativo">Quantos clientes ativos?</a> O painel diz um número, e o CRM diz 104, porque ali o status é mudado à mão, quando alguém lembra. No banco para baixar dá para ver a distância: dos 94 contatos ativos que têm CNPJ, 17 não compram há mais de 90&nbsp;dias.</p>
+<p>A primeira ideia é fazer o warehouse corrigir o <code>status</code>. A decisão é não tocar nele. "Ativo", para o comercial, também pode querer dizer "estamos negociando". O campo tem um uso que o cálculo não enxerga.</p>
+<p>O que se faz:</p>
+<ul>
+<li>dois campos novos no CRM: <strong>última compra</strong> e <strong>comprou em 90&nbsp;dias</strong>;</li>
+<li>só para contatos com ligação confirmada; os sem CNPJ vão para uma lista de Renato, o gerente comercial;</li>
+<li>envio semanal, no domingo à noite, porque as visitas são planejadas na segunda;</li>
+<li>só o que mudou, e nenhum envio se a marca mudar em mais de dez contatos;</li>
+<li>nada de comissão, valor comprado ou telefone no arquivo.</li>
+</ul>
+<p>O CRM exporta um CSV por mês, à mão. Antes de escrever código, é preciso saber se ele aceita importar um arquivo e atualizar por código de contato. Se aceitar, a primeira versão é um arquivo e uma pessoa que clica em "importar" às segundas, durante um mês. Se os campos forem usados, automatiza-se.</p>
+<p>Com os dois campos lado a lado, os 17 casos viram uma lista de trabalho: clientes marcados como ativos que não compram. É a informação que estava parada no painel. E a discussão sobre qual número vale perde a graça, porque cada campo diz o que mede.</p>
+<p>O custo é assumir uma promessa num sistema que não é nosso. Se a carga falhar três semanas, o CRM mostrará datas velhas com cara de novas. Por isso vai junto um terceiro campo, <strong>atualizado em</strong>, e o envio que não acontece dispara o mesmo aviso de uma carga que falha.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Reverse ETL leva o resultado do warehouse para a ferramenta em que a pessoa trabalha.</li>
+<li>Mande poucos campos, calculados, e que levem a uma ação.</li>
+<li>Escreva em campo próprio. Não sobrescreva o que as pessoas digitam.</li>
+<li>Comece só atualizando registros existentes, com chave confirmada.</li>
+<li>Compare com o último envio aceito e mande a diferença.</li>
+<li>Ponha um limite de mudanças antes do envio.</li>
+<li>Se o dado já nasce num dos sistemas, uma integração direta é mais simples.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A sincronização grava a tabela de controle e depois chama a API do CRM, que devolve erro para 5 dos 40 contatos. O que acontece na noite seguinte?</legend>
+<label><input type="radio" name="e1"><span>Os cinco são enviados de novo</span><small>A tabela de controle já diz que foram enviados.</small></label>
+<label><input type="radio" name="e1"><span>Os 40 são enviados de novo</span><small>A comparação só olha o que mudou.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os cinco são considerados iguais e continuam errados</span><small>O controle registrou uma intenção. Ele deveria registrar o que o destino aceitou.</small></label>
+<label><input type="radio" name="e1"><span>O CRM corrige sozinho</span><small>Ele não sabe que há algo a corrigir.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma rede de academias quer que a recepção veja, no sistema de catraca, se o aluno está com a mensalidade em dia. O sistema financeiro sabe a resposta na hora. Qual é o melhor caminho?</legend>
+<label><input type="radio" name="e2"><span>Reverse ETL uma vez por dia</span><small>Quem pagou de manhã ficaria barrado até o dia seguinte.</small></label>
+<label><input type="radio" name="e2"><span>Reverse ETL a cada minuto</span><small>Passa pelo warehouse um dado que já nasce pronto em outro sistema.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma integração direta entre o financeiro e a catraca</span><small>Não há nada a juntar nem a calcular, e a resposta precisa ser atual.</small></label>
+<label><input type="radio" name="e2"><span>Um painel para a recepção</span><small>Obriga a abrir outra tela com a fila esperando.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Depois de uma mudança na regra, a comparação aponta 4.000 contatos alterados. O normal são 30 por dia. O que o programa deve fazer?</legend>
+<label><input type="radio" name="e3"><span>Enviar os 4.000, porque a regra é a nova</span><small>Se a regra estiver errada, o erro chega a 4.000 cadastros e às automações.</small></label>
+<label><input type="radio" name="e3"><span>Enviar os 30 primeiros</span><small>Deixa o destino com duas regras misturadas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Parar, não enviar nada e avisar alguém com a contagem</span><small>Pode ser uma mudança legítima. Uma pessoa confirma em um minuto, e desfazer 4.000 envios leva dias.</small></label>
+<label><input type="radio" name="e3"><span>Ignorar e seguir na próxima noite</span><small>Amanhã a contagem será a mesma, e ninguém terá sido avisado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O CRM é ingerido toda noite, inclusive o campo <code>segmento</code>, que o warehouse calcula e devolve. Qual problema pode aparecer?</legend>
+<label><input type="radio" name="e4"><span>A carga fica mais lenta</span><small>Um campo a mais quase não pesa.</small></label>
+<label><input type="radio" name="e4"><span>O CRM recusa o campo repetido</span><small>Ele aceita. É só mais uma gravação.</small></label>
+<label><input type="radio" name="e4"><span>O segmento fica sempre vazio</span><small>Nada nesse arranjo o apaga.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O cálculo passa a usar como entrada o próprio resultado de ontem</span><small>Um erro antigo se mantém, porque o warehouse o lê como se fosse informação do CRM.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. O primeiro envio.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, monte a lista do primeiro envio ao CRM: código do contato, última compra (pedido não cancelado) e se comprou nos 90&nbsp;dias até 31/12/2025. Conte quantos contatos entram e quantos ficam com "não". Depois mostre cinco dos que estão com status <code>ativo</code> e ficaram com "não".</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> envio <span class="k">AS</span>
+<span class="k">WITH</span> compras <span class="k">AS</span> (
+  <span class="k">SELECT</span> c.cnpj,
+    max(p.feito_em) <span class="k">AS</span> ultima
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">JOIN</span> erp_clientes c
+    <span class="k">ON</span> c.cliente_id = p.cliente_id
+  <span class="k">WHERE</span> p.situacao &lt;&gt; 'cancelado'
+  <span class="k">GROUP</span> <span class="k">BY</span> c.cnpj
+)
+<span class="k">SELECT</span>
+  k.crm_id,
+  k.status,
+  u.ultima,
+  julianday('2025-12-31')
+    - julianday(u.ultima) &lt;= 90
+    <span class="k">AS</span> em_90_dias
+<span class="k">FROM</span> crm_clientes k
+<span class="k">JOIN</span> compras u
+  <span class="k">ON</span> u.cnpj = replace(replace(
+    replace(k.cnpj, '.', ''),
+    '/', ''), '-', '');
+
+<span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> contatos,
+  sum(<span class="k">NOT</span> em_90_dias) <span class="k">AS</span> nao
+<span class="k">FROM</span> envio;
+
+<span class="k">SELECT</span> crm_id, ultima
+<span class="k">FROM</span> envio
+<span class="k">WHERE</span> status = 'ativo'
+  <span class="k">AND</span> <span class="k">NOT</span> em_90_dias
+<span class="k">ORDER</span> <span class="k">BY</span> ultima
+<span class="k">LIMIT</span> 5;</pre>
+
+<p>A contagem dá 99 contatos, 22 com "não". Os cinco mais antigos entre os ativos:</p>
+<div class="tw"><table>
+<tr><th>Contato</th><th>Última compra</th></tr>
+<tr><td><strong>C4478</strong></td><td>2025-04-02</td></tr>
+<tr><td><strong>C4737</strong></td><td>2025-04-14</td></tr>
+<tr><td><strong>C4700</strong></td><td>2025-04-17</td></tr>
+<tr><td><strong>C4996</strong></td><td>2025-04-17</td></tr>
+<tr><td><strong>C3479</strong></td><td>2025-06-25</td></tr>
+</table></div>
+<p>São 77 com "sim" e 22 com "não". Dos 22, cinco já estavam como inativos no CRM, e 17 estavam como ativos. O <code>JOIN</code> deixa de fora os contatos sem par, que é o que se quer no envio. Conte-os à parte, para que ninguém ache que o CRM inteiro foi atualizado.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O freio.</strong> Acrescente ao programa da aula uma função <code>pode_<wbr>enviar(envios, total, limite)</code>, que devolve falso quando a parte alterada passa do limite. O que ela deve fazer quando <code>total</code> é zero?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def pode_enviar(envios, total, limite):
+    if total == 0:
+        return False
+    parte = len(envios) / total
+    return parte &lt;= limite
+
+print(pode_enviar(["a"] * 7, 99, 0.10))
+print(pode_enviar(["a"] * 90, 99, 0.10))
+print(pode_enviar([], 0, 0.10))</pre>
+
+<p>Imprime <code>True</code>, <code>False</code> e <code>False</code>.</p>
+<p>Total zero quer dizer que a consulta de hoje não trouxe ninguém. É quase certo que algo falhou antes, e enviar nesse estado poderia limpar o destino. Parar e avisar é o caminho seguro.</p>
+<p>O primeiro envio de todos passa do limite por definição, já que tudo é novo. Trate-o como um caso à parte, com uma pessoa olhando a lista.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que informação do seu painel mudaria o dia de alguém que nunca o abre?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pense em quem fala com clientes ou cuida de estoque. Pergunte em que tela a pessoa passa o dia. É ali que o dado deveria estar, ou pelo menos um link.</p></details></li>
+<li>Se um campo sincronizado ficasse errado por uma semana, quem perceberia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "ninguém", ou o campo não é usado, ou falta uma conferência. Nos dois casos há algo a fazer.</p></details></li>
+<li>Quantos sistemas da sua empresa têm telefone de cliente?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Cada sincronização acrescenta um. Antes da próxima, veja se o destino precisa mesmo do contato ou só de um código e de uma marca.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 9, que trata do reverse ETL como uma das formas de servir dados.</li>
+<li><span class="tp">Documentação</span><a href="https://hightouch.com/docs/syncs/types-and-modes">Sync types and modes</a>, da Hightouch, com a diferença entre atualizar, inserir e espelhar.</li>
+<li><span class="tp">Documentação</span><a href="https://hightouch.com/docs/syncs/cdc">Change data capture</a>, da Hightouch, sobre enviar só as linhas que mudaram.</li>
+<li><span class="tp">Livro</span><em>Data Engineering Design Patterns</em>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 4, sobre gravações que podem ser repetidas sem estrago.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contagens e as mudanças por dia vêm do banco da Aurora para baixar. O programa em Python é uma versão de estudo. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Disponibilização</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
