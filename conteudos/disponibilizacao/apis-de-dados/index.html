@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>APIs de dados</title>
+<meta name="description" content="Como entregar dados analíticos a uma aplicação, com muitos acessos pequenos e resposta rápida. Por que não ligar o aplicativo ao warehouse, como desenhar a resposta, usar cache e proteger cada registro.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#publico">Um público diferente</a></li>
+    <li><a href="#direto">Por que não ligar direto</a></li>
+    <li><a href="#desenho">O desenho da resposta</a></li>
+    <li><a href="#cache">Cache</a></li>
+    <li><a href="#acesso">Quem pode ver o quê</a></li>
+    <li><a href="#plantao">O compromisso</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Disponibilização · do warehouse ao aplicativo</div>
+<h1>APIs de dados</h1>
+<p class="lead">O warehouse soma cinco milhões de notas em milissegundos. Com vinte pessoas consultando ao mesmo tempo, a mesma resposta passa a levar mais de meio segundo, e a fila cresce. Uma tabela pequena, com a resposta já calculada, atende milhares por segundo na mesma máquina. Entregar dado a um aplicativo começa por essa troca.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="publico">Um público que não é gente</h2>
+<p>Painéis têm dezenas de leitores, que fazem perguntas grandes e aceitam esperar dois segundos. Um aplicativo faz o contrário: milhares de perguntas minúsculas, todas parecidas, e cada uma atrasa uma tela.</p>
+<div class="tw"><table>
+<tr><th></th><th>Painel</th><th>Aplicativo</th></tr>
+<tr><td><strong>Pergunta</strong></td><td>vendas por mês e cidade</td><td>os últimos pedidos deste cliente</td></tr>
+<tr><td><strong>Linhas lidas</strong></td><td>muitas</td><td>poucas, por uma chave</td></tr>
+<tr><td><strong>Acessos</strong></td><td>dezenas por minuto</td><td>centenas por segundo</td></tr>
+<tr><td><strong>Se falhar</strong></td><td>alguém reclama</td><td>a tela do cliente quebra</td></tr>
+</table></div>
+<p>É a diferença entre <a href="../../ciclo-de-vida/oltp-e-olap/">OLAP e OLTP</a>. O dado foi produzido num ambiente analítico e vai ser lido como se fosse de um sistema transacional.</p>
+<div class="def">Uma <strong>API de dados</strong> é um serviço que responde a pedidos de outros programas com dados já tratados, por um endereço estável e num formato combinado.</div>
+
+<p>A aula <a href="../../geracao/apis/">APIs</a> mostra o outro lado, de quem consome. Aqui, quem escreve o contrato e atende os pedidos somos nós.</p>
+<h3>Quando uma API é a resposta</h3>
+<p>Ela faz sentido quando outro <strong>programa</strong> precisa do dado <strong>na hora</strong>, em pedaços pequenos. Se quem pede é uma pessoa, um painel atende. Se o programa precisa de tudo uma vez por dia, um arquivo atende, com bem menos coisa para manter. A última seção desta aula é um caso em que o arquivo ganha.</p>
+<h2 id="direto">Por que não ligar direto ao warehouse</h2>
+<p>No protótipo, com uma pessoa testando, funciona. Para ver o que acontece com vinte, geramos 5&nbsp;milhões de notas, de 199.500 clientes, e fizemos a pergunta "quantas notas, quanto e quando foi a última?" para clientes sorteados. De um lado, um motor analítico local lê a tabela de notas. Do outro, um SQLite tem uma tabela com uma linha por cliente, já somada.</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Ler as notas</th><th>Ler a tabela pronta</th></tr>
+<tr><td><strong>Um pedido por vez</strong></td><td>36&nbsp;ms</td><td>0,04&nbsp;ms</td></tr>
+<tr><td><strong>Vinte ao mesmo tempo</strong></td><td>647&nbsp;ms</td><td>3&nbsp;ms</td></tr>
+<tr><td><strong>Pedidos por segundo, com vinte</strong></td><td>31</td><td>5.798</td></tr>
+</table></div>
+<p>Os valores são medianas numa máquina de quatro núcleos. O motor analítico não é ruim. Para achar as 25 notas de um cliente, ele percorre a coluna inteira, porque foi feito para ler muito. Com vinte pedidos, os quatro núcleos são divididos entre todos.</p>
+<p>Num warehouse em nuvem, somam-se mais dois problemas. Muitos cobram por dado lido ou por tempo ligado, e um aplicativo nunca para de perguntar. E há um limite de consultas ao mesmo tempo, dividido com os painéis: um dia de movimento na loja atrasaria o relatório da diretoria.</p>
+<h3>O caminho mais usado</h3>
+<figure class="fig" aria-label="A resposta é calculada antes da pergunta">
+<div class="fluxo em-pe"><div class="caixa"><b>Warehouse</b>calcula um resumo por cliente, de noite</div><div class="caixa" data-passo="copia"><b>Banco por chave</b>guarda uma linha por cliente</div><div class="caixa" data-passo="consulta"><b>API</b>confere o acesso e responde</div><div class="caixa verde" data-passo="recebe"><b>Aplicativo</b>mostra a tela</div></div>
+<figcaption>O warehouse trabalha uma vez por noite. Os acessos do dia ficam no segundo quadro.</figcaption>
+</figure>
+
+<p>O banco por chave pode ser um PostgreSQL, um chave-valor ou o próprio banco do aplicativo. A tabela é pequena: no teste, 10 megabytes para 199.500 clientes. A conta para decidir está em <a href="../../armazenamento/escolha-do-armazenamento/">Escolher o armazenamento</a>.</p>
+<p>Há uma diferença de papéis nesse desenho. O warehouse continua sendo o lugar onde a conta é feita e conferida. O banco por chave é uma cópia para leitura, que pode ser apagada e refeita a qualquer momento. Se alguém começar a corrigir valores direto nele, a correção some na noite seguinte.</p>
+<h2 id="desenho">O desenho da resposta</h2>
+<p>Um endereço para cada pergunta, com o que a tela precisa e nada mais:</p>
+<pre class="trace">{
+  "cliente": "90000000000100",
+  "dados_ate": "2025-12-30",
+  "ultima_compra": "2025-12-18",
+  "itens": [
+    {"produto": 105, "caixas": 4},
+    {"produto": 112, "caixas": 2}
+  ],
+  "proxima": null
+}</pre>
+
+<p>O exemplo parece simples e já traz cinco decisões.</p>
+<p><strong>A idade do dado vai junto.</strong> <code>dados_ate</code> deixa o aplicativo avisar "até ontem". Sem ele, o cliente que comprou hoje de manhã acha que o pedido sumiu.</p>
+<p><strong>Os nomes são do assunto, e não do banco.</strong> <code>ultima_compra</code> continua fazendo sentido se a coluna mudar. Quem expõe <code>erp_ped_dt_emis</code> amarra o aplicativo ao ERP.</p>
+<p><strong>A lista tem limite.</strong> Devolva vinte itens e um marcador em <code>proxima</code> para pedir os seguintes. Sem limite, um cliente grande derruba a tela dele e a dos outros.</p>
+<p><strong>O vazio é uma resposta.</strong> Cliente que nunca comprou recebe uma lista vazia, com código 200. Cliente que não existe recebe 404. Misturar os dois obriga o aplicativo a adivinhar.</p>
+<p><strong>O CNPJ é texto.</strong> Como número, perderia o zero à esquerda, e os novos podem ter letras.</p>
+<h3>Mudar sem quebrar</h3>
+<p>Depois que alguém usa, o formato vira compromisso. Acrescentar um campo é seguro. Tirar, renomear ou trocar o tipo quebra quem depende. Para essas mudanças, publique uma versão nova em outro endereço, como <code>/v2/</code>, e mantenha a antiga por um prazo combinado. É a mesma técnica de <a href="../../arquitetura/acoplamento/">expandir e contrair</a>.</p>
+<h3>Pergunta aberta ou fechada?</h3>
+<p>Há quem ofereça um endereço que aceita qualquer filtro, ou até SQL. É flexível, e ninguém consegue prever o custo de um pedido. Comece com perguntas fechadas, uma por tela. Se surgir a décima quase igual, pense em abrir um filtro.</p>
+<h2 id="cache">Responder sem repetir trabalho</h2>
+<p>Se o resumo muda uma vez por noite, calcular a resposta dez vezes no mesmo dia é desperdício. O protocolo HTTP já tem as peças para evitar isso.</p>
+<figure class="fig quadros" aria-label="O mesmo pedido, três vezes">
+<div class="palco">
+<div><p class="raia">1. A primeira vez</p>
+<pre class="trace">GET /clientes/9000.../resumo
+
+200 OK
+ETag: "2025-12-30"
+Cache-Control: private, max-age=600
+(corpo com 480 bytes)</pre>
+
+<p>A resposta traz uma etiqueta com a versão do dado e um prazo de dez minutos.</p></div>
+<div><p class="raia">2. Dentro dos dez minutos</p>
+<pre class="trace">(nenhum pedido sai do aparelho)</pre>
+
+<p>O aplicativo usa a cópia que tem. O servidor nem fica sabendo.</p></div>
+<div><p class="raia">3. Depois do prazo</p>
+<pre class="trace">GET /clientes/9000.../resumo
+If-None-Match: "2025-12-30"
+
+304 Not Modified
+(sem corpo)</pre>
+
+<p>O aplicativo mostra a etiqueta que tem. Como a carga ainda não mudou o dado, o servidor responde que nada mudou.</p></div>
+</div>
+<figcaption>A regra do 304 está na norma do HTTP, a RFC 9110. A data da última carga serve bem como etiqueta, desde que mude quando a carga for refeita.</figcaption>
+</figure>
+
+<p><code>private</code> diz que só o aparelho da pessoa pode guardar a cópia. Num dado de cliente, isso é obrigatório. Com <code>public</code>, um servidor no meio do caminho poderia entregar a resposta de um cliente a outro.</p>
+<div class="nota">Escolha o prazo pela pergunta "quanto tempo a pessoa pode ver o valor antigo depois de uma correção?". Se a resposta for dez minutos, <code>max-age=600</code>. Prazo longo economiza pouco a mais e atrasa todo conserto.</div>
+
+<h2 id="acesso">Quem pode ver cada registro</h2>
+<p>Uma API de dados é uma porta para a rua. A falha mais comum tem nome na lista da OWASP, a organização que cataloga riscos de segurança: <em>Broken Object Level Authorization</em>, a primeira da edição de 2023.</p>
+<p>O erro é simples. A API confere se a pessoa está logada e <strong>esquece de conferir se aquele registro é dela</strong>. Quem está em <code>/clientes/1012/resumo</code> troca o número para 1013 e vê o vizinho.</p>
+<pre class="trace">RESUMO = {
+    "1012": {"dono": "ana", "total": 4},
+    "1013": {"dono": "rui", "total": 9},
+}
+
+def responde(usuario, cliente):
+    if usuario is None:
+        return 401, None
+    linha = RESUMO.get(cliente)
+    if linha is None:
+        return 404, None
+    if linha["dono"] != usuario:
+        return 404, None
+    return 200, linha["total"]
+
+print(responde(None, "1012"))
+print(responde("ana", "1012"))
+print(responde("ana", "1013"))
+print(responde("ana", "9999"))</pre>
+
+<p>A saída é <code>(401, None)</code>, <code>(200, 4)</code>, <code>(404, None)</code> e <code>(404, None)</code>. O registro alheio recebe a mesma resposta de um que não existe. Responder 403 também seria correto, e contaria a quem está sondando que o cliente 1013 existe.</p>
+<p>Três proteções completam o básico:</p>
+<ul>
+<li><strong>limite de pedidos</strong> por chave, com resposta 429 quando passar;</li>
+<li><strong>chave por consumidor</strong>, para saber quem usa e poder desligar um só;</li>
+<li><strong>registro de acessos</strong>, que responde "quem viu este dado?" meses depois.</li>
+</ul>
+<p>O resto do assunto está em <a href="../../seguranca/acesso/">Controle de acesso</a>.</p>
+<h2 id="plantao">Uma API é um compromisso de plantão</h2>
+<p>O pipeline que falha de madrugada pode ser refeito às 7h. A API que cai às 15h quebra a tela de alguém às 15h. Antes de publicar, responda:</p>
+
+<div class="etapa"><h3>Quem atende quando cai?</h3>
+<p>Se a resposta é "a pessoa de dados, no horário comercial", o aplicativo precisa funcionar sem ela à noite.</p></div>
+
+<div class="etapa"><h3>O que o aplicativo mostra sem a API?</h3>
+<p>Uma tela sem o bloco de sugestões é aceitável. Uma tela que não abre, não. Combine um limite de espera curto e um plano B.</p></div>
+
+<div class="etapa"><h3>Como a carga troca o dado?</h3>
+<p>Grave a versão nova ao lado e troque de uma vez, como em <a href="../../orquestracao/idempotencia/">Idempotência</a>. Se a carga apagar a tabela e gravar devagar, por alguns minutos todos os clientes parecem novos.</p></div>
+
+<p>O que medir também muda. A média esconde os casos ruins, então acompanhe o tempo que 95% ou 99% dos pedidos respeitam, a taxa de erro e a idade do dado.</p>
+<h3>Dado parado ou dado fresco?</h3>
+<p>A resposta calculada à noite não sabe o que aconteceu hoje. Quando isso incomoda, há um meio-termo: o aplicativo soma o resumo de ontem com os pedidos de hoje, que já estão no banco dele. É mais simples do que recalcular tudo a cada minuto. Só cuide para que os dois lados não contem o mesmo pedido.</p>
+<h2 id="aurora">Na Aurora: um arquivo no lugar da API</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site. A loja online dela é mantida por uma agência e não conversa com o ERP. Suponha que a agência faça um pedido: mostrar, na página inicial, os produtos que o cliente costuma comprar, <strong>inclusive pelo representante</strong>. A loja só conhece os próprios pedidos. O histórico completo está no warehouse.</p>
+<p>O pedido faz sentido. No banco para baixar, com a região Serra em 2025, só 688 dos 2.822 pedidos vieram da loja. Para a maioria dos clientes, a loja conhece uma parte pequena da história.</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>O que exige</th></tr>
+<tr><td><strong>Loja consulta o warehouse</strong></td><td>abrir o warehouse para fora</td></tr>
+<tr><td><strong>API da Aurora</strong></td><td>servidor, chave, plantão</td></tr>
+<tr><td><strong>Arquivo por noite</strong></td><td>envio às 6h, e a agência grava no banco dela</td></tr>
+</table></div>
+<p>A escolha é o <strong>arquivo</strong>. A lista de compras de sempre muda pouco de um dia para o outro, e ninguém nota se ela não inclui o pedido desta manhã. O arquivo tem três colunas: CNPJ, código do produto e posição na lista, com no máximo dez produtos por cliente. A loja lê do próprio banco e continua funcionando se a Aurora inteira estiver fora do ar.</p>
+<p>O que se combina com a agência:</p>
+<ul>
+<li>o arquivo leva a data dos dados no nome, e o da véspera continua valendo se o novo não chegar;</li>
+<li>não vai preço, nem valor comprado, nem nome de contato;</li>
+<li>o cadastro do CNPJ na loja confere quem é o cliente, e por isso só ele vê a própria lista;</li>
+<li>a lista de códigos é a do ERP, com a ligação para os da loja.</li>
+</ul>
+<p>O envio de arquivo tem um custo que a API não teria: uma cópia dos hábitos de compra passa a morar com um terceiro. Isso pede um acordo por escrito sobre uso e prazo, e está ligado ao problema de <a href="../../../aurora/#acesso">quem vê o quê</a>.</p>
+<p>A API volta à mesa se aparecer uma pergunta que não pode esperar até amanhã, como <strong>estoque disponível</strong>. Aí o dado certo está no ERP, e o caminho passa por ele, e não pelo warehouse.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Aplicativo faz muitas perguntas pequenas. Warehouse foi feito para poucas e grandes.</li>
+<li>Calcule antes, copie para um banco por chave e responda de lá.</li>
+<li>A resposta leva a idade do dado, tem limite de tamanho e nomes que não dependem do banco.</li>
+<li>Prazo de cache e etiqueta de versão evitam trabalho repetido.</li>
+<li>Conferir o login não basta: confira se o registro é de quem pede.</li>
+<li>Uma API exige plantão, plano B e troca de dados de uma vez só.</li>
+<li>Se o dado pode esperar até amanhã, um arquivo costuma bastar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um site mostra "os mais vendidos da semana" na página inicial, com 300 visitas por segundo. A lista é a mesma para todos. Qual é o melhor caminho?</legend>
+<label><input type="radio" name="e1"><span>Consultar o warehouse a cada visita</span><small>São 300 consultas iguais por segundo.</small></label>
+<label><input type="radio" name="e1"><span>Uma tabela por cliente num banco chave-valor</span><small>A lista não depende do cliente.</small></label>
+<label><input type="radio" name="e1"><span>Uma máquina maior para o warehouse</span><small>Paga-se mais para repetir a mesma conta.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Calcular uma vez por hora e servir uma resposta em cache</span><small>Uma conta atende todas as visitas da hora, e o dado aguenta essa idade.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A resposta de <code>/clientes/{id}/resumo</code> saiu com <code>Cache-Control: public, max-age=<wbr>3600</code>. Qual é o risco?</legend>
+<label><input type="radio" name="e2"><span>Nenhum, porque o prazo é curto</span><small>Uma hora basta para o problema aparecer.</small></label>
+<label><input type="radio" name="e2"><span>O servidor vai receber pedidos demais</span><small>O cache diminui os pedidos.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Um servidor intermediário pode guardar a resposta e entregá-la a outra pessoa</span><small>Dado de uma pessoa pede <code>private</code>, ou nenhum cache.</small></label>
+<label><input type="radio" name="e2"><span>O dado nunca será atualizado</span><small>Depois de uma hora, ele é pedido de novo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A carga da noite apaga a tabela de resumos e leva oito minutos para enchê-la. O que o aplicativo vê nesse intervalo?</legend>
+<label><input type="radio" name="e3"><span>Os dados de ontem, até a carga terminar</span><small>Só se a troca fosse feita de uma vez no fim.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Clientes antigos sem nenhuma compra</span><small>A API responde certo para uma tabela pela metade. O remédio é gravar ao lado e trocar.</small></label>
+<label><input type="radio" name="e3"><span>Um erro 500 em todos os pedidos</span><small>A tabela existe e responde. Por isso o problema passa despercebido.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque ninguém compra de madrugada</span><small>Alguém compra, e a carga um dia atrasa até as 9h.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um parceiro quer receber as vendas do dia anterior, completas, para carregar no sistema dele uma vez por dia. O que oferecer?</legend>
+<label><input type="radio" name="e4"><span>Uma API com uma linha por pedido</span><small>Ele faria milhares de chamadas para montar o que cabe num arquivo.</small></label>
+<label><input type="radio" name="e4"><span>Acesso de leitura ao warehouse</span><small>Abre muito mais do que ele precisa.</small></label>
+<label><input type="radio" name="e4"><span>Um painel com botão de exportar</span><small>Alguém teria de clicar todo dia.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Um arquivo por dia, num lugar combinado, com a data no nome</span><small>Um programa que quer tudo de uma vez, com hora marcada, pede arquivo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A tabela de resumo.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, monte a tabela que alimentaria a lista "compras de sempre": para cada CNPJ, os três produtos com mais pedidos em 2025, com a posição. Considere só pedidos faturados. Confira o resultado do CNPJ da Churrascaria Recanto, o cadastro 1012.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> compras_de_sempre <span class="k">AS</span>
+<span class="k">WITH</span> contas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    c.cnpj,
+    i.produto_id,
+    count(<span class="k">DISTINCT</span> p.pedido_id)
+      <span class="k">AS</span> pedidos
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">JOIN</span> erp_clientes c
+    <span class="k">ON</span> c.cliente_id = p.cliente_id
+  <span class="k">JOIN</span> erp_itens_pedido i
+    <span class="k">ON</span> i.pedido_id = p.pedido_id
+  <span class="k">WHERE</span> p.situacao = 'faturado'
+  <span class="k">GROUP</span> <span class="k">BY</span> c.cnpj, i.produto_id
+),
+ordem <span class="k">AS</span> (
+  <span class="k">SELECT</span> *,
+    row_number() <span class="k">OVER</span> (
+      <span class="k">PARTITION</span> <span class="k">BY</span> cnpj
+      <span class="k">ORDER</span> <span class="k">BY</span> pedidos <span class="k">DESC</span>,
+        produto_id) <span class="k">AS</span> posicao
+  <span class="k">FROM</span> contas
+)
+<span class="k">SELECT</span> cnpj, posicao, produto_id,
+  pedidos
+<span class="k">FROM</span> ordem
+<span class="k">WHERE</span> posicao &lt;= 3;
+
+<span class="k">CREATE</span> <span class="k">UNIQUE</span> <span class="k">INDEX</span> por_cliente
+<span class="k">ON</span> compras_de_sempre (cnpj, posicao);
+
+<span class="k">SELECT</span> s.posicao, pr.nome, s.pedidos
+<span class="k">FROM</span> compras_de_sempre s
+<span class="k">JOIN</span> erp_produtos pr
+  <span class="k">ON</span> pr.produto_id = s.produto_id
+<span class="k">WHERE</span> s.cnpj = (
+  <span class="k">SELECT</span> cnpj <span class="k">FROM</span> erp_clientes
+  <span class="k">WHERE</span> cliente_id = 1012)
+<span class="k">ORDER</span> <span class="k">BY</span> s.posicao;</pre>
+
+<div class="tw"><table>
+<tr><th>Posição</th><th>Produto</th><th>Pedidos</th></tr>
+<tr><td><strong>1</strong></td><td>Molho de tomate 2 kg</td><td>9</td></tr>
+<tr><td><strong>2</strong></td><td>Queijo muçarela 4 kg</td><td>8</td></tr>
+<tr><td><strong>3</strong></td><td>Batata pré-frita congelada 2 kg</td><td>7</td></tr>
+</table></div>
+<p>O desempate por <code>produto_id</code> faz a lista ser sempre a mesma quando há empate. Sem ele, os produtos trocariam de lugar entre uma noite e outra. O índice começa por <code>cnpj</code>, que é a única chave da pergunta.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva o contrato.</strong> Uma academia quer que o aplicativo mostre "seus treinos do mês". Os dados são calculados no warehouse toda madrugada. Defina o endereço, os campos, o que devolver para quem não treinou, o cache e a conferência de acesso.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<pre class="trace">GET /v1/alunos/{id}/treinos?mes=2025-11
+
+200 {
+  "aluno": "A-204",
+  "mes": "2025-11",
+  "dados_ate": "2025-11-19",
+  "treinos": 11,
+  "dias": ["2025-11-01", ...]
+}</pre>
+
+<ul>
+<li><strong>Sem treino no mês:</strong> 200, com <code>"treinos": 0</code> e lista vazia.</li>
+<li><strong>Aluno que não existe, ou que não é o da sessão:</strong> 404.</li>
+<li><strong>Cache:</strong> <code>private</code>, uma hora, com <code>ETag</code> igual à versão da última carga.</li>
+<li><strong>Limite:</strong> 60 pedidos por minuto por chave.</li>
+<li><strong>Fora da resposta:</strong> peso, telefone e tudo o que a tela não mostra.</li>
+</ul>
+<p>O campo <code>dados_ate</code> evita a reclamação mais provável: "treinei hoje e não apareceu".</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Algum programa da sua empresa consulta o warehouse a cada clique de um usuário?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure usuários técnicos com milhares de consultas curtas por dia. Meça quantas são repetidas. Muitas vezes, uma cópia por noite resolve.</p></details></li>
+<li>Troque o número no endereço de um serviço interno seu. O que acontece?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Só faça isso num sistema da sua equipe e com autorização. Se aparecer o registro de outra pessoa, falta a conferência por registro.</p></details></li>
+<li>Que API sua poderia ser um arquivo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Olhe as que recebem uma única rajada de pedidos por dia. O consumidor está copiando tudo, e um arquivo daria menos trabalho aos dois lados.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 9, sobre as formas de servir dados.</li>
+<li><span class="tp">Livro</span><em>Designing Data-Intensive Applications</em>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026), sobre dados derivados e sistemas que leem resultados já calculados.</li>
+<li><span class="tp">Norma</span><a href="https://www.rfc-editor.org/rfc/rfc9110.html">RFC 9110, HTTP Semantics</a>, seções 13.1.2 e 15.4.5, sobre <code>If-None-Match</code> e a resposta 304.</li>
+<li><span class="tp">Referência</span><a href="https://owasp.org/API-Security/editions/2023/en/0xa1-broken-object-level-authorization/">API1:2023 Broken Object Level Authorization</a>, da OWASP, com exemplos do erro e de como evitá-lo.</li>
+<li><span class="tp">Guia</span><a href="https://web.dev/articles/http-cache">Prevent unnecessary network requests with the HTTP Cache</a>, do web.dev, com exemplos de <code>Cache-Control</code>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos numa máquina de quatro núcleos, com 5&nbsp;milhões de notas geradas a partir do banco da Aurora. O pedido da agência é uma hipótese. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Disponibilização</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

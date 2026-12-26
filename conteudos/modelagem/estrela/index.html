@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modelo estrela</title>
+<meta name="description" content="Números no centro, contexto em volta. O que é fato e o que é dimensão, por que a dimensão repete dados, as quatro decisões do desenho e o erro de juntar dois fatos.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#pergunta">A forma da pergunta</a></li>
+    <li><a href="#fato">Fato e dimensão</a></li>
+    <li><a href="#consulta">A consulta</a></li>
+    <li><a href="#plana">Por que repetir</a></li>
+    <li><a href="#passos">As quatro decisões</a></li>
+    <li><a href="#dois-fatos">Dois fatos</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem · fatos e dimensões</div>
+<h1>Modelo estrela</h1>
+<p class="lead">"Quanto vendemos de congelados em cada cidade, em março?" A frase tem um número (quanto vendemos) e três recortes (congelados, cidade, março). Quase toda pergunta de negócio tem essa forma. O modelo estrela organiza as tabelas do mesmo jeito: uma no centro, com os números, e outras em volta, com os recortes. É o desenho mais usado em relatórios há trinta anos, e entender por que ele funciona ajuda a ler qualquer warehouse.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="pergunta">A pergunta tem uma forma</h2>
+<p>Leia estas perguntas e repare no que elas têm em comum:</p>
+<ul>
+<li>Quantas consultas cada médico fez por semana?</li>
+<li>Qual foi o valor médio do pedido por canal?</li>
+<li>Quantos quilos entregamos por caminhão e por cidade?</li>
+</ul>
+<p>Todas pedem uma conta sobre algo que aconteceu, separada por características. As ferramentas de painel funcionam assim: um campo para o valor, outro para as linhas, outro para o filtro.</p>
+<p>No banco que grava os pedidos, a resposta está espalhada. Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, a pergunta dos congelados passa por cinco tabelas do ERP: item, produto, nota, pedido e cliente. Quem não conhece o caminho não chega, e quem conhece escreve a mesma sequência de junções toda semana.</p>
+<p>O caminho também tem armadilhas. A cidade está no cadastro, a data que vale é a da nota, e a nota cancelada não conta. Cada consulta precisa lembrar das três regras.</p>
+<div class="def"><strong>Modelo estrela</strong> (<em>star schema</em>) é um desenho com uma tabela central de medidas, a <strong>tabela fato</strong>, ligada diretamente a tabelas de contexto, as <strong>dimensões</strong>.</div>
+
+<h2 id="fato">Fato e dimensão</h2>
+<p>A <strong>tabela fato</strong> guarda o que aconteceu, com os números. Cada linha é uma ocorrência: um item vendido, uma consulta realizada, uma entrega feita. Ela tem dois tipos de coluna: as <strong>medidas</strong>, que se somam ou se contam, e as chaves, que apontam para o contexto.</p>
+<p>A <strong>dimensão</strong> guarda quem, o quê, onde e quando. Ela é descritiva: nome, categoria, cidade, tipo. São as palavras que aparecem no <code>GROUP BY</code>, no filtro e no título do gráfico.</p>
+<figure class="fig" aria-label="A tabela de vendas no centro, ligada a cliente, produto, representante e data">
+<div class="leque" style="--n:4"><div class="caixa verde"><b>fato_vendas</b>quantidade e valor de cada item</div><div class="caixa"><b>dim_cliente</b>nome, cidade, tipo</div><div class="caixa"><b>dim_produto</b>nome, categoria</div><div class="caixa"><b>dim_representante</b>nome, data de entrada</div><div class="caixa"><b>dim_data</b>dia, mês, dia da semana</div></div>
+<figcaption>Cada ligação é uma junção só. Nenhuma dimensão depende de outra.</figcaption>
+</figure>
+
+<p>As duas têm formas opostas:</p>
+<div class="tw"><table>
+<tr><th>Aspecto</th><th>Fato</th><th>Dimensão</th></tr>
+<tr><td><strong>Linhas</strong></td><td>Muitas, crescem todo dia</td><td>Poucas, crescem devagar</td></tr>
+<tr><td><strong>Colunas</strong></td><td>Poucas, quase só números</td><td>Muitas, quase só texto</td></tr>
+<tr><td><strong>Uso</strong></td><td>Somar, contar</td><td>Filtrar, agrupar</td></tr>
+<tr><td><strong>Na Aurora</strong></td><td>10.191 itens de nota</td><td>114 clientes, 22 produtos</td></tr>
+</table></div>
+<h3>Na dúvida, veja como se usa</h3>
+<p>Algumas colunas parecem servir aos dois lados. O preço de tabela é um número, e ninguém soma preços de tabela. Ele descreve o produto, então fica na dimensão. O preço cobrado naquele item muda a cada venda e entra na conta, então fica no fato.</p>
+<p>O teste é o uso. Se a pessoa vai somar ou tirar média entre as linhas, é medida. Se vai filtrar ou agrupar, é atributo de dimensão. Existem exceções, tratadas em <a href="../../modelagem-dimensional/dimensoes-especiais/">Dimensões especiais</a>.</p>
+<h2 id="consulta">A mesma pergunta, duas consultas</h2>
+<p>Com a estrela montada, a pergunta do começo fica assim:</p>
+<pre class="trace"><span class="k">SELECT</span> c.cidade,
+  sum(f.valor) <span class="k">AS</span> vendas
+<span class="k">FROM</span> fato_vendas f
+<span class="k">JOIN</span> dim_cliente c <span class="k">USING</span> (cnpj)
+<span class="k">JOIN</span> dim_produto p <span class="k">USING</span> (produto_id)
+<span class="k">JOIN</span> dim_data d <span class="k">USING</span> (dia)
+<span class="k">WHERE</span> p.categoria = 'Congelados'
+  <span class="k">AND</span> d.mes = 3
+<span class="k">GROUP</span> <span class="k">BY</span> c.cidade;</pre>
+
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Congelados em março</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>R$&nbsp;17.269,00</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>R$&nbsp;12.310,44</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>R$&nbsp;5.980,00</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>R$&nbsp;2.329,80</td></tr>
+<tr><td><strong>São Brás da Serra</strong></td><td>R$&nbsp;1.404,32</td></tr>
+</table></div>
+<p>Três ganhos aparecem aqui. As regras já foram aplicadas: a nota cancelada ficou fora na hora de montar o fato, e a data é a da nota. As junções são todas do mesmo tipo, do centro para a ponta. E a consulta serve de molde: trocar cidade por dia da semana muda duas linhas.</p>
+<p>Esse último ponto costuma surpreender. <code>dim_data</code> parece exagero, já que o banco sabe extrair o mês de uma data. Ela guarda o que o banco não sabe: feriado, dia útil, semana de entrega, mês fiscal. E faz a data ser um recorte igual aos outros.</p>
+<p>Os bancos gostam do formato também. Uma tabela grande ligada a várias pequenas é o caso em que a junção por <a href="../../internos-de-bancos/consultas/">tabela de dispersão</a> funciona melhor: as pequenas cabem na memória, e a grande é lida uma vez.</p>
+<h3>Medidas que não se somam</h3>
+<p>Nem todo número do fato aceita soma. Um percentual de desconto somado por mês não significa nada, e a média de duas médias quase sempre sai errada. O caminho é guardar os pedaços: valor de tabela e valor cobrado, em reais. O percentual se calcula no fim, depois de somar cada um.</p>
+<p>O saldo de estoque é outro caso. Somar o estoque dos produtos de um dia faz sentido. Somar o de segunda com o de terça conta a mesma caixa duas vezes. Medidas assim pedem outro tipo de tabela, assunto de <a href="../../modelagem-dimensional/tipos-de-fato/">Tipos de fato</a>.</p>
+<p>A regra prática é perguntar, para cada coluna numérica, em quais recortes ela pode ser somada, e escrever a resposta junto da tabela. Vendas em reais podem ser somadas por todos.</p>
+<h2 id="plana">Por que a dimensão repete</h2>
+<p>A tabela de produtos tem 22&nbsp;linhas e 4 categorias. "Mercearia" aparece várias vezes. Pela <a href="../normalizacao/">normalização</a>, a categoria deveria ter uma tabela própria.</p>
+<p>Dá para fazer, e o desenho ganha outro nome: <strong>floco de neve</strong> (<em>snowflake</em>, sem relação com o produto). Cada dimensão se divide em outras, e o desenho ramifica.</p>
+
+<div class="duo">
+<div><b>Estrela</b><code>dim_produto</code> tem nome, categoria e embalagem na mesma linha. Uma junção leva a tudo que se sabe do produto. "Congelados" se repete em cada produto congelado.</div>
+<div><b>Floco de neve</b><code>dim_produto</code> aponta para <code>dim_categoria</code>, que aponta para <code>dim_departamento</code>. Nada se repete. São três junções para filtrar por departamento.</div>
+</div>
+
+<p>O Kimball Group recomenda evitar o floco por padrão, com dois argumentos: ele é difícil para quem consulta, e a dimensão plana contém exatamente a mesma informação. A economia também é pequena. Tirar a palavra "Mercearia" de 22&nbsp;linhas não libera nada perto dos milhões de linhas do fato.</p>
+<p>O risco da repetição é a contradição, e aqui ele está controlado: a dimensão é refeita por um programa. Mesmo assim, há casos em que separar compensa. Uma dimensão com milhões de clientes, em que vinte colunas descrevem a cidade, é um deles. O próprio Kimball, num texto de 1997, aceitava o floco quando ele deixasse o modelo mais claro para quem usa.</p>
+<h3>O que acontece quando a dimensão muda</h3>
+<p>Um cliente muda de cidade, e a dimensão é refeita com o valor novo. Todas as vendas antigas dele passam a aparecer na cidade nova, porque o fato só guarda o código. Às vezes é o que se quer. Em outras, o relatório de março muda em agosto sem que ninguém tenha mexido nele.</p>
+<p>A estrela permite as duas respostas. Para preservar o passado, a dimensão guarda uma linha por versão do cliente, e cada venda aponta para a versão da época. A técnica está em <a href="../../modelagem-dimensional/historico-de-mudancas/">Histórico de mudanças</a>. Decida isso por coluna: corrigir a grafia do nome não merece uma versão, e trocar de representante merece.</p>
+<h2 id="passos">As quatro decisões do desenho</h2>
+<p>Kimball e Ross ensinam a desenhar em quatro passos, sempre na mesma ordem:</p>
+
+<div class="etapa"><h3>O processo</h3>
+<p>Escolha uma atividade da empresa, como vender, entregar ou devolver. "Relatório do Renato" não é processo: ele mistura vários e muda no mês que vem.</p></div>
+
+<div class="etapa"><h3>O grão</h3>
+<p>Diga o que uma linha do fato representa. "Um item de uma nota fiscal emitida." É a decisão que mais pesa, e tem <a href="../../modelagem-dimensional/grao/">aula própria</a>.</p></div>
+
+<div class="etapa"><h3>As dimensões</h3>
+<p>Para uma linha desse grão, quem, o quê, onde, quando? Só entra o que tem um valor único para aquela linha.</p></div>
+
+<div class="etapa"><h3>As medidas</h3>
+<p>Que números existem nesse grão? Quantidade e valor do item, sim. Valor total da nota, não: ele se repetiria em cada item, e a soma sairia inflada.</p></div>
+
+<p>A ordem protege de um erro frequente, que é começar pelas colunas do relatório. O relatório pede "vendas, devoluções e meta por representante". São três processos, com três grãos, e a tentativa de pôr tudo em uma tabela termina na próxima seção.</p>
+<p>Escolha o grão mais fino que a origem oferece. De itens se chega à nota, ao mês e à categoria. De um resumo mensal não se volta ao dia.</p>
+<h2 id="dois-fatos">Dois fatos não se juntam direto</h2>
+<p>A devolução é outro processo. Na Aurora, ela é registrada por nota, sem dizer qual item voltou. O grão é outro, então há uma segunda tabela, <code>fato_devolucoes</code>, com as mesmas dimensões de cliente e data.</p>
+<p>Para calcular vendas menos devoluções, a ideia natural é juntar os dois fatos pela nota:</p>
+<pre class="trace"><span class="c">-- ERRADO</span>
+<span class="k">SELECT</span> sum(v.valor), sum(d.valor)
+<span class="k">FROM</span> fato_vendas v
+<span class="k">LEFT</span> <span class="k">JOIN</span> fato_devolucoes d
+  <span class="k">USING</span> (nota_id);</pre>
+
+<p>As vendas saem certas, R$&nbsp;2.315.636,98. As devoluções saem R$&nbsp;189.602,99, e o valor real do ano é R$&nbsp;48.028,42. Uma nota com cinco itens repete a devolução cinco vezes. A consulta não dá erro, e o número tem cara de verdade.</p>
+<p>O jeito certo é somar cada fato sozinho, até o mesmo nível, e só então juntar:</p>
+<figure class="fig quadros" aria-label="Somar cada fato antes de juntar">
+<div class="palco">
+<div><p class="raia">1. Cada fato, sozinho</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>dim_cliente</b>cidade</div><div class="caixa"><b>fato_vendas</b>soma por cidade</div><div class="caixa"><b>fato_devolucoes</b>soma por cidade</div></div>
+
+<p>As duas somas usam a mesma dimensão, então "Santa Lívia" quer dizer a mesma coisa nas duas.</p></div>
+<div><p class="raia">2. Dois resultados pequenos</p>
+<div class="leque junta" style="--n:2"><div class="caixa"><b>Vendas</b>Santa Lívia 72.860,62</div><div class="caixa"><b>Devoluções</b>Santa Lívia 5.977,64</div><div class="caixa verde"><b>Resultado</b>uma linha por cidade</div></div>
+
+<p>Agora há uma linha por cidade de cada lado. A junção não multiplica nada.</p></div>
+<div><p class="raia">3. A conta</p>
+<div class="fluxo"><div class="caixa"><b>Vendas</b>72.860,62</div><div class="caixa" data-passo="menos"><b>Devoluções</b>5.977,64</div><div class="caixa verde" data-passo="dá"><b>Líquido</b>66.882,98</div></div>
+
+<p>O valor é de Santa Lívia, em março. Somando as cinco cidades, dá R$&nbsp;173.247,44.</p></div>
+</div>
+<figcaption>A técnica se chama <em>drill-across</em>. Ela só funciona se os fatos usarem a mesma dimensão.</figcaption>
+</figure>
+
+<p>Com <code>FULL JOIN</code> no último passo, uma cidade que só teve devolução também aparece. Com a junção comum, ela sumiria do relatório, e a perda junto com ela.</p>
+<p>O total de março é o mesmo que o financeiro publica. A exigência de usar a mesma tabela de clientes nos dois lados tem nome, <a href="../../modelagem-dimensional/dimensoes-conformadas/">dimensão conformada</a>, e é ela que permite crescer de um processo para cinco.</p>
+<h2 id="aurora">Na Aurora: a primeira estrela</h2>
+<p>A aula de <a href="../../padroes-de-arquitetura/data-warehouse/">Data warehouse</a> escolheu o primeiro processo da Aurora: vendas líquidas, porque <a href="../../../aurora/#faturamento">o faturamento nunca bate</a>. Agora dá para desenhar.</p>
+<div class="tw"><table>
+<tr><th>Decisão</th><th>Vendas</th><th>Devoluções</th></tr>
+<tr><td><strong>Processo</strong></td><td>Faturar</td><td>Receber de volta</td></tr>
+<tr><td><strong>Uma linha é</strong></td><td>Um item de nota emitida</td><td>Uma nota devolvida</td></tr>
+<tr><td><strong>Dimensões</strong></td><td>Data, cliente, produto, representante</td><td>Data, cliente, motivo</td></tr>
+<tr><td><strong>Medidas</strong></td><td>Quantidade, valor</td><td>Valor devolvido</td></tr>
+</table></div>
+<p>Surge uma pergunta que a tabela única esconderia. Dalva, a compradora, quer saber <strong>de qual produto</strong> são as devoluções. O dado não existe: a planilha de Sônia registra a nota e o valor. Há duas saídas. Dividir o valor devolvido entre os itens da nota, por proporção, ou pedir que Sônia anote o produto.</p>
+<p>A decisão é não dividir. Uma nota em que o café voltou espalharia a perda entre café, arroz e leite, e Dalva compraria com base em um número inventado. A planilha ganha uma coluna de produto a partir de janeiro, e o fato de devoluções começa a aceitar esse recorte daí em diante. Para 2025, a resposta é "não sabemos".</p>
+<p>O custo tem duas partes. Sônia digita um campo a mais, cerca de sete vezes por mês na região Serra. E o painel de 2025 mostra devoluções por cliente e por motivo, nunca por produto, com uma linha explicando por quê. A alternativa seria um gráfico bonito que ninguém poderia defender.</p>
+<p>O representante merece atenção: ele vem do pedido, e não do cadastro do cliente. É o que faz as vendas de Jonas continuarem no nome dele depois da saída.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Perguntas de negócio pedem uma medida separada por recortes. A estrela tem uma tabela para as medidas e uma para cada recorte.</li>
+<li>O fato tem muitas linhas e poucos campos. A dimensão tem poucas linhas e muito texto.</li>
+<li>A dimensão repete dados de propósito. Dividi-la em outras tabelas dá um floco de neve, que raramente compensa.</li>
+<li>O desenho segue quatro decisões: processo, grão, dimensões e medidas.</li>
+<li>Dois fatos não se juntam linha a linha. Some cada um até o mesmo nível e junte os resultados.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Numa rede de cinemas, qual destas colunas fica melhor na tabela fato de ingressos?</legend>
+<label><input type="radio" name="e1"><span>Gênero do filme</span><small>Descreve o filme e serve para agrupar. É atributo da dimensão de filme.</small></label>
+<label><input type="radio" name="e1"><span>Capacidade da sala</span><small>É um número, e descreve a sala. Somá-la por ingresso não faz sentido.</small></label>
+<label><input type="radio" name="e1"><span>Nome da cidade</span><small>Vai na dimensão de cinema.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Valor pago pelo ingresso</span><small>Muda a cada venda e entra na soma. É uma medida.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela fato tem uma linha por item de nota. Alguém acrescenta a coluna <code>total_da_nota</code>. O que acontece?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque o total é um número como os outros</span><small>Ele é um número de outro nível, e o banco vai somá-lo item por item.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A soma da coluna conta cada nota uma vez por item</span><small>O grão da linha é o item. Uma medida da nota não cabe nele.</small></label>
+<label><input type="radio" name="e2"><span>A tabela vira um floco de neve</span><small>O floco é a divisão das dimensões. Aqui o problema é o grão.</small></label>
+<label><input type="radio" name="e2"><span>As consultas ficam mais rápidas, sem efeito colateral</span><small>O efeito colateral é um total várias vezes maior que o real.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que o Kimball Group prefere a dimensão plana ao floco de neve?</legend>
+<label><input type="radio" name="e3"><span>Porque bancos analíticos não fazem mais de uma junção</span><small>Fazem muitas. O argumento principal é a facilidade de uso.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque é mais fácil de consultar e contém a mesma informação</span><small>O floco economiza pouco espaço e cobra junções e explicações.</small></label>
+<label><input type="radio" name="e3"><span>Porque a dimensão plana não repete dados</span><small>Ela repete, e isso é aceito.</small></label>
+<label><input type="radio" name="e3"><span>Porque o floco de neve só existe em um fornecedor</span><small>O nome coincide com o de um produto. O desenho é mais antigo e serve em qualquer banco.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um painel precisa de vendas e metas por representante e mês. A venda está no nível do item, e a meta, no do mês. Como combinar?</legend>
+<label><input type="radio" name="e4"><span>Repetir a meta em cada item vendido</span><small>A soma da meta cresceria com a quantidade de itens.</small></label>
+<label><input type="radio" name="e4"><span>Dividir a meta igualmente entre os itens do mês</span><small>Cria um número sem sentido, que muda a cada venda nova.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Somar as vendas por representante e mês, e juntar o resultado com as metas</span><small>Os dois lados ficam no mesmo nível, com uma linha para cada par.</small></label>
+<label><input type="radio" name="e4"><span>Juntar as duas tabelas por representante e filtrar depois</span><small>Cada item encontraria as metas de todos os meses daquele representante.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Monte a estrela da Aurora.</strong> Copie o <a href="../../../aurora/#banco">banco da Aurora</a> para uma pasta de testes. Crie <code>dim_cliente</code>, com uma linha por CNPJ, <code>dim_produto</code> e <code>fato_vendas</code>, com uma linha por item de nota emitida. Confira o total de 2025 e o número de clientes. Depois, some por categoria.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> dim_cliente <span class="k">AS</span>
+<span class="k">SELECT</span> cnpj, min(nome) <span class="k">AS</span> nome,
+  min(cidade) <span class="k">AS</span> cidade,
+  min(tipo) <span class="k">AS</span> tipo
+<span class="k">FROM</span> erp_clientes
+<span class="k">GROUP</span> <span class="k">BY</span> cnpj;
+
+<span class="k">CREATE</span> <span class="k">TABLE</span> dim_produto <span class="k">AS</span>
+<span class="k">SELECT</span> produto_id, nome, categoria
+<span class="k">FROM</span> erp_produtos;
+
+<span class="k">CREATE</span> <span class="k">TABLE</span> fato_vendas <span class="k">AS</span>
+<span class="k">SELECT</span> n.emitida_em <span class="k">AS</span> dia,
+  c.cnpj, i.produto_id,
+  p.representante_id, n.nota_id,
+  i.quantidade,
+  i.quantidade * i.preco_unitario
+    <span class="k">AS</span> valor
+<span class="k">FROM</span> erp_itens_pedido i
+<span class="k">JOIN</span> erp_notas_fiscais n
+  <span class="k">ON</span> n.nota_id = i.nota_id
+<span class="k">JOIN</span> erp_pedidos p
+  <span class="k">ON</span> p.pedido_id = n.pedido_id
+<span class="k">JOIN</span> erp_clientes c
+  <span class="k">ON</span> c.cliente_id = p.cliente_id
+<span class="k">WHERE</span> n.situacao = 'emitida';</pre>
+
+<p>A conferência tem três números: 114 clientes, 10.191&nbsp;linhas no fato e R$&nbsp;2.315.636,98 de soma. O último é igual à soma das notas emitidas, e isso prova que nenhuma junção multiplicou ou perdeu linhas.</p>
+<pre class="trace"><span class="k">SELECT</span> p.categoria,
+  round(sum(f.valor), 2) <span class="k">AS</span> vendas
+<span class="k">FROM</span> fato_vendas f
+<span class="k">JOIN</span> dim_produto p <span class="k">USING</span> (produto_id)
+<span class="k">GROUP</span> <span class="k">BY</span> p.categoria
+<span class="k">ORDER</span> <span class="k">BY</span> vendas <span class="k">DESC</span>;</pre>
+
+<p>Mercearia lidera, com R$&nbsp;1.206.657,50. Depois vêm congelados, com R$&nbsp;479.965,68, frios e laticínios, com R$&nbsp;469.270,06, e bebidas, com R$&nbsp;159.743,74.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Desenhe a estrela da biblioteca.</strong> Uma rede de bibliotecas quer saber que tipo de livro é mais emprestado, em qual unidade e em que dias da semana. Faça as quatro decisões e responda: onde fica o atraso na devolução?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Processo:</strong> emprestar. <strong>Grão:</strong> um exemplar emprestado uma vez.</p>
+<p><strong>Dimensões:</strong> data, livro (título, gênero, editora), unidade (nome, bairro) e leitor (faixa de idade, bairro). O leitor não precisa de nome nem telefone para essas perguntas, então eles ficam de fora.</p>
+<p><strong>Medidas:</strong> uma contagem, que é sempre 1 por linha. Muitas tabelas fato são assim, e está certo: a pergunta é "quantos".</p>
+<p><strong>O atraso</strong> é uma medida em dias, e só existe depois da devolução. Há dois desenhos. No primeiro, a linha do empréstimo é atualizada quando o livro volta. No segundo, a devolução é outro fato, com grão próprio. O primeiro é mais simples para esta pergunta, e o tipo de tabela que ele cria está em <a href="../../modelagem-dimensional/tipos-de-fato/">Tipos de fato</a>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Pegue o último relatório que você fez. Quais eram as medidas e quais eram os recortes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Chamados abertos e tempo médio, por equipe, produto e semana. O tempo médio vinha pronto do sistema, e não dava para somar entre equipes. Deveríamos guardar a soma dos minutos e a quantidade.</p></details></li>
+<li>Que número do seu trabalho junta dois processos diferentes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A conversão, que divide compras por visitas. As visitas são por sessão, e as compras, por pessoa. Nunca conferimos se os dois lados falam do mesmo público.</p></details></li>
+<li>Que recorte pedem a você e o dado não tem? O que seria preciso registrar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O motivo do cancelamento. O formulário tem um campo livre, e metade fica vazia. Uma lista com cinco opções resolveria daqui para a frente.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). Os primeiros capítulos trazem o desenho e o caso de varejo.</li>
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/four-4-step-design-process/"><em>Four-Step Dimensional Design Process</em></a> e <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/snowflake-dimension/"><em>Snowflaked Dimensions</em></a>. Os quatro passos e o motivo para evitar o floco.</li>
+<li><span class="tp">Artigo</span>Ralph Kimball, <a href="https://www.kimballgroup.com/1997/08/a-dimensional-modeling-manifesto/"><em>A Dimensional Modeling Manifesto</em></a> (1997). A defesa do modelo contra o desenho normalizado, com a exceção para o floco.</li>
+<li><span class="tp">Documentação</span>Microsoft, <a href="https://learn.microsoft.com/en-us/power-bi/guidance/star-schema"><em>Understand star schema and the importance for Power BI</em></a>. O mesmo desenho visto por uma ferramenta de painel atual.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, com a estrela ao lado dos outros modelos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025) e foram conferidos com as tabelas montadas nesta aula. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

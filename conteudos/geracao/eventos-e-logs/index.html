@@ -70,7 +70,7 @@
 <li><strong><code>id</code></strong> permite descartar repetidos. Quem envia pode mandar duas vezes, porque a rede falhou depois da entrega.</li>
 <li><strong><code>tipo</code></strong> é um fato no passado. "Pedido criado" aconteceu. "Criar pedido" seria uma ordem, que ainda pode ser recusada.</li>
 <li><strong><code>ocorrido_em</code></strong> é a hora do fato, com fuso. A hora em que o evento chegou à plataforma é outra coluna, preenchida por quem recebe.</li>
-<li><strong><code>versao</code></strong> avisa que o formato mudou. O assunto continua em <a href="../../mensageria/#esquemas-de-eventos">Esquemas de eventos</a>.</li>
+<li><strong><code>versao</code></strong> avisa que o formato mudou. O assunto continua em <a href="../../mensageria/esquemas-de-eventos/">Esquemas de eventos</a>.</li>
 </ul>
 <p>O <strong>CloudEvents</strong>, um padrão aberto para esse envelope, exige só quatro: <code>id</code>, <code>source</code> (origem), <code>type</code> (tipo) e a versão do próprio padrão. A combinação de origem e <code>id</code> tem de ser única. A hora é opcional nele, e numa plataforma de dados vale tratá-la como obrigatória.</p>
 <h3>Combine os nomes antes</h3>
@@ -114,7 +114,7 @@ print(m.groups())</pre>
 </table></div>
 <p>Bloqueadores de anúncio barram muitos rastreadores de navegador. Empresas que vendem ferramentas de medição falam em perdas de 10% a 30%. São estimativas de quem tem interesse em vender a alternativa, e a perda real depende do seu público. Compare com o que o servidor registrou, e você terá o número do seu site.</p>
 <p>A divisão que costuma funcionar: dinheiro e compromisso se registram no servidor, comportamento se registra no navegador. Se a diretoria vai cobrar pelo número, ele não pode depender do bloqueador do cliente.</p>
-<p>O relógio merece atenção. O celular pode estar com a hora errada, e o evento registrado sem internet chega horas depois. Guarde as duas horas, a do aparelho e a da chegada. O padrão OpenTelemetry faz o mesmo com logs, em dois campos: <code>Timestamp</code>, a hora na origem, e <code>ObservedTimestamp</code>, a hora em que o sistema de coleta viu o registro. O que fazer com a diferença é tema de <a href="../../streaming/#tempo-do-evento">Tempo do evento</a>.</p>
+<p>O relógio merece atenção. O celular pode estar com a hora errada, e o evento registrado sem internet chega horas depois. Guarde as duas horas, a do aparelho e a da chegada. O padrão OpenTelemetry faz o mesmo com logs, em dois campos: <code>Timestamp</code>, a hora na origem, e <code>ObservedTimestamp</code>, a hora em que o sistema de coleta viu o registro. O que fazer com a diferença é tema de <a href="../../streaming/tempo-do-evento/">Tempo do evento</a>.</p>
 <figure class="fig" aria-label="O caminho de um evento, do navegador até a plataforma">
 <div class="fluxo em-pe"><div class="caixa"><b>Navegador</b>clique às 15h20</div><div class="caixa" data-passo="envia"><b>Servidor da loja</b>pedido aceito</div><div class="caixa verde" data-passo="envia"><b>Plataforma de dados</b>guarda as duas horas</div></div>
 <figcaption>A plataforma guarda a hora do clique e a hora da chegada.</figcaption>
@@ -132,7 +132,7 @@ em um ano               = 5,5 GB</pre>
 <li><strong>Quanto tempo.</strong> O evento bruto pode ficar 90&nbsp;dias à mão, e o resumo diário, para sempre. As opções de custo estão em <a href="../../armazenamento/quente-e-frio/">Dado quente e frio</a>.</li>
 <li><strong>Amostra.</strong> Guardar uma visita em cada dez reduz o custo e ainda serve para médias. Não serve para dinheiro nem para achar o caso de uma pessoa. Sorteie a <strong>visita</strong>, e guarde todos os eventos dela. Sortear eventos soltos deixa histórias sem começo.</li>
 </ul>
-<p>Há um cuidado que não é de custo. Logs guardam o que ninguém pensou em guardar: endereço de rede, e-mail numa mensagem de erro, uma senha que alguém digitou no campo errado. A lei trata isso como <a href="../../privacidade/#dados-pessoais">dado pessoal</a>, com as mesmas obrigações de uma tabela de clientes.</p>
+<p>Há um cuidado que não é de custo. Logs guardam o que ninguém pensou em guardar: endereço de rede, e-mail numa mensagem de erro, uma senha que alguém digitou no campo errado. A lei trata isso como <a href="../../privacidade/dados-pessoais/">dado pessoal</a>, com as mesmas obrigações de uma tabela de clientes.</p>
 <h2 id="reconstruir">Do evento ao estado</h2>
 <p>Quem recebe eventos quase sempre precisa responder "e agora, como está?". A resposta é o último evento de cada coisa. Com os do W2038 numa tabela:</p>
 <pre class="trace"><span class="k">WITH</span> eventos (
@@ -163,7 +163,7 @@ em um ano               = 5,5 GB</pre>
 <span class="c">-- W2041 | criado    | 2025-01-25</span></pre>
 
 <p>A mesma tabela responde o que o estado não responde: quantos dias entre criar e faturar, quantos pedidos voltaram depois de faturados, como estava tudo em 29 de janeiro. Para essa última, basta filtrar <code>ocorrido_<wbr>em &lt;= '2025-01-29'</code> antes. A função de janela está explicada em <a href="../../sql/funcoes-de-janela/">Funções de janela</a>.</p>
-<p>Esse cálculo supõe que nenhum evento se perdeu. Se um <code>pedido.cancelado</code> não chegar, o pedido fica aberto para sempre na sua tabela, e nada acusa. Por isso, quem reconstrói estado compara de vez em quando com a origem: conta os pedidos abertos aqui e lá, e investiga a diferença. A técnica tem aula própria, <a href="../../qualidade/#reconciliacao">Reconciliação</a>.</p>
+<p>Esse cálculo supõe que nenhum evento se perdeu. Se um <code>pedido.cancelado</code> não chegar, o pedido fica aberto para sempre na sua tabela, e nada acusa. Por isso, quem reconstrói estado compara de vez em quando com a origem: conta os pedidos abertos aqui e lá, e investiga a diferença. A técnica tem aula própria, <a href="../../qualidade/reconciliacao/">Reconciliação</a>.</p>
 <p>O valor líquido do pedido é a soma do que foi faturado e devolvido: 4.295 − 3.186 = R$&nbsp;1.109,00, exatamente o que o cliente quis comprar.</p>
 <div class="nota"><b>Guarde o evento bruto antes de resumir.</b> Resumo se refaz, e evento descartado não volta. Quando o espaço apertar, apague primeiro o que nenhuma pergunta usou em um ano. <em>(opinião deste site)</em></div>
 

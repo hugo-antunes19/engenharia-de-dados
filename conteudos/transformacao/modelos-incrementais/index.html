@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Modelos incrementais</title>
+<meta name="description" content="Processar só o que é novo e chegar ao mesmo resultado de refazer tudo. Qual data usar no filtro, quanto olhar para trás e como descobrir que a tabela se afastou da verdade.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#quando">Quando vale a pena</a></li>
+    <li><a href="#anatomia">Como se escreve</a></li>
+    <li><a href="#atraso">O que fica para trás</a></li>
+    <li><a href="#relogio">Qual relógio usar</a></li>
+    <li><a href="#gravar">Como gravar</a></li>
+    <li><a href="#mudar">Quando a lógica muda</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Transformação · só o que mudou</div>
+<h1>Modelos incrementais</h1>
+<p class="lead">Refazer a tabela inteira toda noite é simples e quase sempre certo. Quando ela passa a levar três horas, vem a ideia: processar só o dia de ontem. A conta cai para minutos, e aparece uma dúvida que não existia. A tabela de hoje é a mesma que sairia se tudo fosse refeito?</p>
+
+<!-- prerequisitos -->
+
+<h2 id="quando">Quando refazer tudo deixa de servir</h2>
+<p>A aula <a href="../../ingestao/completa-e-incremental/">Carga completa e incremental</a> trata de <strong>trazer</strong> dados da origem. Esta trata do passo seguinte: montar uma tabela a partir de outras que já estão no seu banco. O vocabulário é parecido, e os erros são outros.</p>
+<div class="def">Um <strong>modelo incremental</strong> é uma tabela que, a cada execução, calcula só uma parte das linhas e junta o resultado ao que já estava gravado. O objetivo é chegar ao mesmo conteúdo da versão completa, com menos trabalho.</div>
+
+<p>O trabalho economizado pode ser grande. Simulamos os 252&nbsp;dias com movimento de 2025 na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. A tabela tem uma linha por pedido da região Serra, com o total já faturado:</p>
+<dl class="barras"><dt>Refazer tudo</dt><dd style="--p:1.000">349734&nbsp;linhas</dd><dt>Olhar 12&nbsp;dias</dt><dd style="--p:0.080">27967&nbsp;linhas</dd><dt>Só o último dia</dt><dd style="--p:0.008">2822&nbsp;linhas</dd></dl>
+
+<p>A soma do ano cai para um doze avos com a janela de 12&nbsp;dias. Só que esta tabela é minúscula. Refazê-la leva milissegundos, e a economia não paga nem a leitura desta aula.</p>
+<h3>Três perguntas antes de começar</h3>
+<ol>
+<li><strong>Quanto custa hoje?</strong> Se a versão completa cabe na madrugada e na conta, fique com ela.</li>
+<li><strong>O motor já ajuda?</strong> Às vezes, uma <a href="../../armazenamento/particoes-e-ordenacao/">partição</a> bem escolhida ou uma consulta melhor resolve sem mudar o método.</li>
+<li><strong>Dá para refazer tudo quando precisar?</strong> Se a versão completa demora três dias, você vai adiar as correções. Um modelo incremental que não pode ser refeito é uma dívida.</li>
+</ol>
+<h2 id="anatomia">A anatomia</h2>
+<p>No dbt, um modelo incremental é o mesmo <code>SELECT</code> de antes, com um filtro que só vale a partir da segunda execução:</p>
+<pre class="trace">{{ config(
+  materialized = 'incremental',
+  incremental_strategy =
+    'delete+insert',
+  unique_key = 'pedido_id'
+) }}
+<span class="k">SELECT</span>
+  p.pedido_id,
+  p.feito_em,
+  coalesce(sum(n.valor), 0)
+    <span class="k">AS</span> faturado
+<span class="k">FROM</span> {{ ref('pedidos') }} p
+<span class="k">LEFT</span> <span class="k">JOIN</span> {{ ref('notas') }} n
+  <span class="k">ON</span> n.pedido_id = p.pedido_id
+{% if is_incremental() %}
+<span class="k">WHERE</span> p.feito_em &gt;= (
+  <span class="k">SELECT</span> max(feito_em)
+  <span class="k">FROM</span> {{ this }}
+) - 12
+{% endif %}
+<span class="k">GROUP</span> <span class="k">BY</span> 1, 2</pre>
+
+<p>São quatro peças, e elas existem em qualquer ferramenta:</p>
+
+<div class="etapa"><h3>O desvio</h3>
+<p><code>is_incremental()</code> é falso na primeira vez e quando se pede a carga completa. O mesmo arquivo serve aos dois casos, e isso evita ter duas regras.</p></div>
+
+<div class="etapa"><h3>O filtro</h3>
+<p>Diz o que será recalculado. <code>this</code> é a própria tabela, já gravada. É aqui que mora quase todo erro.</p></div>
+
+<div class="etapa"><h3>A chave</h3>
+<p><code>unique_key</code> diz o que é uma linha. Sem ela, os pedidos recalculados entrariam de novo, ao lado dos antigos.</p></div>
+
+<div class="etapa"><h3>A gravação</h3>
+<p><code>delete+insert</code> apaga as linhas recalculadas e põe as novas. Há outras formas, comparadas adiante.</p></div>
+
+<h2 id="atraso">O que fica para trás</h2>
+<p>O pedido feito numa segunda pode ser faturado na quinta. Quando a execução de segunda gravou o pedido, o total faturado era zero. Se a de quinta só olhar os pedidos de quinta, aquele zero fica para sempre.</p>
+<figure class="fig quadros" aria-label="Um pedido e a janela de um dia">
+<div class="palco">
+<div><p class="raia">1. Segunda-feira</p>
+<pre class="trace">pedido  feito_em  faturado
+90001   10/03          0,00</pre>
+
+<p>O pedido entrou. Ainda não há nota, e zero está certo.</p></div>
+<div><p class="raia">2. Quinta-feira, na origem</p>
+<pre class="trace">nota de 13/03 para o pedido 90001
+valor: 603,18</pre>
+
+<p>A verdade mudou: o pedido agora vale 603,18.</p></div>
+<div><p class="raia">3. Quinta-feira, na tabela</p>
+<pre class="trace">filtro: feito_em &gt;= 12/03
+pedido  feito_em  faturado
+90001   10/03          0,00</pre>
+
+<p>O pedido é de 10 de março, e o filtro não o alcança. Nenhum erro aparece.</p></div>
+</div>
+<figcaption>A carga terminou bem. O pedido existe na tabela, com a chave certa e o valor errado.</figcaption>
+</figure>
+
+<p>Medimos o tamanho desse engano. A simulação roda uma vez por dia, com os dados que existiam naquele dia, e no fim compara com a versão completa, que soma R$&nbsp;2.315.636,98:</p>
+<div class="tw"><table>
+<tr><th>Dias olhados para trás</th><th>Pedidos errados</th><th>Falta (em R$)</th></tr>
+<tr><td><strong>Só dias novos</strong></td><td>2.728</td><td>2.315.636,98</td></tr>
+<tr><td><strong>1</strong></td><td>271</td><td>181.722,67</td></tr>
+<tr><td><strong>3</strong></td><td>98</td><td>47.602,24</td></tr>
+<tr><td><strong>7</strong></td><td>2</td><td>1.499,00</td></tr>
+<tr><td><strong>12</strong></td><td>0</td><td>0,00</td></tr>
+</table></div>
+<p>A primeira linha parece defeito da simulação, e é o resultado certo. Nesta empresa nenhuma nota sai no dia do pedido. Olhar só para dias novos grava zero em <strong>todos</strong>.</p>
+<p>A linha dos 7&nbsp;dias é a mais perigosa. Dois pedidos errados em 2.822 passam por qualquer conferência feita no olho. O maior intervalo entre pedido e nota é de 12&nbsp;dias, e só com essa janela a tabela fica igual.</p>
+<h3>O registro que sumiu</h3>
+<p>Há um caso que janela nenhuma resolve. Um pedido é <strong>apagado</strong> na origem. A consulta incremental lê os pedidos que existem, e o que foi apagado não está entre eles. A linha antiga continua na tabela, com o valor antigo.</p>
+<p>A troca por fatia ajuda quando o pedido apagado está dentro do período recalculado: apaga-se o período inteiro e grava-se o que existe agora. Fora dele, só a comparação com a versão completa encontra. Se a origem marca o cancelamento em vez de apagar, o problema não existe, e vale pedir isso a quem cuida dela.</p>
+<h3>Como escolher a janela</h3>
+<p>Meça a distância entre a data do filtro e a última mudança, para os registros do último ano. Tome o <strong>máximo</strong>, e some uma folga. A média, de menos de dois dias, levaria a uma janela de 2&nbsp;dias, e com ela faltariam R$&nbsp;149.948,60.</p>
+<p>Mesmo assim, a janela é uma aposta em que o futuro se parece com o passado. Uma nota atrasada trinta dias ficará de fora. Por isso existe a última seção de conteúdo antes da Aurora.</p>
+<h2 id="relogio">Qual relógio usar</h2>
+<p>O filtro compara uma data. Há pelo menos três candidatas: quando o fato <strong>aconteceu</strong>, quando ele <strong>chegou</strong> até você e quando foi <strong>alterado</strong> pela última vez.</p>
+
+<div class="duo">
+<div><b>Pela data do fato</b>Fácil de entender, e combina com a partição da tabela. Perde o que chega atrasado além da janela.</div>
+<div><b>Pela data de chegada</b>Não perde nada que chegou. O que chegou pode pertencer a dias antigos, e a gravação precisa alcançar esses dias.</div>
+</div>
+
+<p>Um caso com sensores mostra a diferença. Os caminhões da Aurora mandam a temperatura a cada dois minutos. O banco traz dois deles em 13 de novembro. Nesse dia, um <a href="../../../aurora/#caminhao">ficou 40&nbsp;minutos sem sinal</a>, enquanto o outro continuava enviando. Um processo a cada dez minutos, que pega "leituras com hora maior que a última gravada", faz o seguinte: o caminhão com sinal avança a última hora, e as leituras atrasadas do outro chegam com hora menor. Das 611 leituras do dia, ficam 595. As 16 perdidas são todas do trecho sem sinal, justamente quando a carga esquentou.</p>
+<p>Há dois consertos. Guardar a última hora <strong>por caminhão</strong> recupera as 611. Filtrar pela hora do <strong>recebimento</strong> também. O segundo é mais simples e serve para qualquer origem, desde que alguém grave essa hora na chegada. A <a href="../camadas/">camada bruta</a> faz isso.</p>
+<p>Se nada tem data de chegada nem de alteração, o incremental não é seguro. Um registro que muda sem deixar marca só é achado comparando tudo.</p>
+<h2 id="gravar">Como gravar</h2>
+<p>A parte recalculada precisa entrar na tabela sem duplicar. As opções são as mesmas da aula <a href="../../orquestracao/idempotencia/">Idempotência</a>, com os nomes que as ferramentas de transformação usam:</p>
+<div class="tw"><table>
+<tr><th>Estratégia</th><th>O que faz</th><th>Serve para</th></tr>
+<tr><td><strong><em>append</em></strong></td><td>só acrescenta</td><td>registros que nunca mudam nem se repetem</td></tr>
+<tr><td><strong><em>delete+insert</em></strong></td><td>apaga as chaves recalculadas e insere</td><td>tabelas com chave clara</td></tr>
+<tr><td><strong><em>merge</em></strong></td><td>atualiza ou insere, linha a linha</td><td>poucas mudanças espalhadas</td></tr>
+<tr><td><strong><em>insert_overwrite</em></strong></td><td>troca partições inteiras</td><td>tabelas grandes, divididas por data</td></tr>
+<tr><td><strong><em>microbatch</em></strong></td><td>divide em dias e trata cada um à parte</td><td>séries longas de eventos</td></tr>
+</table></div>
+<p>A última é a mais nova no dbt. Em vez do filtro escrito à mão, você informa a coluna de data e quantos períodos olhar para trás. Cada dia vira um pedaço que pode falhar e ser refeito sozinho. O SQLMesh, outra ferramenta, trabalha assim desde o começo, e registra quais intervalos já foram processados.</p>
+<h3>Totais: refaça o grupo inteiro</h3>
+<p>Uma tabela com o total por mês pede um cuidado a mais. A tentação é somar as notas de hoje ao total gravado. Se a execução repetir, soma duas vezes. Se uma nota for cancelada, não há como descontar.</p>
+<p>A regra é recalcular o <strong>grupo inteiro</strong> que foi tocado. Chegou uma nota de março? Refaça março, a partir de todas as notas de março:</p>
+<pre class="trace"><span class="k">WITH</span> tocados <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span>
+    substr(emitida_em, 1, 7) <span class="k">AS</span> mes
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> emitida_em &gt;= '2025-03-28'
+    <span class="k">AND</span> emitida_em &lt; '2025-04-04'
+)
+<span class="k">SELECT</span>
+  substr(n.emitida_em, 1, 7) <span class="k">AS</span> mes,
+  round(sum(n.valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">JOIN</span> tocados t
+  <span class="k">ON</span> t.mes = substr(n.emitida_em, 1, 7)
+<span class="k">WHERE</span> n.situacao = 'emitida'
+<span class="k">GROUP</span> <span class="k">BY</span> 1;</pre>
+
+<p>A semana cruza dois meses, e os dois são refeitos por inteiro: R$&nbsp;179.317,24 em março e R$&nbsp;213.304,74 em abril. Contagens de valores diferentes, como "clientes no mês", exigem o mesmo tratamento, porque não dá para somar duas delas.</p>
+<h2 id="mudar">Quando a lógica muda</h2>
+<p>Você corrige um erro na consulta. A execução da noite aplica a correção às linhas novas, e as antigas continuam com a conta velha. A tabela passa a ter duas regras, sem nada que as separe.</p>
+<p>A saída é a <strong>recarga completa</strong> (<em>full refresh</em>): apagar e refazer do começo. No dbt, é um parâmetro do comando. Faça disso parte da mudança: alterou a lógica, combine a recarga.</p>
+<p>Coluna nova é um caso parecido. Por padrão, o dbt <strong>ignora</strong> uma coluna acrescentada ao modelo incremental, e ela não aparece na tabela. Dá para configurar que ela seja criada, e mesmo assim as linhas antigas ficam vazias. Nenhuma opção preenche o passado, avisa a documentação.</p>
+<h3>A conferência que mantém você honesto</h3>
+<p>Todo modelo incremental se afasta aos poucos da versão completa. Uma nota atrasada, um cancelamento, uma correção feita à mão na origem. O remédio tem duas partes:</p>
+<ul>
+<li><strong>Comparar.</strong> De tempos em tempos, calcule a versão completa numa tabela à parte e compare com a que está no ar, mês a mês. A diferença diz se a janela é suficiente.</li>
+<li><strong>Refazer.</strong> Uma vez por semana ou por mês, na hora de menos uso, faça a recarga completa. A documentação do dbt sugere isso para zerar o desvio dos dados atrasados.</li>
+</ul>
+<p>Rodamos o modelo da aula com janela de 3&nbsp;dias em quatro datas de dezembro. Faltaram R$&nbsp;1.460,22 no total do ano. Depois da recarga completa, a diferença sumiu. Nenhum teste de chave ou de nulo teria percebido.</p>
+<div class="nota">Se a recarga completa semanal cabe na conta, pergunte se o incremental é mesmo necessário nos outros seis dias. Às vezes ele economiza pouco e cobra atenção todo dia. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: trinta dias por noite</h2>
+<p>A empresa inteira emite 40&nbsp;mil notas por mês, perto de meio milhão por ano. Um warehouse refaz uma tabela desse tamanho em segundos. A carga antiga, que lê o ERP e por isso <a href="../../../aurora/#erp-travado">já o travou num fechamento</a>, é que precisava de alívio.</p>
+<p>A decisão separa as duas metades do caminho:</p>
+<div class="tw"><table>
+<tr><th>Etapa</th><th>Método</th></tr>
+<tr><td><strong>Copiar notas da réplica do ERP</strong></td><td>trocar os últimos 30&nbsp;dias, toda noite</td></tr>
+<tr><td><strong>Limpar</strong></td><td>visões, sem gravação</td></tr>
+<tr><td><strong>Montar as tabelas prontas</strong></td><td>refazer por inteiro, toda noite</td></tr>
+<tr><td><strong>Conferir</strong></td><td>comparar o ano inteiro, uma vez por mês</td></tr>
+</table></div>
+<p>O incremental fica só onde a leitura pesa em outro sistema. A janela de 30&nbsp;dias é mais que o dobro do maior atraso medido na Serra, que é de 12. A folga custa pouco, porque são cerca de 40&nbsp;mil notas por noite no lugar de 1.800.</p>
+<p>Dentro do warehouse, nenhuma tabela é incremental por enquanto. O que se ganharia são segundos. O que se perderia é a frase "a tabela é sempre igual ao que os dados dizem", que vale muito para quem confere fechamento.</p>
+<p>A exceção provável são as leituras dos caminhões. Suponha 40 veículos: seriam 28.800 leituras por dia, mais de dez milhões por ano. Como cada leitura nunca muda depois de gravada, bastaria acrescentar as novas pela hora de recebimento, ignorando as repetidas. O resumo por hora refaria só as horas tocadas.</p>
+<p>O limite para rever a decisão é o tempo: se a montagem das tabelas passar de 20&nbsp;minutos, a maior delas vira incremental, com a comparação mensal desde o primeiro dia.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Só troque a versão completa pela incremental quando o custo incomodar.</li>
+<li>O modelo tem quatro peças: desvio, filtro, chave e forma de gravar.</li>
+<li>A janela deve cobrir o maior atraso medido. A média engana.</li>
+<li>Filtre pela chegada ou pela alteração quando puder. A data do fato perde o que atrasa.</li>
+<li>Em totais, refaça o grupo inteiro que foi tocado.</li>
+<li>Mudou a lógica, faça a recarga completa.</li>
+<li>Compare com a versão completa de tempos em tempos, porque nenhum teste comum vê o desvio.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um modelo incremental filtra <code>data_<wbr>venda &gt; (maior data gravada)</code>. As lojas enviam as vendas à noite, e uma delas ficou dois dias sem internet. O que acontece com as vendas dessa loja?</legend>
+<label><input type="radio" name="e1"><span>Entram quando a internet voltar, porque são novas</span><small>São novas para você, e a data delas é antiga. O filtro olha a data.</small></label>
+<label><input type="radio" name="e1"><span>Entram em dobro</span><small>O filtro as exclui, e não chega a gravar.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Ficam de fora, porque as outras lojas já avançaram a data</span><small>É o caso do caminhão sem sinal. Uma marca por loja, ou a data de chegada, resolve.</small></label>
+<label><input type="radio" name="e1"><span>Fazem a carga falhar</span><small>Nenhum erro ocorre. A falta só aparece numa comparação com as lojas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A distância entre pedido e entrega tem média de 4&nbsp;dias e máximo de 21 no último ano. Que janela usar numa tabela que guarda a data de entrega por pedido?</legend>
+<label><input type="radio" name="e2"><span>4&nbsp;dias, que é a média</span><small>Metade dos pedidos, mais ou menos, ficaria sem a data.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uns 30&nbsp;dias</span><small>Cobre o máximo com folga. O que passar disso aparece na comparação periódica.</small></label>
+<label><input type="radio" name="e2"><span>21&nbsp;dias exatos</span><small>Serve para o passado. O primeiro atraso de 22&nbsp;dias ficaria de fora.</small></label>
+<label><input type="radio" name="e2"><span>Nenhuma, basta o dia atual</span><small>Quase todos seriam gravados sem entrega.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma tabela guarda o total de vendas por dia. A execução soma as vendas novas ao total que está lá. Ontem ela falhou no fim e foi repetida. Qual desenho evita o erro?</legend>
+<label><input type="radio" name="e3"><span>Somar só se o total for diferente</span><small>O total seria diferente justamente por causa da soma repetida.</small></label>
+<label><input type="radio" name="e3"><span>Trocar a soma por uma média</span><small>Muda a conta e guarda o mesmo problema.</small></label>
+<label><input type="radio" name="e3"><span>Proibir novas execuções</span><small>Uma falha de rede deixaria o dia sem vendas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Recalcular o dia inteiro a partir das vendas e substituir a linha</span><small>Repetir dá o mesmo resultado, e cancelamentos entram na conta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A regra de desconto mudou no código de um modelo incremental. A execução passou, e os testes também. Um mês depois, o relatório do ano está estranho. O que faltou?</legend>
+<label><input type="radio" name="e4"><span>Uma janela maior</span><small>Alcançaria mais alguns dias, e o resto do ano continuaria igual.</small></label>
+<label><input type="radio" name="e4"><span>Um teste de não nulo no desconto</span><small>Nenhum valor está vazio.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>A recarga completa junto com a mudança</span><small>As linhas antigas ficaram com a regra velha, e as novas, com a nova.</small></label>
+<label><input type="radio" name="e4"><span>Trocar <em>merge</em> por <em>append</em></span><small>Piora, porque passaria a duplicar.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça a janela.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule quantos dias depois do pedido sai a <strong>última</strong> nota emitida de cada um. Mostre a média, o máximo e quantos pedidos ficariam errados com janelas de 3 e de 7&nbsp;dias.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> atraso <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    p.pedido_id,
+    max(julianday(n.emitida_em)
+      - julianday(p.feito_em)) <span class="k">AS</span> dias
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">JOIN</span> erp_notas_fiscais n
+    <span class="k">ON</span> n.pedido_id = p.pedido_id
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+  <span class="k">GROUP</span> <span class="k">BY</span> p.pedido_id
+)
+<span class="k">SELECT</span>
+  round(avg(dias), 2) <span class="k">AS</span> media,
+  max(dias) <span class="k">AS</span> maximo,
+  sum(dias &gt; 3) <span class="k">AS</span> com_3,
+  sum(dias &gt; 7) <span class="k">AS</span> com_7
+<span class="k">FROM</span> atraso;</pre>
+
+<p>Saem 1,92 de média, 12 de máximo, 347 pedidos com a janela de 3&nbsp;dias e 18 com a de 7.</p>
+<p>As contagens são bem maiores que as da tabela da aula, 98 e 2. Lá, os dias são contados a partir do último <strong>pedido</strong> já gravado, que é da véspera ou de sexta-feira. Uma janela de 3&nbsp;dias, na segunda, alcança a terça da semana anterior. Esta consulta conta a partir do dia da nota e supõe o pior caso. Os dois jeitos concordam no que importa: só a janela de 12&nbsp;dias não deixa ninguém para trás.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Incremental contra completa.</strong> Simule em SQL, no mesmo banco, a execução de um dia. Crie uma tabela com os pedidos feitos até 10 de março e o que havia sido faturado até essa data. Atualize-a para 17 de março com uma janela de 3&nbsp;dias antes do último pedido gravado. Compare com a versão completa de 17 de março.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> t <span class="k">AS</span>
+<span class="k">SELECT</span>
+  p.pedido_id, p.feito_em,
+  coalesce(sum(n.valor), 0) <span class="k">AS</span> fat
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">LEFT</span> <span class="k">JOIN</span> erp_notas_fiscais n
+  <span class="k">ON</span> n.pedido_id = p.pedido_id
+ <span class="k">AND</span> n.situacao = 'emitida'
+ <span class="k">AND</span> n.emitida_em &lt;= '2025-03-10'
+<span class="k">WHERE</span> p.feito_em &lt;= '2025-03-10'
+<span class="k">GROUP</span> <span class="k">BY</span> 1, 2;
+
+<span class="k">CREATE</span> TEMP <span class="k">TABLE</span> completa <span class="k">AS</span>
+<span class="k">SELECT</span>
+  p.pedido_id, p.feito_em,
+  coalesce(sum(n.valor), 0) <span class="k">AS</span> fat
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">LEFT</span> <span class="k">JOIN</span> erp_notas_fiscais n
+  <span class="k">ON</span> n.pedido_id = p.pedido_id
+ <span class="k">AND</span> n.situacao = 'emitida'
+ <span class="k">AND</span> n.emitida_em &lt;= '2025-03-17'
+<span class="k">WHERE</span> p.feito_em &lt;= '2025-03-17'
+<span class="k">GROUP</span> <span class="k">BY</span> 1, 2;
+
+<span class="k">CREATE</span> TEMP <span class="k">TABLE</span> novo <span class="k">AS</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> completa
+<span class="k">WHERE</span> feito_em &gt;= (
+  <span class="k">SELECT</span> date(max(feito_em),
+              '-3 days') <span class="k">FROM</span> t);
+
+<span class="k">DELETE</span> <span class="k">FROM</span> t <span class="k">WHERE</span> pedido_id <span class="k">IN</span> (
+  <span class="k">SELECT</span> pedido_id <span class="k">FROM</span> novo);
+<span class="k">INSERT</span> <span class="k">INTO</span> t <span class="k">SELECT</span> * <span class="k">FROM</span> novo;
+
+<span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> pedidos,
+  sum(abs(t.fat - c.fat) &gt; 0.005)
+    <span class="k">AS</span> errados,
+  round(sum(c.fat - t.fat), 2)
+    <span class="k">AS</span> falta
+<span class="k">FROM</span> t
+<span class="k">JOIN</span> completa c <span class="k">USING</span> (pedido_id);</pre>
+
+<p>São 537 pedidos, 3 com valor errado, e faltam R$&nbsp;627,48.</p>
+<p>As duas tabelas têm os mesmos pedidos. Uma conferência que só conta linhas diria que está tudo bem.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Alguma tabela do seu trabalho nunca foi refeita do zero?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Refaça-a numa cópia e compare os totais por mês. A diferença mostra o que a janela deixou passar, e desde quando.</p></details></li>
+<li>Que registros mudam depois de gravados, e por quanto tempo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pagamentos estornados, pedidos cancelados, notas de aluno corrigidas. Para cada um, meça o maior prazo. Ele é o piso da sua janela.</p></details></li>
+<li>Quanto tempo e dinheiro o incremental economiza por mês?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Some também as horas gastas investigando diferenças. Se a tabela completa custasse o mesmo que essas horas, a versão simples ganharia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>dbt: <a href="https://docs.getdbt.com/docs/build/incremental-models">Configure incremental models</a>, com o filtro, a chave e o que acontece com colunas novas.</li>
+<li><span class="tp">Documentação</span>dbt: <a href="https://docs.getdbt.com/best-practices/materializations/4-incremental-models">Incremental models in-depth</a>, sobre dados atrasados e a recarga periódica, e <a href="https://docs.getdbt.com/docs/build/incremental-microbatch">microbatch</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://sqlmesh.readthedocs.io/en/latest/guides/incremental_time/">Incremental by time</a>, do SQLMesh, que registra os intervalos já processados.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch06.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 6, com uma seção sobre os fundamentos da modelagem de dados.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch04.html"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 4, sobre gravações que podem ser repetidas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As perdas por tamanho de janela foram medidas simulando 2025&nbsp;dia a dia com o banco da Aurora para baixar. O modelo dbt foi executado na versão 1.12.8. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Transformação</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

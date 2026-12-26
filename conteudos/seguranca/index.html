@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Segurança</title>
+<meta name="description" content="Quem pode ver o quê, e como proteger o dado parado e em movimento. O que se protege, as camadas de defesa, o que cada aula resolve, por onde começar com pouco tempo e os enganos mais comuns.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que se protege</a></li>
+    <li><a href="#camadas">Camadas</a></li>
+    <li><a href="#aulas">As aulas</a></li>
+    <li><a href="#ameacas">Pensar como quem ataca</a></li>
+    <li><a href="#comecar">Por onde começar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Área · Segurança</div>
+<h1>Segurança</h1>
+<p class="lead">O trabalho de quem lida com dados é juntar num lugar só o que estava espalhado por dez sistemas. O resultado é ótimo para analisar e ótimo para roubar. Quem monta um warehouse monta também o lugar mais interessante da empresa para quem está do lado de fora.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que se protege</h2>
+<p>Segurança de dados costuma ser reduzida a "não deixar vazar". São três proteções, e as três falham no dia a dia:</p>
+
+<div class="cols">
+<div><b>Sigilo</b>Só vê quem deve. Falha quando a planilha de contatos vai no e-mail errado.</div>
+<div><b>Integridade</b>O dado não muda sem autorização. Falha quando alguém corrige um valor direto na tabela.</div>
+<div><b>Disponibilidade</b>O dado está lá quando precisam dele. Falha quando a única cópia estava no disco que queimou.</div>
+</div>
+
+<div class="def"><strong>Segurança de dados</strong> é o trabalho de manter sigilo, integridade e disponibilidade diante de acidentes e de gente mal-intencionada, a um custo que a empresa aceite pagar.</div>
+
+<p>A palavra <strong>acidentes</strong> vem antes por um motivo. A maior parte do que se faz aqui, como limitar permissões, separar contas e testar cópias, protege do colega apressado tanto quanto do invasor.</p>
+<p>No <em>Fundamentals of Data Engineering</em>, Joe Reis e Matt Housley tratam a segurança como a primeira preocupação em todas as etapas do ciclo, e reclamam que ela costuma ficar para o fim. Eles têm razão, e há um motivo prático além do princípio: separar contas antes de existir o primeiro painel leva uma tarde. Depois de quarenta painéis, leva um trimestre.</p>
+<h3>O que muda em dados</h3>
+<p>Um sistema de vendas tem usuários que fazem operações previstas. Num ambiente de dados, as pessoas <strong>escrevem as próprias perguntas</strong>, juntam fontes e exportam. Regras do tipo "o botão não aparece" não valem. E há cópias por toda parte: bruta, limpa, pronta, ensaio, planilha. Cada uma precisa da mesma proteção que o original, e quase nunca tem.</p>
+<h2 id="camadas">Camadas</h2>
+<p>Nenhuma defesa é perfeita. A ideia é empilhar algumas que falhem por motivos diferentes, para que um erro só não baste.</p>
+<figure class="fig" aria-label="O que um pedido atravessa até o dado">
+<div class="fluxo em-pe"><div class="caixa"><b>Alguém pede</b>pessoa ou programa</div><div class="caixa verde" data-passo="tenta"><b>Rede</b>este endereço chega até aqui?</div><div class="caixa verde" data-passo="chega"><b>Identidade</b>é quem diz ser?</div><div class="caixa verde" data-passo="entra"><b>Permissão</b>pode ler esta tabela? quais linhas?</div><div class="caixa" data-passo="lê"><b>Dado</b>cifrado no disco e no caminho</div></div>
+<figcaption>A auditoria anota cada passagem. A cópia de segurança existe para o dia em que todas falharem.</figcaption>
+</figure>
+
+<p>Vale testar a figura com um caso. Uma senha vazou:</p>
+<ul>
+<li>a <strong>rede</strong> recusa, se a pessoa vem de um endereço desconhecido;</li>
+<li>a <strong>identidade</strong> recusa, se há segundo fator;</li>
+<li>a <strong>permissão</strong> limita o estrago ao que aquela conta podia;</li>
+<li>a <strong>auditoria</strong> mostra o que foi lido;</li>
+<li>a <strong>cópia</strong> devolve o que foi apagado.</li>
+</ul>
+<p>A cifra do disco não aparece na lista, porque o banco abre os dados para quem entra com senha válida. Cada camada protege de coisas específicas, e saber de quais é metade do trabalho.</p>
+<h3>Simples de seguir</h3>
+<p>As camadas também se atrapalham. Uma pessoa que digita três senhas para abrir um relatório começa a deixá-lo aberto o dia inteiro. Um pedido de acesso que demora uma semana ensina a usar a conta do colega. O livro de Anderson insiste nesse ponto e dedica capítulos à psicologia de quem usa e aos incentivos de quem paga: muitas falhas acontecem porque quem poderia evitá-las não é quem sofre com elas.</p>
+<p>Ao escolher um controle, pergunte duas coisas. Quanto tempo ele tira de quem trabalha certo? E quem perde se ele falhar? Se a segunda resposta for "outra área", convide-a para a decisão.</p>
+<h2 id="aulas">As aulas deste tema</h2>
+
+<div class="etapa"><h3><a href="acesso/">Controle de acesso</a></h3>
+<p>Permissões em papéis, negar por padrão e revisar o que sobrou.</p></div>
+
+<div class="etapa"><h3><a href="identidade-e-segredos/">Identidades e segredos</a></h3>
+<p>Segundo fator, login único, cofre e o que fazer quando uma chave vaza.</p></div>
+
+<div class="etapa"><h3><a href="linhas-e-colunas/">Acesso por linha e coluna</a></h3>
+<p>Uma tabela só, com um recorte para cada público.</p></div>
+
+<div class="etapa"><h3><a href="criptografia/">Criptografia</a></h3>
+<p>O que a cifra protege em cada lugar, e de quem é a chave.</p></div>
+
+<div class="etapa"><h3><a href="protecao-de-rede/">Proteção de rede</a></h3>
+<p>O banco fora da internet, e a saída vigiada.</p></div>
+
+<div class="etapa"><h3><a href="auditoria/">Auditoria</a></h3>
+<p>Quem leu o quê, num registro que ninguém consegue reescrever.</p></div>
+
+<div class="etapa"><h3><a href="copias-de-seguranca/">Cópias de segurança</a></h3>
+<p>Voltar a um minuto antes do erro, e provar que dá.</p></div>
+
+<p>As duas primeiras são as que mais reduzem o risco. Se o tempo for curto, leia essas e a última.</p>
+<p>O tema vizinho é <a href="../privacidade/">Privacidade</a>. A segurança cuida para que só entre quem deve. A privacidade pergunta se aquele dado sobre uma pessoa deveria ter sido coletado, para que serve e até quando fica. Um dado pode estar muito seguro e ainda assim ser usado de um jeito que a pessoa não aceitaria.</p>
+<h3>Quem cuida de quê</h3>
+<p>Em empresa grande há uma equipe de segurança, e a de dados cuida de permissões e segredos do próprio ambiente. Em empresa pequena, é tudo com a mesma pessoa. Num serviço de nuvem, uma parte passa para o provedor: ele cuida dos prédios, das máquinas e da cifra do disco. <strong>Quem pode entrar</strong> continua com você, em qualquer modelo. A divisão está em <a href="../infraestrutura/modelos-de-nuvem/">Modelos de nuvem</a>.</p>
+<p>O <a href="../governanca/dono-do-dado/">dono do dado</a> decide quem deve ver. A equipe de dados faz a decisão valer. Quando a mesma pessoa decide e executa, ninguém confere.</p>
+<h2 id="ameacas">Pensar como quem ataca</h2>
+<p>Listar controles sem saber contra o quê leva a comprar de tudo. O livro de Ross Anderson, <em>Security Engineering</em>, parte das ameaças: quem é o oponente, o que ele quer e quanto pode gastar.</p>
+<p>Para uma equipe de dados, quatro perguntas numa folha já bastam:</p>
+<ol>
+<li><strong>O que temos que alguém quereria?</strong> Contatos, salários, preços, a lista de clientes.</li>
+<li><strong>Quem?</strong> Um golpista que varre a internet, um concorrente, um funcionário de saída, um colega distraído.</li>
+<li><strong>Por onde?</strong> Senha vazada, porta aberta, planilha no e-mail, permissão que sobrou.</li>
+<li><strong>O que dói mais?</strong> Vazar, parar ou estar errado sem que ninguém note.</li>
+</ol>
+<p>A resposta muda a ordem das tarefas. Para a maioria das empresas, o golpista que varre a internet é muito mais provável do que um ataque sob medida. O relatório de violações da Verizon de 2026 põe a exploração de falhas em programas como a porta de entrada mais comum, com 31% dos casos, e credenciais roubadas em algum ponto de 39% deles. Contra as duas, ajudam atualizar, fechar portas e ligar o segundo fator.</p>
+<p class="tambem"><strong>O risco que se aceita.</strong> Algumas respostas serão "sabemos e não vamos fazer agora". É legítimo, desde que escrito, com nome e data. O risco aceito em silêncio vira surpresa. O aceito por escrito volta à pauta.</p>
+
+<h2 id="comecar">Por onde começar</h2>
+<p>Uma ordem que cabe em poucas semanas, do que rende mais para o que rende menos <em>(opinião deste site)</em>:</p>
+
+<div class="passo"><h3>Primeiro dia</h3>
+<p>Segundo fator em todas as contas que entram no banco, no repositório e na nuvem. Procurar bancos e pastas abertos à internet e fechar.</p></div>
+
+<div class="passo"><h3>Primeira semana</h3>
+<p>Uma conta por programa. Senhas fora do código e no cofre. Desligar as contas de quem saiu.</p></div>
+
+<div class="passo"><h3>Primeiro mês</h3>
+<p>Papéis no lugar de permissões soltas. Uma cópia em outra conta, restaurada uma vez. Registro de acessos ligado nas tabelas delicadas.</p></div>
+
+<div class="passo"><h3>Depois</h3>
+<p>Recortes por linha, regras de saída, chaves próprias. Faça quando houver um motivo que alguém saiba dizer.</p></div>
+
+<p>A lista não tem compra de ferramenta. Quase tudo já vem no que a empresa paga e está desligado. Uma ferramenta passa a fazer sentido quando o trabalho manual já existe, alguém o faz toda semana e o volume passou do que essa pessoa consegue acompanhar.</p>
+<h3>Um exemplo que junta tudo</h3>
+<p>Um programa de carga lê vendas de um sistema e grava no warehouse. Veja o que cada aula muda nele:</p>
+<div class="tw"><table>
+<tr><th>Aula</th><th>O que muda na carga</th></tr>
+<tr><td><strong>Acesso</strong></td><td>conta própria, que só lê a origem e só grava a bruta</td></tr>
+<tr><td><strong>Identidades</strong></td><td>a senha vem do cofre, e o código guarda o nome dela</td></tr>
+<tr><td><strong>Criptografia</strong></td><td>a conexão confere o certificado do banco</td></tr>
+<tr><td><strong>Rede</strong></td><td>o servidor só fala com a origem e com a nuvem</td></tr>
+<tr><td><strong>Auditoria</strong></td><td>cada gravação sai com o nome da conta</td></tr>
+<tr><td><strong>Cópias</strong></td><td>o arquivo bruto vai também para outra conta</td></tr>
+</table></div>
+<p>Nenhuma linha exige um projeto. Juntas, fazem com que o programa comprometido alcance uma origem e uma pasta, em vez de todo o ambiente. Uma carga nova que já nasce assim custa quase o mesmo que uma sem nada, e é por isso que vale ter um <a href="../engenharia-de-software/codigo-de-pipeline/">modelo pronto</a> para copiar.</p>
+<h3>Enganos frequentes</h3>
+<p>"Estamos na nuvem, então é seguro." O provedor protege o que é dele. A pasta aberta por engano é sua.</p>
+<p>"Ninguém se interessaria por nós." Os programas que varrem a internet não escolhem. Apagam o que respondem.</p>
+<p>"O dado é cifrado." Contra quem? Se a resposta não vier, a frase é decoração.</p>
+<p>"Bloqueia tudo, por garantia." As pessoas trocam planilhas pelo celular, e o dado sai do alcance de qualquer controle. O caminho seguro precisa ser também o mais curto.</p>
+<h2 id="aurora">Na Aurora: a planilha e a conta única</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a>, empresa inventada para os exemplos deste site, tem dois problemas de segurança à vista. No painel, <a href="../../aurora/#acesso">cada representante vê as vendas e as comissões dos outros</a>. E os contatos de quem compra circulam em planilhas, sem prazo para apagar.</p>
+<p>As quatro perguntas, respondidas numa conversa:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Resposta</th></tr>
+<tr><td><strong>O que alguém quereria?</strong></td><td>a lista de 5&nbsp;mil clientes, com preço e contato</td></tr>
+<tr><td><strong>Quem?</strong></td><td>um concorrente, por meio de quem sai</td></tr>
+<tr><td><strong>Por onde?</strong></td><td>a planilha e a exportação do painel</td></tr>
+<tr><td><strong>O que dói mais?</strong></td><td>parar o ERP num fechamento</td></tr>
+</table></div>
+<p>A última resposta surpreende quem esperava ouvir "vazamento". Para uma distribuidora, um dia sem emitir nota é um dia sem entregar.</p>
+<p><strong>A decisão:</strong> a ordem segue as respostas. Primeiro, segundo fator e contas separadas, antes de o warehouse receber dados. Depois, o recorte do painel e o fim da comissão na tela. Em seguida, a cópia em outra conta e a pergunta a Nelson sobre a restauração do ERP. O registro de acessos vem junto com o painel novo.</p>
+<p><strong>O que custa:</strong> somando as sete aulas, perto de duas semanas de "você" espalhadas em três meses, e uma manhã de cada pessoa para ligar o segundo fator e aprender o caminho novo.</p>
+<p><strong>O que fica de fora:</strong> a planilha de contatos não se resolve com nenhuma dessas medidas. Ela existe porque o CRM é ruim de usar na rua. Enquanto a consulta de um telefone no CRM demorar mais que abrir a planilha, haverá planilha. Esse conserto é de Renato e Bruna, com o fornecedor, e vai para o tema de <a href="../privacidade/">privacidade</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Sigilo, integridade e disponibilidade, contra acidentes e contra ataques.</li>
+<li>Camadas que falham por motivos diferentes: rede, identidade, permissão, registro e cópia.</li>
+<li>Comece por segundo fator, contas separadas e portas fechadas.</li>
+<li>Pergunte quem quereria o quê, e por onde, antes de comprar.</li>
+<li>O caminho seguro precisa ser o mais fácil.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um analista corrigiu um valor direto na tabela de vendas, sem avisar. Qual proteção falhou?</legend>
+<label><input type="radio" name="e1"><span>Sigilo</span><small>Ninguém viu o que não devia.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Integridade</span><small>O dado mudou fora do caminho combinado, e ninguém consegue explicar o número.</small></label>
+<label><input type="radio" name="e1"><span>Disponibilidade</span><small>A tabela continuou no ar.</small></label>
+<label><input type="radio" name="e1"><span>Nenhuma, porque a intenção era boa</span><small>A intenção não muda o efeito. O próximo relatório vai divergir sem explicação.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A empresa só tem uma semana para melhorar a segurança do ambiente de dados. O que rende mais?</legend>
+<label><input type="radio" name="e2"><span>Contratar uma chave de criptografia própria</span><small>Protege de casos raros e cria um jeito novo de perder os dados.</small></label>
+<label><input type="radio" name="e2"><span>Escrever uma política de 40 páginas</span><small>Leva mais de uma semana, e poucos leriam.</small></label>
+<label><input type="radio" name="e2"><span>Comprar uma ferramenta que vigia comportamentos</span><small>Sem contas separadas, ela vigia uma conta só.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Ligar o segundo fator e separar as contas dos programas</span><small>Inutiliza a maior parte das senhas roubadas e limita o alcance das que sobrarem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que empilhar camadas, se uma boa bastaria?</legend>
+<label><input type="radio" name="e3"><span>Porque normas exigem um número mínimo delas</span><small>O motivo existe mesmo sem norma.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque cada uma falha de um jeito, e um erro só deixa de ser suficiente</span><small>Uma regra de rede esquecida ainda encontra o segundo fator.</small></label>
+<label><input type="radio" name="e3"><span>Porque camadas a mais dispensam as cópias de segurança</span><small>A cópia cobre o caso em que todas falharam.</small></label>
+<label><input type="radio" name="e3"><span>Porque assim nenhuma precisa ser bem feita</span><small>Várias camadas fracas com a mesma falha caem juntas.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Responda às quatro perguntas.</strong> Escolha uma empresa que você conhece, ou use uma escola com notas, mensalidades e fichas de saúde dos alunos. Responda: o que alguém quereria, quem, por onde e o que dói mais. Depois escolha três medidas, em ordem.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Para a escola, uma resposta possível:</p>
+<p><strong>O que:</strong> fichas de saúde e endereços de crianças, notas, dados de cobrança.</p>
+<p><strong>Quem:</strong> um golpista que liga para os pais com um boleto falso; um aluno que quer mudar a nota; um familiar em disputa de guarda, que procura um endereço.</p>
+<p><strong>Por onde:</strong> a senha da secretaria anotada no monitor; a lista de contatos mandada em grupo de mensagens; o sistema de notas aberto num computador da sala dos professores.</p>
+<p><strong>O que dói mais:</strong> o endereço chegar à pessoa errada. É o pior caso, mesmo sendo menos provável do que o boleto falso.</p>
+<p>As três medidas: contas individuais com segundo fator para secretaria e professores; endereço e ficha de saúde visíveis só para quem precisa, com registro de cada leitura; e o fim da lista em grupo de mensagens, com um canal fácil no lugar.</p>
+<p>Se a sua lista começou por "comprar um antivírus melhor", volte às perguntas. Nenhum dos caminhos acima passa por ele.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual é o dado mais valioso do seu ambiente para alguém de fora, e quantas cópias dele existem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte as tabelas, os ensaios, as planilhas e os anexos. A cópia mais fraca define a proteção de todas.</p></details></li>
+<li>Que caminho as pessoas usam quando o oficial é lento?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Ele mostra o que falta oferecer. Fechar o atalho sem melhorar o caminho só o esconde.</p></details></li>
+<li>Que risco a sua equipe já aceitou sem escrever?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva um, com nome e data para rever. A conversa que isso provoca costuma ser a mais útil do ano.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch10.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 10, sobre segurança e privacidade.</li>
+<li><span class="tp">Livro</span><a href="https://www.cl.cam.ac.uk/archive/rja14/book.html">Security Engineering</a>, de Ross Anderson (Wiley, 3ª edição, 2020). A referência ampla da área, publicada pelo autor na própria página.</li>
+<li><span class="tp">Livro</span><a href="https://google.github.io/building-secure-and-reliable-systems/raw/toc.html">Building Secure and Reliable Systems</a>, do Google (O'Reilly, 2020). Gratuito.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-governance-the/9781492063483/">Data Governance: The Definitive Guide</a>, de Eryurek, Gilad, Lakshmanan, Kibunguchy-Grant e Ashdown (O'Reilly, 2021), sobre classificação e acesso.</li>
+<li><span class="tp">Relatório</span><a href="https://www.verizon.com/business/resources/executivebriefs/2026-dbir-executive-summary.pdf">Resumo do DBIR 2026</a>, da Verizon, e <a href="https://helpnetsecurity.com/2026/05/20/verizon-2026-dbir-findings">a análise da Help Net Security</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

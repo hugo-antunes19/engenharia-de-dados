@@ -1,0 +1,261 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Feature store</title>
+<meta name="description" content="Usar o mesmo cálculo no treino e na previsão. Por que duas contas quase iguais estragam um modelo, as três coisas que uma feature store guarda, os dois depósitos e a cópia entre eles, quando a ferramenta se paga e o que fazer sem ela.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#diferenca">Duas contas quase iguais</a></li>
+    <li><a href="#guarda">O que ela guarda</a></li>
+    <li><a href="#caminho">O caminho de um valor</a></li>
+    <li><a href="#hora">Calculados na hora</a></li>
+    <li><a href="#conferir">Conferir</a></li>
+    <li><a href="#vale">Quando vale</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para ML · uma conta só</div>
+<h1>Feature store</h1>
+<p class="lead">A cientista calculou a "média das últimas quatro semanas" num notebook, com SQL. O programador do site refez a conta em Java, a partir de um contador. As duas estão certas. O modelo aprendeu com a primeira, recebe a segunda e erra, sem que nenhum teste das duas equipes acuse nada.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="diferenca">Duas contas quase iguais</h2>
+<div class="def"><strong>Desencontro entre treino e uso</strong> (<em>training-serving skew</em>) é a diferença entre os valores com que o modelo aprendeu e os que ele recebe em produção.</div>
+
+<p>O guia de ML do Google dedica várias regras a esse problema. Ele nasce de um fato simples: treinar e prever acontecem em lugares diferentes. O treino lê anos de histórico no warehouse, à noite. A previsão atende um pedido em milissegundos, num servidor que nem alcança o warehouse. É natural que duas pessoas escrevam o cálculo, cada uma na linguagem do seu lado.</p>
+<p>Fizemos a experiência no <a href="../../../aurora/#banco">banco de exemplo</a>. O atributo é a média semanal de vendas nas últimas quatro semanas, para 22 produtos em 47 semanas: 1.034 valores. Mudamos um detalhe de cada vez:</p>
+<div class="tw"><table>
+<tr><th>O detalhe trocado</th><th>Valores diferentes</th></tr>
+<tr><td><strong>Contar os pedidos cancelados</strong></td><td>585</td></tr>
+<tr><td><strong>Rodar na terça em vez da segunda</strong></td><td>971</td></tr>
+<tr><td><strong>Média de quatro linhas, sem os zeros</strong></td><td>4</td></tr>
+</table></div>
+<p>Na segunda linha, a diferença média é de 1,4 embalagem, e a maior, de 8,5. Segunda-feira é o dia de mais pedidos, e uma janela de 28&nbsp;dias que termina um dia depois troca uma segunda por outra. As três versões seriam chamadas de "média das últimas quatro semanas" em qualquer reunião.</p>
+<p>O último caso é o mais perigoso, justamente por ser pequeno. Quatro valores errados em mil passam por qualquer conferência a olho.</p>
+<h3>Por que os testes não pegam</h3>
+<p>Cada equipe testa a sua conta contra a sua própria ideia do certo, e as duas passam. O modelo também não reclama: recebe 29,5 no lugar de 28 e responde. O único lugar em que a diferença existe é <strong>entre</strong> os dois sistemas, e ali não costuma haver ninguém.</p>
+<p>O sintoma aparece no fim: o modelo ia bem na avaliação e vai pior desde o primeiro dia de uso. Muita gente conclui que "o mundo mudou" e treina de novo. O novo modelo aprende com a mesma conta antiga e chega com o mesmo defeito.</p>
+<h2 id="guarda">O que uma feature store guarda</h2>
+<p>A ideia ganhou nome em 2017, quando a Uber descreveu a sua plataforma de ML. As equipes refaziam os mesmos atributos, cada uma do seu jeito, e a empresa criou um lugar comum para calcular, guardar e achar.</p>
+<div class="def"><strong>Feature store</strong> é o sistema que guarda a definição de cada atributo, o histórico dos valores e o valor mais recente, para que treino e previsão leiam da mesma fonte.</div>
+
+<figure class="fig" aria-label="As três partes">
+<div class="leque" style="--n:2"><div class="caixa verde"><b>Definição</b>uma conta, com dono e ficha</div><div class="caixa"><b>Depósito histórico</b>todos os valores, com data</div><div class="caixa"><b>Depósito rápido</b>só o valor de agora</div></div>
+<figcaption>A definição é escrita uma vez. Os dois depósitos são preenchidos por ela.</figcaption>
+</figure>
+
+<p><strong>A definição</strong> é um código versionado, com nome, unidade e dono. Quem precisa da média de quatro semanas procura no catálogo antes de escrever outra.</p>
+<p><strong>O depósito histórico</strong> (<em>offline store</em>) costuma ser o próprio warehouse ou arquivos Parquet. Ele responde à pergunta do treino: "quanto valia este atributo em 10 de março?". A resposta sai pela junção pela época, da aula de <a href="../conjuntos-de-treino/#epoca">Conjuntos de treino</a>.</p>
+<p><strong>O depósito rápido</strong> (<em>online store</em>) guarda, para cada produto ou cliente, só o último valor. É um banco de <a href="../../bancos-nosql/chave-valor/">chave e valor</a>, feito para responder em milissegundos. O da Uber usava Cassandra. O Feast, projeto aberto, aceita Redis e outros.</p>
+<h2 id="caminho">O caminho de um valor</h2>
+<figure class="fig quadros" aria-label="Um atributo, do cálculo às duas leituras">
+<div class="palco">
+<div><p class="raia">1. Calcular</p>
+<div class="fluxo"><div class="caixa"><b>Vendas</b>tabela limpa</div><div class="caixa verde" data-passo="lê"><b>Definição</b>média de 4 semanas</div><div class="caixa" data-passo="grava"><b>Histórico</b>valor com data</div></div>
+
+<p>A conta roda uma vez por dia e acrescenta uma linha por produto. Nada é sobrescrito.</p></div>
+<div><p class="raia">2. Copiar</p>
+<div class="fluxo"><div class="caixa"><b>Histórico</b>valor com data</div><div class="caixa" data-passo="copia"><b>Rápido</b>último valor</div></div>
+
+<p>Só o valor mais novo de cada produto vai para o depósito rápido. O nome dessa cópia é materialização.</p></div>
+<div><p class="raia">3. Ler</p>
+<div class="leque" style="--n:2"><div class="caixa verde"><b>Mesma definição</b>um nome só</div><div class="caixa"><b>Treino</b>pede "em 10 de março"</div><div class="caixa"><b>Previsão</b>pede "agora"</div></div>
+
+<p>As duas leituras usam o mesmo nome. Quem chama não sabe, nem precisa saber, em qual depósito está.</p></div>
+</div>
+<figcaption>O cálculo existe num lugar só. O que muda é a pergunta feita a ele.</figcaption>
+</figure>
+
+<p>A cópia tem um atraso, e ele importa. Se o depósito rápido é atualizado às 6h, uma previsão às 5h usa o valor de ontem. O treino precisa imitar isso: o valor "de 10 de março" é o que <strong>estava no depósito rápido</strong> naquele dia, e não o que a conta daria hoje. Por isso o histórico guarda duas datas, a do fato e a da gravação.</p>
+<p>Há um caso em que o histórico precisa ser preenchido de trás para a frente. Um atributo criado hoje não tem passado, e o treino pede dois anos. Roda-se então a definição para cada data antiga, como num <a href="../../orquestracao/reprocessamento/">reprocessamento</a>. Marque essas linhas: elas foram calculadas com dados já corrigidos, e são um pouco melhores do que a produção teria visto.</p>
+<h3>O valor vencido</h3>
+<p>Se a cópia falha por três dias, o depósito rápido continua respondendo, com números velhos. Defina uma validade para cada atributo, de acordo com a rapidez com que ele muda: a categoria do produto aguenta um mês, e o estoque não aguenta um dia. Passado o prazo, devolva vazio, e deixe o modelo usar o caminho de quem não tem o dado. Um valor vencido que parece novo é pior do que nenhum.</p>
+<h2 id="hora">Atributos que não cabem na tabela</h2>
+<p>Nem todo atributo pode ser calculado de véspera:</p>
+<div class="tw"><table>
+<tr><th>Tipo</th><th>Exemplo</th></tr>
+<tr><td><strong>De véspera</strong></td><td>compras nos últimos 90&nbsp;dias</td></tr>
+<tr><td><strong>Em fluxo</strong></td><td>itens vistos nos últimos 10&nbsp;minutos</td></tr>
+<tr><td><strong>Na hora</strong></td><td>distância entre o cartão e a loja</td></tr>
+</table></div>
+<p>O primeiro sai de um programa noturno e cobre a maioria dos casos. O segundo pede <a href="../../streaming/janelas/">processamento de fluxo</a>, com tudo o que ele custa. O terceiro depende do próprio pedido: só existe quando a compra acontece.</p>
+<p>Para o terceiro não há o que guardar, e a saída é compartilhar o <strong>código</strong>: uma função, numa biblioteca, usada nos dois lados. Se treino e uso estão em linguagens diferentes, escreva um conjunto de casos com a resposta esperada e rode-o nas duas versões, a cada mudança.</p>
+<h3>Gravar o que foi usado</h3>
+<p>Existe um atalho que resolve boa parte do problema sem depósito nenhum, recomendado também pelo guia do Google: na hora de prever, <strong>grave os atributos usados</strong> junto com a previsão. Meses depois, essas gravações são o conjunto de treino. O valor é, por construção, o mesmo que o modelo recebeu.</p>
+<p>O atalho tem dois limites. Só funciona de hoje em diante, sem passado. E um atributo novo começa do zero.</p>
+<h2 id="conferir">Conferir sem confiar</h2>
+<p>Com ou sem ferramenta, a prova é uma comparação. Escolha cem casos de ontem. Pegue os atributos que a produção usou e recalcule os mesmos pelo caminho do treino. Devem ser <strong>iguais</strong>.</p>
+<pre class="trace">def conferir(usados, refeitos,
+             folga=0.001):
+    ruins = []
+    for chave, valor in usados.items():
+        outro = refeitos.get(chave)
+        if outro is None:
+            ruins.append(
+                (chave, "sumiu"))
+        elif abs(valor - outro) &gt; folga:
+            ruins.append(
+                (chave, valor, outro))
+    return ruins
+
+usados = {101: 34.5, 102: 28.0,
+          109: 7.25}
+refeitos = {101: 34.5, 102: 29.5,
+            109: 7.25}
+print(conferir(usados, refeitos))</pre>
+
+<p>A saída é <code>[(102, 28.0, 29.5)]</code>. Investigue mesmo que a diferença seja pequena: ela quase nunca é arredondamento. Costuma ser um filtro, um fuso ou uma data de corte.</p>
+<p>O guia do Google sugere um teste ainda mais direto. Passe um exemplo do treino pelo caminho de produção. A nota precisa sair igual. Se não sair, há um erro de engenharia, e procurar outro algoritmo é perda de tempo.</p>
+<h3>Quando conferir</h3>
+<p>Rode a comparação em três momentos: antes de publicar um modelo, a cada mudança no código de qualquer um dos lados, e uma vez por semana com uma amostra pequena. A terceira pega o que ninguém mudou de propósito, como uma atualização de biblioteca que passou a tratar o vazio como zero.</p>
+<p>Guarde o resultado. Uma taxa de diferença que era de 0% e foi para 0,4% não derruba o modelo hoje. Ela diz em que semana começou o problema que derrubaria o modelo daqui a dois meses.</p>
+<h2 id="vale">Quando a ferramenta se paga</h2>
+<p>Uma feature store é mais um sistema para manter: catálogo, cópia, um banco rápido no ar o dia todo. Ela resolve problemas de escala, e muita empresa a instala antes de tê-los.</p>
+
+<div class="sinais">
+<div class="bom"><b>Sinais de que ajuda</b>Vários modelos usam os mesmos atributos. A previsão precisa sair em milissegundos. Mais de uma equipe calcula "compras em 90&nbsp;dias".</div>
+<div class="ruim"><b>Sinais de que é cedo</b>Um modelo só, em lote. A previsão lê o mesmo warehouse do treino. Ninguém ainda provou que o modelo ajuda.</div>
+</div>
+
+<p>No segundo caso, uma <strong>tabela no warehouse</strong> faz o papel. Uma linha por produto e data, colunas com os atributos, cálculo versionado e testado. O treino lê todas as datas, e a previsão lê a última. É a mesma conta, no mesmo motor, e o desencontro não tem por onde entrar.</p>
+<p><em>(opinião deste site)</em> O valor da feature store está nas perguntas que ela obriga a responder: quem é o dono, qual é a definição, em que momento o valor fica pronto. Dá para respondê-las com uma tabela bem cuidada e um arquivo de texto. Sem as respostas, a ferramenta vira um depósito de colunas sem dono. Se um dia a tabela não der conta, a mudança para uma ferramenta será pequena, porque as definições já existem.</p>
+<p>A promessa de <strong>reúso</strong> costuma decepcionar. Equipes diferentes querem variações: 28&nbsp;dias, 30&nbsp;dias, com ou sem cancelado. O reúso acontece quando alguém cuida do catálogo, como em qualquer <a href="../../governanca/glossario/">glossário</a>.</p>
+<h2 id="aurora">Na Aurora: uma tabela, uma conta</h2>
+<p>A <a href="../../../aurora/">Aurora, distribuidora fictícia dos nossos exemplos</a>, tem um uso só para os atributos: a lista semanal de Dalva, a compradora. É uma leitura por semana, feita na segunda de manhã, de 22 produtos na região Serra e do catálogo inteiro na empresa.</p>
+<p><strong>A decisão:</strong> nenhuma ferramenta nova. Uma tabela <code>atributos_produto</code>, no warehouse, com esta forma:</p>
+<pre class="trace">grao: produto e segunda-feira
+chave: produto_id, corte
+colunas:
+  - venda_1
+  - media_4
+  - media_total
+  - semanas_a_venda
+gravado_em: data e hora da conta
+regra: so acrescenta, nunca corrige
+dono: Dalva
+codigo: sql/atributos_produto.sql</pre>
+
+<p>A linha "só acrescenta" é a mais discutida. Se um pedido de março é cancelado em abril, a média de março muda. A tabela guarda o que se sabia em março, porque foi o que a lista mostrou. Quem quiser o número corrigido usa a tabela de vendas.</p>
+<p>A definição da média diz, em uma frase, o que a experiência desta aula mostrou: "quatro semanas completas, de segunda a domingo, sem cancelados, com zero onde não houve venda". São quatro escolhas, e cada uma muda o número.</p>
+<p>Toda segunda, a carga refaz a semana anterior pelo código e compara com o que foi gravado. Uma diferença sem explicação, como um cancelamento tardio, para a lista e avisa.</p>
+<p><strong>O que custa:</strong> perto de meia hora por semana, no começo, explicando diferenças. E a tabela duplica informação que poderia ser recalculada, uns poucos megabytes por ano.</p>
+<p><strong>O que fica de fora:</strong> o depósito rápido. Se um dia a loja online quiser sugerir produtos enquanto o cliente monta o carrinho, a resposta terá de sair em milissegundos, e a decisão se reabre. O <a href="../../../aurora/#previsao">pedido da diretoria</a>, por enquanto, é outro.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O modelo erra quando recebe valores calculados de um jeito diferente do treino.</li>
+<li>Uma feature store guarda a definição, o histórico com data e o último valor.</li>
+<li>O treino pergunta "naquele dia", e a previsão pergunta "agora", à mesma conta.</li>
+<li>Gravar os atributos usados em cada previsão resolve muito sem ferramenta.</li>
+<li>Com um modelo em lote, uma tabela no warehouse basta.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O modelo foi bem na avaliação e vai mal no primeiro dia de uso. O que conferir primeiro?</legend>
+<label><input type="radio" name="e1"><span>Se o algoritmo é moderno o bastante</span><small>Ele já tinha ido bem.</small></label>
+<label><input type="radio" name="e1"><span>Se o mundo mudou</span><small>Possível, e pouco provável em um dia.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Se os atributos em produção são iguais aos do treino para os mesmos casos</span><small>É a causa mais comum de queda imediata, e a comparação leva uma hora.</small></label>
+<label><input type="radio" name="e1"><span>Se o servidor tem memória</span><small>Daria lentidão, e não erro na nota.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Por que o depósito rápido guarda só o último valor?</legend>
+<label><input type="radio" name="e2"><span>Porque o histórico é apagado depois do treino</span><small>Ele continua, para os próximos treinos.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Porque a previsão pergunta "agora", e isso precisa ser imediato</span><small>O passado fica no histórico, que é mais lento e mais barato.</small></label>
+<label><input type="radio" name="e2"><span>Porque bancos de chave e valor não guardam datas</span><small>Guardam. A escolha é de desenho.</small></label>
+<label><input type="radio" name="e2"><span>Para cumprir a LGPD</span><small>Guardar menos ajuda, e não é o motivo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A cópia para o depósito rápido parou há três dias. O que deveria acontecer?</legend>
+<label><input type="radio" name="e3"><span>A previsão usa o último valor e segue</span><small>Ninguém saberia que o número é velho.</small></label>
+<label><input type="radio" name="e3"><span>A previsão para de responder</span><small>Um modelo pode ter um caminho para o dado ausente.</small></label>
+<label><input type="radio" name="e3"><span>O valor vira zero</span><small>Zero significa "não vendeu", e o modelo acreditaria.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Passado o prazo de validade, o valor vira ausente, e alguém é avisado</span><small>O modelo usa o caminho do dado ausente, e a falha aparece.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Meça o desencontro.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule a venda por produto de 1º a 28 de setembro de 2025 de duas formas: com e sem os pedidos cancelados. Em quantos dos 22 produtos a soma muda?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> produtos,
+  sum(com &lt;&gt; sem) <span class="k">AS</span> mudaram
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span>
+    i.produto_id,
+    sum(i.quantidade) <span class="k">AS</span> com,
+    sum(<span class="k">CASE</span>
+      <span class="k">WHEN</span> p.situacao &lt;&gt; 'cancelado'
+      <span class="k">THEN</span> i.quantidade <span class="k">ELSE</span> 0
+    <span class="k">END</span>) <span class="k">AS</span> sem
+  <span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+  <span class="k">JOIN</span> erp_itens_pedido <span class="k">AS</span> i
+    <span class="k">USING</span> (pedido_id)
+  <span class="k">WHERE</span> p.feito_em
+    <span class="k">BETWEEN</span> '2025-09-01'
+        <span class="k">AND</span> '2025-09-28'
+  <span class="k">GROUP</span> <span class="k">BY</span> i.produto_id
+) <span class="k">AS</span> t;</pre>
+
+<p>Mudam <strong>17</strong> dos 22. Bastaram 9 pedidos cancelados no período.</p>
+<p>O exercício vale pelo que ele não mostra: as duas consultas são razoáveis, e quem escreveu cada uma diria que a sua é "a venda de setembro". A diferença só aparece quando alguém as põe lado a lado.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escolha onde calcular.</strong> Um aplicativo de entrega estima o tempo até a chegada. Para cada atributo, diga se vai no cálculo de véspera, em fluxo ou na hora: (a) tempo médio de preparo do restaurante; (b) pedidos abertos no restaurante agora; (c) distância até o cliente; (d) chuva.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a) De véspera.</strong> A média dos últimos 30&nbsp;dias muda devagar. Vai para o depósito rápido uma vez por dia.</p>
+<p><strong>(b) Em fluxo.</strong> Muda a cada minuto e pesa muito. Um contador atualizado a cada pedido aberto ou entregue.</p>
+<p><strong>(c) Na hora.</strong> Depende do endereço deste pedido. O cuidado é usar a <strong>mesma função</strong> no treino, com o mesmo mapa.</p>
+<p><strong>(d) Depende da fonte.</strong> Consultar um serviço externo a cada pedido é lento e cai. Melhor guardar a leitura por região a cada dez minutos. No treino, use a leitura que estava guardada naquele momento, e não o registro meteorológico corrigido depois.</p>
+<p>Se só houver tempo para um, comece por (a) com (c). Meça quanto (b) melhora antes de montar um fluxo só para ele.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas versões de "cliente ativo" ou "média de compras" existem no seu código?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure pelo nome e compare os filtros. Cada uma pode estar alimentando um relatório ou um modelo.</p></details></li>
+<li>Se um valor congelasse hoje no seu sistema rápido, quando alguém perceberia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta é "quando um cliente reclamar", falta a validade do dado.</p></details></li>
+<li>O que na sua empresa seria guardado só por definição, sem ferramenta nenhuma?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Um arquivo com dez contas e seus donos já evita a maior parte das discussões.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Guia</span><a href="https://developers.google.com/machine-learning/guides/rules-of-ml">Rules of Machine Learning</a>, do Google, regras 29, 32 e 37, sobre o desencontro entre treino e uso.</li>
+<li><span class="tp">Relato</span><a href="https://eng.uber.com/michelangelo-machine-learning-platform/">Meet Michelangelo</a>, da Uber (2017), e a palestra sobre <a href="https://www.infoq.com/presentations/michelangelo-palette-uber/">os dois depósitos</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.feast.dev/getting-started/components/online-store">Depósito rápido</a> e <a href="https://docs.feast.dev/getting-started/components/offline-store">depósito histórico</a>, do Feast.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/ch10.html">Designing Machine Learning Systems</a>, de Chip Huyen (O'Reilly, 2022), capítulo 10, sobre infraestrutura e ferramentas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/building-machine-learning/9781098165222/ch09.html">Building Machine Learning Systems with a Feature Store</a>, de Jim Dowling (O'Reilly), capítulo 9, sobre atributos em fluxo e em tempo real. O autor dirige a Hopsworks, que vende uma feature store.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas rodaram no banco da Aurora para baixar, região Serra, 2025. A descrição do Feast segue a documentação oficial. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para ML</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

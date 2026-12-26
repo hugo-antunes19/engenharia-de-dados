@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chave-valor</title>
+<meta name="description" content="O banco que só sabe responder uma pergunta, e a responde muito rápido. Como escolher a chave, dar prazo de validade, evitar contas perdidas e saber o que some numa queda.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ideia">Um guarda-volumes</a></li>
+    <li><a href="#chave">Desenhar a chave</a></li>
+    <li><a href="#prazo">Prazo de validade</a></li>
+    <li><a href="#corrida">Dois programas</a></li>
+    <li><a href="#quente">A chave que todos querem</a></li>
+    <li><a href="#queda">Depois da queda</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Bancos NoSQL · uma chave, uma resposta</div>
+<h1>Chave-valor</h1>
+<p class="lead">Guardamos 1&nbsp;milhão de clientes num Redis e pedimos um deles pelo código. A resposta veio em 83 milionésimos de segundo. Depois pedimos as chaves que contêm "9999". Levou 0,3&nbsp;segundo, e nesse intervalo ninguém mais foi atendido. O banco é o mesmo. A segunda pergunta não é para ele.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ideia">Um guarda-volumes</h2>
+<p>Num guarda-volumes, você entrega a mala e recebe um número. Com o número, a mala volta na hora. Sem ele, o funcionário teria de abrir armário por armário.</p>
+<div class="def"><strong>Banco chave-valor</strong> (<em>key-value store</em>) guarda pares: uma chave, que é única, e um valor. Ele grava, lê e apaga pela chave. O que há dentro do valor, em geral, não interessa ao banco.</div>
+
+<p>Quem já usou um dicionário em Python conhece a ideia. O banco acrescenta o que falta ao dicionário: vários programas usam ao mesmo tempo, o dado sobrevive ao fim do programa e pode ser dividido entre máquinas.</p>
+<p>A divisão sai quase de graça. Como toda pergunta traz a chave, um cálculo sobre ela diz <a href="../../sistemas-distribuidos/particionamento/">em que máquina procurar</a>. Nenhuma consulta precisa visitar todas. Foi com essa troca que a Amazon construiu o Dynamo, descrito num artigo de 2007: boa parte dos serviços dela só buscava pela chave primária, e pagava por recursos do banco relacional que não usava.</p>
+<p>Os produtos se dividem em dois grupos, com usos diferentes:</p>
+<div class="tw"><table>
+<tr><th>Grupo</th><th>Para que serve</th></tr>
+<tr><td><strong>Na memória, como Redis e Valkey</strong></td><td>Respostas em milionésimos de segundo, com dados que cabem na memória</td></tr>
+<tr><td><strong>No disco, como DynamoDB e RocksDB</strong></td><td>Volumes grandes que precisam durar</td></tr>
+</table></div>
+<p>O Valkey é uma cópia independente do Redis, criada em 2024 quando ele mudou de licença. O Redis voltou a ter uma opção de código aberto em 2025. Para esta aula, os dois são iguais.</p>
+<h3>Uma tabela não faz o mesmo?</h3>
+<p>Faz. Uma tabela com chave primária e uma coluna de texto é um banco chave-valor. A diferença aparece em volume extremo, em latência muito baixa e em recursos como o prazo de validade. Antes de instalar outro banco, vale medir a tabela.</p>
+<h2 id="chave">Desenhar a chave</h2>
+<p>Como a única pergunta possível é "me dê o valor desta chave", a chave precisa conter tudo o que você saberá na hora de perguntar. O costume é juntar as partes com dois-pontos:</p>
+<pre class="trace">cliente:1066
+cliente:1066:ultimo-pedido
+vendas:2025-11-13:santa-livia
+sessao:9f2c41</pre>
+
+<p>A terceira chave responde "quanto Santa Lívia vendeu em 13 de novembro". Ela não responde "quanto Santa Lívia vendeu no mês". Para isso, ou você busca trinta chaves e soma, ou alguém grava também a chave do mês.</p>
+
+<div class="conf"><h3>Pergunta prevista × pergunta nova</h3>
+<p>A prevista já tem chave, e é instantânea. A nova obriga a varrer tudo ou a criar outra chave e preencher o passado.</p></div>
+
+<p>Esse é o preço central dos bancos chave-valor. Num banco relacional, você modela os dados e pergunta depois. Aqui, você lista as perguntas antes e grava uma resposta para cada uma.</p>
+<h3>Procurar sem a chave</h3>
+<p>O Redis tem o comando <code>KEYS</code>, que lista as chaves por um padrão. No teste do começo da aula, ele percorreu 1&nbsp;milhão de chaves em 0,3&nbsp;segundo. Outro programa, que só queria um cliente, esperou esses mesmos 0,3&nbsp;segundo.</p>
+<p>O Redis executa os comandos um de cada vez. É por isso que cada um é simples e previsível, e é por isso que um comando demorado para a fila inteira. Em produção usa-se <code>SCAN</code>, que percorre aos poucos, e desconfia-se de qualquer programa que precise dele o tempo todo.</p>
+<h3>Ir e voltar também custa</h3>
+<p>Pedir mil clientes, um por vez, levou 74 milissegundos. Pedir os mil num comando só levou 4. O banco fez quase o mesmo trabalho. O resto do tempo era ida e volta, e isso numa máquina só. Com uma rede no meio, a diferença cresce.</p>
+<h2 id="prazo">Prazo de validade</h2>
+<p>Muito do que se guarda assim é temporário: a sessão de quem entrou no site, o código enviado por mensagem, uma cópia de algo que mora em outro banco. O banco apaga sozinho, se você disser quando:</p>
+<pre class="trace">SET sessao:9f2c41 "ana" EX 1800</pre>
+
+<p>A chave some depois de 1.800&nbsp;segundos. O nome disso é <strong>TTL</strong> (<em>time to live</em>, tempo de vida).</p>
+<p>O uso mais comum é o cache, a cópia rápida de um dado que tem outro dono. A aula <a href="../../disponibilizacao/apis-de-dados/">APIs de dados</a> mostra o cache na frente de uma API. Aqui interessam duas perguntas que ele traz.</p>
+<p><strong>Quanto tempo o dado pode ficar velho?</strong> O prazo é essa resposta. Dez minutos de validade significam que alguém pode ver, por até dez minutos, um valor que já mudou.</p>
+<p><strong>O que acontece quando falta memória?</strong> A memória tem um teto, o <code>maxmemory</code>. Limitamos o Redis a 20&nbsp;MB e gravamos sem parar. No padrão, <code>noeviction</code>, a gravação de número 65.805 foi recusada com erro. Com a política <code>allkeys-lru</code>, ele passou a apagar as chaves usadas há mais tempo e aceitou todas.</p>
+
+<div class="conf"><h3>Recusar × esquecer</h3>
+<p>Para um cache, esquecer é o certo: o dado existe em outro lugar. Para uma fila de pedidos, esquecer é perder pedido. A política precisa combinar com o que está guardado.</p></div>
+
+<p>Se a mesma instância guarda cache e dados que não podem sumir, nenhuma das duas políticas serve. São dois usos, e pedem duas instâncias.</p>
+<h2 id="corrida">Dois programas na mesma chave</h2>
+<p>Quatro programas contam visitas. Cada um lê o número, soma um e grava de volta, 5&nbsp;mil vezes. O total deveria ser 20&nbsp;mil. No nosso teste, deu 7.033.</p>
+<figure class="fig quadros" aria-label="Uma visita que se perde">
+<div class="palco">
+<div><p class="raia">1. Os dois leem</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>visitas = 10</b>no banco</div><div class="caixa ambar"><b>Programa A</b>leu 10</div><div class="caixa ambar"><b>Programa B</b>leu 10</div></div>
+
+<p>Os dois leram antes de qualquer gravação.</p></div>
+<div><p class="raia">2. A grava</p>
+<div class="fluxo"><div class="caixa ambar"><b>Programa A</b>soma e grava 11</div><div class="caixa"><b>visitas = 11</b>no banco</div></div>
+
+<p>Até aqui, tudo certo.</p></div>
+<div><p class="raia">3. B grava por cima</p>
+<div class="fluxo"><div class="caixa ambar"><b>Programa B</b>soma ao 10 que leu e grava 11</div><div class="caixa"><b>visitas = 11</b>no banco</div></div>
+
+<p>Foram duas visitas, e o banco registrou uma.</p></div>
+<div><p class="raia">4. Com uma operação só</p>
+<div class="leque junta" style="--n:2"><div class="caixa verde"><b>Programa A</b>pede: some 1</div><div class="caixa verde"><b>Programa B</b>pede: some 1</div><div class="caixa"><b>visitas = 12</b>o banco fez as duas contas</div></div>
+
+<p>O banco lê, soma e grava sem deixar ninguém entrar no meio.</p></div>
+</div>
+<figcaption>O erro está em separar a leitura da gravação.</figcaption>
+</figure>
+
+<p>O conserto é pedir a operação pronta. O comando <code>INCR</code> soma um dentro do banco. Com ele, os mesmos quatro programas chegaram a 20.000.</p>
+<p>O problema não é exclusivo daqui. A aula de <a href="../../internos-de-bancos/concorrencia/">concorrência</a> mostra a mesma perda num banco relacional. A diferença é que lá existe a transação para proteger várias linhas. Num banco chave-valor, a garantia costuma valer para <strong>uma chave</strong>. Transferir saldo entre duas contas, em duas chaves, exige recursos específicos do produto ou outro banco.</p>
+<p>O Redis oferece mais operações prontas do que somar. Ele tem listas, conjuntos e listas ordenadas por pontuação, que respondem "os dez mais vendidos" sem ler o resto. Por isso muita gente o chama de servidor de estruturas de dados.</p>
+<h2 id="quente">A chave que todos querem</h2>
+<p>Dividir as chaves entre máquinas funciona enquanto o movimento também se divide. Um campeonato termina, e um milhão de pessoas abre a mesma página: todas pedem a chave <code>jogo:final</code>. Ela mora numa máquina só. As outras ficam paradas.</p>
+<p>O DynamoDB publica o limite em números: cada partição atende até 3&nbsp;mil leituras e mil gravações por segundo, contadas em unidades de tamanho fixo. Contratar mais capacidade para a tabela não aumenta o que uma chave sozinha recebe.</p>
+<p>As saídas dependem do que pesa:</p>
+<ul>
+<li><strong>Leitura demais:</strong> guarde várias cópias da mesma chave, como <code>jogo:final:1</code> a <code>jogo:final:10</code>, e sorteie uma a cada pedido. Também ajuda manter o valor por um segundo na memória do próprio programa.</li>
+<li><strong>Gravação demais:</strong> reparta a conta. Dez contadores parciais recebem as somas, e quem lê soma os dez. A leitura encarece para a gravação caber.</li>
+</ul>
+<h3>Quando a cópia vence na hora do pico</h3>
+<p>Há um caso parecido no cache. A página mais visitada tem validade de dez minutos. No instante em que vence, mil programas procuram a chave, não acham, e os mil fazem a mesma consulta pesada no banco principal. Ele cai, e o cache não volta a ser preenchido.</p>
+<p>O nome é <strong>estouro da manada</strong> (<em>cache stampede</em>). Dois remédios são comuns. No primeiro, só um programa ganha o direito de refazer o valor, e os outros esperam ou recebem o antigo. No segundo, cada chave ganha alguns segundos sorteados a mais no prazo, para que mil chaves criadas juntas não vençam juntas.</p>
+<h3>Valor grande demais</h3>
+<p>O valor também tem limite. No DynamoDB, um item inteiro tem até 400&nbsp;KB. No Redis cabe bem mais, só que um valor de 50&nbsp;MB ocupa a fila de comandos enquanto é enviado. O costume é guardar o arquivo no <a href="../../armazenamento/arquivo-bloco-e-objeto/">armazenamento de objetos</a> e deixar no banco só o endereço dele.</p>
+<h2 id="queda">O que sobra depois da queda</h2>
+<p>Gravamos 5&nbsp;mil chaves, matamos o processo e ligamos de novo. Contamos o que restou:</p>
+<div class="tw"><table>
+<tr><th>Configuração</th><th>Tempo e sobra</th></tr>
+<tr><td><strong>Sem gravar em disco</strong></td><td>0,35 s, nada</td></tr>
+<tr><td><strong>Fotografia de tempos em tempos (padrão)</strong></td><td>0,38 s, nada</td></tr>
+<tr><td><strong>Registro de cada comando</strong></td><td>0,39 s, 5.000</td></tr>
+<tr><td><strong>Registro forçado no disco</strong></td><td>1,17 s, 5.000</td></tr>
+</table></div>
+<p>A segunda linha surpreende quem nunca testou. O padrão tira uma fotografia do banco (<strong>RDB</strong>) depois de certo tempo e de certo número de mudanças. O processo morreu antes da primeira, e tudo se perdeu.</p>
+<p>O registro de comandos (<strong>AOF</strong>, <em>append-only file</em>) anota cada gravação num arquivo. No modo comum, ele força o arquivo no disco uma vez por segundo. A documentação avisa que se pode perder até um segundo de gravações. No nosso teste nada se perdeu, porque só o programa morreu: o sistema operacional continuou de pé e terminou de gravar. Uma queda de energia seria mais dura.</p>
+<p>A última linha espera o disco a cada gravação e custou três vezes mais. É a mesma escolha que um <a href="../../internos-de-bancos/recuperacao/">banco relacional</a> faz por padrão ao confirmar uma transação.</p>
+<div class="nota"><b>Pergunte antes de guardar: se isso sumir agora, de onde eu refaço?</b> Se há resposta, o modo mais rápido serve. Se não há, o dado está no lugar errado ou na configuração errada. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o painel de cada segundo</h2>
+<p>A <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">empresa fictícia que entrega alimentos e serve de exemplo nestas aulas</a>, recebeu um pedido do gerente comercial, Renato: <a href="../../../aurora/#tempo-real">um painel de vendas atualizado a cada segundo</a>. Suponha que um fornecedor proponha um Redis na frente do warehouse, com a venda do dia numa chave.</p>
+<p>O desenho funcionaria. O painel leria <code>vendas:hoje</code> em menos de um milissegundo. Só que a resposta rápida viria de uma carga que roda uma vez por noite. O painel mostraria o mesmo número 86.400 vezes por dia, muito depressa.</p>
+<p>Existe na Aurora um caso que combina melhor com a ideia: <strong>a última posição de cada caminhão</strong>. A pergunta é sempre a mesma, a chave é o caminhão e só o valor mais recente interessa. Uma tabela comum resolve:</p>
+<pre class="trace">insert into posicoes
+values ('C2',
+  '2025-11-13 15:30:10', 2.9)
+on conflict (caminhao) do update
+set lida_em = excluded.lida_em,
+    temperatura = excluded.temperatura
+where excluded.lida_em
+      &gt; posicoes.lida_em;</pre>
+
+<p>O <code>where</code> do final ignora leitura atrasada. Passamos por ela as 611 leituras de 13 de novembro que estão no banco para baixar. Elas viraram 602 gravações, porque 9 eram repetidas, e a tabela terminou com duas linhas, uma por caminhão.</p>
+<p><strong>A decisão:</strong> nenhum banco chave-valor. A tabela <code>posicoes</code> fica no mesmo banco das leituras e é gravada na mesma transação. O painel de vendas continua lendo a tabela refeita de madrugada, com a data dos dados no alto.</p>
+<p><strong>O que custa:</strong> se um dia a loja online tiver milhares de pessoas ao mesmo tempo, a tabela pode não dar conta das sessões e dos carrinhos, e a conversa volta. O sinal combinado é a medida de tempo de resposta, e não a vontade de usar a ferramenta. Até lá, são um servidor, uma senha e uma cópia de segurança a menos para Nelson, que cuida dos sistemas, manter.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um banco chave-valor responde a uma pergunta só, e por isso responde depressa e se divide com facilidade.</li>
+<li>A chave contém tudo o que se sabe na hora de perguntar. Pergunta nova pede chave nova, e uma chave muito procurada sobrecarrega a máquina dela.</li>
+<li>O prazo de validade diz quanto tempo o dado pode ficar velho. A política de memória diz se o banco recusa ou esquece.</li>
+<li>Ler, calcular e gravar em passos separados perde contas. Use a operação pronta do banco.</li>
+<li>Teste o que sobra depois de uma queda. O padrão pode ser nada.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um sistema guarda pedidos com a chave <code>pedido:&lt;número&gt;</code>. O gerente pede "todos os pedidos do cliente 1066". O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Usar <code>KEYS pedido:*</code> e filtrar no programa</span><small>Isso lê todas as chaves e para os outros enquanto roda.</small></label>
+<label><input type="radio" name="e1"><span>Aumentar a memória do servidor</span><small>A busca continuaria percorrendo tudo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Gravar também uma lista de pedidos por cliente, com chave própria</span><small>Cada pergunta prevista ganha a sua chave. O preço é manter as duas gravações de acordo.</small></label>
+<label><input type="radio" name="e1"><span>Pôr o código do cliente no valor</span><small>O banco não procura dentro do valor.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um contador de estoque lê 8, subtrai 1 e grava 7. Dois pedidos chegam juntos. O que pode acontecer?</legend>
+<label><input type="radio" name="e2"><span>O segundo pedido recebe um erro</span><small>O banco não sabe que os dois comandos fazem parte de uma conta.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Os dois gravam 7, e uma unidade é vendida sem baixa</span><small>Leram o mesmo 8. A subtração precisa acontecer dentro do banco, numa operação só.</small></label>
+<label><input type="radio" name="e2"><span>O estoque fica negativo</span><small>Para isso seriam necessárias mais baixas do que unidades.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque o Redis executa um comando por vez</span><small>Cada comando roda sozinho, mas entre a leitura e a gravação cabe o comando do outro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O mesmo Redis guarda o cache do site e a fila de e-mails a enviar, com a política <code>allkeys-lru</code>. A memória enche. Qual é o risco?</legend>
+<label><input type="radio" name="e3"><span>O site fica fora do ar</span><small>As páginas são refeitas a partir do banco principal.</small></label>
+<label><input type="radio" name="e3"><span>As gravações são recusadas</span><small>Isso ocorreria com <code>noeviction</code>.</small></label>
+<label><input type="radio" name="e3"><span>Nenhum, porque a fila é pequena</span><small>A política não olha o tamanho, e sim quando a chave foi usada.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>E-mails somem sem erro</span><small>A política pode apagar qualquer chave. Fila e cache precisam de instâncias separadas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma sessão de login tem prazo de 30&nbsp;minutos. Um funcionário é desligado e o acesso dele é removido no banco principal. O que o prazo diz?</legend>
+<label><input type="radio" name="e4"><span>Ele perde o acesso na hora</span><small>A sessão é uma cópia e não sabe da mudança.</small></label>
+<label><input type="radio" name="e4"><span>O prazo é recalculado pelo banco principal</span><small>Os dois bancos não conversam sozinhos.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Ele pode continuar entrando por até 30&nbsp;minutos</span><small>O prazo é o tempo máximo de dado velho. Para desligamento, apague a chave no mesmo momento.</small></label>
+<label><input type="radio" name="e4"><span>Ele mantém o acesso para sempre</span><small>Ao vencer, a chave some.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um guarda-volumes com prazo.</strong> Escreva em Python uma classe <code>Cofre</code> com <code>gravar(chave, valor, prazo)</code> e <code>ler(chave)</code>. Receba o relógio como função, para testar sem esperar. Depois mostre que uma chave vencida some e responda: quem apaga as chaves vencidas que ninguém lê?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">class Cofre:
+    def __init__(self, agora):
+        self.agora = agora
+        self.dados = {}
+
+    def gravar(self, chave, valor,
+               prazo=None):
+        fim = None
+        if prazo is not None:
+            fim = self.agora() + prazo
+        self.dados[chave] = (valor, fim)
+
+    def ler(self, chave):
+        if chave not in self.dados:
+            return None
+        valor, fim = self.dados[chave]
+        if fim and self.agora() &gt;= fim:
+            del self.dados[chave]
+            return None
+        return valor
+
+hora = [100]
+cofre = Cofre(lambda: hora[0])
+cofre.gravar("sessao", "ana", 30)
+print(cofre.ler("sessao"))
+hora[0] = 129
+print(cofre.ler("sessao"))
+hora[0] = 130
+print(cofre.ler("sessao"))</pre>
+
+<p>A saída é <code>ana</code>, <code>ana</code> e <code>None</code>. O prazo termina exatamente no segundo 130. Nesse programa, uma chave vencida que ninguém lê fica na memória para sempre. O Redis faz as duas coisas: apaga quando alguém tenta ler e, de tempos em tempos, sorteia algumas chaves com prazo e remove as vencidas. Uma tarefa que varresse todas de uma vez pararia o banco, como o <code>KEYS</code>.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escolha as chaves.</strong> Um aplicativo de entregas precisa mostrar: (a) a situação de um pedido; (b) os pedidos de hoje de um entregador; (c) o total entregue no mês por cidade. Desenhe as chaves e diga qual das três você não faria assim.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>(a)</strong> <code>pedido:81230</code> com a situação. É o caso ideal: a pessoa tem o número na mão.</li>
+<li><strong>(b)</strong> <code>entregador:17:2025-11-13</code> com a lista de números. Ao distribuir um pedido, o programa acrescenta o número nessa lista. Se o pedido mudar de entregador, há duas listas para acertar, e uma queda no meio deixa o pedido em duas ou em nenhuma. Um prazo de alguns dias evita acumular listas antigas.</li>
+<li><strong>(c)</strong> Essa eu faria no <a href="../../motores-analiticos/">banco analítico</a>. Daria para manter um contador por cidade e mês, mas uma devolução ou uma entrega corrigida obriga a descobrir o que subtrair. A pergunta é de soma sobre histórico, e a próxima será "por bairro".</li>
+</ul>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que consultas do seu sistema sempre trazem a chave?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tela de detalhe, login e configuração costumam trazer. Listas, filtros e somas, não. A proporção entre as duas diz se um banco desses ajudaria.</p></details></li>
+<li>Se o cache da sua empresa fosse apagado agora, o que aconteceria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O ideal é ficar lento por alguns minutos. Se o banco principal cairia com a volta de todos os pedidos de uma vez, o cache virou parte essencial e precisa ser tratado assim.</p></details></li>
+<li>Onde um programa lê um número, faz uma conta e grava de volta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure contadores, saldos e estoques. Se dois processos podem fazer isso ao mesmo tempo, algum valor já se perdeu.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://martinfowler.com/bliki/NosqlDistilled.html">NoSQL Distilled</a>, de Pramod Sadalage e Martin Fowler (Addison-Wesley, 2012), capítulo 8, sobre bancos chave-valor.</li>
+<li><span class="tp">Artigo</span><a href="https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html">Amazon's Dynamo</a>, de DeCandia e colegas (SOSP, 2007), com os motivos para abrir mão do modelo relacional.</li>
+<li><span class="tp">Documentação</span><a href="https://redis.io/docs/latest/develop/reference/eviction/">Expulsão de chaves</a>, do Redis, com as políticas de memória.</li>
+<li><span class="tp">Documentação</span><a href="https://redis.io/docs/latest/operate/oss_and_stack/management/persistence/">Persistência</a>, do Redis, com a fotografia, o registro de comandos e o que cada um pode perder.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/bp-partition-key-design.html">Chaves de partição no DynamoDB</a>, da AWS, sobre espalhar o movimento entre as chaves.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no Redis 7.0, com programas em Python, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Bancos NoSQL</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

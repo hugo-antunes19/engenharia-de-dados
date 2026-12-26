@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grão</title>
+<meta name="description" content="O que cada linha de uma tabela fato representa. Como escolher, como escrever, como descobrir o grão de uma tabela herdada e o que fazer com um custo que vem em outro nível.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#frase">Uma frase antes</a></li>
+    <li><a href="#tamanhos">Seis tamanhos</a></li>
+    <li><a href="#descobrir">Descobrir o grão</a></li>
+    <li><a href="#mistura">Grãos misturados</a></li>
+    <li><a href="#rateio">Ratear ou não</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem dimensional · o que é uma linha</div>
+<h1>Grão</h1>
+<p class="lead">Alguém entrega a você uma tabela de vendas com 10&nbsp;mil linhas e pergunta quantas vendas houve. A resposta pode ser 10&nbsp;mil, 3&nbsp;mil ou 60, e as três cabem na mesma empresa. Falta uma informação que quase nunca vem junto: o que é uma linha. Essa frase curta é o grão da tabela. Ela decide quais perguntas têm resposta, quais somas estão certas e quais colunas podem entrar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="frase">Uma frase antes das colunas</h2>
+<div class="def"><strong>Grão</strong> (<em>grain</em>), ou granularidade, é o que uma única linha da tabela representa.</div>
+
+<p>O grão se escreve com palavras do negócio, antes de qualquer coluna:</p>
+<ul>
+<li>Uma linha é um item de uma nota fiscal emitida.</li>
+<li>Uma linha é um aluno em uma aula em um dia.</li>
+<li>Uma linha é o saldo de uma conta no fim de um mês.</li>
+</ul>
+<p>Uma frase ruim descreve a chave: "uma linha por <code>nota_id</code> e <code>produto_id</code>". Ela pode estar correta e não ajuda quem não conhece as colunas. Também não mostra o engano quando a chave escolhida está errada.</p>
+<p>O Kimball Group trata a declaração do grão como um contrato. Ela vem antes das dimensões e das medidas, porque cada candidata precisa caber nela. A cidade do cliente cabe em "um item de nota emitida", já que cada item tem um cliente só. O nome do entregador talvez não caiba, se uma nota puder sair em duas viagens.</p>
+<p>O teste de uma coluna nova é perguntar: <strong>para uma linha, existe um valor só?</strong> Se a resposta for "depende" ou "podem ser vários", a coluna pertence a outra tabela, ou o grão está errado.</p>
+<p>A frase também resolve discussões que parecem técnicas. "A tabela tem duplicatas" é uma acusação sem sentido enquanto ninguém disse o que seria repetir. Duas linhas com o mesmo cliente, o mesmo dia e o mesmo valor podem ser um erro de carga ou duas compras iguais. Só o grão separa os dois casos.</p>
+<h2 id="tamanhos">A mesma venda em seis tamanhos</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site. As vendas da região Serra em 2025, só com notas emitidas, podem ser guardadas em vários grãos:</p>
+<div class="tw"><table>
+<tr><th>Uma linha é</th><th>Linhas</th></tr>
+<tr><td><strong>Um item de nota</strong></td><td>10.191</td></tr>
+<tr><td><strong>Um cliente e um produto em um dia</strong></td><td>10.149</td></tr>
+<tr><td><strong>Uma nota</strong></td><td>2.862</td></tr>
+<tr><td><strong>Um cliente em um dia</strong></td><td>2.847</td></tr>
+<tr><td><strong>Uma cidade e uma categoria em um mês</strong></td><td>240</td></tr>
+<tr><td><strong>Uma cidade em um mês</strong></td><td>60</td></tr>
+</table></div>
+<p>Todas somam R$&nbsp;2.315.636,98. O total nunca muda, então ele não serve para descobrir em que grão você está. O que muda são as perguntas possíveis. A tabela de 60&nbsp;linhas responde "quanto Santa Lívia comprou em março". Ela não sabe se foi arroz ou queijo, nem quantos clientes compraram.</p>
+<p>Repare nas duas primeiras linhas. A diferença é de 42&nbsp;linhas: clientes que compraram o mesmo produto em duas notas no mesmo dia. Quem juntasse por cliente, produto e dia quase não ganharia espaço, e perderia o caminho de volta para a nota. Se um cliente ligasse reclamando de uma cobrança, a tabela não ajudaria.</p>
+<figure class="fig" aria-label="Do item se chega a qualquer resumo, e do resumo não se volta">
+<div class="fluxo"><div class="caixa verde"><b>Item</b>10.191&nbsp;linhas</div><div class="caixa" data-passo="soma"><b>Nota</b>2.862&nbsp;linhas</div><div class="caixa" data-passo="soma"><b>Cidade e mês</b>60&nbsp;linhas</div></div>
+<figcaption>Cada soma apaga uma parte da informação. As setas só andam em um sentido.</figcaption>
+</figure>
+
+<h3>Por que o mais fino</h3>
+<p>A recomendação de Kimball é começar pelo <strong>grão atômico</strong>, o menor nível em que o processo registra o dado. A razão é a direção: de itens se chega a notas, a meses e a cidades. Do mês não se volta ao item.</p>
+<p>Há um segundo motivo, menos lembrado. Um resumo já contém um palpite sobre as perguntas. Quem guarda por mês e categoria apostou que ninguém vai perguntar por dia da semana. A aposta costuma durar até a primeira reunião.</p>
+<p>O custo do detalhe caiu muito. Um ano de itens da empresa inteira ocupa cerca de 45&nbsp;MB em texto. Em casos extremos, como leituras de sensor a cada segundo, o detalhe pode sair caro, e aí se decide por quanto tempo guardá-lo. É outra decisão, tratada em <a href="../../armazenamento/quente-e-frio/">Quente e frio</a>.</p>
+<h2 id="descobrir">Descobrir o grão de uma tabela herdada</h2>
+<p>Na maior parte do tempo, a tabela já existe e ninguém escreveu a frase. Dá para investigar em três passos.</p>
+
+<div class="etapa"><h3>Suponha</h3>
+<p>Olhe as colunas e escreva uma frase. "Uma linha é uma leitura de temperatura de um caminhão em um instante."</p></div>
+
+<div class="etapa"><h3>Teste</h3>
+<p>Conte as linhas e conte as combinações diferentes das colunas da frase. Se os números forem iguais, a frase pode estar certa. Se não, está errada ou há repetição.</p></div>
+
+<div class="etapa"><h3>Procure o que sobrou</h3>
+<p>Olhe as linhas repetidas. Elas mostram o que faltou na frase ou um defeito da carga.</p></div>
+
+<p>No banco da Aurora, a tabela de leituras dos caminhões tem 611&nbsp;linhas:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*) <span class="k">AS</span> linhas,
+  count(<span class="k">DISTINCT</span> caminhao || ' '
+    || lida_em) <span class="k">AS</span> leituras
+<span class="k">FROM</span> caminhao_leituras;</pre>
+
+<p>O resultado é 611 e 602. Há nove leituras a mais. São envios repetidos do aparelho, que não teve certeza de ter sido ouvido e mandou de novo. A frase está certa, e a tabela tem um defeito a tratar. Se as nove linhas tivessem temperaturas diferentes, a conclusão seria outra: talvez o caminhão tenha dois sensores, e o grão seria "uma leitura de um sensor".</p>
+<p>O teste prova só um lado. Contagens iguais dizem que a repetição não aconteceu <strong>até agora</strong>. Por isso ele vira uma verificação automática, que roda depois de cada carga, como mostra <a href="../../qualidade/testes-de-dados/">Testes de dados</a>.</p>
+<h2 id="mistura">Quando dois grãos se misturam</h2>
+<p>O erro mais comum é aceitar uma medida de outro nível. A aula de <a href="../../modelagem/estrela/">Modelo estrela</a> mostra o caso do total da nota repetido em cada item. Existe uma versão mais difícil de ver, em que o grão muda de uma linha para outra.</p>
+<p>Imagine a tabela de uma loja que vende kits de café da manhã. Quando sai um kit, alguém registra uma linha para o kit e uma para cada produto dentro dele:</p>
+<pre class="trace">venda produto       tipo   valor
+9001  Kit da manhã  kit    60,00
+9001  Café          item   25,00
+9001  Pão de queijo item   35,00
+9002  Café          avulso 27,00</pre>
+
+<p>A soma dá R$&nbsp;147,00, e a loja recebeu R$&nbsp;87,00. A tabela só funciona para quem sabe filtrar por tipo, e cada consulta nova é uma chance de esquecer. O Kimball Group usa um exemplo parecido para defender uma regra dura: cada grão na sua tabela, sempre.</p>
+<p>O mesmo acontece com linhas de total. Uma planilha importada traz "TOTAL SERRA" no meio dos clientes, e o banco soma o total junto com as partes.</p>
+<div class="nota"><b>Coluna <code>tipo</code> pede uma pergunta.</b> Quando uma tabela fato precisa de um filtro para a soma dar certo, desconfie de dois grãos na mesma tabela. <em>(opinião deste site)</em></div>
+
+<h3>Resumos continuam úteis</h3>
+<p>Guardar o detalhe não impede criar uma tabela por mês e cidade para um painel muito consultado. Ela só precisa ser <strong>outra</strong> tabela, com o grão no nome e refeita a partir do detalhe. Assim, <code>vendas_por_mes_e_cidade</code> nunca será somada junto com <code>vendas_por_item</code>. A forma de manter essas tabelas atualizadas está em <a href="../../motores-analiticos/visoes-materializadas/">Visões materializadas</a>.</p>
+<h3>O grão que muda com o tempo</h3>
+<p>Há um caso mais traiçoeiro, em que a tabela começa certa e se estraga depois. Um sistema de assinaturas grava uma linha por cliente e mês. Em agosto, a empresa lança um segundo plano, e um cliente passa a poder ter dois. A partir daí, há duas linhas para alguns clientes no mesmo mês. Ninguém alterou a tabela analítica, e o significado dela mudou.</p>
+<p>O sintoma aparece longe: a contagem de clientes, feita com <code>count(*)</code>, sobe em agosto, e todos comemoram o lançamento. O teste do grão, rodando a cada carga, teria avisado no primeiro dia. A resposta certa costuma ser aceitar o grão novo, "um plano de um cliente em um mês", corrigir a frase e procurar todas as consultas que contavam linhas.</p>
+<p>Escreva a frase do grão também no nome da tabela ou na descrição dela. Quem abre <code>fato_vendas</code> pela primeira vez deve encontrar "uma linha por item de nota emitida" antes de ver a primeira coluna.</p>
+<h2 id="rateio">Um custo que vem em outro nível</h2>
+<p>Às vezes o negócio quer cruzar duas coisas que nasceram em níveis diferentes. A transportadora cobra o frete por nota. O comercial quer o frete por categoria de produto. Uma nota tem mercearia e bebidas, então não existe "o frete das bebidas" em lugar nenhum.</p>
+<p>A saída é o <strong>rateio</strong>: dividir o valor da nota entre os itens por algum critério. Depois de dividido, cada pedaço cabe no grão do item, e a soma volta ao total. Com as 591 notas entregues por transportadora na região Serra, cujo frete soma R$&nbsp;15.069,07:</p>
+<div class="tw"><table>
+<tr><th>Categoria</th><th>Pelo valor</th><th>Por item</th></tr>
+<tr><td><strong>Mercearia</strong></td><td>R$&nbsp;11.996,07</td><td>R$&nbsp;10.283,24</td></tr>
+<tr><td><strong>Bebidas</strong></td><td>R$&nbsp;2.201,42</td><td>R$&nbsp;3.572,22</td></tr>
+<tr><td><strong>Frios e laticínios</strong></td><td>R$&nbsp;871,58</td><td>R$&nbsp;1.213,60</td></tr>
+</table></div>
+<p>As duas colunas fecham no mesmo total, e o frete das bebidas muda 62% de uma para outra. Nenhuma está errada. O caminhão cobra por peso e distância, e os dois critérios ignoram isso. Bebida é pesada e barata, então as duas provavelmente a favorecem.</p>
+<p>Sem rateio nenhum, juntando o frete aos itens, a soma daria R$&nbsp;44.824,19. É o erro da mistura, com cara de número real.</p>
+<p>Três regras para quem decidir ratear:</p>
+<ul>
+<li><strong>O critério é do negócio.</strong> Quem paga o frete precisa concordar com ele, e o nome da coluna diz qual foi: <code>frete_rateado_por_valor</code>.</li>
+<li><strong>O valor original continua guardado</strong> no grão dele. Se o critério mudar, refaz-se a conta.</li>
+<li><strong>A soma é conferida.</strong> Arredondar cada pedaço para centavos cria sobras. Uma nota de R$&nbsp;10,00 dividida em três partes iguais dá R$&nbsp;9,99, e o centavo precisa ir para algum item.</li>
+</ul>
+<h2 id="aurora">Na Aurora: o grão do frete</h2>
+<p>A segunda estrela candidata da Aurora é a do frete, e Tânia, da logística, quer saber quanto custa entregar em cada cidade. <a href="../../../aurora/#frete">O arquivo da transportadora muda sem aviso</a>, então a primeira tarefa é confirmar o que uma linha dele representa.</p>
+<p>Os 52 arquivos de 2025 têm 591&nbsp;linhas e 591 notas diferentes. A hipótese "uma linha é uma nota entregue" passa no teste. Falta perguntar o que os dados não mostram. Suponha que o cliente não esteja, e a transportadora volte outro dia e cobre de novo. Nos arquivos de 2025 da região Serra, nenhuma nota aparece duas vezes. Num ano com mais entregas, pode aparecer.</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>Uma linha é</th><th>Consequência</th></tr>
+<tr><td><strong>A</strong></td><td>Uma nota entregue</td><td>Simples, e quebra na primeira segunda viagem</td></tr>
+<tr><td><strong>B</strong></td><td>Uma tentativa de entrega de uma nota</td><td>Aceita a segunda viagem, precisa de mais uma coluna</td></tr>
+<tr><td><strong>C</strong></td><td>Um item entregue, com frete rateado</td><td>Responde por produto, com um critério inventado</td></tr>
+</table></div>
+<p>A decisão é a B, <code>fato_entregas</code>, com o número da tentativa. Hoje todas têm o valor 1. O custo é explicar uma coluna que parece inútil e lembrar que "quantas notas foram entregues" pede uma contagem de notas distintas.</p>
+<p>O rateio por produto fica de fora. Se Dalva, a compradora, pedir, a resposta é mostrar as duas colunas da tabela acima. Uma diferença de 62% causada só pelo critério não sustenta uma decisão de compra. O arquivo traz o peso da nota inteira desde outubro, e o cadastro de produtos ainda não tem o peso de cada um. Com ele, o rateio seguiria algo próximo do que a transportadora cobra. O frete por cidade, que Tânia pediu, não precisa de rateio: cada nota vai para uma cidade só.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O grão é uma frase que diz o que uma linha representa, com palavras do negócio. Escreva-a antes das colunas.</li>
+<li>Uma coluna cabe na tabela se tiver um valor só para cada linha.</li>
+<li>Prefira o menor nível que a origem registra. Do detalhe se chega ao resumo, e o contrário é impossível.</li>
+<li>Para descobrir o grão de uma tabela, compare o total de linhas com as combinações distintas da sua hipótese.</li>
+<li>Dois grãos na mesma tabela produzem somas erradas. Um valor de outro nível só entra rateado, com o critério no nome.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma academia guarda "uma linha por aluno e mês, com o total de visitas". Qual pergunta ela não consegue responder?</legend>
+<label><input type="radio" name="e1"><span>Quantas visitas houve em março</span><small>Basta somar os totais do mês.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Em que dia da semana a academia fica mais cheia</span><small>O dia se perdeu no resumo. Só uma linha por visita responderia.</small></label>
+<label><input type="radio" name="e1"><span>Quantos alunos vieram em março</span><small>Cada aluno com visita tem uma linha no mês.</small></label>
+<label><input type="radio" name="e1"><span>Qual aluno veio mais vezes no ano</span><small>Somar os meses de cada aluno resolve.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela tem 5.000&nbsp;linhas. A contagem distinta de cliente e data dá 4.990. O que concluir?</legend>
+<label><input type="radio" name="e2"><span>O grão é cliente e data, e há 10&nbsp;linhas a apagar</span><small>Pode ser. Mas apagar antes de olhar destrói a evidência.</small></label>
+<label><input type="radio" name="e2"><span>O grão com certeza é outro</span><small>Também pode ser erro de carga. O número sozinho não decide.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>É preciso olhar as linhas que se repetem para saber se são erro ou se falta algo na frase</span><small>Se tiverem horários diferentes, o grão inclui a hora. Se forem idênticas, a carga repetiu.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque a diferença é pequena</span><small>Dez linhas a mais podem ser as dez maiores vendas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O salário é mensal, por funcionário. A tabela tem uma linha por funcionário e dia trabalhado. O que fazer com o salário?</legend>
+<label><input type="radio" name="e3"><span>Repeti-lo em cada dia e lembrar de não somar</span><small>Alguém vai somar. A tabela não avisa.</small></label>
+<label><input type="radio" name="e3"><span>Guardá-lo só no primeiro dia do mês</span><small>Quem filtrar por outro dia vai concluir que o funcionário trabalhou de graça.</small></label>
+<label><input type="radio" name="e3"><span>Trocar o grão para funcionário e mês</span><small>Perderia o registro dos dias, que era o motivo da tabela.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Deixá-lo numa tabela própria, por funcionário e mês, ou ratear com um critério combinado</span><small>Cada medida fica no nível em que nasceu, ou é dividida às claras.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que o total geral não ajuda a descobrir o grão?</legend>
+<label><input type="radio" name="e4"><span>Porque ele costuma estar arredondado</span><small>O arredondamento não é a razão.</small></label>
+<label><input type="radio" name="e4"><span>Porque totais só existem em painéis</span><small>Qualquer tabela com uma medida pode ser somada.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque ele é o mesmo em todos os níveis corretos</span><small>Item, nota e mês somam o mesmo valor. O que muda é a quantidade de linhas e as perguntas possíveis.</small></label>
+<label><input type="radio" name="e4"><span>Porque depende da moeda</span><small>A moeda não tem relação com o nível da linha.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Suba os degraus.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, a partir das notas emitidas, conte quantas linhas teria uma tabela por nota, por cliente (CNPJ) e dia, e por mês e cidade. Confira que o total de vendas é igual nas três.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">VIEW</span> v <span class="k">AS</span>
+<span class="k">SELECT</span> n.nota_id, n.valor,
+  n.emitida_em <span class="k">AS</span> dia,
+  substr(n.emitida_em, 1, 7) <span class="k">AS</span> mes,
+  c.cnpj, c.cidade
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">JOIN</span> erp_pedidos p <span class="k">USING</span> (pedido_id)
+<span class="k">JOIN</span> erp_clientes c <span class="k">USING</span> (cliente_id)
+<span class="k">WHERE</span> n.situacao = 'emitida';
+
+<span class="k">SELECT</span> 'nota' <span class="k">AS</span> grao, count(*),
+  round(sum(valor), 2)
+<span class="k">FROM</span> v
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> 'cliente e dia', count(*),
+  round(sum(t), 2)
+<span class="k">FROM</span> (<span class="k">SELECT</span> sum(valor) <span class="k">AS</span> t <span class="k">FROM</span> v
+      <span class="k">GROUP</span> <span class="k">BY</span> cnpj, dia)
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> 'mês e cidade', count(*),
+  round(sum(t), 2)
+<span class="k">FROM</span> (<span class="k">SELECT</span> sum(valor) <span class="k">AS</span> t <span class="k">FROM</span> v
+      <span class="k">GROUP</span> <span class="k">BY</span> mes, cidade);</pre>
+
+<p>São 2.862, 2.847 e 60&nbsp;linhas, sempre com R$&nbsp;2.315.636,98.</p>
+<p>Entre as duas primeiras há 15&nbsp;linhas de diferença: dias em que um cliente recebeu mais de uma nota. Se você tivesse suposto "um cliente recebe uma nota por dia", o teste teria mostrado o engano. As 60&nbsp;linhas são 12 meses vezes 5 cidades, ou seja, todas as cidades venderam em todos os meses.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva os grãos.</strong> Um aplicativo de corridas quer analisar três coisas: as corridas feitas, as paradas dentro de cada corrida e o saldo do motorista no fim do dia. Escreva o grão de cada tabela e diga onde ficam: valor da corrida, avaliação do passageiro, tempo de espera em cada parada e gorjeta.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Corridas:</strong> uma linha é uma corrida encerrada. <strong>Paradas:</strong> uma linha é uma parada de uma corrida, contando o destino final. <strong>Saldos:</strong> uma linha é um motorista no fim de um dia.</p>
+<div class="tw"><table>
+<tr><th>Medida</th><th>Tabela</th></tr>
+<tr><td><strong>Valor da corrida</strong></td><td>Corridas</td></tr>
+<tr><td><strong>Avaliação</strong></td><td>Corridas</td></tr>
+<tr><td><strong>Tempo de espera</strong></td><td>Paradas</td></tr>
+<tr><td><strong>Gorjeta</strong></td><td>Corridas</td></tr>
+</table></div>
+<p>O valor da corrida é a armadilha: numa corrida com três paradas, ele se repetiria três vezes na segunda tabela.</p>
+<p>Vale perguntar se cada corrida tem <strong>um</strong> passageiro. Se o aplicativo permitir dividir o valor, avaliação e gorjeta passam a ser por passageiro, e nasce uma quarta tabela. E "encerrada" é uma escolha: quem quiser estudar cancelamentos precisa de um grão que inclua as corridas que não terminaram.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha a tabela que você mais usa. Consegue escrever o grão em uma frase, sem olhar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Achei que era "um chamado". Testei, e há 1.200&nbsp;linhas a mais que chamados. Cada reabertura cria outra linha, e nossos relatórios de volume estão inflados desde sempre.</p></details></li>
+<li>Que valor do seu trabalho é rateado? Você sabe o critério?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O custo do escritório entra em cada projeto por número de pessoas. Projetos com muita gente e pouco tempo parecem caros. Ninguém discutiu a regra desde 2020.</p></details></li>
+<li>Que detalhe foi jogado fora e hoje faz falta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O horário dos acessos. Guardamos a contagem por dia para economizar, e agora querem saber a melhor hora para fazer manutenção.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/grain/"><em>Grain</em></a>. A definição, o grão atômico e a regra de não misturar.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2007/07/keep-to-the-grain-in-dimensional-modeling/"><em>Keep to the Grain in Dimensional Modeling</em></a> (2007). O que acontece quando o grão se perde.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). Os primeiros capítulos trazem o grão no caso de varejo.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 8, com o grão entre os conceitos básicos de modelagem.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco e dos arquivos de frete da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem dimensional</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

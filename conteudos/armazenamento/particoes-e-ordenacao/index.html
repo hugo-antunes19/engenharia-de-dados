@@ -68,8 +68,8 @@
 <tr><td><code>mes = '2025-03'</code></td><td>1 de 12</td><td>9&nbsp;KB</td></tr>
 <tr><td><code>emitida_<wbr>em BETWEEN '2025-03-01' AND '2025-03-31'</code></td><td>12 de 12</td><td>53&nbsp;KB</td></tr>
 </table></div>
-<p>O segundo filtro não cita a coluna da partição, e o motor não sabe que <code>mes</code> veio de <code>emitida_em</code>. Ele precisa abrir os doze arquivos para descobrir. Essa é a armadilha mais comum em tabelas particionadas: a consulta está certa, o resultado está certo, e ela lê tudo. Alguns <a href="../../formatos-de-tabela/evolucao-da-tabela/">formatos de tabela</a> guardam a relação entre as duas colunas e resolvem isso. A aula <a href="../../desempenho-e-custo/#ler-menos-dados">Ler menos dados</a> mostra como conferir no plano da consulta.</p>
-<div class="nota"><b>A mesma palavra, outros usos.</b> Num <a href="../../sistemas-distribuidos/particionamento/">banco distribuído</a>, partição é a fatia que cada máquina guarda. No <a href="../../mensageria/#topicos-e-particoes">Kafka</a>, é uma fila dentro do tópico. Aqui é um jeito de organizar arquivos.</div>
+<p>O segundo filtro não cita a coluna da partição, e o motor não sabe que <code>mes</code> veio de <code>emitida_em</code>. Ele precisa abrir os doze arquivos para descobrir. Essa é a armadilha mais comum em tabelas particionadas: a consulta está certa, o resultado está certo, e ela lê tudo. Alguns <a href="../../formatos-de-tabela/evolucao-da-tabela/">formatos de tabela</a> guardam a relação entre as duas colunas e resolvem isso. A aula <a href="../../desempenho-e-custo/ler-menos-dados/">Ler menos dados</a> mostra como conferir no plano da consulta.</p>
+<div class="nota"><b>A mesma palavra, outros usos.</b> Num <a href="../../sistemas-distribuidos/particionamento/">banco distribuído</a>, partição é a fatia que cada máquina guarda. No <a href="../../mensageria/topicos-e-particoes/">Kafka</a>, é uma fila dentro do tópico. Aqui é um jeito de organizar arquivos.</div>
 
 <h2 id="dividir-demais">O preço de dividir demais</h2>
 <p>Se dividir por mês ajuda, por dia ajudaria mais? Gravamos os 2.822 pedidos da região Serra de quatro jeitos:</p>
@@ -83,7 +83,7 @@
 <pre class="trace">365 dias × 27 estados × 3 canais
 = 29.565 pastas por ano</pre>
 
-<p>E cada pasta pode ter vários arquivos. Num cluster, cada tarefa grava o seu em cada pasta em que tem dados. Duzentas tarefas e doze meses podem virar 2.400 arquivos. O tratamento desse problema está em <a href="../../desempenho-e-custo/#arquivos-pequenos">Arquivos pequenos</a>.</p>
+<p>E cada pasta pode ter vários arquivos. Num cluster, cada tarefa grava o seu em cada pasta em que tem dados. Duzentas tarefas e doze meses podem virar 2.400 arquivos. O tratamento desse problema está em <a href="../../desempenho-e-custo/arquivos-pequenos/">Arquivos pequenos</a>.</p>
 <p>O número de valores diferentes de uma coluna se chama <strong>cardinalidade</strong>. Partição pede cardinalidade baixa, como mês ou país. Cliente, pedido e hora com minuto quase nunca servem.</p>
 <h2 id="ordenar">A ordem dentro dos arquivos</h2>
 <p>Sem pasta nenhuma, as linhas ainda podem estar em ordem. Aí o menor e o maior valor de cada grupo passam a dizer alguma coisa. Cortamos as 2.900 notas em dez grupos de 290:</p>
@@ -158,7 +158,7 @@
 <ol>
 <li><strong>Que filtro aparece em quase toda consulta?</strong> Se for a data, ela decide a divisão ou a ordem. Se cada consulta filtra por uma coisa, partição não ajuda.</li>
 <li><strong>De que tamanho fica cada pedaço?</strong> Divida o volume de um ano, já comprimido, pelo número de pastas. Se der menos de algumas dezenas de megabytes, suba um degrau: de dia para mês, de mês para nenhuma.</li>
-<li><strong>Você precisa refazer ou apagar por período?</strong> Esta é a melhor razão para particionar, e vale até em tabela pequena. Reprocessar o dia 12 vira trocar uma pasta, sem risco para os outros dias. Apagar o que passou de cinco anos vira remover pastas, sem reescrever nada. As aulas de <a href="../../orquestracao/#reprocessamento">reprocessamento</a> e de <a href="../../privacidade/#retencao-e-descarte">retenção</a> contam com isso.</li>
+<li><strong>Você precisa refazer ou apagar por período?</strong> Esta é a melhor razão para particionar, e vale até em tabela pequena. Reprocessar o dia 12 vira trocar uma pasta, sem risco para os outros dias. Apagar o que passou de cinco anos vira remover pastas, sem reescrever nada. As aulas de <a href="../../orquestracao/reprocessamento/">reprocessamento</a> e de <a href="../../privacidade/retencao-e-descarte/">retenção</a> contam com isso.</li>
 </ol>
 <div class="nota"><b>Os livros e os fabricantes discordam?</b> Um pouco. O livro <em>Fundamentals of Data Engineering</em> apresenta partição e agrupamento como dois níveis que se somam. Os fabricantes, hoje, empurram para o agrupamento automático, que também é um serviço cobrado. Nossa leitura: em arquivos que você administra, partição por período ainda é a ferramenta mais simples de entender e de consertar. <em>(opinião deste site)</em></div>
 

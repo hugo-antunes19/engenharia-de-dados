@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tamanho das máquinas</title>
+<meta name="description" content="Escolher quantidade e tipo sem pagar por máquina parada. O que cada recurso limita, por que dobrar a máquina nem sempre dobra a velocidade, como medir a sua carga e quando desligar rende mais do que trocar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#recursos">O que cada parte limita</a></li>
+    <li><a href="#dobrar">Dobrar a máquina</a></li>
+    <li><a href="#maior-ou-mais">Maior ou mais</a></li>
+    <li><a href="#medir">Medir a sua carga</a></li>
+    <li><a href="#desligar">Desligar antes de diminuir</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Desempenho e custo · do tamanho do trabalho</div>
+<h1>Tamanho das máquinas</h1>
+<p class="lead">Uma carga roda uma hora por noite numa máquina que fica ligada o mês inteiro. Alguém propõe trocá-la por outra com metade do tamanho e cortar metade da conta. Desligá-la nas outras 23&nbsp;horas cortaria 96%.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="recursos">O que cada parte limita</h2>
+<p>Uma máquina é um pacote com quatro recursos. Uma carga raramente usa os quatro por igual, e o que acaba primeiro decide a velocidade:</p>
+
+<div class="etapa"><h3>Processador</h3>
+<p>Contas, compressão, conversão de texto. Quando ele é o limite, fica perto de 100% o tempo todo. Mais núcleos ajudam se o trabalho puder ser dividido.</p></div>
+
+<div class="etapa"><h3>Memória</h3>
+<p>Ordenar, juntar tabelas, contar distintos. Quando falta, o motor <a href="../../processamento-distribuido/memoria-e-cache/">derrama no disco</a> ou a carga morre.</p></div>
+
+<div class="etapa"><h3>Disco</h3>
+<p>Ler e gravar volumes grandes, ou derramar. O processador fica ocioso, esperando.</p></div>
+
+<div class="etapa"><h3>Rede</h3>
+<p>Buscar arquivos em outro serviço, copiar uma tabela de outro banco. O limite pode estar <strong>do outro lado</strong>: a origem entrega devagar, e nenhuma máquina sua muda isso.</p></div>
+
+<p>Os provedores vendem famílias com proporções diferentes entre os dois primeiros. Com 8 processadores virtuais, em São Paulo:</p>
+<div class="tw"><table>
+<tr><th>Família</th><th>Memória</th><th>Por hora</th></tr>
+<tr><td><strong>Processamento (c6i)</strong></td><td>16&nbsp;GB</td><td>US$ 0,524</td></tr>
+<tr><td><strong>Geral (m6i)</strong></td><td>32&nbsp;GB</td><td>US$ 0,612</td></tr>
+<tr><td><strong>Memória (r6i)</strong></td><td>64&nbsp;GB</td><td>US$ 0,804</td></tr>
+</table></div>
+<p>Quem precisa de 60 gigabytes de memória e escolhe a família geral leva 16 processadores, a US$ 1,224. Na família de memória, os 64 gigabytes custam US$ 0,804. A primeira pergunta, então, é <strong>qual</strong> recurso falta. Só a segunda é quanto.</p>
+<h3>Achar o recurso que falta</h3>
+<p>Brendan Gregg propõe um roteiro que chama de método USE. Para cada recurso, três perguntas: quanto está ocupado (<em>utilization</em>), se há trabalho esperando por ele (<em>saturation</em>) e se há erros (<em>errors</em>). O valor do método está em ser uma lista completa. Ela obriga a olhar o que ninguém suspeitava, como a rede, em vez de parar no gráfico de processador.</p>
+<p>Um processador em 100% com carga terminando no prazo está <strong>bem usado</strong>. O sinal de falta é a segunda pergunta: há fila.</p>
+<h2 id="dobrar">Dobrar a máquina dobra a velocidade?</h2>
+<p>Depende do trabalho. Rodamos quatro consultas sobre os mesmos 30&nbsp;milhões de linhas com 1, 2 e 4 núcleos:</p>
+<div class="tw"><table>
+<tr><th>Trabalho</th><th>Segundos com 1, 2 e 4</th></tr>
+<tr><td><strong>Conta em cada linha</strong></td><td>0,88 · 0,45 · 0,22</td></tr>
+<tr><td><strong>Agrupar por cliente</strong></td><td>5,27 · 3,37 · 1,19</td></tr>
+<tr><td><strong>Acumulado por ordem</strong></td><td>7,10 · 3,76 · 1,99</td></tr>
+<tr><td><strong>Ordenar tudo</strong></td><td>3,43 · 2,37 · 2,19</td></tr>
+</table></div>
+<p>A primeira se divide perfeitamente: quatro núcleos, um quarto do tempo. A última quase não ganhou com o terceiro e o quarto núcleos, porque parte do serviço tem de ser feita em sequência. A aula <a href="../../sistemas-distribuidos/por-que-distribuir/#perdas">Por que distribuir</a> explica essa parte que não se divide.</p>
+<p>Agora traduza para dinheiro. Se o preço por hora é proporcional aos núcleos, o custo de cada execução é o tempo multiplicado pela quantidade:</p>
+<figure class="fig" aria-label="Com quatro núcleos, o custo de cada execução em relação ao de um">
+<dl class="barras"><dt>Agrupar por cliente</dt><dd style="--p:0.353">0,90 vez</dd><dt>Conta em cada linha</dt><dd style="--p:0.392">1,00 vez</dd><dt>Acumulado por ordem</dt><dd style="--p:0.439">1,12 vez</dd><dt>Ordenar tudo</dt><dd style="--p:1.000">2,55 vezes</dd></dl>
+<figcaption>1,00 quer dizer mesmo custo e resposta quatro vezes mais rápida.</figcaption>
+</figure>
+
+<p>As três primeiras respondem em um quarto do tempo pelo mesmo dinheiro, ou quase. A menor fica até mais barata, provavelmente porque os dados de cada núcleo couberam em memórias mais rápidas. Para a ordenação, quatro núcleos custam duas vezes e meia para ganhar 36% do tempo.</p>
+<p>Vem daí a regra que contraria a intuição: <strong>em serviços cobrados por tempo, a máquina maior pode ser de graça</strong>, enquanto o trabalho se dividir. O ponto em que deixa de ser é o tamanho certo. A aula <a href="../../motores-analiticos/computacao-separada/#conta">Computação separada</a> mostra a mesma curva nos tamanhos de um warehouse.</p>
+<h3>E a memória</h3>
+<p>Repetimos a ordenação com quatro núcleos e cada vez menos memória:</p>
+<figure class="fig" aria-label="Menos memória deixa mais lento, sem parar">
+<dl class="barras"><dt>8&nbsp;GB</dt><dd style="--p:0.564">2,2 s</dd><dt>1&nbsp;GB</dt><dd style="--p:0.667">2,6 s</dd><dt>500&nbsp;MB</dt><dd style="--p:0.846">3,3 s</dd><dt>300&nbsp;MB</dt><dd style="--p:1.000">3,9 s</dd></dl>
+<figcaption>A mesma ordenação de 30&nbsp;milhões de linhas. Quando a memória acaba, o motor completa com o disco.</figcaption>
+</figure>
+
+<p>Com 27 vezes menos memória, o tempo não chegou a dobrar. Motores modernos derramam bem, e um disco local rápido ajuda. A lição é olhar o <strong>ritmo</strong> da piora. Pagar por 8 gigabytes para ganhar 1,7&nbsp;segundo numa carga noturna não faz sentido. Numa consulta que alguém espera olhando a tela, pode fazer.</p>
+<p>Nem todo programa se comporta assim. Um script em Pandas que não cabe na memória não derrama: ele morre. Para esse, memória é tudo ou nada.</p>
+<h2 id="maior-ou-mais">Maior ou mais</h2>
+<p>Há duas direções para crescer, e elas resolvem problemas diferentes:</p>
+
+<div class="duo">
+<div><b>Uma máquina maior</b>Acelera <strong>uma</strong> tarefa pesada. Não exige mudar o programa. Tem um teto, e um defeito derruba tudo.</div>
+<div><b>Mais máquinas</b>Atendem <strong>mais</strong> tarefas ao mesmo tempo. Uma tarefa só acelera se for dividida entre elas, com a troca de dados que isso exige.</div>
+</div>
+
+<p>Confundir as duas é um erro caro e comum. Se o painel está lento porque vinte pessoas o abriram juntas, cada consulta é pequena, e a máquina maior atende um pouco melhor a um custo bem mais alto. A documentação do Snowflake é explícita: aumentar o tamanho serve para consultas grandes e complexas, e para excesso de gente simultânea a recomendação é acrescentar conjuntos. A aula <a href="../filas-e-prioridades/">Filas e prioridades</a> continua daí.</p>
+<p>Há ainda uma terceira direção, a que se esquece: <strong>a máquina que já existe, com o programa consertado</strong>. Uma consulta que lê doze meses para usar um fica doze vezes mais leve de graça. Trocar a máquina antes disso é comprar conforto para o defeito.</p>
+<h3>O caso em que ninguém escolhe tamanho</h3>
+<p>Alguns serviços escondem a máquina. No BigQuery sob demanda, você paga pelo volume lido e não vê processadores. Em funções, escolhe a memória, e o processador vem na proporção. A decisão de tamanho não some: muda de nome. No primeiro, ela vira quanto cada consulta lê. No segundo, vira um ensaio com 512, 1.024 e 2.048 megabytes, idêntico ao desta aula, porque a função com mais memória também termina antes.</p>
+<p>O que esses serviços eliminam de verdade é a máquina parada. Para quem tem trabalho em rajadas, com muitas horas vazias entre elas, isso costuma pesar mais na conta do que o preço por hora. Para quem usa o dia inteiro, a máquina comum volta a ganhar.</p>
+<h2 id="medir">Medir a sua carga</h2>
+<p>Ninguém acerta o tamanho no papel. O teste leva uma tarde:</p>
+<figure class="fig quadros" aria-label="Um ensaio de tamanho, do começo ao fim">
+<div class="palco">
+<div><p class="raia">1. Escolher o dia pesado</p>
+<p>Use o fechamento de dezembro, e não uma terça de fevereiro. O tamanho que serve no dia calmo falha no dia que importa.</p></div>
+<div><p class="raia">2. Rodar em três tamanhos</p>
+<pre class="trace">tamanho  tempo   preço/h  execução
+2 proc.  84 min  0,153    0,214
+4 proc.  45 min  0,306    0,230
+8 proc.  38 min  0,612    0,388</pre>
+
+<p>A mesma carga, inteira, com os dados de verdade. Anote também o pico de memória e se houve derrame.</p></div>
+<div><p class="raia">3. Comparar com o prazo</p>
+<p>O prazo é 60&nbsp;minutos. O primeiro tamanho não serve. O segundo cabe com 15&nbsp;minutos de folga e custa quase igual ao primeiro. O terceiro cobra 69% a mais para ganhar 7&nbsp;minutos que ninguém pediu.</p></div>
+<div><p class="raia">4. Escolher e marcar a data</p>
+<p>Quatro processadores. Escreva o motivo, a folga e a data para medir de novo, porque a carga cresce.</p></div>
+</div>
+<figcaption>Os tempos deste ensaio são inventados. Os preços são os da família geral em São Paulo, em dólares.</figcaption>
+</figure>
+
+<h3>Quanta folga deixar</h3>
+<p>Sem folga nenhuma, qualquer aumento estoura o prazo. Com folga demais, paga-se por um dia que não chega. Uma escolha comum para carga em lote é mirar 70% do prazo no dia mais pesado. <em>(opinião deste site)</em></p>
+<p>Para serviços que respondem a pessoas, o raciocínio é outro, porque a espera cresce de repente quando a ocupação passa de uns 80%. O motivo está em <a href="../filas-e-prioridades/#curva">Filas e prioridades</a>.</p>
+<p>Olhar a <strong>média</strong> engana nos dois casos. Um servidor com 12% de uso médio pode bater 100% durante o fechamento. O Compute Optimizer, a ferramenta de recomendação da AWS, olha por padrão um valor que cobre 99,5% das medições e ignora só os picos mais raros. Ele também só enxerga a memória se um programa extra for instalado na máquina. Sem isso, a recomendação de "diminuir" foi feita às cegas para metade do problema.</p>
+<h2 id="desligar">Desligar antes de diminuir</h2>
+<p>Diminuir uma máquina de tamanho corta a conta pela metade. Desligá-la corta pelo tempo em que ela não era usada, que costuma ser muito mais:</p>
+<figure class="fig" aria-label="A mesma carga de uma hora por noite, com quatro processadores">
+<dl class="barras"><dt>Sempre ligada</dt><dd style="--p:1.000">223 US$/mês</dd><dt>Metade do tamanho, sempre ligada</dt><dd style="--p:0.502">112 US$/mês</dd><dt>Só no horário comercial</dt><dd style="--p:0.300">67 US$/mês</dd><dt>Uma hora por noite</dt><dd style="--p:0.040">9 US$/mês</dd></dl>
+<figcaption>m6i.xlarge a US$ 0,306 por hora. O mês tem 730&nbsp;horas, e o horário comercial, 220.</figcaption>
+</figure>
+
+<p>Por isso a pergunta "quantas horas por dia isso trabalha?" vem antes de "qual o tamanho?". Se for poucas, as opções são ligar por agenda, usar um serviço que liga sozinho ou adotar <a href="../../infraestrutura/serverless/">funções</a>, que só existem enquanto rodam.</p>
+<p>O que costuma ficar ligado sem motivo segue um padrão: ambientes de teste à noite e no fim de semana, o servidor de um projeto encerrado, o disco de uma máquina que já foi apagada e a réplica criada para uma migração de 2023. Uma lista mensal, com uma coluna "dono", encontra quase todos.</p>
+<div class="nota"><b>Banco de dados de produção costuma ser exceção.</b> Ele guarda estado, demora a aquecer e precisa responder às 3h se alguém chamar. Para ele, o caminho é acertar o tamanho e, depois de estável, negociar o <a href="../custo-na-nuvem/#preco">preço por compromisso</a>.</div>
+
+<h3>O caminho de volta</h3>
+<p>Diminuir assusta mais do que aumentar, porque o erro aparece para os usuários. Alguns cuidados tiram o peso da decisão. Mude um degrau por vez. Faça isso numa segunda-feira de semana calma, e não na véspera do fechamento. Deixe escrito o comando que volta ao tamanho anterior. E combine o que será olhado durante a semana: tempo da carga, espera das consultas e pico de memória. Se os três ficarem dentro do limite até a sexta, a mudança fica.</p>
+<p>Mudar o tamanho de uma máquina comum costuma exigir desligá-la por alguns minutos. Para um banco, isso é uma <a href="../../dataops/publicacao-segura/">parada combinada</a>. Num warehouse gerenciado, as consultas em andamento terminam no tamanho antigo, e as novas já usam o outro.</p>
+<h3>Crescer sozinho</h3>
+<p>Muitos serviços ajustam a quantidade conforme o movimento (<em>autoscaling</em>). Funciona bem para tarefas curtas e sem estado. Três limites que o folheto não conta: a máquina nova leva de segundos a minutos para chegar, então um pico curto passa antes; o limite pode estar em outro lugar, como um banco que não cresce junto; e sem um <strong>máximo</strong> definido, um laço infinito no código também faz a frota crescer. Defina o máximo no primeiro dia.</p>
+<h2 id="aurora">Na Aurora: o menor, e um teste em dezembro</h2>
+<p>O plano da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia de alimentos que acompanha estas aulas, prevê um warehouse gerenciado para a análise. O contrato pergunta o tamanho. Do outro lado da mesa está Otávio, diretor financeiro, que <a href="../../../aurora/#custo">nunca viu somado</a> o que a empresa já gasta e desconfia de qualquer proposta.</p>
+<p>O registro das cargas dá a primeira medida. Em 2025, o procedimento noturno trabalhou 165&nbsp;horas somadas. O ano tem 8.760. Uma máquina só para isso ficaria parada em 98% do tempo, o que já descarta a ideia de alugar um servidor dedicado.</p>
+<p>A segunda medida é o volume: 1,7&nbsp;milhão de itens por ano. O nosso teste somou 30&nbsp;milhões de linhas em menos de um segundo, com um núcleo.</p>
+<p><strong>A decisão</strong> tem três partes:</p>
+<ol>
+<li><strong>Começar pelo menor tamanho</strong> que o serviço oferece, com desligamento após 5&nbsp;minutos parado.</li>
+<li><strong>Medir em dezembro</strong>, o mês mais pesado, com a mesma carga no menor tamanho e no seguinte. São duas noites e uma tabela de quatro linhas.</li>
+<li><strong>Combinar a regra antes do teste.</strong> Sobe um degrau se a carga passar de 45&nbsp;minutos ou se o painel passar de 5&nbsp;segundos na maioria das manhãs. Depois de subir, volta se passar um trimestre abaixo de um terço desses limites.</li>
+</ol>
+<p><strong>O que custa:</strong> o risco é um fechamento lento no primeiro mês. Trocar de tamanho num warehouse gerenciado leva segundos e não move dado, então o risco tem conserto rápido. Num servidor comprado, seria o contrário, e aí faria sentido sobrar.</p>
+<p><strong>O que Otávio leva da conversa:</strong> não é o preço do servidor ideal. É uma regra com número, dizendo em que situação a conta sobe, quanto, e quem autoriza. Isso ele consegue pôr no orçamento.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Descubra qual recurso falta antes de decidir o tamanho. Processador, memória, disco e rede pedem consertos diferentes.</li>
+<li>Se o trabalho se divide bem, a máquina maior responde antes pelo mesmo custo por execução. Meça onde isso acaba.</li>
+<li>Máquina maior acelera uma tarefa. Mais máquinas atendem mais gente.</li>
+<li>Teste com o dia pesado, em dois ou três tamanhos, e compare com o prazo.</li>
+<li>Horas paradas pesam mais do que tamanho errado. Desligue antes de diminuir.</li>
+<li>Crescimento automático precisa de um máximo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga leva 40&nbsp;minutos com 4 núcleos e 20 com 8. O preço por hora dobra junto. Quanto muda o custo de cada execução?</legend>
+<label><input type="radio" name="e1"><span>Dobra</span><small>O preço por hora dobrou, e o tempo caiu pela metade.</small></label>
+<label><input type="radio" name="e1"><span>Cai pela metade</span><small>Cairia se o preço por hora fosse o mesmo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Não muda</span><small>Metade do tempo pelo dobro do preço. A resposta chega antes, de graça.</small></label>
+<label><input type="radio" name="e1"><span>Depende do dia do mês</span><small>O preço da máquina comum não varia assim.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O processador fica em 15% durante toda a carga, a memória sobra, e a carga é lenta. Ela copia uma tabela de outro banco. O que investigar?</legend>
+<label><input type="radio" name="e2"><span>Uma máquina com mais núcleos</span><small>Os que existem já estão parados.</small></label>
+<label><input type="radio" name="e2"><span>Uma família com mais memória</span><small>Ela sobra.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A velocidade com que a origem entrega e a rede entre os dois</span><small>O programa está esperando. O limite pode estar do outro lado.</small></label>
+<label><input type="radio" name="e2"><span>Um disco maior</span><small>Espaço não é velocidade, e nada indica que o disco esteja ocupado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Vinte pessoas abrem o painel juntas, e cada consulta, sozinha, leva 1&nbsp;segundo. Juntas, a última espera 15. O que atende melhor?</legend>
+<label><input type="radio" name="e3"><span>Uma máquina quatro vezes maior</span><small>A consulta de 1&nbsp;segundo quase não acelera, e a fila diminui pouco pelo preço.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Mais um conjunto de máquinas do mesmo tamanho, ou reaproveitar o resultado</span><small>O problema é a quantidade de gente ao mesmo tempo.</small></label>
+<label><input type="radio" name="e3"><span>Mais memória na mesma máquina</span><small>Cada consulta já cabe.</small></label>
+<label><input type="radio" name="e3"><span>Particionar a tabela por pessoa</span><small>As vinte fazem a mesma pergunta.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Escolha pela tabela.</strong> Uma carga precisa terminar em 90&nbsp;minutos. As medições foram: 2 processadores, 170 min; 4, 88 min; 8, 47 min; 16, 34 min. O preço é de US$ 0,0765 por processador por hora. Calcule o custo por execução, escolha um tamanho e explique.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Processadores</th><th>Custo por execução</th></tr>
+<tr><td><strong>2 (170 min)</strong></td><td>US$ 0,433</td></tr>
+<tr><td><strong>4 (88 min)</strong></td><td>US$ 0,449</td></tr>
+<tr><td><strong>8 (47 min)</strong></td><td>US$ 0,479</td></tr>
+<tr><td><strong>16 (34 min)</strong></td><td>US$ 0,694</td></tr>
+</table></div>
+<p>O de 2 não cumpre o prazo. O de 4 cumpre com 2&nbsp;minutos de folga, que qualquer noite ruim consome. O de 8 custa 3 centavos a mais por noite, cerca de 90 centavos por mês, e deixa 43&nbsp;minutos. É a escolha.</p>
+<p>O de 16 cobra 45% a mais do que o de 8 para ganhar 13&nbsp;minutos sem uso. Ele voltaria à mesa se o prazo caísse para 40&nbsp;minutos.</p>
+<p>Repare no tamanho da decisão: a diferença entre o melhor e o pior é de 26 centavos por noite. Se a máquina ficar ligada o dia inteiro, a diferença entre 4 e 8 processadores passa a ser de US$ 223 por mês. Garanta primeiro que ela desliga.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Encontre o ponto de parada.</strong> Escreva <code>escolhe(medidas, prazo, folga)</code>, que recebe uma lista de <code>(processadores, minutos)</code>, descarta o que passa do prazo com a folga e devolve o tamanho com menor custo por execução. Teste com os dados do exercício anterior.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def escolhe(medidas, prazo, folga):
+    limite = prazo * (1 - folga)
+    cabem = [(p * m, p, m)
+             for p, m in medidas
+             if m &lt;= limite]
+    if not cabem:
+        return None
+    custo, proc, minutos = min(cabem)
+    return proc, minutos
+
+m = [(2, 170), (4, 88), (8, 47),
+     (16, 34)]
+print(escolhe(m, 90, 0))
+print(escolhe(m, 90, 0.3))
+print(escolhe(m, 40, 0.1))
+print(escolhe(m, 30, 0))</pre>
+
+<p>As saídas são <code>(4, 88)</code>, <code>(8, 47)</code>, <code>(16, 34)</code> e <code>None</code>.</p>
+<p>Sem folga, a função escolhe o tamanho que estoura na primeira noite ruim. Com 30%, escolhe o que a pessoa escolheria. O último caso é o mais importante: nenhum tamanho medido serve. A resposta para ele não é uma máquina maior, e sim mudar o trabalho, copiando só o que mudou ou dividindo a carga em duas.</p>
+<p>O custo <code>p * m</code> supõe preço proporcional e cobrança só pelo tempo de uso. Para uma máquina sempre ligada, ele seria apenas <code>p</code>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas horas por dia a sua maior máquina trabalha de verdade?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Divida as horas de carga pelas 24. Abaixo de um terço, comece por desligar.</p></details></li>
+<li>Quem escolheu os tamanhos atuais, e com qual medida?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Veio assim do projeto" é a resposta mais comum. Um ensaio de uma tarde a substitui.</p></details></li>
+<li>Se o volume dobrar no ano que vem, qual recurso acaba primeiro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva o palpite e confira no gráfico daqui a seis meses. Errar aqui custa pouco e ensina onde olhar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/cloud-finops-2nd/9781492098348/">Cloud FinOps</a>, de J.R. Storment e Mike Fuller (O'Reilly, 2ª edição, 2023), capítulo 15, sobre usar menos: tamanho certo, agenda e recursos esquecidos.</li>
+<li><span class="tp">Artigo</span><a href="https://www.brendangregg.com/usemethod.html">The USE Method</a>, de Brendan Gregg, com as três perguntas para cada recurso.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/user-guide/warehouses-considerations">Warehouse considerations</a>, do Snowflake, sobre quando aumentar o tamanho e quando acrescentar conjuntos.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/compute-optimizer/latest/ug/ec2-metrics-analyzed.html">EC2 instance metrics</a>, do AWS Compute Optimizer, sobre as medidas usadas na recomendação e a memória que falta.</li>
+<li><span class="tp">Dados</span><a href="https://pricing.us-east-1.amazonaws.com/offers/v1.0/aws/AmazonEC2/current/region_index.json">Lista de preços da AWS por região</a>, um índice em JSON. Os valores são do arquivo de São Paulo (<code>sa-east-1</code>).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no DuckDB 2.0, com 30&nbsp;milhões de linhas. Os preços são da AWS em São Paulo, dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Desempenho e custo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

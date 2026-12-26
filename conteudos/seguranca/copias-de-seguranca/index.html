@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cópias de segurança</title>
+<meta name="description" content="Voltar ao normal depois de um apagão, um erro ou um ataque. Por que réplica e histórico não bastam, quanto se pode perder e esperar, a cópia que volta a um minuto exato, a cópia que ninguém apaga e o ensaio que prova que ela funciona.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#de-que">Do que voltar</a></li>
+    <li><a href="#metas">Quanto perder e esperar</a></li>
+    <li><a href="#jeitos">Três jeitos de copiar</a></li>
+    <li><a href="#intocavel">A cópia que ninguém apaga</a></li>
+    <li><a href="#ensaio">O ensaio</a></li>
+    <li><a href="#o-que">O que copiar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Segurança · voltar ao normal</div>
+<h1>Cópias de segurança</h1>
+<p class="lead">Às 16h12 alguém rodou um <code>DELETE</code> com o filtro errado e apagou mil e cem clientes. Há uma réplica, que obedeceu na hora e apagou também. Há uma cópia da madrugada, em algum lugar. Agora a empresa descobre três coisas de uma vez: se a cópia existe, se ela abre e quanto trabalho das últimas 14&nbsp;horas vai ser perdido.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="de-que">Do que se quer voltar</h2>
+<p>"Temos backup" responde pouco. Há desastres diferentes, e cada proteção cobre alguns:</p>
+<div class="tw"><table>
+<tr><th>O que aconteceu</th><th>Réplica</th><th>Cópia</th></tr>
+<tr><td><strong>O disco quebrou</strong></td><td>resolve</td><td>resolve, mais devagar</td></tr>
+<tr><td><strong>Alguém apagou a tabela errada</strong></td><td>apaga também</td><td>resolve</td></tr>
+<tr><td><strong>Um programa gravou errado por dias</strong></td><td>copia o erro</td><td>resolve, se houver cópia antiga</td></tr>
+<tr><td><strong>Um ataque cifrou tudo</strong></td><td>é cifrada junto</td><td>só se ele não a alcançar</td></tr>
+</table></div>
+<div class="def"><strong>Cópia de segurança</strong> (<em>backup</em>) é uma cópia feita num momento, guardada separada do original, que permite voltar àquele momento.</div>
+
+<p>As duas palavras que importam são <strong>momento</strong> e <strong>separada</strong>. A <a href="../../sistemas-distribuidos/replicacao/">réplica</a> acompanha o presente e não volta. O <a href="../../formatos-de-tabela/versoes-da-tabela/">histórico de versões da tabela</a> volta e mora no mesmo lugar, com as mesmas permissões. Os dois são úteis e resolvem muita coisa pequena sem abrir a cópia. Nenhum a substitui.</p>
+<p>O terceiro caso da tabela é o mais traiçoeiro. Um erro silencioso que dura dez dias chega a todas as cópias dos últimos dez dias. Se só se guardam sete, não há para onde voltar. O prazo de guarda precisa ser maior que o tempo que se leva para <strong>notar</strong> um problema.</p>
+<h2 id="metas">Quanto perder, quanto esperar</h2>
+<p>Duas perguntas, feitas ao negócio, definem todo o resto:</p>
+
+<div class="duo">
+<div><b>Quanto trabalho podemos perder?</b>Uma cópia por noite pode custar o dia inteiro. É a meta de <strong>perda</strong> (RPO, <em>recovery point objective</em>).</div>
+<div><b>Quanto tempo podemos ficar parados?</b>Achar a cópia, copiar, abrir e conferir leva tempo. É a meta de <strong>volta</strong> (RTO, <em>recovery time objective</em>).</div>
+</div>
+
+<figure class="fig" aria-label="As duas metas numa linha do tempo">
+<div class="fluxo em-pe"><div class="caixa verde"><b>2h, última cópia</b>o dia recomeça daqui</div><div class="caixa ambar" data-passo="perda"><b>16h12, o erro</b>14&nbsp;horas de trabalho perdidas</div><div class="caixa" data-passo="espera"><b>19h, sistema de volta</b>quase 3&nbsp;horas parado</div></div>
+<figcaption>A primeira distância é o que se perde. A segunda é o que se espera.</figcaption>
+</figure>
+
+<p>As respostas têm preço. Perder no máximo um minuto exige copiar o tempo todo. Voltar em cinco minutos exige um segundo sistema de pé. Pergunte por sistema, porque a resposta muda: o caixa de uma loja não aguenta uma hora, e o painel mensal espera até amanhã.</p>
+<p>Desconfie da primeira resposta, que costuma ser "nada e agora". Mostre o custo de cada degrau e pergunte de novo.</p>
+<h3>Quanto demora de verdade</h3>
+<p>O tempo de volta quase sempre é subestimado. Um banco de 2&nbsp;TB, baixado por uma conexão de 1 gigabit por segundo, leva perto de quatro horas e meia só na transferência, com a rede inteira livre. Depois vem abrir o arquivo, recriar índices e conferir. Faça a conta com os seus números antes de prometer uma hora.</p>
+<h2 id="jeitos">Três jeitos de copiar</h2>
+
+<div class="etapa"><h3>Exportar o conteúdo</h3>
+<p>Um programa lê as tabelas e escreve comandos ou arquivos. No PostgreSQL, é o <code>pg_dump</code>. Serve para levar uma tabela só, mudar de versão e guardar por anos. É lento para bancos grandes e só volta ao momento da exportação.</p></div>
+
+<div class="etapa"><h3>Copiar os arquivos do banco</h3>
+<p>Uma cópia física, do banco inteiro, mais rápida de fazer e de voltar. Precisa de uma ferramenta própria, porque copiar a pasta com o banco ligado pega metade de uma alteração.</p></div>
+
+<div class="etapa"><h3>Copiar os arquivos e o diário</h3>
+<p>A cópia física mais o <a href="../../internos-de-bancos/recuperacao/">diário de alterações</a> que o banco já escreve. Com os dois, dá para refazer tudo até o minuto que se quiser.</p></div>
+
+<p>A documentação do PostgreSQL avisa que as duas famílias não se misturam: um arquivo do <code>pg_dump</code> não serve de base para reaplicar o diário.</p>
+<p>A terceira resolve o caso do começo da aula. Repetimos o acidente num banco de testes, com mil clientes copiados e outros 200 cadastrados depois da cópia:</p>
+<figure class="fig quadros" aria-label="Voltar para um minuto antes do erro">
+<div class="palco">
+<div><p class="raia">1. A cópia física</p>
+<div class="fluxo"><div class="caixa verde"><b>Cópia</b>1.000 clientes</div><div class="caixa" data-passo="continua"><b>Diário</b>guardado o tempo todo</div></div>
+
+<p>O banco segue funcionando, e cada alteração vai para o diário, que é copiado para fora.</p></div>
+<div><p class="raia">2. O dia segue</p>
+<div class="fluxo"><div class="caixa"><b>Banco</b>1.200 clientes</div><div class="caixa ambar" data-passo="DELETE"><b>Erro</b>apaga 1.100</div></div>
+
+<p>Restam 100. A cópia tem mil, sem os 200 novos.</p></div>
+<div><p class="raia">3. A volta</p>
+<div class="fluxo"><div class="caixa verde"><b>Cópia</b>1.000 clientes</div><div class="caixa" data-passo="aplica"><b>Diário</b>refeito até antes do erro</div><div class="caixa verde" data-passo="para"><b>Banco novo</b>1.200 clientes</div></div>
+
+<p>O banco repete as alterações da cópia em diante e para no horário pedido. Os 200 voltaram junto.</p></div>
+</div>
+<figcaption>Em inglês, a técnica se chama <em>point-in-time recovery</em>. O horário é escolhido por quem restaura.</figcaption>
+</figure>
+
+<p>O pedido ao PostgreSQL são duas linhas de configuração e um arquivo vazio chamado <code>recovery.signal</code>:</p>
+<pre class="trace">restore_command = 'cp /copias/wal/%f %p'
+recovery_target_time =
+  '2025-12-26 07:55:39'</pre>
+
+<p>No arquivo de verdade, a segunda fica numa linha só. O registro do banco confirmou onde parou: antes da confirmação da transação que apagava. Os bancos gerenciados da nuvem oferecem isso com um botão, dentro de um prazo contado em dias. Descubra qual é o prazo do seu.</p>
+<div class="nota"><b>Restaure ao lado, nunca por cima.</b> Suba a cópia com outro nome, confira e só então traga o que faltava. Restaurar em cima do banco atual apaga o que aconteceu depois do erro e destrói a única evidência do que houve.</div>
+
+<h2 id="intocavel">A cópia que ninguém apaga</h2>
+<p>Um ataque que cifra dados e pede resgate procura as cópias primeiro. Com elas de pé, a vítima não precisa pagar. Uma pesquisa da Sophos, que vende proteção, ouviu organizações atacadas: 94% disseram que os invasores tentaram comprometer as cópias. O guia da CISA, agência americana de segurança, parte do mesmo fato e recomenda cópias <strong>desligadas da rede</strong>, cifradas e testadas.</p>
+<p>Uma regra antiga ajuda a lembrar, a <strong>3-2-1</strong>:</p>
+<ul>
+<li><strong>três</strong> cópias do dado, contando o original;</li>
+<li>em <strong>dois</strong> tipos de armazenamento;</li>
+<li>com <strong>uma</strong> fora do prédio.</li>
+</ul>
+<p>Ela nasceu quando o inimigo era o incêndio. Contra alguém com a senha de administração, falta uma condição: pelo menos uma cópia precisa estar <strong>fora do alcance dessa senha</strong>. Na nuvem, isso se faz com duas medidas somadas:</p>
+<ol>
+<li><strong>Outra conta</strong>, com outra pessoa responsável, em que o programa de cópia só consegue acrescentar.</li>
+<li><strong>Trava de prazo</strong>. No S3, no modo de conformidade, um objeto não pode ser apagado por ninguém antes da data, nem pela conta principal.</li>
+</ol>
+<p>A trava é séria para os dois lados. Se a cópia tiver dado pessoal que uma pessoa pediu para apagar, ele continua ali até o prazo. Escolha um prazo curto, como 30&nbsp;dias, e anote o que fazer com esses pedidos ao restaurar. A conversa continua em <a href="../../privacidade/retencao-e-descarte/">Retenção e descarte</a>.</p>
+<h2 id="ensaio">Uma cópia que nunca voltou</h2>
+<p>O livro de confiabilidade do Google tem um capítulo sobre integridade de dados com uma ideia que vale guardar: ninguém quer cópias de segurança. O que se quer é <strong>restaurar</strong>. Uma cópia nunca restaurada é uma suposição.</p>
+<p>As surpresas mais comuns aparecem só no ensaio:</p>
+<ul>
+<li>a cópia parou de ser feita há três meses, e o aviso ia para quem saiu;</li>
+<li>o arquivo abre, e falta metade das tabelas;</li>
+<li>a senha que o cifra estava no servidor que queimou;</li>
+<li>volta em nove horas, e a promessa era uma;</li>
+<li>ninguém além de uma pessoa sabe fazer.</li>
+</ul>
+<p>O caso público mais citado é o do GitLab, em 2017. Depois de um <code>rm</code> no servidor errado, a equipe descobriu que nenhum dos cinco mecanismos de cópia funcionava como se pensava. Salvou-se com uma cópia feita por acaso seis horas antes. A empresa contou tudo em público, e o relato virou material de estudo.</p>
+<p>Conferir se o arquivo é legível também não basta. A Microsoft documenta que o comando de verificação do SQL Server, <code>RESTORE VERIFYONLY</code>, confere se a cópia está completa e legível, sem examinar a estrutura do que há dentro. O teste que vale é restaurar e <strong>comparar</strong>:</p>
+<pre class="trace">import sqlite3
+
+TABELAS = ["erp_pedidos",
+           "erp_notas_fiscais",
+           "erp_clientes"]
+
+def um(banco, sql):
+    return banco.execute(sql).fetchone()[0]
+
+def contar(banco):
+    return {t: um(banco,
+                  f"SELECT count(*) FROM {t}")
+            for t in TABELAS}
+
+origem = sqlite3.connect("aurora.db")
+copia = sqlite3.connect("copia.db")
+origem.backup(copia)
+esperado = contar(origem)
+copia.close()
+
+volta = sqlite3.connect("copia.db")
+estado = um(volta, "PRAGMA integrity_check")
+print("integridade:", estado)
+print("contagens iguais:",
+      contar(volta) == esperado)
+for tabela, n in contar(volta).items():
+    print(tabela, n)</pre>
+
+<p>Com o <a href="../../../aurora/#banco">banco da Aurora</a>, a saída é:</p>
+<pre class="trace">integridade: ok
+contagens iguais: True
+erp_pedidos 2822
+erp_notas_fiscais 2900
+erp_clientes 120</pre>
+
+<p>Contar linhas é o mínimo. Acrescente uma soma que alguém reconheça, como o faturamento do mês passado, e a data do registro mais recente. A última revela a cópia que parou no tempo. E repare no detalhe: <code>esperado</code> foi calculado <strong>na hora da cópia</strong>. Comparar depois, com o banco já mudado, dá diferença sem que haja erro.</p>
+<h2 id="o-que">O que copiar num ambiente de dados</h2>
+<p>Um warehouse tem uma vantagem sobre um sistema de vendas: boa parte dele pode ser <strong>refeita</strong>. As tabelas prontas saem das limpas, que saem das brutas, por um programa que está no repositório. Copiar tudo com o mesmo rigor é gastar com o que se refaz.</p>
+<div class="tw"><table>
+<tr><th>O quê</th><th>Se sumir</th></tr>
+<tr><td><strong>Dado bruto</strong></td><td>a origem pode não ter mais. Copie</td></tr>
+<tr><td><strong>Código e configuração</strong></td><td>já está no repositório. Tenha uma segunda cópia</td></tr>
+<tr><td><strong>O que foi digitado à mão</strong></td><td>não existe em outro lugar. Copie</td></tr>
+<tr><td><strong>Fechamentos e fotos do passado</strong></td><td>não dá para refazer igual. Copie</td></tr>
+<tr><td><strong>Tabelas prontas</strong></td><td>refaça. Saiba quanto demora</td></tr>
+</table></div>
+<p>A última linha tem uma armadilha. "Dá para refazer" vale se alguém já refez. Se a transformação completa leva 30&nbsp;horas e o prazo é um dia, a tabela pronta também merece cópia. E a origem do dado bruto pode ter apagado o passado: o histórico de cinco anos que você tem talvez seja o único.</p>
+<p>Liste também o que ninguém lembra: os papéis e permissões, os segredos do cofre, as definições do painel e os agendamentos. Um warehouse restaurado sem isso abre vazio de gente.</p>
+<p class="tambem"><strong>O roteiro impresso.</strong> Se o sistema caiu, a página com as instruções pode ter caído junto. Uma folha com a ordem dos passos, os telefones e o lugar das cópias resolve. Quem a testa deve ser alguém que não a escreveu.</p>
+
+<h2 id="aurora">Na Aurora: o que não tem segunda via</h2>
+<p>Na <a href="../../../aurora/">Aurora, uma distribuidora de alimentos que existe só neste site</a>, a tabela do relatório <a href="../../../aurora/#sem-historico">é apagada e refeita toda noite</a>. O passado que ela mostrou não ficou em lugar nenhum. Quando a transformação errou, não houve para onde voltar, porque a única versão era a errada.</p>
+<p>Passando o plano novo pela tabela anterior:</p>
+<div class="tw"><table>
+<tr><th>O quê</th><th>Cópia</th></tr>
+<tr><td><strong>ERP</strong></td><td>de Nelson, fora desta equipe</td></tr>
+<tr><td><strong>Objetos brutos</strong></td><td>outra conta, trava de 30&nbsp;dias</td></tr>
+<tr><td><code>fechamentos</code></td><td>junto com os brutos</td></tr>
+<tr><td><strong>Planilha de devoluções</strong></td><td>copiada toda noite, mesmo sem mudança</td></tr>
+<tr><td><strong>Repositório <code>aurora-dados</code></strong></td><td>cópia semanal na outra conta</td></tr>
+<tr><td><strong>Tabelas prontas</strong></td><td>não. Refazer do bruto</td></tr>
+</table></div>
+<p>As metas foram perguntadas por sistema. Para o painel, perder um dia é aceitável, e a volta pode levar um dia útil. Para os fechamentos, a perda aceitável é zero depois de Sônia aprovar, então a cópia sai na mesma hora da aprovação.</p>
+<p><strong>A decisão:</strong> um ensaio a cada três meses, numa manhã comum. Você escolhe uma data, refaz o warehouse num esquema vazio a partir da outra conta e compara o faturamento daquele mês com o número aprovado. O cronômetro fica ligado, e o tempo é anotado. No segundo ensaio, quem executa é Nelson, com a folha na mão e você calado.</p>
+<p>Sobre o ERP, a equipe não decide, e pergunta: quando foi a última restauração de verdade, e quanto demorou? É a cópia de que a empresa inteira depende.</p>
+<p><strong>O que custa:</strong> uma manhã por trimestre, perto de R$&nbsp;480 com a hora a R$&nbsp;120, mais o armazenamento da segunda conta. Os brutos são pequenos, e a cópia custa poucos reais por mês. A trava também cobra: um arquivo com dado indevido fica 30&nbsp;dias ali, mesmo que todos queiram apagá-lo.</p>
+<p><strong>O que fica de fora:</strong> um segundo warehouse de pé em outra região. Ele reduziria a parada de um dia para minutos, num sistema em que um dia é tolerado.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Réplica acompanha o presente. Cópia volta ao passado e mora em outro lugar.</li>
+<li>Quanto perder e quanto esperar são perguntas ao negócio, por sistema.</li>
+<li>Cópia física mais diário permite voltar a um minuto exato.</li>
+<li>Uma cópia tem de ficar fora do alcance da senha de administração.</li>
+<li>Só o ensaio, com comparação e cronômetro, prova que a cópia serve.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa gravou valores errados durante doze dias. As cópias são diárias e guardadas por sete dias. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>A réplica resolve</span><small>Ela recebeu os valores errados no mesmo instante.</small></label>
+<label><input type="radio" name="e1"><span>Basta voltar à cópia mais recente</span><small>A mais recente também tem o erro.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Não há cópia boa, porque todas são de depois do começo do erro</span><small>O prazo de guarda precisa passar do tempo que se leva para notar.</small></label>
+<label><input type="radio" name="e1"><span>As cópias corrigem os valores ao serem abertas</span><small>Uma cópia reproduz o que estava lá, certo ou errado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A cópia fica em outra pasta da mesma conta da nuvem, com a mesma senha de administração. Contra o que ela <strong>não</strong> protege?</legend>
+<label><input type="radio" name="e2"><span>Contra um <code>DELETE</code> acidental numa tabela</span><small>Protege, porque a cópia é de antes.</small></label>
+<label><input type="radio" name="e2"><span>Contra um disco com defeito</span><small>Protege, o provedor já guarda em mais de um lugar.</small></label>
+<label><input type="radio" name="e2"><span>Contra um erro na transformação da noite</span><small>Protege, se a cópia for anterior.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Contra alguém que tomou a conta de administração</span><small>Quem apaga o original apaga a cópia. Falta outra conta e uma trava de prazo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destes resultados prova melhor que a cópia serve?</legend>
+<label><input type="radio" name="e3"><span>O programa de cópia terminou sem erro</span><small>Ele prova que algo foi escrito.</small></label>
+<label><input type="radio" name="e3"><span>O arquivo tem o tamanho de sempre</span><small>Um arquivo cheio de dados antigos também tem.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O banco foi restaurado ao lado, e o faturamento de novembro bateu com o aprovado</span><small>Alguém abriu, comparou com um número conhecido e viu que confere.</small></label>
+<label><input type="radio" name="e3"><span>O comando de verificação disse que o arquivo é legível</span><small>Legível é menos do que completo e correto.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Faça a conta da volta.</strong> Um banco tem 800&nbsp;GB. A cópia fica na nuvem, e a conexão da empresa é de 500 megabits por segundo, dos quais 60% ficam disponíveis. Recriar índices leva 40&nbsp;minutos, e conferir, 20. A diretoria aceita duas horas parada. Dá? O que mudar?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Sessenta por cento de 500 megabits são 300 megabits por segundo, ou 37,5 megabytes por segundo.</p>
+<p>800&nbsp;GB são 800.000&nbsp;MB. Dividido por 37,5, dá 21.333&nbsp;segundos, perto de <strong>5&nbsp;horas e 55&nbsp;minutos</strong>. Com índices e conferência, quase <strong>7&nbsp;horas</strong>.</p>
+<p>Não dá. Opções, da mais barata à mais cara:</p>
+<ul>
+<li>restaurar <strong>na nuvem</strong>, ao lado da cópia, sem passar pela conexão da empresa;</li>
+<li>voltar primeiro as tabelas do dia a dia e deixar o histórico para depois;</li>
+<li>manter uma cópia recente também dentro do prédio;</li>
+<li>ter um segundo servidor pronto, com réplica, para quebra de máquina, e a cópia para erro humano.</li>
+</ul>
+<p>A alternativa que não custa nada é mostrar a conta à diretoria. Talvez sete horas, uma vez a cada muitos anos, sejam aceitáveis. Descobrir isso agora é melhor do que durante.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escreva o ensaio.</strong> Estenda o programa da aula para que ele também compare a soma das notas de março de 2025 e a data do último pedido, e devolva "aprovado" ou "reprovado".</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+CONFERIR = {
+    "pedidos":
+        "SELECT count(*) "
+        "FROM erp_pedidos",
+    "notas de março":
+        "SELECT round(sum(valor), 2) "
+        "FROM erp_notas_fiscais "
+        "WHERE substr(emitida_em, 1, 7) "
+        "= '2025-03'",
+    "último pedido":
+        "SELECT max(feito_em) "
+        "FROM erp_pedidos",
+}
+
+def medir(banco):
+    achado = {}
+    for nome, sql in CONFERIR.items():
+        linha = banco.execute(sql).fetchone()
+        achado[nome] = linha[0]
+    return achado
+
+origem = sqlite3.connect("aurora.db")
+copia = sqlite3.connect("copia.db")
+origem.backup(copia)
+esperado = medir(origem)
+copia.close()
+
+volta = sqlite3.connect("copia.db")
+achado = medir(volta)
+erros = [n for n in CONFERIR
+         if achado[n] != esperado[n]]
+print("reprovado:" if erros
+      else "aprovado", *erros)</pre>
+
+<p>Rode uma vez e veja <code>aprovado</code>. Depois estrague a cópia de propósito, apagando alguns pedidos de dezembro em <code>copia.db</code> antes da segunda medida, e confira que ela é reprovada. Um teste que nunca falhou também é uma suposição.</p>
+<p>A consulta soma notas de qualquer situação, porque o objetivo é comparar as duas pontas. Para bater com o número do financeiro, use a regra dele.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quando foi a última vez que alguém restaurou uma cópia na sua empresa, por ensaio ou por necessidade?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ninguém sabe, marque um ensaio pequeno: uma tabela, num banco à parte. O primeiro costuma falhar, e é para isso que serve.</p></details></li>
+<li>Que dado seu não existe em nenhum outro lugar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure planilhas preenchidas à mão, decisões de classificação e histórico que a origem já apagou.</p></details></li>
+<li>Se a sua conta de administração fosse tomada agora, sobraria uma cópia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Siga a senha: tudo o que ela alcança está perdido no pior caso. O que resta é a sua cópia de verdade.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/data-integrity/">Site Reliability Engineering</a>, do Google (O'Reilly, 2016), capítulo 26, sobre integridade de dados. Gratuito.</li>
+<li><span class="tp">Livro</span><a href="https://www.cl.cam.ac.uk/archive/rja14/book.html">Security Engineering</a>, de Ross Anderson (Wiley, 3ª edição, 2020), sobre recuperação e sistemas que continuam de pé.</li>
+<li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/18/continuous-archiving.html">Continuous Archiving and Point-in-Time Recovery</a>, do PostgreSQL.</li>
+<li><span class="tp">Documentação</span><a href="https://learn.microsoft.com/sql/t-sql/statements/restore-statements-verifyonly-transact-sql">RESTORE VERIFYONLY</a>, da Microsoft, com o que o comando deixa de conferir.</li>
+<li><span class="tp">Guia</span><a href="https://www.cisa.gov/stopransomware/ransomware-guide">StopRansomware Guide</a> e <a href="https://www.cisa.gov/back-business-data">Back Up Business Data</a>, da CISA.</li>
+<li><span class="tp">Relato</span><a href="https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/">Postmortem de 31 de janeiro de 2017</a>, do GitLab.</li>
+<li><span class="tp">Pesquisa</span><a href="https://www.sophos.com/en-us/blog/the-impact-of-compromised-backups-on-ransomware-outcomes">O efeito de cópias comprometidas</a>, da Sophos, que vende proteção contra esse ataque.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A volta no tempo foi feita num PostgreSQL 16, e o programa roda no banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Segurança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

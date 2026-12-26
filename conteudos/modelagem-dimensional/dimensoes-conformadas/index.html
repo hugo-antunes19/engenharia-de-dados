@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dimensões conformadas</title>
+<meta name="description" content="Usar a mesma dimensão em vários processos para poder comparar áreas. O que precisa ser igual, a matriz que planeja o warehouse em uma página e o que fazer quando uma área não concorda.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#regua">A mesma régua</a></li>
+    <li><a href="#matriz">A matriz</a></li>
+    <li><a href="#reduzida">Dimensão reduzida</a></li>
+    <li><a href="#cruzar">Juntar sem perder</a></li>
+    <li><a href="#acordo">Entre pessoas</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem dimensional · a mesma régua para todos</div>
+<h1>Dimensões conformadas</h1>
+<p class="lead">O time de vendas tem uma lista de regiões. O de entregas tem outra. As duas têm "Sul", e só uma inclui Curitiba. Quando alguém divide o custo de entrega pela venda, o Sul aparece como a região mais cara do país. As duas áreas fizeram o trabalho direito, cada uma com a sua régua. Dimensão conformada é o acordo de usar a mesma, e é ela que transforma várias estrelas soltas em um warehouse.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="regua">Comparar exige a mesma régua</h2>
+<p>Uma estrela responde sobre um processo: vendas, entregas, devoluções. As perguntas que a diretoria faz costumam passar por dois. Quanto do que vendemos volta? Quanto o frete pesa em cada cidade? Vendemos mais onde visitamos mais?</p>
+<p>A técnica para responder, vista em <a href="../../modelagem/estrela/#dois-fatos">Modelo estrela</a>, é somar cada fato separado e juntar os resultados pelo rótulo. Ela depende de um detalhe: "Santa Lívia" de um lado precisa querer dizer a mesma coisa que "Santa Lívia" do outro.</p>
+<div class="def"><strong>Dimensão conformada</strong> é a que tem o mesmo significado e os mesmos valores em todos os fatos que a usam, de modo que os resultados possam ser comparados lado a lado.</div>
+
+<p>O Kimball Group chama a operação de <em>drill-across</em>. A forma mais simples de garantir que funcione é física: existe <strong>uma</strong> tabela <code>dim_cliente</code>, e todos os fatos apontam para ela. Se há duas cópias, elas são idênticas e saem da mesma carga.</p>
+<h3>Três formas de não bater</h3>
+<ul>
+<li><strong>Valores escritos de outro jeito.</strong> No CRM da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia deste site, a região Serra tem 5 cidades com 9 grafias: "Sta. Lívia", "V. do Sino", "Alto Cedro - Centro". Dá para ver o problema, e portanto para corrigir.</li>
+<li><strong>O mesmo valor com sentido diferente.</strong> "Cliente ativo" em duas áreas. A junção funciona, e o resultado mente.</li>
+<li><strong>Conjuntos diferentes.</strong> Uma área só conhece quem comprou. A outra inclui quem pediu orçamento.</li>
+</ul>
+<p>A segunda é a perigosa. Nenhum teste automático pega duas definições com o mesmo nome.</p>
+<h2 id="matriz">O planejamento em uma página</h2>
+<p>Se cada processo vai ganhar a sua estrela, quais dimensões precisam ser comuns? Kimball propõe uma tabela simples, a <strong>matriz de barramento</strong> (<em>bus matrix</em>). As linhas são processos do negócio. As colunas são dimensões. Uma marca diz que o processo usa a dimensão.</p>
+<p>Para a Aurora, ela ficaria assim:</p>
+<div class="tw"><table>
+<tr><th>Processo</th><th>Data</th><th>Cliente</th><th>Produto</th><th>Repr.</th><th>Caminhão</th></tr>
+<tr><td><strong>Pedir</strong></td><td>sim</td><td>sim</td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td><strong>Faturar</strong></td><td>sim</td><td>sim</td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td><strong>Devolver</strong></td><td>sim</td><td>sim</td><td>não</td><td>sim</td><td>não</td></tr>
+<tr><td><strong>Entregar</strong></td><td>sim</td><td>sim</td><td>não</td><td>não</td><td>não</td></tr>
+<tr><td><strong>Medir frio</strong></td><td>sim</td><td>não</td><td>não</td><td>não</td><td>sim</td></tr>
+</table></div>
+<p>A leitura por coluna mostra o que vale combinar primeiro. Data e cliente aparecem em quase tudo: se cada processo tiver o seu cliente, nada se cruza. Caminhão aparece uma vez e pode esperar.</p>
+<p>A leitura por linha mostra a ordem do trabalho. Faturar usa quatro dimensões. Quem começa por ele deixa prontas as que os próximos vão precisar.</p>
+<p>E as células vazias também contam algo. "Devolver" não tem produto porque a planilha não registra qual item voltou. A matriz transforma uma frustração futura em uma decisão de hoje: vale pedir esse dado?</p>
+<div class="nota"><b>Processos, não departamentos.</b> "Financeiro" não é uma linha da matriz. Ele usa faturar, devolver e pagar. Uma linha por departamento leva a três versões do mesmo fato. <em>(a regra é de Kimball; o exemplo é deste site)</em></div>
+
+<p>A matriz fica pendurada onde todos vejam, e muda. Uma célula vazia que vira "sim" é uma notícia: a planilha de devoluções da Aurora ganha a coluna de produto em janeiro, e a partir daí o processo de devolver passa a conversar com o de faturar também por produto.</p>
+<h3>Construir por partes sem se perder</h3>
+<p>Essa é a resposta de Kimball a quem teme que começar por um processo produza ilhas. Cada estrela é entregue sozinha, e todas se encaixam porque a matriz já disse quais peças são comuns. A <a href="../../modelagem/inmon/">proposta de Inmon</a> chega ao mesmo lugar por outro caminho, com um centro integrado antes.</p>
+<h3>Preencher com quem conhece</h3>
+<p>A matriz se faz numa reunião, com uma folha grande. Comece pelos verbos: o que a empresa faz todo dia que deixa um registro? Pedir, faturar, entregar, devolver, cobrar. Para cada verbo, pergunte quem, o quê, quando e onde. Os substantivos que se repetem são as colunas.</p>
+<p>Dois exageros aparecem sempre. O primeiro é a coluna genérica demais, como "pessoa", que mistura cliente, motorista e vendedor. O segundo é a linha que já é um relatório, como "análise de margem". Margem não é um processo. Ela sai de dois, faturar e comprar, e só pode ser calculada quando os dois estiverem prontos. A matriz mostra essa dependência antes de alguém prometer uma data.</p>
+<h2 id="reduzida">Uma dimensão mais curta</h2>
+<p>Nem todo processo usa o mesmo nível de detalhe. A venda é por dia e produto. A meta é por mês e categoria. As duas não podem apontar para a mesma linha de data.</p>
+<p>A solução é uma versão reduzida da dimensão: <code>dim_mes</code>, com uma linha por mês, tirada de <code>dim_data</code>; <code>dim_categoria</code>, tirada de <code>dim_produto</code>. Os nomes das colunas e os valores são os mesmos, então a comparação funciona no nível que as duas têm em comum.</p>
+<figure class="fig" aria-label="Venda e meta se encontram no mês e na categoria">
+<div class="leque junta" style="--n:2"><div class="caixa"><b>Vendas</b>por dia e produto, somadas até o mês</div><div class="caixa"><b>Metas</b>já por mês e categoria</div><div class="caixa verde"><b>Comparação</b>uma linha por mês e categoria</div></div>
+<figcaption>O lado mais detalhado sobe até o nível do outro. O contrário exigiria dividir a meta por um critério.</figcaption>
+</figure>
+
+<p>A palavra "tirada" importa. Se alguém digita a lista de categorias à parte, em seis meses ela terá uma categoria a mais ou a menos. A reduzida é gerada pela mesma carga, logo depois da completa.</p>
+<p>Isso vale também para linhas. Uma empresa com duas marcas pode ter, para cada uma, só os seus produtos. São subconjuntos da mesma dimensão, e continuam comparáveis.</p>
+<h2 id="cruzar">Juntar sem perder ninguém</h2>
+<p>Com a régua acertada, vem a consulta. Vendas, devoluções e frete da região Serra em março de 2025, por cidade:</p>
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Vendas</th><th>Devoluções</th><th>Frete pago</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>R$&nbsp;72.860,62</td><td>R$&nbsp;5.977,64</td><td>R$&nbsp;540,03</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>R$&nbsp;48.539,29</td><td>R$&nbsp;92,16</td><td>R$&nbsp;473,33</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>R$&nbsp;32.775,82</td><td>nenhuma</td><td>R$&nbsp;155,49</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>R$&nbsp;16.533,16</td><td>nenhuma</td><td>R$&nbsp;93,66</td></tr>
+<tr><td><strong>São Brás da Serra</strong></td><td>R$&nbsp;8.608,35</td><td>nenhuma</td><td>R$&nbsp;48,43</td></tr>
+</table></div>
+<p>Três cidades não tiveram devolução. Com uma junção comum entre os três resultados, só duas linhas sobrariam, e R$&nbsp;57.917,33 de vendas sumiriam da tabela. O jeito seguro é partir da dimensão, que tem todas as cidades, e trazer cada fato com <code>LEFT JOIN</code>:</p>
+<pre class="trace"><span class="k">SELECT</span> c.cidade, v.vendas,
+  coalesce(d.devolucoes, 0)
+<span class="k">FROM</span> (<span class="k">SELECT</span> <span class="k">DISTINCT</span> cidade
+      <span class="k">FROM</span> dim_cliente) c
+<span class="k">LEFT</span> <span class="k">JOIN</span> vendas_mes v
+  <span class="k">USING</span> (cidade)
+<span class="k">LEFT</span> <span class="k">JOIN</span> devolucoes_mes d
+  <span class="k">USING</span> (cidade);</pre>
+
+<p>O zero aqui é correto. Não houve devolução, e isso é uma informação. Seria diferente se os dados de Pedra Miúda não tivessem chegado: aí o certo é deixar vazio e avisar.</p>
+<p>Há outra ordem que parece igual e não é: juntar os fatos primeiro e somar depois. Uma nota com três itens e uma devolução teria a devolução contada três vezes. No banco da Aurora, essa inversão transforma R$&nbsp;48.028,42 de devoluções em R$&nbsp;189.602,99. A regra é somar cada fato até o nível da comparação, e só então juntar.</p>
+<h3>Cuidado com a data de cada um</h3>
+<p>As três colunas dizem "março", e cada uma usa uma data própria: emissão da nota, volta da mercadoria, emissão da nota transportada. A dimensão de data é a mesma, e o papel dela em cada fato é diferente. Uma nota de fevereiro devolvida em março conta nas devoluções de um mês e nas vendas de outro. Isso é aceitável, desde que esteja escrito embaixo da tabela.</p>
+<p>Outro cuidado é o que cada fato cobre. O frete da tabela é só o da transportadora, usada em 591 das 2.862 notas. Dividir frete por venda e concluir que entregar custa menos de 1% seria um erro: falta o custo dos caminhões próprios.</p>
+<h2 id="acordo">O acordo é entre pessoas</h2>
+<p>A parte técnica é uma tabela compartilhada. A difícil é convencer duas áreas a usá-la. Algumas situações se repetem.</p>
+<p><strong>Cada área tem uma razão boa.</strong> O comercial agrupa cidades por representante. A logística, por estrada. Nenhuma vai abrir mão, e não precisa. As duas classificações podem morar na mesma dimensão, em colunas com nomes próprios: <code>regiao_comercial</code> e <code>rota_entrega</code>. O que não pode é as duas se chamarem <code>regiao</code>.</p>
+<p><strong>Ninguém quer ser dono.</strong> Uma dimensão conformada precisa de alguém que responda "este cliente novo entra em qual segmento?". Sem isso, ela se deteriora aos poucos. O tema é de <a href="../../governanca/dono-do-dado/">Dono do dado</a>.</p>
+<p><strong>A mudança afeta todos.</strong> Alterar uma coluna que cinco fatos usam pede aviso e prazo. É o preço do compartilhamento, e a razão para não conformar o que só uma área usa.</p>
+
+<div class="sinais">
+<div class="bom"><b>Vale conformar</b><ul>
+<li>O atributo aparece em perguntas que cruzam processos</li>
+<li>Duas áreas já discutiram por causa dele</li>
+<li>A lista de valores é estável</li>
+</ul></div>
+<div class="ruim"><b>Pode ficar local</b><ul>
+<li>Só um processo usa</li>
+<li>A área muda a classificação toda semana, para testar</li>
+<li>O nome deixa claro de quem é</li>
+</ul></div>
+</div>
+
+<p>Há uma crítica justa à técnica: em empresas muito grandes, um acordo único pode levar anos. O <a href="../../padroes-de-arquitetura/data-mesh/">Data Mesh</a> parte dessa queixa e troca a tabela única por regras de compatibilidade entre áreas. Mesmo ali, alguém precisa decidir o que identifica um cliente. O acordo ficou menor, e continua existindo.</p>
+<h2 id="aurora">Na Aurora: a régua do cliente</h2>
+<p>Tânia, da logística, e Renato, do comercial, querem cruzar frete e vendas. O arquivo da transportadora traz número da nota e cidade. A pergunta é por onde ligar.</p>
+<div class="tw"><table>
+<tr><th>Caminho</th><th>Como</th><th>Risco</th></tr>
+<tr><td><strong>Pela cidade do arquivo</strong></td><td>Agrupar os dois lados por cidade</td><td>Depende da grafia da transportadora</td></tr>
+<tr><td><strong>Pela nota</strong></td><td>Nota → pedido → cliente</td><td>Exige que a nota exista no ERP</td></tr>
+</table></div>
+<p>Em 2025, os dois dão o mesmo resultado: as 591&nbsp;linhas têm a mesma cidade do cadastro, e todas as notas existem. Seria fácil escolher o mais curto. A decisão é o segundo, porque a grafia do arquivo é da transportadora, e <a href="../../../aurora/#frete">ela já mudou o formato duas vezes no ano sem avisar</a>. A nota é uma chave que as duas empresas usam para cobrar uma da outra, e ninguém vai mexer nela à toa.</p>
+<p>A cidade do arquivo não vai para o lixo. Ela vira uma conferência: se um dia for diferente da do cadastro, ou o cliente mudou, ou a entrega foi para outro lugar.</p>
+<p>Com isso, o fato de entregas usa a mesma <code>dim_cliente</code> das vendas, com <a href="../../../aurora/#cliente-repetido">um cliente por CNPJ</a>. E ganha de graça tudo o que já está nela: tipo, representante e situação. Tânia pode perguntar se entregar em restaurante custa mais que em mercado, sem que a transportadora saiba o que é um restaurante.</p>
+<p>O custo aparece na primeira mudança. Quando Renato quiser dividir "restaurante" em "restaurante" e "padaria", o painel de Tânia muda também. Ela precisa saber antes, e a regra combinada é um aviso com uma semana. A coluna <code>rota_entrega</code>, que só a logística usa, fica fora do acordo, e ela mexe quando quiser.</p>
+<h3>Como saber que a régua continua igual</h3>
+<p>Um acordo sem verificação dura até a primeira pressa. Duas consultas rodam toda noite. A primeira procura, em cada fato, chaves que não existem na dimensão. A segunda compara o total de cada fato antes e depois da junção com <code>dim_cliente</code>: se mudou, alguém criou uma linha repetida. As duas avisam a pessoa de dados às 6h, antes de Tânia e Renato abrirem painéis que não batem um com o outro.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Fatos de processos diferentes só podem ser comparados se usarem dimensões com o mesmo significado e os mesmos valores.</li>
+<li>A matriz de barramento cruza processos e dimensões em uma página, e mostra o que combinar primeiro.</li>
+<li>Quando os níveis diferem, use uma dimensão reduzida, gerada a partir da completa.</li>
+<li>Para juntar, parta da dimensão. Assim, quem não teve movimento continua na tabela.</li>
+<li>Áreas podem manter classificações próprias, em colunas com nomes próprios.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Duas tabelas têm a coluna <code>segmento</code>, com os mesmos três valores escritos igual. As definições são diferentes. O que acontece ao cruzá-las?</legend>
+<label><input type="radio" name="e1"><span>A consulta falha</span><small>Os valores coincidem, e a junção funciona.</small></label>
+<label><input type="radio" name="e1"><span>Metade das linhas some</span><small>Todas continuam lá, porque os textos são iguais.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Sai um resultado com cara de certo, que compara grupos diferentes</span><small>Só uma conversa sobre as definições revela o problema.</small></label>
+<label><input type="radio" name="e1"><span>O banco escolhe uma das definições</span><small>Ele só compara textos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A meta é por trimestre e loja. A venda é por minuto e caixa. Em que nível comparar?</legend>
+<label><input type="radio" name="e2"><span>Minuto e caixa, dividindo a meta</span><small>Criaria uma meta por minuto que ninguém definiu.</small></label>
+<label><input type="radio" name="e2"><span>Dia e loja, que é o meio-termo</span><small>A meta não existe por dia.</small></label>
+<label><input type="radio" name="e2"><span>Não dá para comparar</span><small>Dá, no nível que os dois têm em comum.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Trimestre e loja, somando as vendas até lá</span><small>O lado mais detalhado sobe. As dimensões reduzidas garantem os mesmos rótulos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Ao montar a matriz de barramento de uma escola, alguém propõe as linhas "secretaria", "tesouraria" e "coordenação". Qual é o problema?</legend>
+<label><input type="radio" name="e3"><span>Faltam as colunas</span><small>Elas vêm depois. As linhas já estão erradas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>São departamentos. As linhas deveriam ser processos, como matricular, cobrar e dar aula</span><small>Dois departamentos usam a mesma cobrança. Uma linha por departamento criaria versões do mesmo fato.</small></label>
+<label><input type="radio" name="e3"><span>São poucas linhas</span><small>Três processos seriam um ótimo começo.</small></label>
+<label><input type="radio" name="e3"><span>A matriz é só para empresas</span><small>Serve para qualquer organização com processos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um relatório cruza vendas e devoluções por loja, com junção comum. O que ele esconde?</legend>
+<label><input type="radio" name="e4"><span>As lojas com mais devoluções</span><small>Essas aparecem dos dois lados.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>As lojas que não tiveram devolução</span><small>Elas não existem no segundo resultado, e a junção as descarta com as vendas junto.</small></label>
+<label><input type="radio" name="e4"><span>As vendas canceladas</span><small>Isso depende da regra do fato de vendas.</small></label>
+<label><input type="radio" name="e4"><span>O valor devolvido</span><small>Ele aparece para as lojas que ficaram.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Conserte a régua do CRM.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte os contatos do CRM por cidade. Escreva uma tabela de correspondência que leve as grafias para as cinco cidades do ERP. Confira que não sobra nenhuma sem par.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> cidade_de_para (
+  crm TEXT <span class="k">PRIMARY</span> <span class="k">KEY</span>, erp TEXT);
+<span class="k">INSERT</span> <span class="k">INTO</span> cidade_de_para <span class="k">VALUES</span>
+  ('Sta. Lívia', 'Santa Lívia'),
+  ('V. do Sino', 'Vale do Sino'),
+  ('Pedra Miuda', 'Pedra Miúda'),
+  ('Alto Cedro - Centro',
+   'Alto Cedro');
+
+<span class="k">SELECT</span> coalesce(d.erp, c.cidade)
+    <span class="k">AS</span> cidade,
+  count(*) <span class="k">AS</span> contatos
+<span class="k">FROM</span> crm_clientes c
+<span class="k">LEFT</span> <span class="k">JOIN</span> cidade_de_para d
+  <span class="k">ON</span> d.crm = c.cidade
+<span class="k">GROUP</span> <span class="k">BY</span> 1
+<span class="k">ORDER</span> <span class="k">BY</span> 2 <span class="k">DESC</span>;</pre>
+
+<p>Saem cinco linhas: Santa Lívia com 50, Alto Cedro com 28, Vale do Sino com 22, Pedra Miúda com 12 e São Brás da Serra com 9. A soma é 121.</p>
+<p>A conferência que vale automatizar:</p>
+<pre class="trace"><span class="k">SELECT</span> <span class="k">DISTINCT</span> c.cidade
+<span class="k">FROM</span> crm_clientes c
+<span class="k">LEFT</span> <span class="k">JOIN</span> cidade_de_para d
+  <span class="k">ON</span> d.crm = c.cidade
+<span class="k">WHERE</span> coalesce(d.erp, c.cidade)
+  <span class="k">NOT</span> <span class="k">IN</span> (<span class="k">SELECT</span> cidade
+          <span class="k">FROM</span> erp_clientes);</pre>
+
+<p>Hoje não volta nada. No dia em que alguém digitar "St. Lívia", ela volta, e o aviso chega antes do gráfico errado. Repare que "Alto Cedro - Centro" perdeu o bairro. Se ele importar para alguém, precisa virar outra coluna.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A matriz de um hospital.</strong> Monte a matriz de barramento de um hospital com quatro processos e até seis dimensões. Diga por qual processo começaria e qual dimensão traria mais discussão.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Processo</th><th>Data</th><th>Paciente</th><th>Médico</th><th>Setor</th><th>Convênio</th></tr>
+<tr><td><strong>Internar</strong></td><td>sim</td><td>sim</td><td>sim</td><td>sim</td><td>sim</td></tr>
+<tr><td><strong>Medicar</strong></td><td>sim</td><td>sim</td><td>sim</td><td>sim</td><td>não</td></tr>
+<tr><td><strong>Examinar</strong></td><td>sim</td><td>sim</td><td>sim</td><td>sim</td><td>sim</td></tr>
+<tr><td><strong>Cobrar</strong></td><td>sim</td><td>sim</td><td>não</td><td>sim</td><td>sim</td></tr>
+</table></div>
+<p>Faltaria uma sexta dimensão, a do item (medicamento, exame ou procedimento), com uma versão para cada processo ou uma só, mais ampla.</p>
+<p><strong>Começar por internar.</strong> Usa as cinco dimensões e é o que dá sentido aos outros três.</p>
+<p><strong>A mais discutida seria setor.</strong> Para a enfermagem, é onde o leito está. Para a cobrança, é o centro de custo. Um paciente da cardiologia pode estar num leito da clínica geral por falta de vaga. Provavelmente são dois atributos, <code>setor_fisico</code> e <code>centro_de_custo</code>, e a discussão termina quando ganham nomes diferentes.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que palavra as áreas da sua empresa escrevem igual e entendem diferente?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Entregue". Para a logística, saiu do depósito. Para o atendimento, chegou ao cliente. A diferença são dois dias e muitas ligações.</p></details></li>
+<li>Se você montasse a matriz do seu trabalho, qual coluna teria mais marcas? Ela tem dono?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Loja. Aparece em tudo. A lista oficial está num arquivo que cada área copiou em um momento diferente.</p></details></li>
+<li>Que comparação entre áreas ninguém faz porque "os dados não batem"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Treinamento e desempenho. O RH usa o cargo do contrato, e a operação usa a função real. Nunca tentamos ligar as duas listas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/kimball-data-warehouse-bus-architecture/"><em>Enterprise Data Warehouse Bus Architecture</em></a>. A matriz e a construção por processos.</li>
+<li><span class="tp">Artigo</span>Ralph Kimball, <a href="https://www.kimballgroup.com/2003/04/the-soul-of-the-data-warehouse-part-two-drilling-across/"><em>The Soul of the Data Warehouse, Part 2: Drilling Across</em></a> (2003). Como comparar fatos e o que "conformada" exige.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2005/12/the-matrix-revisited/"><em>The Matrix: Revisited</em></a> (2005). Erros comuns ao montar a matriz.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). O caso de estoque introduz o barramento.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco e dos arquivos de frete da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem dimensional</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

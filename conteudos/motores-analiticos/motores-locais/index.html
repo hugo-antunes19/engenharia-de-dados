@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motores locais</title>
+<meta name="description" content="Análise rápida em uma máquina só. O que um motor embutido no seu programa faz bem, quanto dado ele aguenta, onde ele para e como convive com o warehouse.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#embutido">Um banco sem servidor</a></li>
+    <li><a href="#basta">Por que basta</a></li>
+    <li><a href="#arquivos">Consultar arquivos</a></li>
+    <li><a href="#limites">Até onde vai</a></li>
+    <li><a href="#decidir">Máquina ou serviço</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Motores analíticos · uma máquina só</div>
+<h1>Motores locais</h1>
+<p class="lead">Chegam 52 arquivos de frete, um por semana, e alguém quer o total por cidade. O caminho oficial seria pedir acesso, criar uma tabela, carregar e consultar. Outro caminho é abrir um terminal no próprio notebook e escrever uma consulta sobre a pasta. A resposta sai em menos de um décimo de segundo. Esta aula trata desses motores que rodam numa máquina só: por que são rápidos, até onde vão e o que não prometem.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="embutido">Um banco sem servidor</h2>
+<p>O PostgreSQL é um programa que fica ligado, esperando conexões. O seu código fala com ele por um canal, e cada resultado faz a viagem. Um motor <strong>embutido</strong> (<em>in-process</em>) é uma biblioteca: roda dentro do seu programa, na mesma memória, e termina com ele.</p>
+<p>O SQLite faz isso há mais de vinte anos, para registrar dados de aplicativos. Está no seu celular e no seu navegador. O DuckDB, apresentado em 2019 por pesquisadores do CWI, na Holanda, aplica a ideia à análise. O artigo se descreve assim: um sistema para consultas analíticas embutido em outro processo.</p>
+<div class="tw"><table>
+<tr><th></th><th>Para gravar registros</th><th>Para analisar</th></tr>
+<tr><td><strong>Com servidor</strong></td><td>PostgreSQL</td><td>warehouse na nuvem</td></tr>
+<tr><td><strong>Embutido</strong></td><td>SQLite</td><td>DuckDB</td></tr>
+</table></div>
+<div class="def"><strong>Motor local</strong> é um motor analítico que roda inteiro em uma máquina, sem cluster e, em geral, sem servidor para instalar.</div>
+
+<p>O vizinho mais próximo é o Polars, uma biblioteca de tabelas em memória para Python e outras linguagens. Ele usa métodos em vez de SQL como forma principal e compartilha as mesmas ideias: colunas, lotes e todos os núcleos.</p>
+<p>A documentação do DuckDB avisa que, na versão 2.0, ele também ganhou um protocolo para atuar como servidor. A fronteira ficou menos nítida. O uso mais comum continua sendo o embutido, que é o assunto aqui.</p>
+<h2 id="basta">Por que uma máquina basta tantas vezes</h2>
+<p>O desempenho vem do que os outros temas já explicaram, reunido numa biblioteca pequena: <a href="../../armazenamento/linha-e-coluna/">leitura por coluna</a>, <a href="../execucao-vetorizada/">execução em lotes</a> e uso de todos os núcleos.</p>
+<p>Para dar a escala, usamos a <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. Repetimos os itens de pedido dela até ter 8,7&nbsp;milhões de linhas. É o que a empresa inteira produz em cinco anos. A conta soma quantidade vezes preço por mês:</p>
+<figure class="fig" aria-label="SQLite 2 segundos, pandas 0,53, DuckDB em CSV 0,37, Polars em CSV 0,20, DuckDB em Parquet 0,02">
+<dl class="barras"><dt>SQLite, tabela própria</dt><dd style="--p:1.000">2.000&nbsp;ms</dd><dt>pandas, lendo CSV</dt><dd style="--p:0.265">530&nbsp;ms</dd><dt>DuckDB, lendo CSV</dt><dd style="--p:0.185">370&nbsp;ms</dd><dt>Polars, lendo CSV</dt><dd style="--p:0.100">200&nbsp;ms</dd><dt>DuckDB, lendo Parquet</dt><dd style="--p:0.010">20&nbsp;ms</dd></dl>
+<figcaption>O CSV tem 224&nbsp;MB. Com o Parquet, cinco anos de itens da empresa respondem em dois centésimos de segundo.</figcaption>
+</figure>
+
+<p>O SQLite não está errado. Ele foi feito para buscar um registro entre milhões e percorre linha por linha. A comparação só mostra que "banco num arquivo" pode significar coisas muito diferentes.</p>
+<h3>Quanto dado as pessoas têm</h3>
+<p>Jordan Tigani, que trabalhou no BigQuery, publicou em 2023 um texto com o título provocativo <em>Big Data is Dead</em> (o big data morreu). O argumento: a maioria das empresas tem menos dado do que imagina, e mesmo as que têm muito consultam quase sempre a parte recente. Ele fundou uma empresa que vende um serviço baseado no DuckDB, e isso precisa entrar na leitura.</p>
+<p>Há dados de outra origem. Um estudo de 2024 sobre as máquinas do Redshift, assinado por gente da própria AWS, descreve consultas muito repetitivas e uma distribuição desigual: poucas gigantes, e uma multidão de pequenas. A aula <a href="../../ciclo-de-vida/big-data/">Big data</a> discute os números com mais calma.</p>
+<p>As duas leituras apontam para a mesma pergunta, que é sua: quantas linhas a sua maior tabela tem, e quantas a sua consulta típica lê?</p>
+<h3>A máquina também cresceu</h3>
+<p>O limite de "uma máquina" mudou muito desde que os clusters viraram moda. Hoje se alugam por hora computadores com centenas de gigabytes de memória, e a aula <a href="../../sistemas-distribuidos/por-que-distribuir/#uma-maquina">Por que distribuir</a> mostra até onde eles vão. Alugar um desses por uma hora e desligar depois é uma etapa intermediária que muita equipe pula, indo direto do notebook para o cluster.</p>
+<h2 id="arquivos">Consultar arquivos onde eles estão</h2>
+<p>O recurso que mais muda a rotina é apontar o SQL para uma pasta. Sem criar tabela, sem definir colunas:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> 'frete/2025-01-10.csv';</pre>
+
+<p>O motor abre o arquivo, adivinha separador, cabeçalho e tipos, e responde. Vale para CSV, Parquet e JSON, e também para arquivos num armazenamento de objetos, com a extensão certa.</p>
+<p>Com os 52 arquivos de frete, a adivinhação encontra a vida real. O transportador mudou o formato em julho e em outubro:</p>
+<figure class="fig quadros" aria-label="Três tentativas com a mesma pasta">
+<div class="palco">
+<div><p class="raia">1. Ler tudo de uma vez</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> read_csv('frete/*.csv');</pre>
+
+<p>Erro. O motor usou o primeiro arquivo como modelo e, num arquivo do segundo semestre, não achou a coluna <code>valor_frete</code>. A mensagem diz qual arquivo e qual coluna.</p></div>
+<div><p class="raia">2. Casar as colunas pelo nome</p>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> read_csv('frete/*.csv',
+  union_by_name = true);</pre>
+
+<p>Saem 591&nbsp;linhas. Onde uma coluna não existe, vem vazio. O valor do frete agora está espalhado em duas colunas, <code>valor_frete</code> e <code>vl_frete</code>.</p></div>
+<div><p class="raia">3. Juntar as duas colunas</p>
+<pre class="trace"><span class="k">SELECT</span>
+  coalesce(valor_frete,
+    replace(vl_frete, ',', '.')
+      ::DOUBLE) <span class="k">AS</span> frete
+<span class="k">FROM</span> read_csv('frete/*.csv',
+  union_by_name = true);</pre>
+
+<p>A segunda coluna chegou como texto, porque usa vírgula. Trocar por ponto e converter resolve.</p></div>
+</div>
+<figcaption>O erro da primeira tentativa é uma qualidade. Pior seria somar só as colunas conhecidas e entregar um total de meio ano.</figcaption>
+</figure>
+
+<p>O resultado bate com o banco: Santa Lívia R$&nbsp;5.756,93, Alto Cedro R$&nbsp;4.183,93, Vale do Sino R$&nbsp;2.825,92, São Brás da Serra R$&nbsp;1.245,09 e Pedra Miúda R$&nbsp;1.057,20. Do primeiro comando à resposta passam poucos minutos, quase todos gastos lendo a mensagem de erro.</p>
+<p>Para virar rotina, falta o resto: guardar os originais, recusar formato desconhecido, avisar alguém. A aula <a href="../../ingestao/ingestao-de-arquivos/">Ingestão de arquivos</a> trata disso. Explorar e operar são trabalhos diferentes, feitos com a mesma ferramenta.</p>
+<h2 id="limites">Até onde vai</h2>
+<h3>Quando a memória acaba</h3>
+<p>A ideia de que o dado precisa caber na memória vale para o pandas, que carrega tudo. Os 224&nbsp;MB de CSV viraram 417&nbsp;MB nele. Motores como o DuckDB trabalham por partes e, se faltar espaço no meio, gravam o excedente no disco.</p>
+<p>Testamos com 50&nbsp;milhões de linhas agrupadas em 28,5&nbsp;milhões de grupos, uma conta que exige lembrar cada grupo visto:</p>
+<div class="tw"><table>
+<tr><th>Limite de memória</th><th>Disco usado</th><th>Tempo</th></tr>
+<tr><td><strong>6&nbsp;GB</strong></td><td>nenhum</td><td>2,0 s</td></tr>
+<tr><td><strong>500&nbsp;MB</strong></td><td>796&nbsp;MB</td><td>2,1 s</td></tr>
+<tr><td><strong>500&nbsp;MB, com o disco proibido</strong></td><td>nenhum</td><td>erro de memória</td></tr>
+</table></div>
+<p>O disco deste teste é rápido. Num mais lento, a segunda linha sofreria. A documentação lista as operações que sabem usar o disco (agrupar, juntar, ordenar e calcular janelas) e avisa que várias delas na mesma consulta ainda podem estourar, assim como funções que acumulam listas de textos.</p>
+<h3>Quando há mais de uma pessoa</h3>
+<p>Este é o limite que decide a maioria dos casos. Abrimos um arquivo do DuckDB para gravar e tentamos abri-lo em outro processo:</p>
+<pre class="trace">IO Error: Could not set lock on file
+"itens.duckdb": Conflicting lock
+is held in python3.13</pre>
+
+<p>Um processo grava, e os outros esperam do lado de fora. A regra da documentação é clara: ou um processo lê e escreve, ou vários só leem. Para muitos gravando, ela indica o novo protocolo de servidor ou um catálogo num banco comum. Dentro de um processo, várias tarefas podem gravar juntas.</p>
+<p>Por isso a rotina que funciona separa os papéis. Uma tarefa grava e publica o resultado, de preferência em Parquet. Todos os outros abrem só para leitura.</p>
+<h3>O que não vem junto</h3>
+<p>Um warehouse traz usuários, permissões por tabela, registro de quem consultou, cópias de segurança e alguém para quem ligar. Num arquivo, quem tem o arquivo tem tudo. Copiar a base de clientes para o notebook de cada analista resolve o desempenho e cria um problema de <a href="../../privacidade/dados-pessoais/">dados pessoais</a>.</p>
+<h3>Quando o resultado precisa se repetir</h3>
+<p>Um número calculado no notebook de alguém depende da versão da biblioteca, do arquivo que estava na pasta e do dia. Na semana seguinte, a mesma consulta pode dar outro valor, e ninguém sabe se mudou o dado ou o código.</p>
+<p>Três cuidados baratos resolvem quase tudo. Guarde a consulta no repositório, e não no histórico do terminal. Fixe a versão do motor, como na aula <a href="../../engenharia-de-software/ambientes-e-dependencias/">Ambientes e dependências</a>. E leia de uma cópia com data no nome, <code>itens-2025-12-20.<wbr>parquet</code>, em vez de "o arquivo mais recente".</p>
+<h2 id="decidir">Uma máquina ou um serviço</h2>
+<p>A pergunta costuma vir como disputa. Os dois têm lugar, e o tamanho do dado é só um dos critérios:</p>
+
+<div class="duo">
+<div><b>Uma máquina serve</b>Exploração, testes automáticos, uma transformação que lê arquivos e grava arquivos, relatórios de uma equipe pequena, protótipos. O custo é o da máquina, e nada fica ligado à toa.</div>
+<div><b>Um serviço serve</b>Muitas pessoas consultando ao mesmo tempo, permissão por pessoa ou por linha, várias cargas gravando, dados que passam de alguns terabytes, exigência de auditoria.</div>
+</div>
+
+<p>Há um uso menos lembrado que se paga rápido: <strong>testar</strong>. As regras em SQL podem rodar no computador de quem escreve, com uma amostra, antes de ir ao warehouse. A resposta vem em segundos e não gera cobrança. O cuidado é que os dialetos diferem. Uma consulta que passa no DuckDB pode falhar no outro banco por causa de uma função de data. O teste local pega o erro de lógica, e o de dialeto só aparece no destino.</p>
+<p>Outro uso é aliviar o serviço caro. Transformações que leem arquivos do armazenamento de objetos e gravam arquivos ali podem rodar numa máquina comum, ligada por dez minutos. O warehouse recebe o resultado pronto. A economia é real, e vem com uma peça a mais para manter e monitorar.</p>
+<div class="nota"><b>Crescer não exige refazer.</b> Se os dados estão em Parquet e as regras estão em SQL, trocar de motor é trabalhoso e possível. Se estão num formato que só um programa abre, a troca vira projeto. Essa porta aberta vale mais que qualquer comparação de velocidade. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o notebook ao lado do warehouse</h2>
+<p>A <a href="../../../aurora/">Aurora</a> inteira gera 1,7&nbsp;milhão de itens de nota por ano. Pelas medidas desta aula, um notebook responde qualquer pergunta sobre esse volume num piscar de olhos. Então por que contratar um warehouse?</p>
+<p>Vale pôr a alternativa na mesa com seriedade. Um servidor pequeno, uma carga noturna e um arquivo do DuckDB que o painel abre para leitura:</p>
+<div class="tw"><table>
+<tr><th>Necessidade</th><th>Arquivo do DuckDB</th><th>Warehouse gerenciado</th></tr>
+<tr><td><strong>Velocidade para 8,7&nbsp;milhões de linhas</strong></td><td>sobra</td><td>sobra</td></tr>
+<tr><td><strong><a href="../../../aurora/#acesso">Cada representante vê só os seus clientes</a></strong></td><td>a fazer, fora do banco</td><td>permissão por linha</td></tr>
+<tr><td><strong>Você sai de férias</strong></td><td>ninguém sabe religar</td><td>suporte do fornecedor</td></tr>
+<tr><td><strong>Copiar e restaurar</strong></td><td>a fazer</td><td>incluído</td></tr>
+<tr><td><strong>Custo do serviço</strong></td><td>o de um servidor pequeno</td><td>mensalidade</td></tr>
+</table></div>
+<p>O desempenho empata, e as outras linhas decidem. Hoje só Nelson sabe reiniciar a carga. Trocar essa dependência por outra igual, com outro nome, não resolveria o problema que incomoda a empresa. O warehouse gerenciado continua no plano.</p>
+<p>O motor local ganha três tarefas:</p>
+<ul>
+<li><strong>Frete.</strong> A pasta semanal é <a href="../../../aurora/#frete">lida e conferida</a> por um script com DuckDB antes de ir adiante. Se aparecer uma coluna desconhecida, o arquivo é recusado.</li>
+<li><strong>Testes.</strong> O repositório <code>aurora-dados</code> roda as consultas de faturamento sobre uma amostra a cada mudança. O número de março precisa sair igual ao aprovado.</li>
+<li><strong>Perguntas novas.</strong> Quando Dalva, das compras, traz uma dúvida que ninguém fez antes, a primeira resposta sai do notebook, sobre a cópia em Parquet. Se ela voltar três vezes, vira tabela no warehouse.</li>
+</ul>
+<p>O custo é ter dois lugares onde se escreve SQL. A regra que evita confusão: número que sai do notebook leva a marca "exploração", e só o warehouse alimenta reunião. E nada de dados de contato na cópia local. A pasta de exploração tem nome da empresa e cidade, sem e-mail nem telefone.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um motor local é uma biblioteca que roda dentro do seu programa. O DuckDB faz para análise o que o SQLite faz para aplicativos.</li>
+<li>Colunas, lotes e vários núcleos deixam milhões de linhas responderem em centésimos de segundo.</li>
+<li>Ele consulta CSV e Parquet direto da pasta, bom para explorar e para tarefas pequenas.</li>
+<li>Falta de memória tem saída pelo disco. O limite que mais pesa é o de um processo gravando por vez.</li>
+<li>Permissão, auditoria e suporte são o que se compra num serviço. Decida por eles, além do tamanho.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Três tarefas agendadas gravam no mesmo arquivo do DuckDB às 5h, cada uma em um processo. Duas falham com erro de trava. Qual é a melhor correção?</legend>
+<label><input type="radio" name="e1"><span>Abrir as três em modo só leitura</span><small>Elas precisam gravar. Em modo de leitura, as três falhariam.</small></label>
+<label><input type="radio" name="e1"><span>Repetir até conseguir, sem limite de tentativas</span><small>Pode funcionar e deixa a duração imprevisível. Se uma travar com o arquivo aberto, as outras ficam tentando para sempre.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Cada tarefa grava o seu Parquet, e uma última monta o arquivo final</span><small>Só um processo escreve no arquivo comum. As três voltam a rodar ao mesmo tempo.</small></label>
+<label><input type="radio" name="e1"><span>Trocar por SQLite</span><small>O SQLite também aceita um gravador por vez, e a análise ficaria mais lenta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma analista diz que não pode usar o notebook porque o arquivo tem 40&nbsp;GB, e a memória, 16. O que responder?</legend>
+<label><input type="radio" name="e2"><span>Que ela tem razão, porque o dado precisa caber na memória</span><small>Vale para bibliotecas que carregam tudo, como o pandas.</small></label>
+<label><input type="radio" name="e2"><span>Que basta dividir em arquivos menores</span><small>Dividir ajuda a ler em paralelo. O motor já lê um arquivo grande por partes.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Que motores como o DuckDB leem por partes e usam o disco quando precisam. Vale testar com a consulta real</span><small>Ler só as colunas pedidas já reduz muito. O que pode faltar é espaço em disco para os intermediários.</small></label>
+<label><input type="radio" name="e2"><span>Que é preciso um cluster a partir de 16&nbsp;GB</span><small>O limite de uma máquina está muito acima disso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destas necessidades mais pesa a favor de um serviço, em vez de um arquivo local?</legend>
+<label><input type="radio" name="e3"><span>Somar 200&nbsp;milhões de linhas por mês</span><small>Cabe com folga numa máquina.</small></label>
+<label><input type="radio" name="e3"><span>Ler arquivos Parquet no armazenamento de objetos</span><small>Os dois fazem.</small></label>
+<label><input type="radio" name="e3"><span>Usar funções de janela</span><small>Os dois têm.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Duzentas pessoas consultando, cada uma com permissão para ver a sua filial</span><small>Permissão por linha e muitos acessos simultâneos são trabalho de serviço. Num arquivo, quem abre vê tudo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O teste local passou no DuckDB, e a mesma consulta deu erro no warehouse. O que isso diz sobre testar localmente?</legend>
+<label><input type="radio" name="e4"><span>Que não serve para nada</span><small>Ele ainda pega junções erradas, filtros trocados e totais que não fecham, que são a maioria dos defeitos.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Que ele cobre a lógica, e falta um teste no destino para o dialeto</span><small>Rode localmente a cada mudança e, antes de publicar, uma vez no banco de verdade.</small></label>
+<label><input type="radio" name="e4"><span>Que o warehouse tem um defeito</span><small>Os dois seguem o padrão até certo ponto e divergem em datas, textos e tipos.</small></label>
+<label><input type="radio" name="e4"><span>Que é preciso escrever só SQL padrão</span><small>Ajuda, e não elimina diferenças de comportamento, como a ordem dos vazios.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Responda sobre uma pasta.</strong> Baixe os <a href="../../../aurora/#banco">arquivos CSV da Aurora</a> e descompacte. Com Python e o pacote <code>duckdb</code>, calcule o faturamento por categoria de produto, contando notas emitidas, sem criar tabela. Quantas linhas de programa você precisou? Depois grave o resultado em Parquet.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Três arquivos, uma junção, na pasta onde os CSVs foram descompactados:</p>
+<pre class="trace">import duckdb
+
+consulta = """
+  SELECT
+    p.categoria,
+    round(sum(i.quantidade
+      * i.preco_unitario), 2) AS valor
+  FROM 'erp_itens_pedido.csv' i
+  JOIN 'erp_produtos.csv' p
+    USING (produto_id)
+  JOIN 'erp_notas_fiscais.csv' n
+    USING (nota_id)
+  WHERE n.situacao = 'emitida'
+  GROUP BY p.categoria
+  ORDER BY valor DESC
+"""
+print(duckdb.sql(consulta))
+duckdb.sql(consulta).write_parquet(
+    "por_categoria.parquet")</pre>
+
+<div class="tw"><table>
+<tr><th>Categoria</th><th>Valor (em R$)</th></tr>
+<tr><td><strong>Mercearia</strong></td><td>1.206.657,50</td></tr>
+<tr><td><strong>Congelados</strong></td><td>479.965,68</td></tr>
+<tr><td><strong>Frios e laticínios</strong></td><td>469.270,06</td></tr>
+<tr><td><strong>Bebidas</strong></td><td>159.743,74</td></tr>
+</table></div>
+<p>O total é R$&nbsp;2.315.636,98, igual ao das notas emitidas em 2025 na região Serra.</p>
+<p>Repare no que o motor adivinhou sozinho: nomes das colunas, números com ponto e datas. Se um arquivo tivesse vírgula decimal, a coluna viraria texto, e a multiplicação daria erro. Para uma rotina, declare os tipos em vez de confiar na adivinhação.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual é o tamanho, em linhas e em gigabytes comprimidos, da maior tabela que você consulta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Muita gente nunca olhou. Se couber em dezenas de gigabytes em Parquet, uma máquina comum trabalha com ela. Isso não obriga a mudar nada, e melhora a conversa quando alguém propõe um cluster.</p></details></li>
+<li>Que etapa do seu trabalho depende do warehouse só por hábito?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Testar uma regra, converter um formato, olhar um arquivo recebido. São tarefas que podem sair de lá, ficam mais rápidas e param de gerar cobrança.</p></details></li>
+<li>Onde estão, hoje, as cópias locais de dados da sua empresa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Planilhas exportadas, CSVs na pasta de downloads, bases de teste com nomes reais. O motor local facilita criar mais uma. Combine antes quais colunas podem sair e por quanto tempo a cópia vive.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://duckdb.org/pdf/SIGMOD2019-demo-duckdb.pdf"><em>DuckDB: an Embeddable Analytical Database</em></a>, de Mark Raasveldt e Hannes Mühleisen (2019), a apresentação do sistema.</li>
+<li><span class="tp">Documentação</span>DuckDB: <a href="https://duckdb.org/why_duckdb">por que existe</a>, <a href="https://duckdb.org/docs/2.0/connect/concurrency">concorrência</a> e <a href="https://duckdb.org/docs/2.0/guides/troubleshooting/oom_errors">falta de memória</a>.</li>
+<li><span class="tp">Texto</span><a href="https://motherduck.com/blog/big-data-is-dead/"><em>Big Data is Dead</em></a>, de Jordan Tigani (2023). O autor vende um serviço baseado no DuckDB.</li>
+<li><span class="tp">Artigo</span><a href="https://vldb.org/pvldb/vol17/p3694-saxena.pdf"><em>Why TPC Is Not Enough</em></a>, de Alexander van Renen e colegas (VLDB, 2024), sobre o uso real do Redshift.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026), capítulo 4, sobre armazenamento e leitura para análise.</li>
+<li><span class="tp">Curso</span><a href="https://15721.courses.cs.cmu.edu/spring2024/">CMU 15-721, Advanced Database Systems</a>, que estuda o DuckDB entre os sistemas reais.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos por este site em uma máquina de quatro núcleos e 15&nbsp;GB de memória, com DuckDB 2.0.1, Polars 2.2, pandas e SQLite, sobre itens de pedido da Aurora repetidos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Motores analíticos</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

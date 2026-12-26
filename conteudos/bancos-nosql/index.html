@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bancos NoSQL</title>
+<meta name="description" content="Bancos que abrem mão de parte do modelo relacional para atender muito bem a um uso. As famílias, o que cada uma troca, as seis aulas do tema e como decidir se você precisa de uma delas.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que quer dizer</a></li>
+    <li><a href="#familias">As seis famílias</a></li>
+    <li><a href="#aulas">As seis aulas</a></li>
+    <li><a href="#trabalho">O que muda no trabalho</a></li>
+    <li><a href="#preco">Mais um banco</a></li>
+    <li><a href="#decidir">Você precisa de um?</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · um banco para cada pergunta</div>
+<h1>Bancos NoSQL</h1>
+<p class="lead">Um canivete suíço corta, abre garrafa e aperta parafuso. Quem aperta quinhentos parafusos por dia compra uma parafusadeira, e ela não abre garrafa. Os bancos deste tema são parafusadeiras. A primeira pergunta é quantos parafusos você tem.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que quer dizer NoSQL</h2>
+<p>O nome é ruim. Ele diz o que esses bancos não são, junta produtos que têm pouco em comum e envelheceu: muitos deles hoje aceitam SQL ou algo muito parecido. A leitura mais aceita passou a ser <em>not only SQL</em>, "não só SQL".</p>
+<div class="def"><strong>NoSQL</strong> é o apelido de um conjunto de bancos que deixam de lado partes do modelo relacional, como tabelas fixas, junções ou transações entre muitas linhas, para ganhar em um uso específico.</div>
+
+<p>Eles se espalharam no fim dos anos 2000. Google e Amazon publicaram como guardavam dados em milhares de máquinas, e os bancos relacionais da época não se dividiam bem assim. Outras empresas copiaram as ideias em programas abertos.</p>
+<p>Parte dessa história já mudou. Há bancos relacionais que se dividem entre máquinas, e há bancos de documentos com transações. Escolher por época ou por fama leva a erro. O que continua valendo é a pergunta: <strong>que uso esse banco faz muito melhor, e o que ele deixa de fazer?</strong></p>
+<p>O tema vem depois de <a href="../armazenamento/">Armazenamento</a>, que trata de onde os dados moram. A aula <a href="../armazenamento/escolha-do-armazenamento/">Escolher onde guardar</a> compara os tipos de lugar em geral. Aqui entramos nas famílias.</p>
+<h3>O que um banco relacional já faz</h3>
+<p>Um banco relacional comum entrega, sem esforço extra, quatro coisas:</p>
+<ul>
+<li>a resposta a perguntas que ninguém previu;</li>
+<li>a recusa de dado no formato errado;</li>
+<li>mudanças em várias tabelas que valem juntas ou são desfeitas juntas;</li>
+<li>versões limitadas de JSON, de busca em texto e de percurso em hierarquias.</li>
+</ul>
+<p>Cada família abre mão de um ou mais itens dessa lista.</p>
+<h2 id="familias">As seis famílias</h2>
+<p>A mesma empresa pode ter as seis perguntas. O que muda é a forma de cada uma:</p>
+<figure class="fig" aria-label="Da forma da pergunta à família">
+<div class="leque" style="--n:6"><div class="caixa"><b>Pergunta</b>o que se sabe na hora de perguntar?</div><div class="caixa verde"><b>Chave-valor</b>a chave exata</div><div class="caixa verde"><b>Documentos</b>um objeto inteiro, com partes dentro</div><div class="caixa verde"><b>Colunas largas</b>um grupo e uma ordem, com muita gravação</div><div class="caixa verde"><b>Grafos</b>de quem parte e por onde seguir</div><div class="caixa verde"><b>Séries temporais</b>um aparelho e um intervalo</div><div class="caixa verde"><b>Busca textual</b>algumas palavras</div></div>
+<figcaption>A família sai da pergunta, e não do formato do dado. O mesmo pedido pode estar em qualquer uma.</figcaption>
+</figure>
+
+<p>O quadro abaixo põe lado a lado o ganho e o que se perde:</p>
+<div class="tw"><table>
+<tr><th>Família</th><th>Ganha e perde</th></tr>
+<tr><td><strong>Chave-valor</strong></td><td>Resposta em milionésimos de segundo; não procura pelo conteúdo</td></tr>
+<tr><td><strong>Documentos</strong></td><td>Grava e lê o objeto de uma vez; somar por parte é mais lento</td></tr>
+<tr><td><strong>Colunas largas</strong></td><td>Gravação espalhada em muitas máquinas; só responde pela chave</td></tr>
+<tr><td><strong>Grafos</strong></td><td>Percursos longos; perde em somas e listas simples</td></tr>
+<tr><td><strong>Séries temporais</strong></td><td>Compressão e descarte por idade; pouco flexível para o resto</td></tr>
+<tr><td><strong>Busca textual</strong></td><td>Acha palavras e ordena por relevância; é cópia, e atrasa</td></tr>
+</table></div>
+<p>Existe uma sétima família, a dos <strong>bancos vetoriais</strong>, que procuram por semelhança de significado. Ela aparece em <a href="../dados-para-ia/bancos-vetoriais/">Bancos vetoriais</a>, porque depende de entender antes o que é um embedding.</p>
+<h3>Os limites entre elas são porosos</h3>
+<p>O Redis é chave-valor e tem listas e busca. O PostgreSQL é relacional e tem documentos, texto e, com extensões, séries temporais. O DynamoDB fica entre chave-valor e colunas largas. As famílias servem para pensar no uso. Os produtos misturam.</p>
+<h2 id="aulas">As seis aulas</h2>
+
+<div class="etapa"><h3><a href="chave-valor/">Chave-valor</a></h3>
+<p>Como desenhar a chave, dar prazo de validade e não perder contas. O que sobrou depois que derrubamos o banco.</p></div>
+
+<div class="etapa"><h3><a href="documentos/">Documentos</a></h3>
+<p>Embutir ou referenciar, a lista que cresce até falhar e para onde vai o esquema quando o banco não confere.</p></div>
+
+<div class="etapa"><h3><a href="colunas-largas/">Colunas largas</a></h3>
+<p>A chave em duas partes, uma tabela por pergunta e as marcas que ficam ao apagar.</p></div>
+
+<div class="etapa"><h3><a href="grafos/">Grafos</a></h3>
+<p>Quando a pergunta é sobre ligações, o que o SQL resolve e por que quatro saltos alcançam quase todo mundo.</p></div>
+
+<div class="etapa"><h3><a href="series-temporais/">Séries temporais</a></h3>
+<p>Etiquetas, compressão, resumo por hora e como descartar um mês sem apagar linha por linha.</p></div>
+
+<div class="etapa"><h3><a href="busca-textual/">Busca textual</a></h3>
+<p>O índice invertido, acentos e plurais do português, e a nota que decide quem aparece primeiro.</p></div>
+
+<p>Comece por Chave-valor. A ideia de que a chave decide tudo volta em Colunas largas, com uma parte a mais que põe as linhas em ordem. As outras quatro podem ser lidas em qualquer ordem.</p>
+<h2 id="trabalho">O que muda no jeito de trabalhar</h2>
+<p>Quem vem do SQL estranha menos a sintaxe do que a ordem das coisas. Três hábitos mudam.</p>
+
+<div class="etapa"><h3>As perguntas vêm antes das tabelas</h3>
+<p>No relacional, você descreve clientes, pedidos e produtos, e as perguntas chegam depois. Em várias famílias daqui, o desenho parte da lista de consultas. Uma consulta que ficou de fora pode exigir gravar tudo de novo em outra forma.</p></div>
+
+<div class="etapa"><h3>Repetir dados vira ferramenta</h3>
+<p>A <a href="../modelagem/normalizacao/">normalização</a> elimina cópias. Aqui, a cópia é o que evita juntar na leitura. Alguém assume o trabalho de atualizar todas, e esse alguém é o seu programa.</p></div>
+
+<div class="etapa"><h3>A conferência muda de mãos</h3>
+<p>Chave estrangeira, tipo de coluna e valor único podem não existir. O que o banco não confere, o programa confere, ou um <a href="../qualidade/testes-de-dados/">teste de dados</a> descobre no dia seguinte.</p></div>
+
+<h3>O que chega ao engenheiro de dados</h3>
+<p>Mesmo que você nunca escolha um desses bancos, vai receber dados de um. O time do aplicativo usa MongoDB ou DynamoDB, e a análise precisa deles no warehouse. Cada família traz a sua surpresa:</p>
+<ul>
+<li>De <strong>documentos</strong> chegam listas dentro de campos e nomes que mudaram no meio do ano.</li>
+<li>De <strong>chave-valor</strong> talvez não chegue nada: o dado venceu antes de alguém copiar.</li>
+<li>De <strong>colunas largas</strong> é caro ler tudo, e a exportação disputa com quem está usando.</li>
+<li>De <strong>séries temporais</strong> vem o resumo, se o cru já foi descartado.</li>
+</ul>
+<p>A conversa a ter com quem cuida do sistema está em <a href="../geracao/acordo-com-a-origem/">Acordo com a origem</a>. A pergunta mais útil é por quanto tempo o dado fica lá.</p>
+<h2 id="preco">O preço de mais um banco</h2>
+<p>Usar o melhor banco para cada pedaço tem nome: <strong>persistência poliglota</strong> (<em>polyglot persistence</em>). Martin Fowler ajudou a divulgar o termo e já avisava, na mesma época, que a complexidade cobra o seu preço.</p>
+<p>Um banco a mais custa uma cópia de segurança a mais, uma atualização a mais, uma senha, um painel de monitoramento e alguém que saiba o que fazer às três da manhã. Custa também a sincronização. Se o mesmo cliente está em dois bancos, eles vão discordar em algum momento, e alguém precisa saber qual vale.</p>
+
+<div class="conf"><h3>Dono × cópia</h3>
+<p>Cada dado tem <strong>um</strong> lugar oficial. Os outros são cópias, e precisam poder ser refeitos a partir dele. Um cache, um índice de busca e um painel são cópias. Se ninguém sabe dizer qual é o dono, há um problema mais urgente que a escolha do banco.</p></div>
+
+<h3>Garantias diferentes</h3>
+<p>Muitos desses bancos copiam os dados em várias máquinas e deixam você escolher entre resposta rápida e resposta atualizada. A aula de <a href="../sistemas-distribuidos/consistencia/">consistência</a> explica essa escolha. Um erro comum é descobrir o padrão do produto em produção. Leia, na documentação, o que acontece quando uma máquina cai logo depois de confirmar uma gravação.</p>
+<h2 id="decidir">Você precisa de um?</h2>
+<p>Quatro perguntas, na ordem:</p>
+
+<div class="passo"><h3>Qual é a pergunta que hoje não dá para responder?</h3>
+<p>Escreva a consulta e meça. "Nosso banco é lento" não é uma pergunta. "A busca de produto leva 4&nbsp;segundos" é.</p></div>
+
+<div class="passo"><h3>Um índice, uma coluna ou uma tabela calculada à noite resolve?</h3>
+<p>Nos nossos testes, o PostgreSQL leu um pedido em menos de 0,1 milissegundo, achou uma palavra em 300&nbsp;mil textos em meio milissegundo e percorreu dois saltos de um grafo em 1,2.</p></div>
+
+<div class="passo"><h3>O volume passa do que uma máquina aguenta?</h3>
+<p>Conte gravações por segundo no pior momento. Muitas empresas têm dezenas, e uma máquina comum aceita milhares.</p></div>
+
+<div class="passo"><h3>Quem vai cuidar dele?</h3>
+<p>Sem um nome, a resposta é não. Um serviço gerenciado reduz o trabalho e não elimina o aprendizado.</p></div>
+
+<p>Quem passa pelas quatro tem um bom caso. O passo seguinte é um teste.</p>
+<h3>Um teste que diga alguma coisa</h3>
+<p>Os números que os fabricantes publicam foram obtidos com os dados e as consultas que eles escolheram. Os desta página têm o mesmo defeito em ponto menor: são textos e pedidos inventados, numa máquina só, com um programa por vez. Servem para comparar ordens de grandeza.</p>
+<p>Faça o seu com uma cópia dos dados reais e as dez consultas mais pesadas, com a quantidade de gente que usa o sistema na hora do pico. Olhe a resposta mais lenta de cada cem, porque é dela que as pessoas reclamam. E inclua a parte difícil: derrube uma máquina no meio, restaure uma cópia de segurança e mude um campo. Muito banco rápido perde a graça nesse dia.</p>
+<div class="nota"><b>Comece pelo banco que você já tem.</b> Ele costuma aguentar mais do que se imagina, e sair dele com um problema medido é mais fácil do que voltar de uma escolha feita por antecipação. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: seis propostas, nenhum banco novo</h2>
+<p>A <strong>Distribuidora Aurora</strong>, <a href="../../aurora/">empresa fictícia de alimentos que acompanha as aulas</a>, tem um problema que lembra cada família. Suponha que cada um deles venha com uma proposta de ferramenta:</p>
+<div class="tw"><table>
+<tr><th>Família proposta</th><th>O que se decide nas aulas</th></tr>
+<tr><td><strong>Chave-valor, para <a href="../../aurora/#tempo-real">o painel</a></strong></td><td>Tabela com a última posição de cada caminhão</td></tr>
+<tr><td><strong>Documentos, para <a href="../../aurora/#loja">a loja</a></strong></td><td>Pedido guardado inteiro, em JSON, e aberto numa view</td></tr>
+<tr><td><strong>Colunas largas, para as leituras</strong></td><td>Tabela comum: é uma gravação a cada três segundos</td></tr>
+<tr><td><strong>Grafos, para <a href="../../aurora/#cliente-repetido">clientes repetidos</a></strong></td><td>Agrupar por CNPJ</td></tr>
+<tr><td><strong>Séries temporais, para <a href="../../aurora/#caminhao">os caminhões</a></strong></td><td>Tabela dividida por dia e resumo por hora</td></tr>
+<tr><td><strong>Busca, para <a href="../../aurora/#documentos">os PDFs</a></strong></td><td>A busca textual do próprio banco</td></tr>
+</table></div>
+<p>Em todas, a <strong>ideia</strong> da família serviu. A empresa usa a última posição por chave, o pedido inteiro, a chave de duas partes, o grupo de cadastros, o descarte por dia e o índice invertido. Nenhuma pediu um servidor novo, porque o volume é pequeno e a equipe também.</p>
+<p><strong>O que custa:</strong> seis soluções dentro de um banco só dependem dele. Se ele parar, param todas. Por isso a cópia de leitura e o teste de restauração vêm antes de qualquer uma delas.</p>
+<p>A conta muda se a empresa mudar. O sinal para rever é um número combinado de antemão: tempo de resposta, gravações por segundo ou tamanho da maior tabela.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>NoSQL é um apelido para famílias bem diferentes. Cada uma troca flexibilidade por um uso.</li>
+<li>A família sai da pergunta que você faz, e não do formato do dado.</li>
+<li>O desenho parte das consultas, os dados se repetem e a conferência passa para o programa.</li>
+<li>Bancos relacionais cobrem versões menores de quase todos esses usos.</li>
+<li>Cada banco a mais traz cópia, monitoramento e sincronização. Diga qual é o dono de cada dado.</li>
+<li>Meça o problema, tente o que já existe e só então teste outro banco com os seus dados.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um site precisa mostrar o carrinho de cada visitante. O programa sempre sabe o código da sessão. O carrinho pode sumir depois de dois dias. Que família combina melhor?</legend>
+<label><input type="radio" name="e1"><span>Grafos</span><small>Não há caminho a percorrer.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Chave-valor</span><small>A chave é conhecida, o valor é lido inteiro e o prazo de validade cuida da limpeza.</small></label>
+<label><input type="radio" name="e1"><span>Busca textual</span><small>Ninguém procura carrinhos por palavras.</small></label>
+<label><input type="radio" name="e1"><span>Colunas largas</span><small>Atenderia, com muito mais operação do que o caso pede.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A equipe diz: "nossos dados são JSON, então precisamos de um banco de documentos". O que está errado?</legend>
+<label><input type="radio" name="e2"><span>Nada, o formato define o banco</span><small>O formato de chegada diz pouco sobre as perguntas.</small></label>
+<label><input type="radio" name="e2"><span>JSON é lento e deve ser evitado</span><small>Ele é um formato de troca comum, e o custo depende do uso.</small></label>
+<label><input type="radio" name="e2"><span>Bancos de documentos não aceitam JSON</span><small>Aceitam, ou aceitam algo muito parecido.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A escolha deve sair das consultas, e bancos relacionais também guardam JSON</span><small>Se a maior parte do uso é somar por item, abrir os dados em tabelas ajuda mais.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um produto foi corrigido no banco principal, e a busca do site mostra o nome antigo há três dias. Qual é o melhor conserto?</legend>
+<label><input type="radio" name="e3"><span>Corrigir o nome direto no servidor de busca</span><small>Resolve este produto e deixa a causa. O próximo vai divergir também.</small></label>
+<label><input type="radio" name="e3"><span>Fazer da busca o lugar oficial dos nomes</span><small>A busca é uma cópia, montada para procurar.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Refazer a cópia a partir do banco oficial e descobrir por que a atualização falhou</span><small>Uma cópia precisa poder ser refeita, e a divergência precisa gerar aviso.</small></label>
+<label><input type="radio" name="e3"><span>Diminuir o prazo do cache do site</span><small>Três dias é muito mais que qualquer cache comum.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Seis pedidos, seis famílias?</strong> Um aplicativo de receitas tem estes pedidos: (a) achar receitas com "abóbora" no texto; (b) guardar quem está logado; (c) mostrar a receita com ingredientes e passos; (d) gravar cada clique, 200 por segundo; (e) sugerir receitas de quem você segue e de quem eles seguem; (f) mostrar o tempo de resposta do servidor na última semana. Diga a família de cada um e quantos bancos você instalaria no primeiro ano.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>As famílias: (a) busca textual, (b) chave-valor, (c) documentos, (d) colunas largas ou um log de eventos, (e) grafos, (f) séries temporais.</p>
+<p>Quantos instalar é outra conta. Um PostgreSQL atende (a) com o índice de texto, (b) com uma tabela de sessões, (c) com uma coluna JSON e (e) com dois saltos, que são duas junções. Os 200 cliques por segundo de (d) cabem nele, e fica melhor gravá-los em arquivos por lote, para a análise não disputar com o site.</p>
+<p>O (f) costuma vir pronto na ferramenta de monitoramento, que já traz o seu banco de séries.</p>
+<p>Resposta possível: <strong>um banco</strong>, arquivos para os cliques e o monitoramento contratado. O primeiro candidato a sair seria a busca, se as pessoas reclamarem dos resultados.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantos bancos diferentes a sua empresa opera, e quem sabe restaurar cada um?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Faça a lista com duas colunas. Um banco sem nome na segunda coluna é um risco maior do que uma consulta lenta.</p></details></li>
+<li>Que dado aparece em mais de um banco? Qual é o oficial?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte a duas pessoas em separado. Se as respostas forem diferentes, os dois bancos já discordam em algum registro.</p></details></li>
+<li>Que escolha de banco vocês fariam de outro jeito hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O motivo original costuma ter sido um volume que não veio. Guardar esse motivo num <a href="../arquitetura/registro-de-decisoes/">registro de decisão</a> ajuda a saber quando rever.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://martinfowler.com/bliki/NosqlDistilled.html">NoSQL Distilled</a>, de Pramod Sadalage e Martin Fowler (Addison-Wesley, 2012). Curto e ainda útil para as ideias; as partes sobre produtos envelheceram. Os <a href="https://martinfowler.com/articles/nosqlKeyPoints.html">pontos principais</a> estão abertos.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch03.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulos 3 e 4, sobre modelos de dados e formas de armazenar.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 5, que trata os bancos como sistemas de origem.</li>
+<li><span class="tp">Artigo</span><a href="https://db.cs.cmu.edu/papers/2024/whatgoesaround-sigmodrec2024.pdf">What Goes Around Comes Around... And Around...</a>, de Michael Stonebraker e Andrew Pavlo (SIGMOD Record, 2024), uma revisão crítica de vinte anos de bancos, com opinião forte a favor do modelo relacional.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos em dezembro de 2026, numa máquina de quatro núcleos, com um programa por vez. Links conferidos no mesmo mês.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

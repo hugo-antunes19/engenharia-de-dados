@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orquestração por dados</title>
+<meta name="description" content="Descrever as tabelas que devem existir e do que cada uma é feita, para que a ferramenta descubra o que está atrasado e o que precisa rodar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#perguntas">Duas perguntas</a></li>
+    <li><a href="#ativo">Descrever a tabela</a></li>
+    <li><a href="#grafo">O que o grafo permite</a></li>
+    <li><a href="#quando">Quando atualizar</a></li>
+    <li><a href="#atraso">O que está atrasado</a></li>
+    <li><a href="#limites">Onde não encaixa</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Orquestração · tabelas no lugar de tarefas</div>
+<h1>Orquestração por dados</h1>
+<p class="lead">O orquestrador mostra 40 tarefas verdes. A pessoa do financeiro pergunta: "a tabela de fechamento já tem o dia de ontem?". Para responder, alguém precisa lembrar qual das 40 escreve naquela tabela, abrir o registro e conferir. A pergunta era sobre um dado, e a ferramenta só sabe falar de tarefas.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="perguntas">Duas perguntas diferentes</h2>
+
+<div class="duo">
+<div><b>A tarefa rodou?</b>É o que um fluxo de tarefas responde. A unidade é a execução: começou, terminou, falhou.</div>
+<div><b>A tabela está em dia?</b>É o que quem usa quer saber. A unidade é o dado: existe, até que dia vai, foi feito com o quê.</div>
+</div>
+
+<p>As duas costumam andar juntas, e se separam nas piores horas. A tarefa termina bem com zero linhas: verde, e a tabela não andou. Ou alguém conserta a tabela à mão: a tarefa segue vermelha, e o dado está certo.</p>
+<p>A <strong>orquestração por dados</strong> troca a unidade. Em vez de escrever "rode copiar, depois limpar, depois juntar", você escreve "deve existir uma tabela de vendas, feita a partir de notas e itens, assim". A ferramenta descobre a ordem, sabe o que cada execução atualiza e responde à segunda pergunta.</p>
+<p>A mudança lembra a diferença entre um programa e uma consulta. No programa, você diz os passos. No SQL, diz o resultado, e o banco escolhe os passos. Por isso o estilo também é chamado de <strong>declarativo</strong>.</p>
+<h2 id="ativo">Descrever o que deve existir</h2>
+<p>A documentação do Dagster, uma das ferramentas que nasceram com essa ideia, chama de <strong>ativo</strong> (<em>asset</em>) um objeto num armazenamento durável, como uma tabela, um arquivo ou um modelo treinado. A definição do ativo é o código que diz que ele deve existir e como produzi-lo:</p>
+<pre class="trace">import dagster as dg
+
+@dg.asset
+def frete_bruto():
+    return lista_de_arquivos()
+
+@dg.asset
+def frete(frete_bruto):
+    return le_e_limpa(frete_bruto)
+
+@dg.asset
+def notas():
+    return copia_do_erp()
+
+@dg.asset
+def custo_por_cidade(frete, notas):
+    return junta(frete, notas)
+
+@dg.asset
+def vendas_por_mes(notas):
+    return soma_por_mes(notas)</pre>
+
+<p>Olhe o que não está escrito. Não há lista de ordem nem seta. A função <code>custo_por_cidade</code> recebe <code>frete</code> e <code>notas</code>, e a ferramenta lê os nomes dos parâmetros para saber de que ela é feita. O desenho sai do código que usa o dado:</p>
+<figure class="fig" aria-label="A tabela de custo depende das duas que recebe como parâmetro">
+<div class="leque junta" style="--n:2"><div class="caixa"><b>frete</b>dos arquivos</div><div class="caixa"><b>notas</b>do ERP</div><div class="caixa verde"><b>custo_por_cidade</b>feito dos dois</div></div>
+<figcaption>Ninguém desenhou estas setas. Elas vieram dos parâmetros da função.</figcaption>
+</figure>
+
+<p>Rodamos esse exemplo com funções de brinquedo. A ferramenta montou o grafo e executou <code>frete_bruto</code> e <code>notas</code> antes de <code>frete</code>, e <code>custo_por_cidade</code> por último.</p>
+<h3>A seta que não pode mentir</h3>
+<p>Na aula <a href="../dags/">DAGs e dependências</a>, a seta era escrita à mão, e podia faltar ou sobrar. Aqui ela vem da leitura. Se alguém tirar o frete da conta, o parâmetro some e a seta vai junto.</p>
+<p>Quem trabalha só com SQL encontra a mesma ideia nas ferramentas de transformação. No dbt, uma consulta escreve <code>ref('notas')</code> no lugar do nome da tabela, e a ferramenta usa essas referências para montar o grafo e a ordem. O assunto volta em <a href="../../transformacao/transformacao-como-codigo/">Transformação como código</a>.</p>
+<h2 id="grafo">O que se ganha com o grafo</h2>
+<p>Com tabelas ligadas a tabelas, várias perguntas viram consultas ao grafo.</p>
+<figure class="fig quadros" aria-label="O arquivo de frete de julho foi corrigido. O que refazer?">
+<div class="palco">
+<div><p class="raia">1. O grafo inteiro</p>
+<div class="fluxo"><div class="caixa"><b>frete_bruto</b>52 arquivos</div><div class="caixa" data-passo="gera"><b>frete</b>tabela limpa</div><div class="caixa" data-passo="gera"><b>custo_por_cidade</b>relatório</div></div>
+
+<p>Ao lado, sem ligação com o frete, está <code>notas</code>, que gera <code>vendas_por_mes</code>.</p></div>
+<div><p class="raia">2. O que mudou</p>
+<div class="fluxo"><div class="caixa ambar"><b>frete</b>regra corrigida</div><div class="caixa" data-passo="usa"><b>custo_por_cidade</b>ainda com a versão antiga</div></div>
+
+<p>O relatório foi feito com uma versão do frete que não existe mais. Ele está <strong>desatualizado</strong>, mesmo que a última execução dele esteja verde.</p></div>
+<div><p class="raia">3. O que refazer</p>
+<div class="fluxo"><div class="caixa verde"><b>frete</b>refeito</div><div class="caixa verde" data-passo="usa"><b>custo_por_cidade</b>refeito depois</div></div>
+
+<p>Pedimos à ferramenta "frete e tudo o que vem depois dele". Ela devolveu exatamente esses dois nomes.</p></div>
+<div><p class="raia">4. O que não tocar</p>
+<div class="fluxo"><div class="caixa"><b>notas</b>igual</div><div class="caixa" data-passo="gera"><b>vendas_por_mes</b>igual</div></div>
+
+<p>Nenhuma das duas depende do frete. Não rodam, e ninguém precisou lembrar disso.</p></div>
+</div>
+<figcaption>A lista do que refazer sai do grafo, e não da memória de quem está de plantão.</figcaption>
+</figure>
+
+<p>Ganha-se também o caminho contrário. "De onde vem esse número?" se responde andando para trás, tabela por tabela. Isso se chama <strong>linhagem</strong> e tem aula própria, <a href="../../governanca/linhagem/">Linhagem</a>.</p>
+<p>E ganha-se um lugar para grudar informações: dono, descrição, data do último dado, conferências. Numa tarefa, essas coisas não têm onde morar, porque uma tarefa pode escrever em cinco tabelas.</p>
+<h3>Cada fatia também entra no grafo</h3>
+<p>Uma tabela por dia não está simplesmente "em dia" ou "atrasada". Ela tem 365 fatias por ano, e pode faltar a do dia 7 com todas as outras prontas. As ferramentas por ativos guardam a situação de cada fatia e sabem que a fatia de 7 de março de <code>vendas</code> é feita da fatia de 7 de março de <code>notas</code>.</p>
+<p>Com isso, um <a href="../reprocessamento/">reprocessamento</a> vira uma seleção na tela: estas fatias, desta tabela e das que dependem dela. Sem isso, "a última data é ontem" pode esconder um buraco no meio do mês. Se você for construir algo simples, conte as fatias, além de olhar a maior data.</p>
+<h2 id="quando">Quando atualizar cada tabela</h2>
+<p>Se ninguém escreve a sequência, o que faz uma tabela ser refeita? Há três regras comuns, e cada tabela pode ter a sua.</p>
+<p><strong>Quando algo de que ela é feita mudar.</strong> Chegou frete novo, refaça o custo. É a regra que mantém tudo mais fresco, e a que mais gasta: se dez origens mudam em horas diferentes, a tabela do fim é refeita dez vezes.</p>
+<p><strong>Numa hora marcada, se houver novidade.</strong> Às 6h, refaça com o que tiver chegado. Limita o gasto e continua previsível para quem lê.</p>
+<p><strong>Quando estiver faltando.</strong> Para tabelas em fatias, faça a fatia que ainda não existe assim que as origens dela estiverem prontas.</p>
+<p>O Dagster tem regras parecidas, <code>eager</code>, <code>on_cron</code> e <code>on_missing</code>, na parte de automação declarativa. Duas são mais restritas do que os nomes sugerem. A <code>on_cron</code> só refaz a tabela depois que <strong>todas</strong> as origens foram atualizadas desde o último horário. A <code>on_missing</code> só cuida das fatias que surgem depois que ela foi ligada: para carregar um histórico, use o <a href="../reprocessamento/">reprocessamento</a>. No Airflow, a peça parecida é o agendamento por <em>assets</em>. Uma tarefa declara que atualiza um, e outro fluxo declara que quer rodar quando ele for atualizado:</p>
+<pre class="trace">from datetime import datetime
+from airflow.sdk import Asset, dag, task
+
+NOTAS = Asset("aurora://notas")
+FRETE = Asset("aurora://frete")
+
+@dag(
+    schedule=[NOTAS, FRETE],
+    start_date=datetime(2025, 1, 1),
+)
+def custo():
+    @task
+    def monta():
+        print("refaz o custo")
+    monta()
+
+custo()</pre>
+
+<p>O fluxo <code>custo</code> roda quando <strong>os dois</strong> tiverem sido atualizados ao menos uma vez desde a última execução. Se o frete é semanal e as notas são diárias, ele roda uma vez por semana. Pode ser o que você quer, e pode ser uma surpresa.</p>
+<h3>A promessa é de quem escreve</h3>
+<p>O endereço <code>aurora://notas</code> é só um nome para o Airflow. A documentação dele diz que a ferramenta não faz suposições sobre o conteúdo nem sobre o lugar. Se a tarefa termina bem, o ativo é marcado como atualizado, mesmo que tenha gravado zero linhas. E, se alguém mexer na tabela por fora, a ferramenta não fica sabendo.</p>
+<p>"Orientada a dados" quer dizer que o desenho fala de tabelas. Quem garante que a tabela está certa continua sendo a conferência, assunto de <a href="../../qualidade/testes-de-dados/">Testes de dados</a>.</p>
+<h2 id="atraso">Saber o que está atrasado</h2>
+<p>A ideia central cabe num programa de vinte linhas, sem ferramenta nenhuma. Para cada tabela, guarde de que ela é feita e até que dia ela vai. Uma tabela está atrasada quando vai até um dia anterior ao que as entradas dela já permitem.</p>
+<pre class="trace">from graphlib import TopologicalSorter
+
+feita_de = {
+    "notas": [],
+    "frete": [],
+    "vendas": ["notas"],
+    "custo": ["notas", "frete"],
+}
+vai_ate = {
+    "notas": "2025-07-10",
+    "frete": "2025-07-04",
+    "vendas": "2025-07-09",
+    "custo": "2025-07-04",
+}
+
+ordem = TopologicalSorter(feita_de)
+for t in ordem.static_order():
+    base = feita_de[t]
+    if not base:
+        continue
+    pode = min(vai_ate[b] for b in base)
+    if vai_ate[t] &lt; pode:
+        print("refazer", t, "até", pode)
+        vai_ate[t] = pode
+<span class="c"># refazer vendas até 2025-07-10</span></pre>
+
+<p>As notas vão até o dia 10, e vendas parou no 9: dá para avançar um dia. O custo parou no dia 4 e <strong>não</strong> está atrasado, porque o frete também parou ali. Refazê-lo não adiantaria nada.</p>
+<p>O exemplo mostra uma informação que a lista de tarefas não dá. O custo está velho, e a culpa é do frete. O aviso certo vai para quem cuida do frete, com uma linha só, em vez de uma mensagem por tabela afetada.</p>
+<p>Comparar o que existe com o que deveria existir e corrigir a diferença é uma ideia mais geral, o <strong>estado desejado</strong>. Ela aparece também na <a href="../../infraestrutura/infraestrutura-como-codigo/">infraestrutura como código</a>, com servidores no lugar das tabelas.</p>
+<h2 id="limites">Onde ela não encaixa</h2>
+<p>Nem todo trabalho produz uma tabela.</p>
+<ul>
+<li><strong>Ações.</strong> Enviar um e-mail, reiniciar um servidor, chamar um parceiro. Dá para fingir que são ativos, e o resultado fica estranho. Deixe-os como tarefas.</li>
+<li><strong>Uma tarefa que escreve em muitas tabelas.</strong> Um procedimento antigo que grava em oito lugares não se divide sozinho. As ferramentas permitem declarar vários ativos por função, e a falha de um segue atrelada aos outros.</li>
+<li><strong>Sistemas que ela não vê.</strong> Se metade das tabelas é escrita por outro time, em outra ferramenta, o grafo tem um buraco. Declare essas entradas como externas e confira a data delas.</li>
+<li><strong>Fluxos com decisões.</strong> "Se for fim de mês, faça A, senão B" é natural em tarefas e forçado em tabelas.</li>
+</ul>
+<p>Há também o custo de mudar. Um time com cem fluxos que funcionam teria de reescrevê-los para ganhar a vista por tabelas. Muitos ficam no meio: tarefas para mover e agir, e tabelas declaradas na transformação, onde o SQL já entrega o grafo de graça. <em>(opinião deste site)</em></p>
+<p>As fronteiras entre produtos também estão se apagando. O Airflow nasceu em 2014, no Airbnb, com tarefas, e hoje tem <em>assets</em>. O Dagster aceita tarefas comuns. Escolha pelo modo como o seu time faz perguntas, e não pelo rótulo.</p>
+<h3>Um caminho aos poucos</h3>
+<p>Não é preciso escolher tudo de uma vez. Comece dando nome às tabelas que as pessoas citam, talvez dez. Para cada uma, escreva de que ela é feita e até quando deve ir. Depois, faça o aviso falar delas, e não das tarefas. Só então pense em trocar o que dispara as execuções. Cada passo é útil sozinho, e parar no segundo já muda a conversa das 8h.</p>
+<h2 id="aurora">Na Aurora: a data ao lado do número</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, tem um <a href="../../../aurora/#madrugada">painel que mostra número velho sem avisar</a>. Quando a carga falha, a tabela antiga continua lá, com boa aparência. A pergunta das 8h é sobre dados, e o registro só fala de execuções.</p>
+<p>O time tem uma pessoa e perto de dez tabelas. Um orquestrador por ativos resolveria, e traria um servidor e uma ferramenta para manter. A decisão foi ficar com a ideia e deixar o produto para depois. No repositório entrou um arquivo com o que cada tabela promete:</p>
+<div class="tw"><table>
+<tr><th>Tabela</th><th>Feita de</th><th>Deve ir até</th></tr>
+<tr><td><code>notas</code></td><td>ERP</td><td>ontem</td></tr>
+<tr><td><code>frete</code></td><td>arquivos</td><td>última sexta</td></tr>
+<tr><td><code>vendas_<wbr>por_<wbr>item</code></td><td>notas, itens, clientes</td><td>ontem</td></tr>
+<tr><td><code>custo_<wbr>por_<wbr>cidade</code></td><td>notas, frete</td><td>última sexta</td></tr>
+<tr><td><code>fechamentos</code></td><td>vendas, devoluções</td><td>último mês fechado</td></tr>
+</table></div>
+<p>O programa das 6h lê esse arquivo, consulta o maior dia de cada tabela e compara. Se <code>vendas_por_item</code> está atrasada porque <code>notas</code> também está, sai um aviso só, sobre <code>notas</code>. O painel ganhou "dados até" em cada página, com a mesma consulta.</p>
+<p>Na manhã em que o arquivo de frete não chegar, a página de custo dirá "dados até 4 de julho", e a de vendas dirá "até 10 de julho". Tânia, da logística, vê o atraso sem perguntar a ninguém, e Otávio, da diretoria financeira, segue o dia.</p>
+<p>O custo é manter o arquivo em dia. Uma tabela nova sem entrada nele fica invisível para o aviso. Para isso não depender de memória, um teste do repositório compara a lista com as tabelas que existem no banco e falha se faltar alguma. A decisão tem um gatilho escrito: com mais de trinta tabelas, ou uma segunda pessoa escrevendo cargas, a ferramenta volta à mesa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um fluxo de tarefas responde "rodou?". Um grafo de tabelas responde "está em dia?".</li>
+<li>Na orquestração por dados, você declara a tabela e de que ela é feita. A ordem sai daí.</li>
+<li>O grafo diz o que refazer depois de uma correção e de onde vem cada número.</li>
+<li>Cada tabela tem uma regra de atualização: quando a entrada mudar, na hora marcada ou quando faltar.</li>
+<li>A ferramenta confia em quem declara. Conferir o conteúdo continua necessário.</li>
+<li>Dá para começar com um arquivo que diz até que dia cada tabela deve ir.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A tarefa que atualiza <code>estoque</code> terminou bem e gravou zero linhas. O fluxo que depende do ativo <code>estoque</code> vai rodar no Airflow?</legend>
+<label><input type="radio" name="e1"><span>Não, porque o conteúdo não mudou</span><small>A ferramenta não olha o conteúdo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Sim, porque a tarefa que o declara terminou bem</span><small>O ativo é um nome. Para evitar isso, a tarefa deve falhar quando gravar menos que o esperado.</small></label>
+<label><input type="radio" name="e1"><span>Só se alguém confirmar</span><small>Não há confirmação no meio.</small></label>
+<label><input type="radio" name="e1"><span>Depende do tamanho da tabela</span><small>O tamanho não entra na regra.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. <code>custo</code> é feito de <code>notas</code> (até dia 10) e <code>frete</code> (até dia 4), e vai até o dia 4. Alguém pede para refazer <code>custo</code>. O que acontece?</legend>
+<label><input type="radio" name="e2"><span>Ele passa a ir até o dia 10</span><small>Faltaria o frete dos dias 5 a 10. A conta sairia incompleta.</small></label>
+<label><input type="radio" name="e2"><span>Ele dá erro</span><small>Nada impede a execução. Ela só não muda nada.</small></label>
+<label><input type="radio" name="e2"><span><code>notas</code> é refeita antes</span><small>Ela já está mais adiantada que o necessário.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Nada muda, porque o frete é quem segura</span><small>O pedido certo é "cadê o frete da semana?".</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destes trabalhos combina <strong>menos</strong> com a orquestração por dados?</legend>
+<label><input type="radio" name="e3"><span>Montar a tabela de vendas por mês</span><small>É o caso típico: uma tabela feita de outras.</small></label>
+<label><input type="radio" name="e3"><span>Treinar um modelo e guardá-lo</span><small>O modelo é um objeto durável. A documentação do Dagster o cita como exemplo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Enviar o boleto por e-mail aos clientes</span><small>É uma ação, sem tabela no fim, e refazer por engano manda tudo de novo. Fica melhor como tarefa.</small></label>
+<label><input type="radio" name="e3"><span>Copiar os arquivos do parceiro para o seu armazenamento</span><small>Os arquivos copiados são um ativo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um relatório é feito de cinco tabelas, que mudam em horários diferentes ao longo da manhã. A regra é "refaça quando qualquer uma mudar". O relatório leva 20&nbsp;minutos e é lido uma vez, às 11h. Que mudança faz sentido?</legend>
+<label><input type="radio" name="e4"><span>Manter, para que ele esteja sempre fresco</span><small>São até cinco execuções de 20&nbsp;minutos para uma leitura.</small></label>
+<label><input type="radio" name="e4"><span>Trocar por "quando estiver faltando"</span><small>Serve para fatias que não existem. O relatório existe, e só está velho.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Refazer às 10h30, se houver novidade</span><small>Uma execução, pronta às 10h50, com tudo o que chegou até ali.</small></label>
+<label><input type="radio" name="e4"><span>Juntar as cinco tabelas numa só</span><small>Muda o desenho das tabelas para resolver um problema de horário.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Ache a culpada.</strong> Aumente o programa desta aula. Para cada tabela que não vai até a data esperada, diga se ela está <strong>atrasada</strong> (dá para refazer agora) ou <strong>esperando</strong>, e por quem. Use <code>hoje = "2025-07-10"</code> como data esperada de todas. Uma tabela sem entradas que esteja velha é uma origem parada.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from graphlib import TopologicalSorter
+
+hoje = "2025-07-10"
+feita_de = {
+    "notas": [], "frete": [],
+    "vendas": ["notas"],
+    "custo": ["notas", "frete"],
+}
+vai_ate = {
+    "notas": "2025-07-10",
+    "frete": "2025-07-04",
+    "vendas": "2025-07-09",
+    "custo": "2025-07-04",
+}
+
+ordem = TopologicalSorter(feita_de)
+for t in ordem.static_order():
+    if vai_ate[t] &gt;= hoje:
+        continue
+    base = feita_de[t]
+    if not base:
+        print(t, "origem parada em",
+              vai_ate[t])
+        continue
+    pode = min(vai_ate[b] for b in base)
+    if vai_ate[t] &lt; pode:
+        print(t, "refazer até", pode)
+    else:
+        velhas = [b for b in base
+                  if vai_ate[b] &lt; hoje]
+        print(t, "espera", velhas)</pre>
+
+<p>Saem três linhas: <code>frete origem parada em 2025-07-04</code>, <code>vendas refazer até 2025-07-10</code> e <code>custo espera ['frete']</code>. A ordem entre as tabelas sem ligação pode variar.</p>
+<p>Só a primeira merece acordar alguém. A segunda se resolve com uma execução, e a terceira some sozinha quando a primeira for resolvida.</p>
+<p>Uma melhoria é dar a cada tabela a sua data esperada. O frete é semanal, e numa quinta-feira, dia 10, ele ir até sexta, dia 4, está <strong>certo</strong>. Com a mesma régua para todas, o programa daria alarme falso seis dias por semana.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha um relatório que você usa. Até que dia vão os dados dele, neste momento?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta exigir abrir outra ferramenta ou perguntar a alguém, a data deveria estar na tela. É uma consulta de uma linha e evita boa parte das mensagens da manhã.</p></details></li>
+<li>Se uma tabela central fosse corrigida agora, você conseguiria listar tudo o que depende dela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tente de memória e depois procure o nome da tabela no código. A diferença entre as duas listas é o que ficaria errado.</p></details></li>
+<li>No seu time, as perguntas são sobre tarefas ou sobre tabelas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Olhe as últimas dez mensagens de "deu certo?". Se quase todas citam tabelas ou relatórios, vale organizar as cargas por eles, mesmo sem trocar de ferramenta.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.manning.com/books/data-pipelines-with-apache-airflow-second-edition"><em>Data Pipelines with Apache Airflow</em></a>, de Julian de Ruiter e colegas (Manning, 2ª edição, 2026), capítulo 4, sobre agendamento por <em>assets</em>.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, sobre orquestração.</li>
+<li><span class="tp">Documentação</span>Dagster: <a href="https://docs.dagster.io/guides/dagster/software-defined-assets">definir ativos</a> e <a href="https://docs.dagster.io/guides/automate/declarative-automation">automação declarativa</a>.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/asset-scheduling.html">agendamento por <em>assets</em></a> e <a href="https://airflow.apache.org/docs/apache-airflow/3.1.5/project.html">história do projeto</a>.</li>
+<li><span class="tp">Documentação</span>dbt: <a href="https://docs.getdbt.com/reference/dbt-jinja-functions/ref">a função <code>ref</code></a>, que monta o grafo a partir das consultas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O exemplo em Dagster foi executado na versão 1.13.35, e o programa de atraso, em Python puro. As datas da situação da Aurora são hipóteses. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Orquestração</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

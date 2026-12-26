@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Qualidade em produção</title>
+<meta name="description" content="Como perceber que um dado piorou depois que a carga já funciona. Que sinais acompanhar todo dia, como saber o que é normal, quantos alarmes falsos aceitar e o que fazer quando um deles toca.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">O que os testes não veem</a></li>
+    <li><a href="#sinais">Cinco sinais</a></li>
+    <li><a href="#normal">Um dia normal</a></li>
+    <li><a href="#alarmes">Alarmes falsos</a></li>
+    <li><a href="#escolher">O que vigiar</a></li>
+    <li><a href="#tocou">Quando toca</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Qualidade · vigiar depois de pronto</div>
+<h1>Qualidade em produção</h1>
+<p class="lead">Uma receita muito usada diz: avise quando o volume cair abaixo da média menos três desvios. Aplicada às notas da Aurora, ela não dá nenhum alarme falso no ano. Também quase nunca toca se o dia chegar <strong>vazio</strong>. A média de notas varia tanto entre uma terça e uma sexta que zero parece normal.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">O teste que ainda não existe</h2>
+<p>Os <a href="../testes-de-dados/">testes de dados</a> conferem o que alguém pensou em conferir. Depois que a carga entra em produção, aparecem problemas que ninguém imaginou: a origem passa a mandar metade, um campo começa a vir vazio, uma tabela para de crescer.</p>
+<div class="def"><strong>Monitorar a qualidade</strong> é medir os dados todo dia, guardar as medidas e avisar quando uma delas sai do comum.</div>
+
+<p>A diferença está no "guardar". Um teste compara com uma regra. O monitoramento compara com o <strong>histórico</strong>.</p>
+
+<div class="duo">
+<div><b>Teste</b>"A quantidade não pode ser negativa." A regra é conhecida e vale para sempre.</div>
+<div><b>Monitoramento</b>"Hoje vieram 5 notas, e numa quinta vêm 8." Só o histórico diz se 5 é estranho.</div>
+</div>
+
+<p>Um não dispensa o outro. Bartosz Konieczny dedica a eles capítulos separados de <em>Data Engineering Design Patterns</em>, e nota que regras de qualidade sozinhas não bastam, porque o dado muda e a regra fica.</p>
+<p>Este tema trata do conteúdo dos dados. Se o servidor caiu, se a tarefa demorou, quem é acordado: isso está em <a href="../../dataops/observabilidade/">Observabilidade</a> e em <a href="../../dataops/alertas/">Alertas</a>.</p>
+<h2 id="sinais">Cinco sinais</h2>
+<p>Barr Moses, da empresa Monte Carlo, popularizou uma lista de cinco sinais para acompanhar. A empresa vende uma ferramenta para isso, e a lista serve mesmo para quem nunca vai comprá-la.</p>
+
+<div class="etapa"><h3>Frescor (<em>freshness</em>)</h3>
+<p>De quando é o dado mais recente? É o sinal mais barato e o que pega mais problemas.</p></div>
+
+<div class="etapa"><h3>Volume</h3>
+<p>Quantas linhas chegaram, em comparação com um dia parecido?</p></div>
+
+<div class="etapa"><h3>Distribuição</h3>
+<p>Os valores têm a cara de sempre? Média, vazios, proporção de cada categoria.</p></div>
+
+<div class="etapa"><h3>Estrutura (<em>schema</em>)</h3>
+<p>Alguma coluna sumiu, apareceu ou mudou de tipo?</p></div>
+
+<div class="etapa"><h3>Linhagem (<em>lineage</em>)</h3>
+<p>De onde veio e quem usa? Ela não detecta nada. Diz a quem avisar e onde procurar.</p></div>
+
+<p>O frescor tem uma sutileza. <code>max(emitida_em)</code> igual a ontem não prova que o dia inteiro chegou: uma única nota de ontem já produz esse resultado. Por isso ele anda junto com o volume.</p>
+<h3>Guardar as medidas</h3>
+<p>Uma tabela pequena basta. A cada carga, grave uma linha por medida:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  emitida_em <span class="k">AS</span> dia,
+  count(*) <span class="k">AS</span> notas,
+  round(sum(valor), 2) <span class="k">AS</span> valor,
+  round(100.0 * sum(
+    situacao = 'cancelada')
+    / count(*), 1) <span class="k">AS</span> pct_canceladas
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> emitida_em &gt;= '2025-12-22'
+<span class="k">GROUP</span> <span class="k">BY</span> emitida_em
+<span class="k">ORDER</span> <span class="k">BY</span> dia;</pre>
+
+<div class="tw"><table>
+<tr><th>Dia</th><th>Notas</th><th>Canceladas</th></tr>
+<tr><td><strong>22/12</strong></td><td>11</td><td>9,1%</td></tr>
+<tr><td><strong>23/12</strong></td><td>21</td><td>0,0%</td></tr>
+<tr><td><strong>24/12</strong></td><td>14</td><td>7,1%</td></tr>
+<tr><td><strong>26/12</strong></td><td>8</td><td>0,0%</td></tr>
+</table></div>
+<p>São as primeiras linhas, sem a coluna do valor. O Natal não aparece, porque a consulta só devolve dias com notas. Um dia que falta é uma linha que falta, e por isso a conferência precisa partir de um calendário.</p>
+<p>Em três meses, essa tabela responde o que é normal. Comece a guardar antes de criar qualquer alarme, porque sem histórico todo limite é chute. Com dados antigos, dá para reconstruir as medidas do passado, como nesta aula.</p>
+<h2 id="normal">O que é um dia normal?</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site. Na região Serra, em 2025, ela emitiu notas em 251&nbsp;dias, de uma a 31 por dia. A média é de 11,6. Mas a média esconde a semana:</p>
+<figure class="fig" aria-label="Notas a cada dez dias, por dia da semana">
+<dl class="barras"><dt>Segunda</dt><dd style="--p:0.473">89 notas</dd><dt>Terça</dt><dd style="--p:1.000">188 notas</dd><dt>Quarta</dt><dd style="--p:0.681">128 notas</dd><dt>Quinta</dt><dd style="--p:0.431">81 notas</dd><dt>Sexta</dt><dd style="--p:0.468">88 notas</dd></dl>
+<figcaption>Média de 2025, multiplicada por dez. Cada barra soma dez dias do mesmo dia da semana.</figcaption>
+</figure>
+
+<p>Terça tem o dobro de segunda. Uma terça com 9 notas é um problema, e uma segunda com 9 é um dia comum. Qualquer regra que misture os dias erra nos dois.</p>
+<p>O calendário também pesa. Houve <strong>dez dias úteis sem nota nenhuma</strong> em 2025, do Ano-Novo ao Natal. Um alarme de "dia útil vazio" tocaria em todos eles, e estaria errado nos dez. Uma lista de feriados com dez linhas resolve.</p>
+<p>A lista precisa incluir os feriados municipais, que não aparecem em nenhum calendário pronto. O dia depois de um feriado também foge do comum. Acumulam-se pedidos, ou faltam notas, conforme a empresa. Marque no calendário o feriado e o dia seguinte, e trate os dois como dias especiais.</p>
+<h3>Comparar com quem se parece</h3>
+<p>A regra que melhor funciona em dados de empresa é simples: compare com o <strong>mesmo dia da semana</strong>, nas últimas quatro semanas. Use a mediana, que resiste a um dia atípico. Se a terça passada foi estranha, a mediana quase não se mexe, e a média sim.</p>
+<h2 id="alarmes">Quantos alarmes falsos?</h2>
+<p>Toda regra precisa ser testada como um remédio: pega a doença? Incomoda quem está são? Dá para simular com o histórico. Para cada dia, faça de conta que só chegou uma parte das notas e veja se o alarme tocaria.</p>
+<div class="tw"><table>
+<tr><th>Regra</th><th>Alarmes falsos no ano</th><th>Pega o dia vazio</th><th>Pega metade do dia</th></tr>
+<tr><td><strong>Média menos 3 desvios</strong></td><td>0</td><td>1%</td><td>0%</td></tr>
+<tr><td><strong>Metade da mediana, 20&nbsp;dias</strong></td><td>17</td><td>100%</td><td>46%</td></tr>
+<tr><td><strong>Metade da mediana do mesmo dia</strong></td><td>12</td><td>100%</td><td>47%</td></tr>
+<tr><td><strong>60% da mediana do mesmo dia</strong></td><td>23</td><td>100%</td><td>69%</td></tr>
+</table></div>
+<figure class="fig quadros" aria-label="Lendo a tabela">
+<div class="palco">
+<div><p class="raia">1. A receita dos três desvios</p>
+<pre class="trace">média      11,6 notas
+desvio      5,7 notas
+limite     11,6 - 17,1 = -5,5</pre>
+
+<p>O limite é negativo. Nenhum dia pode ter menos que isso, nem o vazio.</p></div>
+<div><p class="raia">2. Olhar o mesmo dia da semana</p>
+<pre class="trace">quatro terças    18  21  17  19
+mediana          18,5
+limite            9,25</pre>
+
+<p>Agora o limite faz sentido. Doze alarmes falsos no ano são um por mês.</p></div>
+<div><p class="raia">3. O que ainda escapa</p>
+<pre class="trace">terça comum      18 notas
+metade            9 notas   toca
+três quartos     13 notas   não toca</pre>
+
+<p>Perder um quarto do dia só é notado em 12% dos casos. O dia a dia varia tanto quanto a perda.</p></div>
+</div>
+<figcaption>A média e o desvio da primeira cena são do ano inteiro. Na simulação, cada dia usa só os 20 anteriores.</figcaption>
+</figure>
+
+<p>O limite dos três desvios vem de processos industriais, em que as peças saem quase iguais. Vendas de uma região pequena não são assim. A receita não está errada. Ela supõe uma regularidade que esses dados não têm.</p>
+<h3>Números maiores variam menos</h3>
+<p>Existe um segundo conjunto de dados na Aurora: o registro das cargas da empresa inteira, com o total de linhas da tabela de vendas a cada noite. De um dia para o outro, ela cresce entre 934 e 1.691&nbsp;linhas.</p>
+<p>Compare com a Serra, que vai de 1 a 31. Um limite de 900&nbsp;linhas novas não daria <strong>nenhum</strong> alarme falso no ano. E pegaria todas as vezes em que chegasse só metade, porque metade do maior dia dá 845.</p>
+<div class="nota">Vigie o volume no nível em que ele é estável, a empresa inteira. Depois quebre por região para achar o culpado. Um alarme por cidade, em cinco cidades pequenas, tocaria muito mais vezes sem motivo.</div>
+
+<h2 id="escolher">Escolher o que vigiar</h2>
+<p>Uma ferramenta pode medir cada coluna de cada tabela. Com 300 tabelas, 20 colunas e 1% de alarmes falsos, são <strong>60 por dia</strong>. Na segunda semana, ninguém abre a mensagem.</p>
+<p>Pesquisadores que estudaram a validação de dados em aprendizado de máquina relatam o mesmo: regras aplicadas a tudo geram tantos avisos que as equipes desistem delas. O artigo do Google sobre o assunto insiste em que cada alerta precisa ser claro e levar a uma ação.</p>
+<p>Quatro filtros reduzem a lista:</p>
+<ul>
+<li><strong>Alguém decide com essa tabela?</strong> Se não, meça sem avisar.</li>
+<li><strong>Alguém saberia o que fazer?</strong> Um aviso sem ação é ruído.</li>
+<li><strong>O sinal é estável o bastante?</strong> Se varia 50% por dia, o limite será inútil.</li>
+<li><strong>Outro sinal já pega?</strong> Se a tabela de notas está vazia, as dez que dependem dela também estarão. Um aviso, com a lista das afetadas, vale mais do que onze.</li>
+</ul>
+<p>Há um custo menos visível no excesso. Cada aviso ignorado ensina a ignorar o próximo, inclusive o verdadeiro. Um canal com três mensagens por mês é lido. Um com três por hora é silenciado, e quem o silenciou não volta para reativá-lo. Por isso, cada alarme novo deveria entrar com uma pergunta: qual dos antigos pode sair?</p>
+<h3>Medir sem avisar</h3>
+<p>Entre "vigiar" e "ignorar" existe uma opção esquecida: guardar a medida e não mandar mensagem. A proporção de notas canceladas não merece um alerta às 6h. Quando alguém perguntar "isso sempre foi assim?", a resposta estará guardada.</p>
+<h2 id="tocou">Quando o alarme toca</h2>
+<p>O aviso útil responde, na própria mensagem, ao que a pessoa vai perguntar:</p>
+<pre class="trace">VENDAS: volume baixo na terça
+chegaram   9 notas
+esperado   18 (mediana de 4 terças)
+afeta      painel das 9h, comissões
+ver antes  a carga leu até que hora?</pre>
+
+<p>Quatro perguntas organizam a investigação, da mais barata à mais cara:</p>
+<ol>
+<li><strong>É real?</strong> Um feriado municipal, uma greve, uma promoção que acabou.</li>
+<li><strong>A carga leu tudo?</strong> Compare a contagem com a origem, como na <a href="../reconciliacao/">Reconciliação</a>.</li>
+<li><strong>A origem mudou?</strong> Veja o último dia em que estava normal e o que aconteceu depois.</li>
+<li><strong>Quem já usou?</strong> Avise essas pessoas antes de consertar.</li>
+</ol>
+<p>A quarta costuma ser esquecida, e é a que preserva a confiança. "Os números de ontem estão incompletos, voltamos ao meio-dia" leva trinta segundos.</p>
+<h3>Guardar o que aconteceu</h3>
+<p>Três linhas num arquivo comum: o que foi, quando começou e como se resolveu. Em seis meses, a lista mostra que metade dos casos veio da mesma origem, e a conversa com ela ganha um argumento que ninguém tinha. Também serve a quem estiver de plantão no próximo susto, que quase nunca é inédito.</p>
+<h3>Depois do conserto</h3>
+<p>Todo alarme termina numa de três decisões: virou um teste, porque agora a regra é conhecida; o limite foi ajustado, porque era falso; ou nada mudou, porque funcionou. Se passar um mês em que nenhum aviso levou a uma ação, a vigilância está errada, por excesso ou por falta.</p>
+<h2 id="aurora">Na Aurora: três sinais e um e-mail</h2>
+<p><a href="../../../aurora/#madrugada">A carga da madrugada</a> falhou 54 vezes em 2025. Em 43 delas, quem descobriu foi alguém que abriu o painel e estranhou. Nas 54, a demora média foi de 14&nbsp;horas.</p>
+<p>Com a tabela de medidas pronta, a decisão é acompanhar <strong>três sinais</strong>, conferidos às 6h por um programa em outra máquina:</p>
+<div class="tw"><table>
+<tr><th>Sinal</th><th>Regra</th><th>Destino</th></tr>
+<tr><td><strong>Frescor</strong></td><td>há notas do último dia útil</td><td>alarme</td></tr>
+<tr><td><strong>Volume da empresa</strong></td><td>mais de 900&nbsp;linhas novas</td><td>alarme</td></tr>
+<tr><td><strong>Volume por região</strong></td><td>metade da mediana do dia da semana</td><td>relatório de segunda</td></tr>
+</table></div>
+<p>O primeiro teria pegado 41 das 54 falhas, às 6h do mesmo dia. As outras 13 caíram em noites sem nota nova para trazer, como a de domingo, e não estragaram número nenhum da Serra. O segundo pega o caso novo, em que a carga termina bem com metade do dado. O terceiro <strong>não</strong> avisa na hora, porque daria um alarme falso por mês em cada região. Ele vira uma linha num resumo semanal, que alguém lê com café.</p>
+<p>As demais medidas, como canceladas, motivos vazios e valor médio, são guardadas sem aviso. O custo é uma tabela que cresce poucas linhas por dia e meio dia de trabalho.</p>
+<p>O número 900 vem com data de validade. Se a empresa crescer, ele ficará frouxo demais, e se perder um cliente grande, começará a dar alarme falso. Fica marcado para revisão a cada seis meses, ao lado de quem revisa.</p>
+<p>O que essa vigilância não vê é o erro pequeno e constante. Se um vendedor parar de registrar metade das vendas em março, em abril isso já será o normal da mediana. Comparar com o mesmo mês do ano anterior ajuda, e a conversa com quem conhece a região ajuda mais.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Testes conferem regras conhecidas. O monitoramento compara com o histórico.</li>
+<li>Acompanhe frescor, volume, distribuição e estrutura. A linhagem diz a quem avisar.</li>
+<li>Guarde as medidas por algumas semanas antes de criar alarmes.</li>
+<li>Compare com o mesmo dia da semana e considere feriados.</li>
+<li>Simule a regra no passado: quantos falsos, e que perda ela pega.</li>
+<li>Volume é mais estável no total do que em cada pedaço.</li>
+<li>Avise pouco, com contexto e ação. O resto, só guarde.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um painel mostra "dados até ontem", e a data vem de <code>max(dia)</code>. Metade das lojas não enviou nada ontem. O que o painel mostra?</legend>
+<label><input type="radio" name="e1"><span>Um erro de carga</span><small>A carga terminou com o que recebeu.</small></label>
+<label><input type="radio" name="e1"><span>"Dados até anteontem"</span><small>Só se nenhuma loja tivesse enviado.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>"Dados até ontem", com o total pela metade</span><small>Uma única loja basta para o <code>max(dia)</code>. É preciso contar quantas chegaram.</small></label>
+<label><input type="radio" name="e1"><span>O total completo, estimado</span><small>Nada na consulta estima.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma loja vende em média 200 pedidos por dia, com desvio de 90. Alguém propõe avisar abaixo da média menos três desvios. O que acontece?</legend>
+<label><input type="radio" name="e2"><span>Muitos alarmes falsos</span><small>O limite é baixo demais para isso.</small></label>
+<label><input type="radio" name="e2"><span>Funciona bem, porque é a regra clássica</span><small>Ela supõe valores bem menos espalhados.</small></label>
+<label><input type="radio" name="e2"><span>Pega qualquer queda acima de 10%</span><small>Uma queda de 10% fica longe do limite.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O limite fica negativo, e o alarme nunca toca</span><small>200 − 270 = −70. Compare com dias parecidos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A equipe recebe 40 avisos por dia e resolve um por semana. Qual é a primeira medida?</legend>
+<label><input type="radio" name="e3"><span>Contratar alguém para tratar os avisos</span><small>Pagaria uma pessoa para fechar mensagens.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Manter o aviso só onde alguém decide com o dado, e guardar o resto</span><small>As medidas continuam existindo, e a mensagem volta a significar algo.</small></label>
+<label><input type="radio" name="e3"><span>Desligar tudo e confiar nos usuários</span><small>Volta-se a descobrir pelo painel.</small></label>
+<label><input type="radio" name="e3"><span>Mandar os avisos para mais gente</span><small>Mais pessoas aprendem a ignorá-los.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Às 6h, onze tabelas aparecem com volume baixo. Dez delas são construídas a partir da décima primeira. Como deveria ser o aviso?</legend>
+<label><input type="radio" name="e4"><span>Onze mensagens, uma por tabela</span><small>Dez são consequência, e a causa se perde no meio.</small></label>
+<label><input type="radio" name="e4"><span>Nenhuma, até alguém confirmar</span><small>O painel abre às 8h.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Uma mensagem sobre a tabela de origem, com a lista das afetadas</span><small>É para isso que a linhagem serve.</small></label>
+<label><input type="radio" name="e4"><span>Uma mensagem sobre a tabela mais usada</span><small>Aponta para o lugar errado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A mediana do mesmo dia.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, encontre as terças-feiras de 2025 com menos da metade da média de notas das quatro terças anteriores. (Use a média, que é mais fácil em SQL.) Mostre o dia, as notas e a média.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> por_dia <span class="k">AS</span> (
+  <span class="k">SELECT</span> emitida_em <span class="k">AS</span> dia,
+         count(*) <span class="k">AS</span> notas
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> strftime('%w', emitida_em) = '2'
+  <span class="k">GROUP</span> <span class="k">BY</span> emitida_em
+),
+com_media <span class="k">AS</span> (
+  <span class="k">SELECT</span> dia, notas,
+    avg(notas) <span class="k">OVER</span> (
+      <span class="k">ORDER</span> <span class="k">BY</span> dia
+      <span class="k">ROWS</span> <span class="k">BETWEEN</span> 4 <span class="k">PRECEDING</span>
+        <span class="k">AND</span> 1 <span class="k">PRECEDING</span>) <span class="k">AS</span> media,
+    row_number() <span class="k">OVER</span> (
+      <span class="k">ORDER</span> <span class="k">BY</span> dia) <span class="k">AS</span> n
+  <span class="k">FROM</span> por_dia
+)
+<span class="k">SELECT</span> dia, notas, media
+<span class="k">FROM</span> com_media
+<span class="k">WHERE</span> n &gt; 4 <span class="k">AND</span> notas &lt; media / 2;</pre>
+
+<p>Aparece um dia: 22 de abril, com 7 notas, contra uma média de 18,25.</p>
+<p>A segunda-feira, 21 de abril, foi feriado de Tiradentes. A sexta anterior também foi feriado. Sem pedidos novos desde a quinta, havia pouco a faturar na terça. O alarme tocaria, e a primeira pergunta da lista, "é real?", já o encerraria.</p>
+<p>A janela <code>4 PRECEDING AND 1 PRECEDING</code> deixa o próprio dia de fora. Se ele entrasse na média, um dia ruim puxaria o limite para baixo e se esconderia.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O limite do posto de saúde.</strong> Um posto registra atendimentos. Segundas têm cerca de 120, e os outros dias, 70. Na campanha de vacinação, dobra. Desenhe a vigilância do volume: com que comparar, que limite usar, o que fazer na campanha e quem avisar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Comparar</strong> segunda com as quatro últimas segundas, e cada outro dia com os quatro últimos dias que não sejam segunda. Assim há mais dados recentes.</li>
+<li><strong>Limite</strong> na metade da mediana. Abaixo de 60 numa segunda, ou de 35 nos outros dias, alguém olha.</li>
+<li><strong>Campanha:</strong> o aumento não deve gerar alarme. Só a queda importa. Terminada a campanha, a mediana estará alta por umas semanas, e um dia comum de 70 ficaria no limite de 140 / 2. Marque as datas da campanha e tire-as do histórico.</li>
+<li><strong>Aviso</strong> para quem cuida do sistema e para a recepção, que sabe se a internet caiu ou se faltou médico.</li>
+</ul>
+<p>Antes de ligar o alarme, simule nos últimos seis meses. Se tocar mais de uma vez por mês sem motivo, o limite está apertado.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quem descobre primeiro os problemas dos seus dados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se for sempre a mesma pessoa de negócio, ela já é o seu monitoramento. Pergunte o que ela olha para perceber. É um sinal pronto para automatizar.</p></details></li>
+<li>Quais dias são "estranhos" na sua empresa por motivos normais?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Feriados, fechamento, promoção, inventário. Escreva a lista antes de criar qualquer limite. Ela elimina boa parte dos alarmes falsos.</p></details></li>
+<li>Que queda você aceitaria não perceber?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Responda com um número. Se for 5%, volume diário não vai servir, e será preciso reconciliar com a origem.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch10.html"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 10, sobre observabilidade de dados.</li>
+<li><span class="tp">Artigo</span><a href="https://www.montecarlodata.com/what-is-data-observability">What is data observability?</a>, da Monte Carlo, com os cinco sinais. A empresa vende uma ferramenta do ramo.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-quality-fundamentals/9781098112035/ch04.html"><em>Data Quality Fundamentals</em></a>, de Barr Moses, Lior Gavish e Molly Vorwerck (O'Reilly, 2022), capítulo 4.</li>
+<li><span class="tp">Artigo</span><a href="https://research.google/pubs/data-validation-for-machine-learning/">Data Validation for Machine Learning</a>, do Google, sobre alertas claros e que levam a uma ação.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/pdf/2303.06094">Moving Fast With Broken Data</a>, de Shreya Shankar e colegas (2023), sobre o excesso de alarmes falsos na validação automática.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/reference/resource-configs/freshness">freshness</a>, do dbt, com os limites de aviso e de erro para a idade do dado.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As regras de alarme foram simuladas sobre as notas de 2025 do banco da Aurora para baixar e sobre o registro das cargas. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Qualidade de dados</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

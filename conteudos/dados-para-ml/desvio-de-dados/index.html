@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Desvio de dados</title>
+<meta name="description" content="Perceber quando o mundo mudou e o modelo ficou velho. O que pode mudar, por que medir o erro vale mais do que comparar distribuições, a armadilha das amostras pequenas, o que fazer enquanto a resposta não chega e quando treinar de novo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tipos">O que pode mudar</a></li>
+    <li><a href="#erro">O melhor sinal</a></li>
+    <li><a href="#distribuicao">Comparar distribuições</a></li>
+    <li><a href="#espera">Enquanto se espera</a></li>
+    <li><a href="#retreinar">Treinar de novo</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para ML · o modelo envelhece</div>
+<h1>Desvio de dados</h1>
+<p class="lead">A previsão ia bem desde setembro. Na segunda semana de dezembro, passou a errar mais, e na seguinte mais ainda, sempre para o mesmo lado: vendia-se acima do previsto. Nenhum programa falhou. Era dezembro, e o modelo nunca tinha visto um dezembro.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tipos">O que pode mudar</h2>
+<p>Um modelo guarda uma relação entre o que se sabe e o que se quer prever. Três coisas podem sair do lugar:</p>
+
+<div class="etapa"><h3>Mudam as entradas</h3>
+<p>Chegam mais restaurantes e menos mercados. A relação continua a mesma, em proporção diferente. Em inglês, <em>data drift</em> ou <em>covariate shift</em>.</p></div>
+
+<div class="etapa"><h3>Muda a resposta</h3>
+<p>Todo mundo compra mais, em qualquer grupo. É o caso de dezembro.</p></div>
+
+<div class="etapa"><h3>Muda a relação</h3>
+<p>O mesmo cliente, com o mesmo histórico, passa a agir de outro jeito. Uma lei nova, um concorrente novo. Em inglês, <em>concept drift</em>.</p></div>
+
+<div class="def"><strong>Desvio</strong> (<em>drift</em>) é a mudança, com o tempo, nos dados que o modelo recebe ou na relação que ele aprendeu.</div>
+
+<p>Os nomes variam entre autores, e a revisão mais citada do assunto, de Gama e colegas, já reclamava disso. O que importa é a consequência. Uma mudança nas entradas pode não fazer mal nenhum. Uma mudança na relação faz mal mesmo com as entradas idênticas.</p>
+<p><strong>Antes de culpar o mundo, desconfie do cano.</strong> A causa mais comum de um salto repentino é defeito: uma carga incompleta, uma unidade trocada, uma categoria renomeada. O mundo costuma mudar aos poucos. O pipeline (fluxo de dados) muda na terça à tarde, depois de uma publicação.</p>
+<h3>Velocidades diferentes</h3>
+<figure class="fig" aria-label="Quatro formas de mudar">
+<div class="leque" style="--n:4"><div class="caixa"><b>O erro do modelo</b>ao longo dos meses</div><div class="caixa"><b>De repente</b>uma lei, um defeito</div><div class="caixa"><b>Aos poucos</b>o gosto muda</div><div class="caixa"><b>Vai e volta</b>Natal, férias</div><div class="caixa"><b>Uma vez</b>greve de caminhões</div></div>
+<figcaption>Cada forma pede uma reação. Treinar de novo depois da greve ensina ao modelo que greves são o normal.</figcaption>
+</figure>
+
+<p>Um estudo de 2022, de Vela e colegas, acompanhou modelos em 32 conjuntos de dados de quatro áreas. Eles viram a qualidade cair com o tempo desde o treino, e também que a queda nem sempre é suave: alguns modelos aguentavam meses e pioravam de uma vez.</p>
+<h2 id="erro">O melhor sinal é o erro</h2>
+<p>Se a resposta certa chega logo, meça o erro. O resto é aproximação. Para a compra semanal, a resposta chega em sete dias.</p>
+<p>Congelamos a média das semanas até setembro e a usamos para prever as doze seguintes, no <a href="../../../aurora/#banco">banco de exemplo</a>. O código usa a tabela <code>vendas</code>, montada como na aula de <a href="../ciclo-de-ml/#regra">Ciclo de um modelo</a>:</p>
+<pre class="trace">import sqlite3
+
+banco = sqlite3.connect("aurora.db")
+vendas = {(s, p): q for s, p, q in
+          banco.execute("""
+  SELECT
+    CAST((julianday(p.feito_em)
+      - julianday('2025-01-06'))
+      / 7 AS INTEGER) AS semana,
+    i.produto_id,
+    sum(i.quantidade)
+  FROM erp_pedidos AS p
+  JOIN erp_itens_pedido AS i
+    USING (pedido_id)
+  WHERE p.situacao &lt;&gt; 'cancelado'
+    AND p.feito_em &gt;= '2025-01-06'
+  GROUP BY 1, 2""")}
+PRODUTOS = range(101, 123)
+
+def v(semana, produto):
+    return vendas.get(
+        (semana, produto), 0)
+
+media = {
+    p: sum(v(s, p)
+           for s in range(39)) / 39
+    for p in PRODUTOS}
+
+for s in range(39, 51):
+    dif = [v(s, p) - media[p]
+           for p in PRODUTOS]
+    erro = sum(map(abs, dif)) / 22
+    lado = sum(dif) / 22
+    print(s, round(erro, 1),
+          round(lado, 1))</pre>
+
+<p>São dois números por semana. O <strong>erro</strong> diz o tamanho, sem sinal. O <strong>lado</strong> (viés) diz a direção: positivo quando se vendeu mais do que o previsto.</p>
+<figure class="fig" aria-label="Erro médio por semana, em embalagens por produto">
+<dl class="barras"><dt>6 out</dt><dd style="--p:0.548">5,1 emb.</dd><dt>13 out</dt><dd style="--p:0.387">3,6 emb.</dd><dt>20 out</dt><dd style="--p:0.570">5,3 emb.</dd><dt>27 out</dt><dd style="--p:0.602">5,6 emb.</dd><dt>3 nov</dt><dd style="--p:0.591">5,5 emb.</dd><dt>10 nov</dt><dd style="--p:0.849">7,9 emb.</dd><dt>17 nov</dt><dd style="--p:0.742">6,9 emb.</dd><dt>24 nov</dt><dd style="--p:0.645">6,0 emb.</dd><dt>1 dez</dt><dd style="--p:0.559">5,2 emb.</dd><dt>8 dez</dt><dd style="--p:0.903">8,4 emb.</dd><dt>15 dez</dt><dd style="--p:1.000">9,3 emb.</dd><dt>22 dez</dt><dd style="--p:0.645">6,0 emb.</dd></dl>
+<figcaption>A data é a segunda-feira de cada semana. O erro sobe em dezembro, e também tinha subido em novembro.</figcaption>
+</figure>
+
+<p>Pelo tamanho do erro, a semana de 10 de novembro parece quase tão ruim quanto a de 8 de dezembro. O lado separa as duas:</p>
+<div class="tw"><table>
+<tr><th>Semanas</th><th>Lado do erro</th></tr>
+<tr><td><strong>outubro e novembro</strong></td><td>troca de sinal, entre −3,1 e +3,5</td></tr>
+<tr><td><strong>8, 15 e 22 de dezembro</strong></td><td>+5,8, +7,9 e +4,3</td></tr>
+</table></div>
+<p><strong>Três semanas seguidas para o mesmo lado</strong> são um sinal muito mais forte do que uma semana ruim. O acaso erra para os dois lados. Vigie os dois números, e dê mais peso ao segundo.</p>
+<h3>Compare com a conta simples</h3>
+<p>Um erro que sobe pode ter duas causas: o modelo piorou, ou o período ficou difícil para qualquer um. Para separar, calcule toda semana o erro da conta simples ao lado. Se os dois sobem juntos, o mundo está agitado. Se só o modelo sobe, ele envelheceu. E, se a conta simples passa a ganhar por um mês inteiro, volte para ela enquanto investiga.</p>
+<h2 id="distribuicao">Comparar distribuições</h2>
+<p>Quando a resposta demora, resta olhar as entradas: elas ainda se parecem com as do treino? Uma medida muito usada, nascida no crédito, é o <strong>PSI</strong> (<em>population stability index</em>, índice de estabilidade da população). Divide-se o dado em grupos e se compara a parcela de cada um:</p>
+<pre class="trace">import math
+
+def psi(antes, agora):
+    a, b = sum(antes), sum(agora)
+    total = 0
+    for x, y in zip(antes, agora):
+        px, py = x / a, y / b
+        total += (py - px) * (
+            math.log(py / px))
+    return total
+
+igual = psi([50, 30, 20],
+            [500, 300, 200])
+mudou = psi([50, 30, 20],
+            [30, 30, 40])
+print(round(igual, 3), round(mudou, 3))</pre>
+
+<p>Sai <code>0.0 0.241</code>. A regra de bolso diz: até 0,1, tudo igual; de 0,1 a 0,25, atenção; acima de 0,25, mudou.</p>
+<h3>A armadilha da amostra pequena</h3>
+<p>Aplicamos o índice à parcela de cada produto nas vendas, contra as 39 primeiras semanas:</p>
+<div class="tw"><table>
+<tr><th>O que se comparou</th><th>PSI</th></tr>
+<tr><td><strong>Segundo semestre contra o primeiro</strong></td><td>0,008</td></tr>
+<tr><td><strong>Uma semana de cada vez</strong></td><td>de 0,06 a 0,23</td></tr>
+</table></div>
+<p>Com metade do ano de cada lado, nada mudou. Olhando semana a semana, <strong>dez das doze passaram de 0,1</strong>. A regra acusaria mudança quase toda segunda-feira, num ano em que a mistura de produtos ficou parada.</p>
+<p>O índice sobe só porque a amostra é pequena: numa semana, vendem-se umas 450 embalagens, divididas em 22 produtos. Yurdakul e Naranjo mostraram em 2020 que o limite certo depende do tamanho da amostra e do número de grupos. Os 0,1 e 0,25 são um costume, sem conta por trás.</p>
+<p>O que fazer: calcule o índice nas semanas <strong>em que você sabe que nada mudou</strong> e use esses valores como régua. Aqui, um alarme só faria sentido bem acima de 0,23.</p>
+<p>E note o que o PSI não viu. Em dezembro, tudo subiu junto, e a parcela de cada produto continuou igual. A medida olhava para o lado errado, e o erro da previsão acusou.</p>
+<h2 id="espera">Enquanto a resposta não chega</h2>
+<p>Um modelo de crédito só sabe se acertou depois de um ano. Nesse intervalo, vigie em camadas, da mais barata para a mais cara:</p>
+
+<div class="passo"><h3>O cano</h3>
+<p>Chegou o volume esperado? As colunas estão preenchidas? São os <a href="../../qualidade/qualidade-em-producao/#sinais">sinais</a> de qualquer tabela.</p></div>
+
+<div class="passo"><h3>A saída do modelo</h3>
+<p>A média das notas mudou? A parcela de "sim" dobrou? É um número só, fácil de acompanhar.</p></div>
+
+<div class="passo"><h3>Poucas entradas</h3>
+<p>As três ou quatro mais importantes. Vigiar duzentas garante alarmes falsos toda noite.</p></div>
+
+<div class="passo"><h3>Uma amostra à mão</h3>
+<p>Vinte casos por semana, conferidos por alguém. É caro por caso e barato por informação.</p></div>
+
+<p>O segundo passo é o mais esquecido, e costuma dar o primeiro aviso. Se a nota média era 0,20 há meses e virou 0,35 na terça, algo aconteceu, seja no mundo, seja no cano.</p>
+<h3>Olhar por dentro da média</h3>
+<p>O erro geral pode ficar parado enquanto um grupo desaba. Quebre por região, por canal, por tipo de cliente. Um modelo que vai bem com 95% dos casos e muito mal com os novos vai parecer saudável até que os novos sejam maioria.</p>
+<h2 id="retreinar">Treinar de novo</h2>
+<p>Há dois gatilhos possíveis. <strong>Pelo calendário:</strong> todo mês, aconteça o que acontecer. Simples, e mantém o processo exercitado. <strong>Pelo sinal:</strong> quando o erro passa de um limite. Economiza, e depende de a medição estar certa.</p>
+<p>Muita equipe junta os dois: calendário fixo, e o sinal para antecipar.</p>
+<p>Treinar de novo não é sempre a resposta:</p>
+<div class="tw"><table>
+<tr><th>A causa</th><th>O que fazer</th></tr>
+<tr><td><strong>Defeito na carga</strong></td><td>consertar e refazer as previsões</td></tr>
+<tr><td><strong>Evento único</strong></td><td>marcar o período e deixá-lo fora</td></tr>
+<tr><td><strong>Estação que se repete</strong></td><td>dar ao modelo mais de um ano</td></tr>
+<tr><td><strong>Mudança que veio para ficar</strong></td><td>treinar com dados recentes</td></tr>
+<tr><td><strong>Relação nova</strong></td><td>voltar à pergunta e aos atributos</td></tr>
+</table></div>
+<p>Quanto passado usar? Muito passado dilui a novidade. Pouco deixa o modelo à mercê do acaso. Meça: treine com 3, 6 e 12 meses e compare no período mais recente. No nosso teste, a média de quatro semanas errou 6,98, e a de todo o passado, 6,25. Esquecer depressa saiu mais caro.</p>
+<p><strong>O modelo novo passa pela mesma porta do primeiro:</strong> conta simples ao lado, sombra, troca aos poucos. Retreino automático que publica sozinho leva para a produção, com toda a eficiência, o defeito que entrou na carga de ontem.</p>
+<div class="nota"><b>Cuidado com o laço.</b> Se a previsão muda o que acontece, os dados novos já trazem a marca dela. Um modelo que prevê pouco iogurte faz comprar pouco, vender pouco, e no próximo treino confirma que se vende pouco. Guarde um pedaço de decisões tomadas <strong>sem</strong> o modelo, para ter com o que comparar.</div>
+
+<h2 id="aurora">Na Aurora: três semanas para o mesmo lado</h2>
+<p>A lista de compras da <a href="../../../aurora/">Aurora, a distribuidora de faz de conta deste site</a>, usa a média das semanas anteriores. <a href="../../../aurora/#previsao">O modelo que a diretoria pediu</a> ainda não existe, e a média também envelhece. Os números desta aula são os dela, na região Serra.</p>
+<p><strong>A decisão:</strong> duas medidas toda segunda, ao lado da lista. O erro médio e o lado do erro. O aviso toca quando o lado passa de 4 embalagens por produto em <strong>duas semanas seguidas</strong> na mesma direção. Nas doze semanas medidas, teria tocado pela primeira vez em 22 de dezembro, com as semanas de 8 e 15 fechadas.</p>
+<p>É tarde. O aviso chega na semana do Natal, com a compra já feita. O exercício mostra um limite de qualquer vigia: ele reage. O que resolveria dezembro é saber que dezembro vem, e isso exige um segundo ano de dados, ou perguntar a Dalva, que decide a compra e conhece o calendário dos clientes.</p>
+<p>Por isso a lista ganha um campo que nenhum sinal estatístico substitui: um <strong>ajuste</strong> escrito por ela, com motivo e data para acabar. "Dezembro, mais 30%, até o dia 26". A previsão guardada mostra os dois números, com e sem o ajuste, e no ano que vem se saberá quem estava certo.</p>
+<p>O PSI fica de fora. Com 450 embalagens por semana, ele daria alarme falso quase toda segunda. O mesmo cálculo na empresa inteira, com muito mais volume, pode ser útil, e aí se mede de novo.</p>
+<p><strong>O que custa:</strong> alguém precisa olhar. São dois números e cinco minutos, e a regra já combinada diz o que fazer. Sem dono, a medida vira mais uma coluna que ninguém lê. O dono é a própria Dalva, que já abre a lista.</p>
+<p><strong>O que fica de fora:</strong> o retreino automático. A média se refaz sozinha a cada semana, por natureza. Quando houver um modelo de verdade, ele começa com calendário mensal e aprovação de uma pessoa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Podem mudar as entradas, a resposta ou a relação. E, antes delas, o seu pipeline.</li>
+<li>O erro medido é o melhor sinal. O lado do erro avisa melhor do que o tamanho.</li>
+<li>Índices como o PSI sobem com amostra pequena. Calibre com semanas normais.</li>
+<li>Sem resposta, vigie o cano, a saída do modelo e poucas entradas.</li>
+<li>Treine de novo quando a causa pedir, e publique com os mesmos cuidados.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A parcela de clientes jovens dobrou, e o erro do modelo continua igual. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Treinar de novo imediatamente</span><small>O modelo está acertando os jovens também.</small></label>
+<label><input type="radio" name="e1"><span>Bloquear os clientes jovens</span><small>Não há problema a resolver.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Registrar, olhar o erro por idade e seguir</span><small>As entradas mudaram e a relação, ao que parece, não.</small></label>
+<label><input type="radio" name="e1"><span>Concluir que a medida está quebrada</span><small>As duas coisas podem ser verdade ao mesmo tempo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O PSI passa de 0,1 quase toda semana, e nada parece errado. Qual é a causa provável?</legend>
+<label><input type="radio" name="e2"><span>O mundo muda toda semana</span><small>Se mudasse, o erro também mudaria.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A amostra semanal é pequena para tantos grupos</span><small>O índice sobe com o acaso. Meça o valor em semanas normais e ajuste o limite.</small></label>
+<label><input type="radio" name="e2"><span>O modelo está velho</span><small>O PSI compara entradas e nem olha para o modelo.</small></label>
+<label><input type="radio" name="e2"><span>O limite certo é 0,05</span><small>Um limite menor daria mais alarmes falsos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A nota média do modelo saltou de 0,20 para 0,35 de um dia para o outro. Onde olhar primeiro?</legend>
+<label><input type="radio" name="e3"><span>No comportamento dos clientes</span><small>Pessoas raramente mudam juntas numa terça.</small></label>
+<label><input type="radio" name="e3"><span>No algoritmo</span><small>Ele não mudou.</small></label>
+<label><input type="radio" name="e3"><span>Nos dados de treino do ano passado</span><small>O modelo é o mesmo de ontem.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Nas cargas e publicações do dia anterior</span><small>Salto repentino tem cara de defeito.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Veja o dezembro.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, some as embalagens vendidas por mês em 2025, sem cancelados. Quanto dezembro ficou acima da média dos onze meses anteriores? Você ajustaria a previsão de dezembro de 2026 por esse número?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> meses <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(p.feito_em, 1, 7) <span class="k">AS</span> mes,
+    sum(i.quantidade) <span class="k">AS</span> vendido
+  <span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+  <span class="k">JOIN</span> erp_itens_pedido <span class="k">AS</span> i
+    <span class="k">USING</span> (pedido_id)
+  <span class="k">WHERE</span> p.situacao &lt;&gt; 'cancelado'
+  <span class="k">GROUP</span> <span class="k">BY</span> mes
+)
+<span class="k">SELECT</span>
+  sum(vendido)
+    <span class="k">FILTER</span> (<span class="k">WHERE</span> mes = '2025-12')
+    <span class="k">AS</span> dezembro,
+  round(avg(vendido)
+    <span class="k">FILTER</span> (<span class="k">WHERE</span> mes &lt; '2025-12'), 1)
+    <span class="k">AS</span> media_antes
+<span class="k">FROM</span> meses;</pre>
+
+<p>Dezembro vendeu <strong>2.514</strong> embalagens, contra uma média de <strong>1.808</strong>: 39% a mais.</p>
+<p>Usar 39% em 2026 é melhor do que usar zero, e é um palpite baseado em <strong>um</strong> caso. Fevereiro ficou 21% abaixo da média, e ninguém proporia um ajuste por isso sem um motivo. Para dezembro há um: festas, restaurantes cheios. O número entra com esse argumento, por escrito, e é conferido em janeiro.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Separe a causa.</strong> Para cada sintoma, diga a causa mais provável e a primeira providência: (a) o erro dobra num dia e fica alto; (b) o erro sobe 2% por mês; (c) o erro sobe em julho e volta em agosto, todo ano; (d) o erro sobe só numa cidade.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a) Defeito.</strong> Compare as entradas de ontem e de hoje, coluna por coluna, e veja o que foi publicado. Refaça as previsões erradas depois do conserto.</p>
+<p><strong>(b) Mudança lenta.</strong> Retreino com dados recentes, por calendário. Confira se a queda para.</p>
+<p><strong>(c) Estação.</strong> O modelo não sabe que é julho. Dê a ele o mês ou "férias escolares", com pelo menos dois anos de exemplos.</p>
+<p><strong>(d) Grupo novo ou origem local.</strong> Pode ser um representante que registra diferente, ou um concorrente que abriu ali. Ligue para alguém de lá antes de abrir o código.</p>
+<p>O erro comum é responder "treinar de novo" às quatro. Em (a), isso ensinaria o defeito ao modelo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quando foi a última vez que alguém mediu o acerto de uma previsão da sua empresa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ela é antiga e ninguém reclama, talvez ninguém use. As duas descobertas são úteis.</p></details></li>
+<li>O que acontece todo ano no seu negócio e que os dados de seis meses não mostram?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Safra, volta às aulas, décimo terceiro. Escreva a lista com quem está lá há mais tempo.</p></details></li>
+<li>A sua previsão muda o que ela tenta prever?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se muda, pense em qual pequena parte das decisões pode ficar sem ela, para servir de comparação.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/">Designing Machine Learning Systems</a>, de Chip Huyen (O'Reilly, 2022), capítulo 8, sobre mudanças de distribuição e monitoramento, e <a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/ch09.html">capítulo 9</a>, sobre treino contínuo.</li>
+<li><span class="tp">Artigo</span><a href="https://repositorio.inesctec.pt/handle/123456789/5370">A Survey on Concept Drift Adaptation</a>, de Gama e outros (2014).</li>
+<li><span class="tp">Artigo</span><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC9270447">Temporal quality degradation in AI models</a>, de Vela e outros (<em>Scientific Reports</em>, 2022).</li>
+<li><span class="tp">Artigo</span><a href="https://www.risk.net/journal-of-risk-model-validation/7725371/statistical-properties-of-the-population-stability-index">Statistical properties of the population stability index</a>, de Yurdakul e Naranjo (2020), sobre o limite que depende da amostra.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas rodaram no banco da Aurora para baixar, região Serra, 2025. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para ML</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

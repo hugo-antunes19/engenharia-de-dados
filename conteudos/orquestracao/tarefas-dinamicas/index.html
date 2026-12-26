@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tarefas dinâmicas</title>
+<meta name="description" content="Como criar uma tarefa para cada arquivo, loja ou mês sem copiar e colar, quando isso ajuda e quanto custa cada tarefa a mais.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tres">Três formas</a></li>
+    <li><a href="#fixa">Lista conhecida</a></li>
+    <li><a href="#mapeada">Lista da hora</a></li>
+    <li><a href="#preco">O preço de cada tarefa</a></li>
+    <li><a href="#limites">Limites e nomes</a></li>
+    <li><a href="#config">Fluxos por configuração</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Orquestração · uma tarefa por item</div>
+<h1>Tarefas dinâmicas</h1>
+<p class="lead">São 52 arquivos com o mesmo tratamento. Copiar e colar a tarefa 52 vezes dá um programa que ninguém lê e que precisa mudar no 53º. Uma tarefa única que percorre todos resolve a cópia, e basta um arquivo ruim para derrubar os outros 51. Há um meio-termo: escrever a tarefa uma vez e deixar o orquestrador criar as cópias.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tres">Copiar, repetir ou espalhar</h2>
+<p>O problema aparece sempre que a lista de itens é maior que um: uma tarefa por filial, por tabela, por mês, por página de uma API.</p>
+
+<div class="cols">
+<div><b>Copiar</b>Um bloco por item. Direto para dois ou três. No décimo, alguém corrige nove e esquece um.</div>
+<div><b>Repetir dentro</b>Um laço dentro de uma tarefa só. Rápido e simples. Se o item 40 falha, a próxima tentativa refaz os 39 anteriores.</div>
+<div><b>Espalhar</b>Uma tarefa por item, criada a partir de uma lista. Cada uma falha e tenta de novo sozinha. Cada uma também tem um custo.</div>
+</div>
+
+<p>A segunda e a terceira têm o mesmo código no meio. O que muda é a <strong>unidade de repetição</strong>. Na segunda, é o conjunto. Na terceira, é o item.</p>
+<p>Para decidir, faça três perguntas. Um item ruim deve parar os outros? Refazer tudo demora? Alguém precisa ver, na tela, qual deles falhou? Se as três respostas forem "não", fique com o laço dentro da tarefa. Boa parte dos casos termina aqui.</p>
+<h2 id="fixa">Quando a lista é conhecida</h2>
+<p>Os orquestradores que usam Python permitem criar tarefas num laço comum, na hora em que o arquivo do fluxo é lido:</p>
+<pre class="trace">from datetime import datetime
+from airflow.sdk import dag, task
+
+TABELAS = [
+    "notas", "itens",
+    "clientes", "produtos",
+]
+
+@dag(
+    schedule="17 5 * * *",
+    start_date=datetime(2025, 1, 1),
+    catchup=False,
+)
+def copia_erp():
+    for nome in TABELAS:
+        @task(task_id=f"copia_{nome}")
+        def copia(tabela=nome):
+            print("copiando", tabela)
+        copia()
+
+copia_erp()</pre>
+
+<p>Saem quatro tarefas, com nomes próprios. A lista está no código, e uma tabela nova é uma linha na revisão. O fluxo tem a mesma forma todos os dias, até alguém mudar o arquivo.</p>
+<p>Repare em <code>tabela=nome</code> na assinatura. Sem isso, as quatro funções olhariam para a mesma variável <code>nome</code>, que no fim do laço vale <code>produtos</code>. Seria a mesma tabela copiada quatro vezes, com quatro nomes diferentes na tela. É uma pegadinha do Python, e não do orquestrador.</p>
+<h3>A lista que não deve vir de fora</h3>
+<p>O orquestrador lê esse arquivo muitas vezes por hora, para saber se algo mudou. Se a lista vier de uma consulta ao banco, escrita fora das tarefas, essa consulta roda a cada leitura. A documentação do Airflow desaconselha trabalho pesado nesse nível.</p>
+<p>Há um segundo motivo. Se o banco não responde, o arquivo dá erro, e o <strong>fluxo inteiro some da tela</strong>. Se responde com uma lista menor, tarefas desaparecem junto com seu histórico. Para listas que mudam sozinhas, use a forma da próxima seção.</p>
+<h3>Parâmetro no lugar de cópia</h3>
+<p>Há um caso que parece pedir muitas tarefas e pede só um parâmetro. Três pessoas querem o mesmo relatório, uma para cada região. Em vez de três fluxos, um fluxo que recebe <code>regiao</code> e é chamado três vezes. O código fica igual ao de uma região só, e dá para testar com a menor delas.</p>
+<p>A diferença em relação ao laço está em quem controla. No laço, as três rodam juntas, com o mesmo horário. Com o parâmetro, cada chamada tem a sua hora, o seu histórico e a sua nova tentativa.</p>
+<h2 id="mapeada">Quando a lista só aparece na hora</h2>
+<p>Quantos arquivos chegaram hoje? Só dá para saber hoje. A solução é uma tarefa que devolve a lista e outra que é criada <strong>uma vez para cada item</strong>, durante a execução. No Airflow, isso se chama mapeamento dinâmico (<em>dynamic task mapping</em>):</p>
+<pre class="trace">@task
+def lista():
+    return arquivos_novos()
+
+@task(max_active_tis_per_dag=4)
+def carrega(arquivo):
+    return grava(arquivo)
+
+@task
+def confere(contagens):
+    print("linhas:", sum(contagens))
+
+partes = carrega.expand(
+    arquivo=lista())
+confere(partes)</pre>
+
+<figure class="fig quadros" aria-label="A mesma definição em dois dias diferentes">
+<div class="palco">
+<div><p class="raia">1. Segunda: três arquivos</p>
+<div class="leque" style="--n:3"><div class="caixa"><b>Lista</b>3 nomes</div><div class="caixa verde"><b>carrega 0</b>11&nbsp;linhas</div><div class="caixa verde"><b>carrega 1</b>13&nbsp;linhas</div><div class="caixa verde"><b>carrega 2</b>9&nbsp;linhas</div></div>
+
+<p><code>expand</code> cria três cópias de <code>carrega</code>. Cada uma recebe um nome da lista.</p></div>
+<div><p class="raia">2. Segunda: uma falha</p>
+<div class="leque" style="--n:3"><div class="caixa"><b>Lista</b>3 nomes</div><div class="caixa verde"><b>carrega 0</b>pronta</div><div class="caixa ambar"><b>carrega 1</b>formato novo</div><div class="caixa verde"><b>carrega 2</b>pronta</div></div>
+
+<p>As outras duas terminam. A nova tentativa roda só a cópia 1.</p></div>
+<div><p class="raia">3. Depois das cópias</p>
+<div class="leque junta" style="--n:3"><div class="caixa verde"><b>carrega 0</b>pronta</div><div class="caixa verde"><b>carrega 1</b>pronta</div><div class="caixa verde"><b>carrega 2</b>pronta</div><div class="caixa"><b>Confere</b>soma as linhas</div></div>
+
+<p><code>confere</code> espera todas e recebe a lista de resultados.</p></div>
+<div><p class="raia">4. Terça: nenhum arquivo</p>
+<div class="fluxo"><div class="caixa"><b>Lista</b>vazia</div><div class="caixa ambar" data-passo="0 cópias"><b>carrega</b>pulada</div></div>
+
+<p>Sem itens, a tarefa é marcada como pulada, e a conferência também não roda. É um dia sem nada para fazer, ou uma origem que parou?</p></div>
+</div>
+<figcaption>A forma do fluxo muda com a lista do dia, e o código é o mesmo.</figcaption>
+</figure>
+
+<p>A ideia é antiga na computação distribuída: espalhar o trabalho em pedaços iguais e juntar as respostas no fim, como na aula <a href="../../motores-analiticos/consulta-em-paralelo/">Consulta em paralelo</a>.</p>
+<p>O último quadro merece uma regra. Lista vazia é um resultado legítimo que se parece com uma falha. Se todo dia útil deveria trazer arquivo, a própria <code>lista</code> deve falhar quando não houver nenhum. O silêncio fica proibido no lugar em que ele nasce.</p>
+<h3>Passe endereços, e não conteúdo</h3>
+<p>A lista viaja pelo banco do orquestrador. Nomes de arquivos, datas e códigos cabem. O conteúdo dos arquivos, não. O Airflow também limita, por padrão, a 1.024 as cópias de uma tarefa mapeada, e uma lista de 50&nbsp;mil pedidos nem começa.</p>
+<h2 id="preco">O preço de cada tarefa</h2>
+<p>Uma tarefa tem um custo fixo: entrar na fila, abrir um processo, carregar as bibliotecas, registrar o resultado. Medimos com um trabalho quase nulo, para que só esse custo aparecesse:</p>
+<dl class="barras"><dt>52 tarefas</dt><dd style="--p:1.000">28 s</dd><dt>1 tarefa com laço</dt><dd style="--p:0.143">4 s</dd></dl>
+
+<p>O trabalho útil dos dois casos é o mesmo e leva menos de um segundo. O resto é o orquestrador. Com quatro tarefas ao mesmo tempo, sobrou perto de meio segundo por tarefa no relógio. Numa instalação em que cada tarefa abre um contêiner, o custo fixo sobe para vários segundos.</p>
+<p>Os números são desta máquina e desta versão. A proporção é o que se leva: espalhar só acelera se o trabalho de cada item for bem maior que o custo de abrir a tarefa.</p>
+<div class="tw"><table>
+<tr><th>Cada item leva</th><th>52 itens espalhados</th><th>Vale a pena?</th></tr>
+<tr><td><strong>10 milissegundos</strong></td><td>quase só custo fixo</td><td>não</td></tr>
+<tr><td><strong>5&nbsp;segundos</strong></td><td>algum ganho</td><td>pela falha isolada</td></tr>
+<tr><td><strong>3&nbsp;minutos</strong></td><td>perto de 4 vezes mais rápido</td><td>sim</td></tr>
+</table></div>
+<h3>Lotes: o meio do caminho</h3>
+<p>Entre 52 tarefas e uma, há lotes. Agrupe os itens por algo que faça sentido refazer junto: arquivos do mesmo mês, filiais da mesma região. Doze tarefas de quatro ou cinco arquivos cada custam menos que 52, e uma falha refaz um mês em vez do ano.</p>
+<p>A função que agrupa é pequena:</p>
+<pre class="trace">from collections import defaultdict
+
+def por_mes(nomes):
+    meses = defaultdict(list)
+    for n in sorted(nomes):
+        meses[n[:7]].append(n)
+    return list(meses.values())
+
+nomes = [
+    "2025-07-04.csv",
+    "2025-07-11.csv",
+    "2025-08-01.csv",
+]
+print(por_mes(nomes))
+<span class="c"># [['2025-07-04.csv',</span>
+<span class="c">#   '2025-07-11.csv'],</span>
+<span class="c">#  ['2025-08-01.csv']]</span></pre>
+
+<p>Uma pergunta ajuda a escolher o tamanho: quando alguém ler "falhou o lote 7", vai saber o que fazer? "Falhou 2025-07" responde. "Falhou o lote 7", não.</p>
+<h3>Itens de tamanhos muito diferentes</h3>
+<p>Dividir por mês supõe meses parecidos. Se a filial da capital tem 80% das vendas, uma tarefa por filial deixa nove prontas em segundos e uma rodando por uma hora. O tempo total é o da maior. Nesse caso, parta a grande em pedaços por data e junte as pequenas num lote só. O mesmo desequilíbrio aparece dentro dos motores, e a aula <a href="../../processamento-distribuido/dados-desbalanceados/">Dados desbalanceados</a> cuida dele.</p>
+<h2 id="limites">Limites e nomes</h2>
+<p>Espalhar é fácil, e o outro lado paga. Cem cópias simultâneas viram cem conexões ao banco ou cem chamadas a uma API que aceita dez.</p>
+<p><strong>Limite quantas rodam juntas.</strong> <code>max_<wbr>active_<wbr>tis_<wbr>per_<wbr>dag=<wbr>4</code>, no exemplo, vale para aquela tarefa. Para vários fluxos que usam o mesmo banco, use um limite comum, como os <em>pools</em> do Airflow.</p>
+<p><strong>Dê nomes às cópias.</strong> Por padrão, elas são numeradas: <code>carrega [31]</code>. Às 6h da manhã, o número não diz nada. No Airflow, <code>map_index_template</code> troca o número por um texto, como o nome do arquivo.</p>
+<p><strong>Decida o que fazer com falhas parciais.</strong> Das 52, uma falhou. A tarefa que junta deve rodar? Por padrão, não. Se o total com 51 arquivos ainda é útil, mude a regra e <strong>mostre a falta</strong> no resultado: "51 de 52 arquivos". Sem essa frase, um total parcial tem a mesma cara de um total completo.</p>
+<p><strong>Não dependa da ordem.</strong> As cópias terminam em qualquer sequência. Se a segunda precisa do que a primeira gravou, elas não são itens de uma lista. São etapas de um <a href="../dags/">DAG</a>.</p>
+<h2 id="config">Fluxos inteiros a partir de uma configuração</h2>
+<p>O passo seguinte é gerar o fluxo todo. Uma empresa com 30 tabelas para copiar descreve cada uma em poucas linhas e um programa monta as tarefas:</p>
+<pre class="trace">tabelas:
+  - nome: notas
+    chave: nota_id
+    estrategia: trocar
+    dias: 30
+  - nome: clientes
+    chave: cliente_id
+    estrategia: tudo</pre>
+
+<p>Funciona muito bem enquanto as tabelas são de fato iguais. Uma pessoa acrescenta a trigésima primeira sem escrever código, e todas ganham a mesma conferência.</p>
+<p>O problema chega com as exceções. A tabela de pedidos precisa de um filtro. Entra o campo <code>filtro</code>. A de clientes precisa de uma coluna calculada. Entra <code>colunas_extras</code>. Um ano depois, o arquivo tem <code>se</code>, <code>senão</code> e pedaços de SQL dentro de texto: uma linguagem de programação sem testes e sem mensagens de erro.</p>
+<div class="nota"><b>Regra de corte.</b> Se um campo da configuração só é usado por uma tabela, essa tabela merece código próprio, fora do gerador. <em>(opinião deste site)</em></div>
+
+<p>Outro cuidado é o nome. A configuração define o nome das tarefas, e o histórico fica preso a ele. Renomear <code>notas</code> para <code>notas_fiscais</code> cria uma tarefa nova, sem passado, e deixa a antiga órfã.</p>
+<h2 id="aurora">Na Aurora: 52 arquivos, uma vez só</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, recebe um <a href="../../../aurora/#frete">arquivo de frete</a> por semana. O caso parece pedir uma tarefa por arquivo. Vale separar as duas situações.</p>
+<p><strong>No dia a dia</strong> chega um arquivo. Não há lista para espalhar. Uma tarefa que percorre a pasta de recebidos resolve, inclusive na semana em que chegarem dois. Se um for recusado, os outros são carregados, e o programa termina com erro, para que o aviso saia.</p>
+<p><strong>No reprocessamento do ano</strong> são 52 arquivos pequenos, com 591&nbsp;linhas no total. Carregar todos num laço leva menos de um segundo. Espalhar em 52 tarefas levaria perto de meio minuto e criaria 52 quadrados na tela.</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>Tarefas</th><th>Se um arquivo falha</th></tr>
+<tr><td><strong>Um laço</strong></td><td>1</td><td>os outros entram, e o nome vai no aviso</td></tr>
+<tr><td><strong>Por formato</strong></td><td>3</td><td>refaz o grupo do mesmo formato</td></tr>
+<tr><td><strong>Por arquivo</strong></td><td>52</td><td>refaz só o arquivo</td></tr>
+</table></div>
+<p>A decisão foi o laço, com o cuidado de gravar cada arquivo numa transação própria. Como os arquivos já carregados estão na tabela de controle, a nova tentativa pula os prontos. É a vantagem de "uma tarefa por item" sem pagar pelas tarefas.</p>
+<p>O que se perde é a tela. Para saber quais arquivos entraram, é preciso consultar a tabela de controle, e quem cuidar disso precisa conhecê-la. Num time de uma pessoa, tudo bem. Com três, a tela passa a valer mais.</p>
+<p>As cópias do ERP seguem outro caminho. São seis tabelas, algumas de vários minutos, e um laço fixo no código, com uma etapa por tabela, faz sentido: a lista é conhecida, cada uma demora, e uma falha em <code>clientes</code> não deve refazer <code>notas</code>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Escreva a tarefa uma vez. A dúvida é se a repetição fica dentro dela ou no orquestrador.</li>
+<li>Lista fixa: um laço no arquivo do fluxo. Lista que muda todo dia: mapeamento durante a execução.</li>
+<li>Cada tarefa tem um custo fixo. Itens de milissegundos pedem laço ou lotes.</li>
+<li>Limite as simultâneas, dê nome às cópias e trate a lista vazia como caso próprio.</li>
+<li>Configuração serve para tabelas iguais. Exceção vira código.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tarefa recebe 3&nbsp;mil códigos de produto e, para cada um, faz um cálculo de 5 milissegundos. Qual desenho é melhor?</legend>
+<label><input type="radio" name="e1"><span>3&nbsp;mil tarefas, para rodar em paralelo</span><small>O custo fixo de cada tarefa é dezenas de vezes maior que o cálculo. Passaria também do limite padrão de cópias do Airflow.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Uma tarefa com um laço</span><small>São 15&nbsp;segundos de trabalho. Refazer tudo após uma falha não incomoda.</small></label>
+<label><input type="radio" name="e1"><span>3&nbsp;mil tarefas, uma por vez</span><small>Paga o custo fixo inteiro e ainda perde o paralelismo.</small></label>
+<label><input type="radio" name="e1"><span>Uma tarefa copiada para cada categoria, à mão</span><small>Volta o problema da cópia, sem ganho de tempo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O arquivo do fluxo começa com uma consulta ao banco para montar a lista de filiais. O que pode dar errado?</legend>
+<label><input type="radio" name="e2"><span>A lista fica sempre desatualizada</span><small>Pelo contrário. Ela é refeita toda hora, e esse é um dos problemas.</small></label>
+<label><input type="radio" name="e2"><span>O orquestrador não aceita consultas</span><small>Ele aceita, e por isso o erro passa despercebido.</small></label>
+<label><input type="radio" name="e2"><span>As tarefas rodam em ordem alfabética</span><small>A ordem depende das setas, e não da consulta.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A consulta roda a cada leitura do arquivo, e uma queda do banco faz o fluxo sumir</span><small>Mova-a para dentro de uma tarefa que devolve a lista.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um mapeamento criou zero cópias, e o fluxo terminou sem erro. Chegam arquivos todos os dias úteis. O que fazer?</legend>
+<label><input type="radio" name="e3"><span>Nada, porque não havia trabalho</span><small>Havia. O arquivo não chegou, ou foi para outra pasta.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Fazer a tarefa que lista falhar quando não encontrar nada em dia útil</span><small>O problema aparece onde nasce, com uma mensagem clara.</small></label>
+<label><input type="radio" name="e3"><span>Criar uma cópia com item vazio</span><small>A tarefa rodaria com um nome em branco e daria um erro difícil de entender.</small></label>
+<label><input type="radio" name="e3"><span>Aumentar o limite de cópias</span><small>O limite é o teto. O problema foi o chão.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A configuração que gera 25 cargas tem 14 campos, e 6 deles são usados por uma tabela só. Qual é o próximo passo?</legend>
+<label><input type="radio" name="e4"><span>Documentar melhor os 14 campos</span><small>Ajuda pouco. A complexidade continua lá para todos.</small></label>
+<label><input type="radio" name="e4"><span>Criar um campo <code>sql_extra</code>, que aceite qualquer coisa</span><small>Encerra a discussão e abre uma porta para código sem revisão nem teste.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Tirar as exceções do gerador e escrever código para elas</span><small>As 20 iguais continuam simples, e as diferentes ficam legíveis.</small></label>
+<label><input type="radio" name="e4"><span>Abandonar a configuração</span><small>Para as tabelas iguais, ela funciona bem.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Agrupe os arquivos em lotes.</strong> Baixe o zip com os <a href="../../../aurora/#banco">arquivos da Aurora</a>. Escreva uma função que leia só a primeira linha de cada arquivo da pasta <code>frete/</code> e agrupe os nomes pelo cabeçalho. Quantos grupos saem, e com quantos arquivos? Por que esse agrupamento é útil num reprocessamento?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from collections import defaultdict
+from pathlib import Path
+
+def por_formato(pasta):
+    grupos = defaultdict(list)
+    for a in sorted(
+        Path(pasta).glob("*.csv")
+    ):
+        with a.open() as f:
+            cab = f.readline().strip()
+        grupos[cab].append(a.name)
+    return grupos
+
+for cab, nomes in (
+    por_formato("frete").items()
+):
+    print(len(nomes), nomes[0], cab)</pre>
+
+<p>Saem três grupos: 25 arquivos a partir de <code>2025-01-10.csv</code>, 13 a partir de <code>2025-07-04.csv</code> e 14 a partir de <code>2025-10-03.csv</code>.</p>
+<p>Num reprocessamento, o erro mais provável é de leitura, e ele atinge todos os arquivos do mesmo formato. Com três lotes, dá para testar um arquivo de cada antes e, se um lote falhar, já se sabe que o problema está no formato dele.</p>
+<p>Se amanhã aparecer um quarto cabeçalho, a função cria um quarto grupo sem mudar nada. É um bom lugar para um aviso.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Faça a conta do custo fixo.</strong> Uma tarefa custa meio segundo fixo, e quatro rodam ao mesmo tempo. São 200 itens. Calcule o tempo total com um laço e com uma tarefa por item, para itens de 0,1&nbsp;segundo, 1&nbsp;segundo e 30&nbsp;segundos. A partir de que duração espalhar compensa?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Laço: 0,5 + 200 × t. Espalhado: (200 ÷ 4) × (0,5 + t).</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Laço</th><th>Espalhado</th></tr>
+<tr><td><strong>0,1 s</strong></td><td>20,5 s</td><td>30 s</td></tr>
+<tr><td><strong>1 s</strong></td><td>200,5 s</td><td>75 s</td></tr>
+<tr><td><strong>30 s</strong></td><td>100 min</td><td>25 min</td></tr>
+</table></div>
+<p>Igualando as duas contas: 0,5 + 200t = 25 + 50t, o que dá t perto de 0,16&nbsp;segundo. Abaixo disso, o laço ganha.</p>
+<p>A conta supõe que quatro itens ao mesmo tempo não atrapalham uns aos outros. Se todos usam o mesmo banco, o ganho é menor. E ela ignora a falha: com itens de 30&nbsp;segundos, uma queda no item 180 custa 90&nbsp;minutos no laço e meio minuto no espalhado. Muitas vezes é esse o motivo para espalhar.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Onde há tarefas copiadas e coladas no seu trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare duas delas lado a lado. Se a diferença for só um nome, viram uma tarefa com parâmetro. Se houver uma linha diferente que ninguém sabe explicar, você achou o primeiro erro.</p></details></li>
+<li>Alguma tarefa sua processa muitos itens e recomeça do zero quando cai?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Antes de espalhar, tente gravar o que já foi feito e pular na próxima vez. Costuma ser uma mudança de dez linhas.</p></details></li>
+<li>Se amanhã a lista de itens viesse com o dobro, o que quebraria primeiro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pense no limite de conexões, no tempo total e no limite de cópias. Se não souber, teste com uma lista repetida em outro ambiente.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.manning.com/books/data-pipelines-with-apache-airflow-second-edition"><em>Data Pipelines with Apache Airflow</em></a>, de Julian de Ruiter e colegas (Manning, 2ª edição, 2026), sobre como escrever fluxos em Python.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, sobre orquestração e código de pipelines.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/dynamic-task-mapping.html">mapeamento dinâmico de tarefas</a>, com a lista vazia e o limite de cópias.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html">boas práticas</a>, sobre código fora das tarefas, e <a href="https://airflow.apache.org/docs/apache-airflow/stable/administration-and-deployment/pools.html">pools</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos por este site no Airflow 3.4.1, numa máquina de 4 núcleos com quatro tarefas simultâneas, em dezembro de 2026. Os arquivos de frete são os 52 do zip da Aurora. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Orquestração</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dados pessoais e sensíveis</title>
+<meta name="description" content="Reconhecer o que identifica alguém, mesmo quando não parece. O que a lei chama de dado pessoal, os campos que identificam em conjunto, o que se deduz de um dado comum, como procurar isso num banco e o que fazer com o que se achou.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#como-identifica">Como identifica</a></li>
+    <li><a href="#sensiveis">Os sensíveis</a></li>
+    <li><a href="#procurar">Procurar</a></li>
+    <li><a href="#marcar">Marcar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Privacidade · de quem é o dado</div>
+<h1>Dados pessoais e sensíveis</h1>
+<p class="lead">Uma tabela tem cidade, tipo de comércio e data de cadastro. Nenhum nome, nenhum telefone. Alguém pede para publicá-la, "porque não tem dado de ninguém". No banco de exemplo deste site, essas três colunas bastam para apontar, sem erro, cada um dos 120 clientes.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que a lei chama de dado pessoal</h2>
+<p>A Lei Geral de Proteção de Dados, a LGPD, define no artigo 5º:</p>
+<div class="def"><strong>Dado pessoal</strong> é a informação relacionada a uma pessoa natural <strong>identificada ou identificável</strong>. Pessoa natural é gente, em oposição a empresa.</div>
+
+<p>Há duas ideias nessa frase, e a segunda costuma passar batida.</p>
+<p><strong>Identificada</strong> é o caso fácil: nome, CPF, foto do rosto. A informação diz quem é.</p>
+<p><strong>Identificável</strong> é o resto: a informação não diz quem é, mas alguém consegue chegar lá com mais algum passo. Um número de matrícula identifica para quem tem a lista de funcionários. Uma placa identifica para quem consulta o registro do carro. O endereço de um aparelho na internet identifica para o provedor.</p>
+<p>E note a palavra <em>relacionada</em>. O salário não identifica ninguém. Ao lado de uma matrícula, ele passa a ser informação sobre uma pessoa, e entra na definição. Por isso a pergunta "esta coluna é dado pessoal?" engana. O que se avalia é a <strong>linha inteira</strong> e o que pode ser juntado a ela.</p>
+<h3>E os dados de empresa?</h3>
+<p>Razão social, CNPJ e conta bancária de uma empresa não são dados pessoais, porque a empresa não é uma pessoa natural. Já o nome, o telefone e o e-mail de quem atende dentro dela falam de gente. <code>compras@mercado.example</code> é da empresa. <code>luciana.<wbr>campos@mercado.<wbr>example</code> é da Luciana, mesmo sendo o e-mail do trabalho.</p>
+<p>Há uma zona cinzenta: negócios de uma pessoa só, em que a empresa e o dono se confundem. O nome da empresa pode trazer o nome dele, e o endereço comercial pode ser a casa. Trate esses cadastros como pessoais. O erro por excesso de cuidado custa pouco.</p>
+<h2 id="como-identifica">Quatro jeitos de identificar</h2>
+
+<div class="etapa"><h3>Identificador direto</h3>
+<p>Aponta para uma pessoa sozinho. Nome completo, CPF, e-mail pessoal, telefone, impressão digital.</p></div>
+
+<div class="etapa"><h3>Identificador indireto</h3>
+<p>Um código que só faz sentido com outra tabela. Matrícula, número de cliente, número do cartão de fidelidade.</p></div>
+
+<div class="etapa"><h3>Quase identificador</h3>
+<p>Um campo comum que, <strong>junto com outros</strong>, estreita até sobrar um. Data de nascimento, cidade, profissão.</p></div>
+
+<div class="etapa"><h3>Comportamento</h3>
+<p>Uma sequência que ninguém mais tem. Os horários de passagem numa catraca, os locais visitados, o texto escrito por alguém.</p></div>
+
+<p>O terceiro grupo tem um estudo famoso. Em 2000, Latanya Sweeney estimou que código postal, sexo e data de nascimento bastavam para distinguir 87% da população dos Estados Unidos. Uma revisão de Philippe Golle, com o censo de 2000, chegou a 63%. Os números diferem, e a conclusão é a mesma: três campos sem graça apontam a maioria das pessoas. Ela já tinha usado a ideia em 1997 para achar, numa base de saúde sem nomes, os registros do governador de Massachusetts.</p>
+<p>Nomes, por sua vez, identificam menos do que parece. No banco de exemplo, os 121 contatos têm 106 nomes diferentes. Há duas pessoas chamadas Luciana Campos, em empresas diferentes. Quem apagar "a Luciana" pelo nome erra metade das vezes.</p>
+<figure class="fig" aria-label="O mesmo campo muda de papel conforme a companhia">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>Cidade</b>5 valores</div><div class="caixa"><b>Tipo</b>mercado ou restaurante</div><div class="caixa"><b>Data de cadastro</b>um dia do calendário</div><div class="caixa ambar"><b>Um cliente só</b>os 120 ficam únicos</div></div>
+<figcaption>Nenhum dos três campos identifica sozinho. A soma identifica todos.</figcaption>
+</figure>
+
+<h3>Conte antes de afirmar</h3>
+<p>"Isto não identifica ninguém" é uma frase que se testa. Conte quantas combinações aparecem uma vez só:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*) <span class="k">AS</span> unicos
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> cidade, tipo, cadastrado_em
+  <span class="k">FROM</span> erp_clientes
+  <span class="k">GROUP</span> <span class="k">BY</span> cidade, tipo, cadastrado_em
+  <span class="k">HAVING</span> count(*) = 1
+) <span class="k">AS</span> sozinhos;</pre>
+
+<p>Trocando os campos do grupo, no banco para baixar:</p>
+<figure class="fig" aria-label="Quantos dos 120 clientes ficam sozinhos na sua combinação">
+<dl class="barras"><dt>Cidade e tipo</dt><dd style="--p:0.000">0</dd><dt>Mais o ano</dt><dd style="--p:0.308">37</dd><dt>Mais o mês</dt><dd style="--p:0.917">110</dd><dt>Mais o dia</dt><dd style="--p:1.000">120</dd></dl>
+<figcaption>A data de cadastro em quatro precisões: ausente, ano, mês e dia.</figcaption>
+</figure>
+
+<p>O que muda entre uma barra e outra é a <strong>precisão</strong> de uma data. Guardar o ano no lugar do dia protege mais do que apagar uma coluna que parecia perigosa. A aula de <a href="../anonimizacao/">Anonimização</a> parte daqui.</p>
+<h2 id="sensiveis">Os sensíveis</h2>
+<p>Alguns dados podem ser usados para discriminar, e a lei lhes dá um regime próprio, com menos motivos aceitos para usá-los:</p>
+<ul>
+<li>origem racial ou étnica;</li>
+<li>convicção religiosa e opinião política;</li>
+<li>filiação a sindicato ou a organização religiosa, filosófica ou política;</li>
+<li>saúde e vida sexual;</li>
+<li>dado genético;</li>
+<li>dado biométrico ligado a uma pessoa, como a digital do ponto eletrônico.</li>
+</ul>
+<p>Note o que ficou de fora. Salário, dívida, CPF e localização são delicados e não aparecem na lista. Isso não os deixa livres: continuam pessoais, e um vazamento deles machuca. Muita empresa trata esse segundo grupo com o mesmo rigor, por escolha.</p>
+<h3>O que se deduz</h3>
+<p>Um dado comum pode revelar um sensível:</p>
+<div class="tw"><table>
+<tr><th>O campo</th><th>O que ele conta</th></tr>
+<tr><td><strong>Compra mensal de insulina</strong></td><td>saúde</td></tr>
+<tr><td><strong>Desconto em folha para o sindicato</strong></td><td>filiação</td></tr>
+<tr><td><strong>Refeição sem carne de porco, sempre</strong></td><td>possível religião</td></tr>
+<tr><td><strong>Endereço visitado todo sábado</strong></td><td>culto, clínica, partido</td></tr>
+</table></div>
+<p>Essa é a parte difícil do trabalho com dados, porque <strong>a dedução nasce da junção</strong>. A tabela de farmácia não preocupava ninguém, e a de clientes também não. Quem as uniu criou um dado de saúde que não existia. Ao combinar fontes, faça a pergunta sobre o resultado, e não só sobre as entradas.</p>
+<h3>O que se mede também é dado</h3>
+<p>Há ainda o que a própria empresa produz: a nota de crédito, a previsão de que alguém vai cancelar, a etiqueta "cliente difícil". Ninguém coletou isso. Um cálculo criou, e agora está ligado a uma pessoa. É dado pessoal como os outros, com um agravante: pode estar errado, e ela não sabe que existe. Trate a saída de um modelo com o mesmo cuidado da entrada.</p>
+<p>Dados de crianças e adolescentes têm uma regra à parte: o uso precisa atender ao melhor interesse delas. Se o seu sistema pode ter menores, descubra antes de carregar.</p>
+<h2 id="procurar">Achar o que já está guardado</h2>
+<p>Quem começa a cuidar disso descobre que não sabe onde estão os dados pessoais. Três buscas, da mais barata à mais trabalhosa:</p>
+<p><strong>Pelo nome da coluna.</strong> Rápida, e engana nos dois sentidos. <code>contato</code> é claro. <code>campo_7</code> não é, e pode ter CPF.</p>
+<p><strong>Pelo formato do conteúdo.</strong> Pegue uma amostra de cada coluna e veja se parece um e-mail, um telefone, um CPF.</p>
+<p><strong>Pelo texto livre.</strong> Observações, motivos, anexos. É onde aparecem as frases do tipo "falar com o filho, o pai está internado".</p>
+<p>A segunda cabe num programa curto:</p>
+<pre class="trace">import re
+import sqlite3
+
+FORMATOS = {
+    "e-mail": r"[\w.]+@[\w.]+",
+    "telefone":
+        r"\(\d\d\) 9?\d{4}-\d{4}",
+    "CNPJ": r"\d{2}\.?\d{3}\.?\d{3}"
+            r"/?\d{4}-?\d{2}",
+}
+
+banco = sqlite3.connect("aurora.db")
+
+def lista(sql):
+    return banco.execute(sql).fetchall()
+
+colunas = lista("""
+    SELECT t.name, c.name
+    FROM sqlite_master AS t
+    JOIN pragma_table_info(t.name) AS c
+    WHERE t.type = 'table'
+    ORDER BY t.name, c.name""")
+
+def parece(valores, padrao):
+    certos = [v for (v,) in valores
+              if re.fullmatch(
+                  padrao, str(v))]
+    return len(certos) &gt; len(valores) / 2
+
+for tabela, coluna in colunas:
+    amostra = lista(f"""
+        SELECT {coluna} FROM {tabela}
+        WHERE {coluna} IS NOT NULL
+        LIMIT 50""")
+    for nome in FORMATOS:
+        if parece(amostra, FORMATOS[nome]):
+            print(tabela, coluna, nome)</pre>
+
+<p>No <a href="../../../aurora/#banco">banco para baixar</a>, ele acha cinco colunas:</p>
+<pre class="trace">crm_clientes cnpj CNPJ
+crm_clientes email e-mail
+crm_clientes telefone telefone
+erp_clientes cnpj CNPJ
+loja_pedidos cnpj CNPJ</pre>
+
+<p>Ele levou menos de um segundo porque leu cinquenta valores por coluna. A regra da metade tolera alguns valores estranhos e evita que um código de produto parecido com telefone dispare o alarme. Num banco grande, sorteie a amostra: as primeiras linhas costumam ser as mais antigas, com um formato que já mudou.</p>
+<p>Agora o que ele <strong>não</strong> achou. A coluna <code>contato</code>, com o nome de 121 pessoas, passou em branco, porque nome não tem formato. O nome dos quatro representantes também. E o CNPJ apareceu três vezes sem ser, por si, dado pessoal. Desde julho de 2026, CNPJs novos podem ter letras, e este padrão, que só aceita números, não os acharia. O programa serve para levantar a lista. Quem decide é uma pessoa, olhando.</p>
+<div class="nota"><b>A amostra também é cópia.</b> Um relatório de busca que imprime exemplos do que achou vira mais uma lista de e-mails, em mais um lugar. Imprima o nome da coluna e a contagem, nunca o valor.</div>
+
+<h2 id="marcar">Marcar, para o resto funcionar</h2>
+<p>O resultado da busca precisa ficar junto do dado, e não numa planilha à parte. Duas informações por coluna resolvem quase tudo:</p>
+<pre class="trace">tabela: crm_clientes
+colunas:
+  contato:
+    pessoal: sim
+    uso: falar com quem compra
+  telefone:
+    pessoal: sim
+    uso: falar com quem compra
+  cidade:
+    pessoal: em conjunto
+    uso: rota de entrega
+  status:
+    pessoal: nao</pre>
+
+<p>Escreva a marca <strong>na mesma mudança</strong> que cria a coluna. Voltar meses depois, para classificar trezentas colunas de uma vez, é um trabalho que ninguém termina. Se a coluna chega sem marca, a <a href="../../dataops/ci-cd/">conferência automática</a> recusa a mudança e explica o que falta.</p>
+<p>A marca <strong>"em conjunto"</strong> é a que ninguém escreve e a que mais ajuda. Ela avisa que a coluna, sozinha, passa, e que uma tabela com três delas precisa de uma conferência.</p>
+<p>O campo <code>uso</code> obriga a responder para que aquilo existe. Quando ninguém consegue preencher, o melhor destino da coluna é não ser carregada. O livro <em>Practical Data Privacy</em>, de Katharine Jarmul, começa pelo mesmo lugar: documentar de onde o dado veio e que regras valem para ele, antes de falar em qualquer técnica.</p>
+<p>Com as marcas no lugar, uma conferência automática pode barrar a publicação de uma tabela que tenha coluna pessoal sem dono, como mostra <a href="../../governanca/politicas/">Políticas de dados</a>. E o <a href="../../governanca/metadados/">catálogo</a> passa a responder "onde temos telefone de cliente?" em segundos.</p>
+<p class="tambem"><strong>O dado que não se coletou não vaza.</strong> De todas as proteções deste tema, a mais barata é deixar de trazer a coluna. Ela não custa guarda, nem máscara, nem resposta a pedido de exclusão.</p>
+
+<h2 id="aurora">Na Aurora: 121 pessoas numa tabela</h2>
+<p>A <a href="../../../aurora/">Aurora é uma distribuidora de alimentos fictícia, criada para os exemplos deste site</a>. Ela vende para mercados e restaurantes, e é comum ouvir que uma empresa assim "não tem dado pessoal". Mas <a href="../../../aurora/#acesso">o nome, o e-mail e o telefone de quem compra circulam em planilhas</a>, e isso é informação sobre pessoas.</p>
+<p>Passando a região Serra pelo programa e pela conferência a olho:</p>
+<div class="tw"><table>
+<tr><th>Onde</th><th>O que há de pessoal</th></tr>
+<tr><td><strong>CRM</strong></td><td>contato, e-mail e telefone de 121 cadastros</td></tr>
+<tr><td><strong>ERP, representantes</strong></td><td>nome, datas de entrada e saída, comissão</td></tr>
+<tr><td><strong>ERP, pedidos</strong></td><td>quem vendeu, e portanto quanto ganhou</td></tr>
+<tr><td><strong>Loja online</strong></td><td>o CNPJ e o tipo de aparelho</td></tr>
+<tr><td><strong>Planilhas da rua</strong></td><td>cópias do CRM, sem lista de onde estão</td></tr>
+</table></div>
+<p>A segunda linha costuma surpreender. A tabela de pedidos, com <code>representante_id</code> e valor, é informação sobre o trabalho e a renda de quatro pessoas. Funcionário também é gente.</p>
+<p><strong>A decisão:</strong> duas marcas por coluna na <a href="../../governanca/metadados/">descrição das tabelas</a>, escritas por você e lidas por Bruna, do marketing, que conhece o CRM. Contato, e-mail e telefone não entram no warehouse, porque nenhum relatório precisa deles. A data de cadastro entra só como mês.</p>
+<p><strong>O que custa:</strong> uma manhã para a região Serra, e perto de dois dias para o ERP inteiro, que tem muito mais tabelas do que o banco de exemplo. Quem quiser ligar para uma lista de clientes sai do painel e abre o CRM, com um passo a mais.</p>
+<p><strong>O que fica de fora:</strong> as planilhas da rua. Ninguém sabe quantas existem, e um programa não as acha no telefone de um representante. A saída está em <a href="../retencao-e-descarte/">Retenção e descarte</a>, e começa por oferecer coisa melhor.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Dado pessoal é o que se relaciona a uma pessoa identificada <strong>ou identificável</strong>.</li>
+<li>Campos comuns identificam em conjunto. Conte as combinações únicas.</li>
+<li>Os sensíveis têm regime próprio, e podem nascer de uma junção.</li>
+<li>Programa acha formato. Nome e texto livre pedem olho.</li>
+<li>Marque a coluna com "é pessoal?" e "para que serve?".</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela tem matrícula do funcionário, setor e horas extras. O nome fica em outro sistema. São dados pessoais?</legend>
+<label><input type="radio" name="e1"><span>Não, porque não há nome nem CPF</span><small>A definição inclui a pessoa identificável, e a empresa tem a lista de matrículas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Sim, porque a matrícula leva à pessoa, e as horas falam dela</span><small>Quem tem as duas tabelas sabe quantas horas cada um fez.</small></label>
+<label><input type="radio" name="e1"><span>Só a coluna de matrícula é pessoal</span><small>As horas extras se relacionam à mesma pessoa. A linha inteira entra.</small></label>
+<label><input type="radio" name="e1"><span>Só seriam se houvesse dado de saúde</span><small>Isso define os sensíveis, um grupo dentro dos pessoais.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você juntou as compras da farmácia da empresa com a lista de funcionários. O que mudou?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque as duas fontes já existiam</span><small>A junção criou uma informação que nenhuma delas tinha.</small></label>
+<label><input type="radio" name="e2"><span>A tabela ficou maior e mais lenta</span><small>Pode ser, e não é o ponto.</small></label>
+<label><input type="radio" name="e2"><span>Ficou mais seguro, porque agora há um dono só</span><small>O risco cresceu, e o dono não diminui isso.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Surgiu um dado de saúde ligado a uma pessoa</span><small>Remédio mais nome revela condição de saúde, que é sensível.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O programa de busca por formato não marcou a coluna <code>observacao</code>. O que concluir?</legend>
+<label><input type="radio" name="e3"><span>Que ela não tem dado pessoal</span><small>Texto livre raramente casa com um formato inteiro.</small></label>
+<label><input type="radio" name="e3"><span>Que o programa está quebrado</span><small>Ele fez o que podia. O limite é do método.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Que é preciso ler uma amostra dela</span><small>Texto livre é onde aparecem nomes, doenças e histórias de família.</small></label>
+<label><input type="radio" name="e3"><span>Que ela pode ser publicada</span><small>Falta de alarme não é prova.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Conte os únicos.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule quantos clientes ficam sozinhos com (a) cidade e tipo; (b) cidade, tipo e ano de cadastro. Depois proponha uma versão da tabela para mandar a um parceiro que estuda "quantos restaurantes há por cidade".</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> 1
+  <span class="k">FROM</span> erp_clientes
+  <span class="k">GROUP</span> <span class="k">BY</span>
+    cidade,
+    tipo,
+    substr(cadastrado_em, 1, 4)
+  <span class="k">HAVING</span> count(*) = 1
+);</pre>
+
+<p>Sem a última linha do <code>GROUP BY</code>, o resultado é <strong>0</strong>. Com o ano, é <strong>37</strong>.</p>
+<p>Para o parceiro, a pergunta dele é uma contagem. Mande a contagem: cidade, tipo e quantidade, dez linhas. Nenhuma linha por cliente precisa sair.</p>
+<p>A menor delas tem 4 clientes, em São Brás da Serra. Numa cidade pequena, quem mora lá sabe quais são os quatro restaurantes, e isso não revela nada novo aqui, porque a existência de um restaurante é pública. Com valor de compra ao lado, a conversa seria outra.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Classifique a tabela.</strong> Uma academia tem: <code>aluno_id</code>, <code>nome</code>, <code>nascimento</code>, <code>plano</code>, <code>entrada</code>, <code>atestado</code>, <code>foto</code>, <code>unidade</code>. Marque cada coluna como direta, indireta, em conjunto, sensível ou nenhuma, e diga qual você não carregaria no warehouse.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Coluna</th><th>Marca</th></tr>
+<tr><td><code>aluno_id</code></td><td>indireta</td></tr>
+<tr><td><code>nome</code></td><td>direta</td></tr>
+<tr><td><code>nascimento</code></td><td>em conjunto</td></tr>
+<tr><td><code>plano</code></td><td>nenhuma sozinha, pessoal na linha</td></tr>
+<tr><td><code>entrada</code></td><td>comportamento, em conjunto</td></tr>
+<tr><td><code>atestado</code></td><td>sensível, saúde</td></tr>
+<tr><td><code>foto</code></td><td>direta; sensível se usada como biometria</td></tr>
+<tr><td><code>unidade</code></td><td>em conjunto</td></tr>
+</table></div>
+<p>Fora do warehouse: <code>nome</code>, <code>atestado</code> e <code>foto</code>. Os relatórios usuais são lotação por hora, alunos por plano e cancelamentos, e nenhum precisa delas.</p>
+<p><code>nascimento</code> pode virar faixa de idade na entrada. <code>entrada</code> arredondado para a hora serve à lotação. Mesmo assim, a sequência de entradas de um aluno continua sendo dele, e a tabela segue com acesso restrito.</p>
+<p>Se você marcou <code>plano</code> como "nenhuma" e parou aí, releia a definição: na linha de um aluno, tudo se relaciona a ele.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que tabela do seu trabalho todos dizem que "não tem dado pessoal"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escolha três colunas dela e conte as combinações únicas. Se mais da metade das linhas ficar sozinha, a frase está errada.</p></details></li>
+<li>Que coluna pessoal é carregada toda noite sem que ninguém a use?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare as colunas carregadas com as consultadas no último ano. A diferença é a sua lista de cortes.</p></details></li>
+<li>O que o seu ambiente sabe sobre os próprios funcionários?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Registros de acesso, metas, ponto e avaliações costumam ficar fora do inventário, porque a equipe pensa só em cliente.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Lei</span><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709.htm">Lei 13.709, de 2018</a>, a LGPD, artigos 5º, 11 e 14.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/practical-data-privacy/9781098129453/">Practical Data Privacy</a>, de Katharine Jarmul (O'Reilly, 2023), capítulo 1, sobre governança e abordagens simples.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-governance-the/9781492063483/">Data Governance: The Definitive Guide</a>, de Eryurek, Gilad, Lakshmanan, Kibunguchy-Grant e Ashdown (O'Reilly, 2021), sobre classificação de dados.</li>
+<li><span class="tp">Artigo</span><a href="https://kilthub.cmu.edu/articles/journal_contribution/Simple_Demographics_Often_Identify_People_Uniquely/6625769">Simple Demographics Often Identify People Uniquely</a>, de Latanya Sweeney (2000), e <a href="https://crypto.stanford.edu/~pgolle/papers/census.pdf">a revisão de Philippe Golle</a>.</li>
+<li><span class="tp">Guia</span><a href="https://serpro.gov.br/lgpd/menu/protecao-de-dados/dados-sensiveis-lgpd">Dados sensíveis</a>, do Serpro, em português.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas rodaram no banco da Aurora para baixar, região Serra, 2025. Links conferidos em dezembro de 2026. Esta aula explica a lei para quem trabalha com dados e não substitui orientação jurídica.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Privacidade</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

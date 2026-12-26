@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Previsão em produção</title>
+<meta name="description" content="Prever em lote, sob demanda ou em fluxo contínuo. Como escolher pelo momento da decisão, o que cada caminho custa, a tabela de previsões, a troca de modelo sem susto, o que fazer quando ele falha e como registrar para aprender depois.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#quando">Quando é necessária</a></li>
+    <li><a href="#lote">O lote</a></li>
+    <li><a href="#demanda">Sob demanda</a></li>
+    <li><a href="#tabela">A tabela de previsões</a></li>
+    <li><a href="#trocar">Trocar de modelo</a></li>
+    <li><a href="#falha">Quando falha</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para ML · a previsão chega a alguém</div>
+<h1>Previsão em produção</h1>
+<p class="lead">O modelo está pronto. Está num notebook, no computador de quem o fez, e responde quando essa pessoa roda a célula 14. Entre isso e uma compradora que abre a lista às 7h de segunda há um caminho inteiro, e quase nada dele é ML.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="quando">Quando a resposta é necessária</h2>
+<p>A pergunta que decide o desenho é em que momento a pessoa, ou o programa, vai usar a previsão. E o que se sabe naquele momento.</p>
+<div class="def"><strong>Previsão em lote</strong> (<em>batch</em>) calcula tudo de uma vez, com hora marcada, e guarda. <strong>Sob demanda</strong> (<em>online</em>) calcula quando alguém pede.</div>
+
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Lote</th><th>Sob demanda</th></tr>
+<tr><td><strong>Os casos são conhecidos antes?</strong></td><td>sim</td><td>não</td></tr>
+<tr><td><strong>O dado de uma hora atrás serve?</strong></td><td>sim</td><td>não</td></tr>
+<tr><td><strong>Quem espera a resposta?</strong></td><td>ninguém</td><td>uma pessoa</td></tr>
+</table></div>
+<p>A lista de compras da semana é lote: os produtos são conhecidos, e a decisão é na segunda. A análise de uma compra no cartão é sob demanda: o caso não existia um segundo antes.</p>
+<p>Há um meio-termo muito usado. O atributo é calculado de véspera, e a previsão sai na hora. E existe a previsão <strong>em fluxo</strong>, em que cada evento atualiza os atributos e pode disparar uma nova previsão. É a mais cara das três, e só se justifica quando o que aconteceu nos últimos minutos muda a resposta.</p>
+<h3>Quem recebe também decide</h3>
+<p>O mesmo número pode chegar de três jeitos. Numa <strong>lista</strong>, a pessoa lê e resolve. Numa <strong>sugestão</strong> já preenchida, ela confirma ou troca, e a maioria confirma. Numa <strong>ação automática</strong>, ninguém olha. A cada passo, ganha-se velocidade e perde-se a chance de alguém estranhar.</p>
+<p>Comece pela lista. Quando a pessoa passar semanas sem mudar nada, há um argumento para a sugestão. O último passo pede um limite de estrago: o pedido automático só vale até certo valor, e acima dele alguém assina.</p>
+<h2 id="lote">O lote e o que ele desperdiça</h2>
+<p>O lote é o caminho mais simples. É uma <a href="../../orquestracao/dags/">etapa a mais</a> no programa da noite:</p>
+<figure class="fig" aria-label="A previsão como mais uma tabela">
+<div class="fluxo em-pe"><div class="caixa"><b>Atributos</b>a linha mais recente de cada produto</div><div class="caixa" data-passo="entra"><b>Modelo</b>um arquivo, com versão</div><div class="caixa verde" data-passo="grava"><b>Previsões</b>uma tabela com data</div><div class="caixa" data-passo="lê"><b>Uso</b>painel, planilha, sistema</div></div>
+<figcaption>Quem usa lê uma tabela. Nem precisa saber que existe um modelo.</figcaption>
+</figure>
+
+<p>As vantagens são as de qualquer carga. Dá para conferir antes de publicar. Se falhar, a de ontem ainda está lá. Um modelo lento não incomoda ninguém. E o motor que calcula os atributos é o mesmo do treino, o que elimina o <a href="../feature-store/#diferenca">desencontro entre as duas contas</a>.</p>
+<p>O preço é calcular o que ninguém vai usar. No <a href="../../../aurora/#banco">banco de exemplo</a>, 120 clientes e 22 produtos dão 2.640 combinações. Numa semana, compram-se em média <strong>195</strong> delas, cerca de 7%. Um modelo que previsse a compra de cada cliente em cada produto trabalharia treze vezes mais do que o necessário.</p>
+<p>Com 2.640&nbsp;linhas, isso custa menos de um segundo. Com 50&nbsp;milhões de clientes e mil produtos, custa caro. As saídas: prever só para quem esteve ativo no mês, prever por grupo, ou deixar o caso raro para a hora do pedido.</p>
+<p>Outra saída é medir o uso. Guarde quais previsões foram lidas e, depois de um mês, pare de calcular as que ninguém abriu.</p>
+<p>E o lote não responde ao que não previu. O cliente que se cadastrou às 10h não está na tabela feita às 5h. Decida o que ele recebe: uma média, os mais vendidos, ou nada.</p>
+<h3>Quando o lote atrasa</h3>
+<p>A lista das 6h depende da carga das 2h. Se a carga termina às 6h30, a previsão roda com o dado de ontem ou espera? Escreva a resposta antes. Para uma decisão semanal, vale esperar uma hora e avisar quem aguarda. Para uma entrega que sai às 7h, use os dados de anteontem e marque isso na lista. A previsão perfeita das 8h chega depois do caminhão.</p>
+<h2 id="demanda">Sob demanda</h2>
+<p>Aqui, o modelo fica atrás de um endereço e responde a pedidos. Tudo o que vale para <a href="../../disponibilizacao/apis-de-dados/">APIs de dados</a> vale para ele, e a conta do tempo aperta:</p>
+<div class="tw"><table>
+<tr><th>Etapa</th><th>Tempo</th></tr>
+<tr><td><strong>Rede, ida e volta</strong></td><td>20&nbsp;ms</td></tr>
+<tr><td><strong>Buscar atributos</strong></td><td>10&nbsp;ms</td></tr>
+<tr><td><strong>Calcular a previsão</strong></td><td>15&nbsp;ms</td></tr>
+<tr><td><strong>Conferir e responder</strong></td><td>5&nbsp;ms</td></tr>
+</table></div>
+<p>Os números são ilustrativos, para um serviço na mesma região de quem pergunta. O que surpreende na prática é a segunda linha: um modelo pequeno responde em poucos milissegundos, e buscar vinte atributos em três lugares leva mais do que isso. É para essa linha que existe o depósito rápido.</p>
+<p>Meça o tempo dos <strong>piores</strong> pedidos, e não a média. Quem usa não sente a média: sente a vez em que esperou. Se um em cada cem demora dois segundos, uma tela que faz dez previsões tem quase 10% de chance de travar.</p>
+<h3>O que muda para quem opera</h3>
+<p>O lote pode falhar às 3h e ser refeito às 4h. O serviço que responde a uma tela precisa estar no ar o dia inteiro, com plantão, limite de pedidos e uma resposta pronta para o dia ruim. A maior parte do custo de uma previsão sob demanda costuma ser essa operação, e ela não aparece no gráfico de acerto do modelo.</p>
+<p><em>(opinião deste site)</em> Comece pelo lote, sempre que a decisão permitir. Muita coisa pedida "em tempo real" é usada uma vez por dia. A aula de <a href="../../streaming/">Processamento de fluxo</a> tem perguntas para descobrir.</p>
+<h3>O pacote do modelo</h3>
+<p>O modelo é um arquivo, e sozinho não funciona. Ele precisa da lista de atributos na ordem certa, das médias usadas para preencher o que falta e da versão da biblioteca que o criou. Guarde tudo junto, com um número. Um modelo salvo numa versão de biblioteca e aberto em outra pode falhar, ou, pior, abrir e responder diferente. O <a href="../../infraestrutura/conteineres/">contêiner</a> existe também para isso.</p>
+<h2 id="tabela">A tabela de previsões</h2>
+<p>Trate a previsão como um dado, com colunas que contem de onde ela veio:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> previsoes (
+  produto_id    INTEGER,
+  semana        <span class="k">DATE</span>,
+  previsto      DOUBLE,
+  semana_forte  DOUBLE,
+  modelo        VARCHAR,
+  dados_ate     <span class="k">DATE</span>,
+  feito_em      <span class="k">TIMESTAMP</span>,
+  motivo        VARCHAR,
+  <span class="k">PRIMARY</span> <span class="k">KEY</span> (
+    produto_id, semana, modelo)
+);</pre>
+
+<ul>
+<li><code>modelo</code> diz a versão. Duas versões podem conviver na mesma semana.</li>
+<li><code>dados_ate</code> é o último dia que entrou na conta. Se a carga atrasou, aparece aqui.</li>
+<li><code>motivo</code> explica o caso especial: "produto novo, usada a média da categoria".</li>
+</ul>
+<p>A tabela <strong>só cresce</strong>. A previsão de março continua lá depois que março aconteceu, para ser comparada com o que se vendeu. Quem sobrescreve a previsão antiga com a nova perde a única prova de como o modelo se saiu.</p>
+<p>Nem o número arredondado com cuidado deve ir para a tela sem o seu erro. "34, costuma errar 6" leva a uma decisão melhor do que "34,27".</p>
+<h3>Conferir antes de publicar</h3>
+<p>Uma previsão passa por testes como qualquer tabela:</p>
+<ul>
+<li>todo produto à venda tem uma linha;</li>
+<li>nenhum valor negativo ou vazio;</li>
+<li>o total está perto do das últimas semanas;</li>
+<li>nenhum produto triplicou sem motivo.</li>
+</ul>
+<p>O terceiro pega a maioria dos desastres. Uma unidade trocada na origem multiplica a previsão por doze, e o modelo não vê nada de estranho nisso.</p>
+<h2 id="trocar">Trocar de modelo sem susto</h2>
+<figure class="fig quadros" aria-label="Do modelo novo escondido ao modelo novo em uso">
+<div class="palco">
+<div><p class="raia">1. Na sombra</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Pedido</b>o mesmo para os dois</div><div class="caixa verde"><b>Modelo atual</b>responde</div><div class="caixa"><b>Modelo novo</b>só grava</div></div>
+
+<p>O novo prevê em paralelo, e ninguém vê. Depois de algumas semanas, compara-se com o que aconteceu.</p></div>
+<div><p class="raia">2. Para poucos</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Pedidos</b>divididos por região</div><div class="caixa verde"><b>Modelo atual</b>nove regiões</div><div class="caixa ambar"><b>Modelo novo</b>uma região</div></div>
+
+<p>O novo atende uma parte pequena. Se errar feio, o estrago é pequeno.</p></div>
+<div><p class="raia">3. Para todos</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Pedidos</b>todos</div><div class="caixa verde"><b>Modelo novo</b>responde</div><div class="caixa"><b>Modelo antigo</b>pronto para voltar</div></div>
+
+<p>O antigo continua guardado, e voltar é trocar uma linha de configuração.</p></div>
+</div>
+<figcaption>A primeira etapa se chama <em>shadow</em>, e a segunda, <em>canary</em>.</figcaption>
+</figure>
+
+<p>É a mesma ideia de <a href="../../dataops/publicacao-segura/">Publicação segura</a>, com uma diferença: um programa errado costuma quebrar, e um modelo pior <strong>funciona perfeitamente</strong>. Por isso a comparação precisa ser com o resultado real, que demora.</p>
+<p>A sombra não mostra tudo. Se a previsão muda o comportamento das pessoas, só dá para medir o efeito usando. O teste A/B, com grupos sorteados, responde a isso. Precisa de tamanho: com quatro representantes, o sorteio não diz nada.</p>
+<p>Defina antes o que conta como vitória. "O novo erra menos em pelo menos oito das doze semanas, e não vai pior em nenhuma categoria" é uma regra. "Parece melhor" vira uma discussão em que vence quem fez o modelo.</p>
+<h2 id="falha">Quando o modelo falha</h2>
+<p>Escreva o plano antes, em ordem:</p>
+
+<div class="passo"><h3>A previsão de ontem</h3>
+<p>Se o lote falhou, use a última, com a data à mostra. Defina até quantos dias ela vale.</p></div>
+
+<div class="passo"><h3>A conta simples</h3>
+<p>A média das semanas anteriores. Já existe, porque foi a régua da avaliação.</p></div>
+
+<div class="passo"><h3>Uma resposta neutra</h3>
+<p>Os mais vendidos, ou "não sei". Uma tela pode funcionar sem a sugestão.</p></div>
+
+<p>O programa muda de degrau sozinho e <strong>registra</strong> que mudou:</p>
+<pre class="trace">def escolher(hoje, modelo, ontem,
+             media):
+    if modelo is not None:
+        return modelo, "modelo"
+    if ontem and hoje - ontem[0] &lt;= 7:
+        return ontem[1], "anterior"
+    if media is not None:
+        return media, "media"
+    return None, "sem previsao"
+
+print(escolher(20, 34, (13, 31), 29))
+print(escolher(20, None, (13, 31), 29))
+print(escolher(20, None, (6, 31), 29))</pre>
+
+<p>Saem <code>(34, 'modelo')</code>, <code>(31, 'anterior')</code> e <code>(29, 'media')</code>. Conte quantas vezes cada degrau foi usado. Sem essa contagem, dá para passar semanas no degrau da média sem saber, porque a tela continua mostrando números.</p>
+<p>E combine quem pode <strong>desligar</strong>. A pessoa que decide com a previsão precisa ter como dizer "hoje não vou seguir", e esse desacordo deve ser gravado. É um dos melhores dados para melhorar o modelo.</p>
+<div class="nota"><b>Um caso para lembrar.</b> Em 2021, a Zillow fechou o negócio de comprar casas para revender, apoiado em estimativas de preço, e anunciou o corte de 25% dos funcionários. A empresa declarou que prever o preço das casas era bem mais incerto do que esperava. Quanto maior a decisão automática, mais importa limitar o quanto se aposta num número.</div>
+
+<h2 id="aurora">Na Aurora: uma lista na segunda, às 6h</h2>
+<p>Dalva compra para a <a href="../../../aurora/">Aurora, nossa distribuidora de alimentos imaginária</a>. A decisão dela acontece na segunda de manhã, e os produtos são conhecidos. É um caso de lote, sem dúvida.</p>
+<p>A previsão entra como a última etapa da carga da madrugada de segunda, e grava na tabela desta aula. Nas primeiras semanas, o "modelo" é a média até ali. A coluna diz <code>media_v1</code>.</p>
+<div class="tw"><table>
+<tr><th>Se isto acontecer</th><th>A lista mostra</th></tr>
+<tr><td><strong>Tudo certo</strong></td><td>a previsão da semana</td></tr>
+<tr><td><strong>A carga falhou</strong></td><td>a semana anterior, com a data</td></tr>
+<tr><td><strong>Falhou duas segundas</strong></td><td>só a venda real, sem previsão</td></tr>
+<tr><td><strong>Produto novo</strong></td><td>a média da categoria, marcada</td></tr>
+</table></div>
+<p><strong>A decisão</strong> mais útil é a última coluna da lista: <code>comprado</code>. Dalva já digita o pedido ao fornecedor no ERP, então o valor chega sozinho na carga seguinte. Ao fim de um trimestre, haverá três números lado a lado: previsto, comprado e vendido. Só com os três dá para saber se a previsão ajuda, ou se Dalva já fazia melhor.</p>
+<p><strong>O que custa:</strong> quase nada em máquina. O programa roda em segundos. O custo é de atenção: Dalva precisa confiar o bastante para olhar e desconfiar o bastante para discordar. Uma reunião de quinze minutos por mês, com os cinco maiores erros, serve às duas coisas.</p>
+<p><strong>O que fica de fora:</strong> o pedido automático ao fornecedor. O <a href="../../../aurora/#previsao">histórico ainda tem defeitos conhecidos</a>, e a média não sabe que o fabricante parou de produzir. Enquanto alguém confere, o pior erro é um número estranho numa lista.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O momento da decisão escolhe entre lote, sob demanda e fluxo.</li>
+<li>O lote é simples, se confere antes e calcula muita coisa que ninguém usa.</li>
+<li>Sob demanda, o tempo vai para buscar atributos, e o custo vai para o plantão.</li>
+<li>Guarde cada previsão com versão, data dos dados e motivo. Nunca sobrescreva.</li>
+<li>Troque aos poucos e tenha degraus prontos para quando o modelo falhar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um banco quer decidir, no momento da compra, se bloqueia o cartão. Qual caminho?</legend>
+<label><input type="radio" name="e1"><span>Lote de madrugada, para todos os cartões</span><small>A compra ainda não aconteceu, e o valor e o lugar dela decidem.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Sob demanda, com parte dos atributos calculada antes</span><small>O histórico do cartão vem pronto, e os dados da compra entram na hora.</small></label>
+<label><input type="radio" name="e1"><span>Fluxo que revisa as compras no dia seguinte</span><small>Serve para investigar. A decisão já passou.</small></label>
+<label><input type="radio" name="e1"><span>Uma planilha conferida por uma pessoa</span><small>Não cabe no tempo de um pagamento.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A tabela de previsões é apagada e refeita toda noite. O que se perde?</legend>
+<label><input type="radio" name="e2"><span>Espaço em disco</span><small>Apagar economiza espaço.</small></label>
+<label><input type="radio" name="e2"><span>A previsão de hoje</span><small>Ela está lá.</small></label>
+<label><input type="radio" name="e2"><span>A velocidade da consulta</span><small>Uma tabela menor é mais rápida.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A chance de comparar o que foi previsto com o que aconteceu</span><small>Sem as previsões antigas, o erro real nunca é medido.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O modelo novo rodou um mês "na sombra". O que essa etapa <strong>não</strong> mostra?</legend>
+<label><input type="radio" name="e3"><span>Se ele responde a todos os casos</span><small>Mostra: basta procurar os vazios.</small></label>
+<label><input type="radio" name="e3"><span>Quanto ele errou</span><small>Mostra, quando o resultado chega.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Como as pessoas reagem à previsão dele</span><small>Ninguém viu. Só o uso revela se a decisão muda.</small></label>
+<label><input type="radio" name="e3"><span>Quanto tempo ele demora</span><small>Mostra, porque ele rodou de verdade.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Conte o desperdício.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule quantas combinações de cliente e produto foram compradas por semana, em média, nas 51 semanas completas de 2025. Que parte das 2.640 possíveis isso representa? Como reduzir o trabalho?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  round(avg(n), 1) <span class="k">AS</span> por_semana,
+  max(n) <span class="k">AS</span> maior
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span>
+    <span class="k">CAST</span>((julianday(p.feito_em)
+      - julianday('2025-01-06'))
+      / 7 <span class="k">AS</span> INTEGER) <span class="k">AS</span> semana,
+    count(<span class="k">DISTINCT</span> p.cliente_id
+      * 1000 + i.produto_id) <span class="k">AS</span> n
+  <span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+  <span class="k">JOIN</span> erp_itens_pedido <span class="k">AS</span> i
+    <span class="k">USING</span> (pedido_id)
+  <span class="k">WHERE</span> p.situacao &lt;&gt; 'cancelado'
+    <span class="k">AND</span> p.feito_em
+      <span class="k">BETWEEN</span> '2025-01-06'
+          <span class="k">AND</span> '2025-12-28'
+  <span class="k">GROUP</span> <span class="k">BY</span> semana
+) <span class="k">AS</span> t;</pre>
+
+<p>Média de <strong>194,5</strong>, com 285 na maior semana. São 7,4% das 2.640.</p>
+<p>Para reduzir: prever só os pares comprados ao menos uma vez nos últimos três meses. O preço é não sugerir o que o cliente <strong>nunca</strong> comprou, que pode ser justamente o mais útil. Para esses, uma lista por tipo de cliente ("o que restaurantes parecidos compram") sai com uma conta por grupo.</p>
+<p>Aqui o tamanho é pequeno, e o certo é calcular tudo. O raciocínio importa quando o número tem mais seis zeros.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escreva os degraus.</strong> Um site de receitas sugere pratos com um modelo sob demanda. Escreva os três degraus para quando ele falhar e o limite de tempo para trocar de um para o outro.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ol>
+<li><strong>Modelo</strong>, com limite de 200&nbsp;ms. Passou disso, desiste. A página não espera por uma sugestão.</li>
+<li><strong>Lista da véspera</strong> para aquele usuário, calculada em lote e guardada num banco de chave e valor. Vale por três dias.</li>
+<li><strong>As dez mais acessadas da semana</strong>, iguais para todos, num arquivo que nunca falta.</li>
+</ol>
+<p>Se nem a terceira responder, o espaço some, e a página fica sem buraco.</p>
+<p>Registre o degrau em cada visita. Se o segundo passar de 5% dos pedidos por dez minutos, alguém é avisado. Sem esse número, o site pode funcionar um mês no degrau 3, e a queda nas visitas seria atribuída ao gosto do público.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O que na sua empresa é pedido "em tempo real" e consultado uma vez por dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte a quem usa em que horário abre a tela. A resposta costuma derrubar metade do custo.</p></details></li>
+<li>Se a previsão de hoje saísse em branco, o que a pessoa faria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ela tem um jeito, esse é o degrau dois. Se não tem, a previsão virou um ponto único de falha.</p></details></li>
+<li>Alguém anota quando discorda do número?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sem registro, a discordância vira conversa de corredor. Uma coluna "decidi diferente, porque" custa pouco.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/">Designing Machine Learning Systems</a>, de Chip Huyen (O'Reilly, 2022), capítulo 7, sobre lote e sob demanda, e <a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/ch09.html">capítulo 9</a>, sobre testar em produção.</li>
+<li><span class="tp">Curso</span><a href="https://developers.google.com/machine-learning/crash-course/production-ml-systems/static-vs-dynamic-inference">Static versus dynamic inference</a>, do Google, com as vantagens de cada caminho.</li>
+<li><span class="tp">Artigo</span><a href="https://research.google.com/pubs/archive/aad9f93b86b7addfea4c419b9100c6cdd26cacea.pdf">The ML Test Score</a>, de Breck e outros (2017), com 28 testes de prontidão.</li>
+<li><span class="tp">Notícia</span><a href="https://www.npr.org/2021/11/03/1051941654/zillow-will-stop-buying-and-renovating-homes-and-cut-25-of-its-workforce">Zillow encerra a compra de casas</a>, da NPR (2021).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas usam o banco da Aurora para baixar, região Serra, 2025. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para ML</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,324 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CI/CD de dados</title>
+<meta name="description" content="Testar e publicar mudanças de pipeline de forma automática. O que um robô confere a cada proposta, como mostrar o efeito no número e como montar só o que mudou.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#siglas">As duas siglas</a></li>
+    <li><a href="#conferir">O que conferir</a></li>
+    <li><a href="#comparar">Antes e depois</a></li>
+    <li><a href="#so-o-que-mudou">Só o que mudou</a></li>
+    <li><a href="#publicar">Publicar</a></li>
+    <li><a href="#medir">Medir</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">DataOps · um robô entre você e a produção</div>
+<h1>CI/CD de dados</h1>
+<p class="lead">Uma pessoa quer o nome do vendedor no relatório e acrescenta uma linha: <code>JOIN erp_representantes</code>. O SQL é válido, os testes passam, a coluna aparece. O faturamento do ano cai de R$&nbsp;2,3&nbsp;milhões para R$&nbsp;1,7&nbsp;milhão, porque os pedidos da loja online não têm vendedor. Um robô que compare o antes e o depois mostra isso em segundos.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="siglas">O que as duas siglas prometem</h2>
+<p>Cada equipe de dados tem uma lista de cuidados antes de publicar: rodar os testes, conferir o total, avisar alguém. Na sexta à tarde, a lista encolhe.</p>
+<div class="def"><strong>Integração contínua</strong> (<em>continuous integration</em>, CI) é juntar as mudanças de todos com frequência e conferir cada uma automaticamente. <strong>Entrega contínua</strong> (<em>continuous delivery</em>, CD) é deixar o que foi aprovado sempre pronto para ir à produção por um comando, ou sem nenhum.</div>
+
+<figure class="fig" aria-label="De uma ideia até a produção">
+<div class="fluxo"><div class="caixa"><b>Mudança</b>num ramo do Git</div><div class="caixa ambar"><b>Conferência</b>o robô testa e compara</div><div class="caixa"><b>Revisão</b>uma pessoa aprova</div><div class="caixa verde"><b>Publicação</b>o robô instala</div></div>
+<figcaption>A CI vai até a conferência. A CD cuida do último passo.</figcaption>
+</figure>
+
+<p>As duas partes resolvem problemas diferentes. A conferência evita que o erro entre. A publicação automática evita que a instalação dependa de quem sabe os comandos de cor.</p>
+<p>O conceito vem do desenvolvimento de software, e a parte de "juntar com frequência" costuma ser esquecida. Um ramo que vive três semanas longe do principal acumula conflitos, por melhor que seja o robô. A aula <a href="../../engenharia-de-software/revisao-de-codigo/">Revisão de código</a> explica por que mudanças pequenas são melhores.</p>
+<h2 id="conferir">O que o robô confere</h2>
+<p>Coloque o rápido primeiro. Se a sintaxe está errada, ninguém precisa esperar dez minutos para saber.</p>
+<div class="tw"><table>
+<tr><th>Etapa</th><th>O que pega</th></tr>
+<tr><td><strong>Formato e sintaxe, em segundos</strong></td><td>vírgula faltando, nome trocado</td></tr>
+<tr><td><strong>Testes de unidade, em segundos</strong></td><td>a regra de cálculo errada</td></tr>
+<tr><td><strong>Montar as tabelas, em minutos</strong></td><td>coluna que não existe, tipo incompatível</td></tr>
+<tr><td><strong>Testes de dados, em minutos</strong></td><td>chave repetida, valor vazio</td></tr>
+<tr><td><strong>Comparar com a produção</strong></td><td>o número que mudou sem ninguém querer</td></tr>
+</table></div>
+<p>As duas primeiras não precisam de banco. As três últimas precisam de um <a href="../ambientes/">ambiente</a> só dessa proposta, criado no começo e apagado no fim. Um esquema chamado <code>pr_142</code> serve.</p>
+<p>Um arquivo do GitHub Actions para isso tem este formato:</p>
+<pre class="trace">name: conferir
+on: pull_request
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+    - uses: actions/checkout@v4
+    - uses: actions/setup-python@v5
+      with:
+        python-version: "3.13"
+    - run: pip install -r req.txt
+    - run: pytest
+    - run: python montar.py
+      env:
+        AMBIENTE: ensaio
+    - run: python comparar.py</pre>
+
+<p>Cada <code>run</code> é um comando. O primeiro que falhar para a sequência e deixa a proposta vermelha. Configure o repositório para que <strong>vermelho não possa ser juntado</strong>. Uma conferência que dá para ignorar será ignorada no dia em que mais importa.</p>
+<h3>Com que dados testar</h3>
+<p>O robô precisa dar a mesma resposta hoje e amanhã para o mesmo código. Se ele lê a produção ao vivo, uma proposta pode falhar porque a origem mandou um valor novo durante a tarde. A pessoa procura o defeito no próprio código e não acha.</p>
+<p>Separe as duas coisas. Os testes de unidade usam dados fixos, guardados no repositório. A montagem e a comparação usam uma fotografia de uma data conhecida, e as duas versões, nova e atual, leem <strong>a mesma</strong> fotografia. Comparar a tabela nova, feita agora, com a oficial, feita às 2h, mostra como diferença tudo o que mudou no ERP desde então.</p>
+<h3>Senhas no robô</h3>
+<p>O robô precisa de acesso ao banco, e o arquivo dele é lido por todos. A senha fica no cofre do serviço, e o arquivo cita só o nome. Dê a esse acesso o mínimo: ler a entrada e gravar no esquema de ensaio. Em repositório aberto, há um cuidado a mais: o GitHub não entrega os segredos a propostas vindas de cópias de outras pessoas, justamente porque o código delas rodaria com eles.</p>
+<h2 id="comparar">O teste que falta: o antes e o depois</h2>
+<p>Em software comum, passar nos testes diz bastante. Em dados, uma mudança pode estar correta em tudo o que foi testado e mudar o número da empresa. A conferência própria desta área é a <strong>comparação de dados</strong> (<em>data diff</em>): montar a tabela com o código novo, pôr ao lado da atual e mostrar a diferença.</p>
+<figure class="fig quadros" aria-label="Duas mudanças que passam em todos os testes">
+<div class="palco">
+<div><p class="raia">1. O nome do vendedor</p>
+<pre class="trace">JOIN erp_representantes
+  USING (representante_id)
+
+          antes          depois
+notas     2.862           2.168
+total  2.315.636,98  1.731.072,14</pre>
+
+<p>Sumiram 694 notas, da loja online. O campo do vendedor está vazio nelas, e o <code>JOIN</code> comum descarta quem não encontra par. O conserto é <code>LEFT JOIN</code>.</p></div>
+<div><p class="raia">2. O cadastro pelo CNPJ</p>
+<pre class="trace">JOIN erp_clientes x
+  ON x.cnpj = c.cnpj
+
+          antes          depois
+notas     2.862           3.012
+total  2.315.636,98  2.421.958,68</pre>
+
+<p>Apareceram 150 notas. Seis empresas têm dois cadastros com o mesmo CNPJ, e cada nota delas foi contada em dobro.</p></div>
+</div>
+<figcaption>Banco da região Serra, notas emitidas em 2025. Nenhuma das consultas dá erro.</figcaption>
+</figure>
+
+<p>Uma comparação útil cabe na tela da revisão. Mostre a quantidade de linhas, a soma das medidas principais, as chaves que só existem de um lado e o total por mês. Muitas ferramentas prontas fazem isso, e um <code>EXCEPT</code> também:</p>
+<pre class="trace"><span class="k">SELECT</span> 'só no novo' <span class="k">AS</span> lado, *
+<span class="k">FROM</span> (<span class="k">SELECT</span> * <span class="k">FROM</span> novo
+      <span class="k">EXCEPT</span>
+      <span class="k">SELECT</span> * <span class="k">FROM</span> atual)
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> 'só no atual', *
+<span class="k">FROM</span> (<span class="k">SELECT</span> * <span class="k">FROM</span> atual
+      <span class="k">EXCEPT</span>
+      <span class="k">SELECT</span> * <span class="k">FROM</span> novo);</pre>
+
+<h3>O que a comparação não vê</h3>
+<p>Ela mostra o que mudou entre as duas versões. Se as duas estão erradas do mesmo jeito, a diferença é zero. Ela também só enxerga o período comparado: uma mudança que afeta apenas o fechamento de dezembro passa calada numa comparação feita com os dados de março. Escolha um período que contenha os casos difíceis, e não o mais recente.</p>
+<h3>Diferença não é erro</h3>
+<p>O robô não sabe se a diferença era desejada. Quem corrigiu uma regra <strong>quer</strong> que o número mude. Por isso a comparação não reprova sozinha. Ela publica o resultado na proposta, e a pessoa escreve o motivo.</p>
+<p>A regra que funciona tem duas linhas. Se a proposta diz "não muda número" e a diferença não é zero, reprova. Se diz que muda, exige a aprovação de quem é dono do número.</p>
+<h2 id="so-o-que-mudou">Montar só o que mudou</h2>
+<p>Com cinquenta tabelas, refazer tudo a cada proposta leva uma hora e custa dinheiro. Quase sempre basta refazer a tabela alterada e <strong>as que dependem dela</strong>.</p>
+<figure class="fig" aria-label="Mudou só a tabela de itens">
+<div class="fluxo em-pe"><div class="caixa"><b>Clientes</b>não mudou, usa a da produção</div><div class="caixa ambar"><b>Itens</b>mudou, refaz</div><div class="caixa ambar"><b>Vendas</b>depende de itens, refaz</div><div class="caixa ambar"><b>Painel</b>depende de vendas, refaz</div></div>
+<figcaption>A tabela de clientes também alimenta a de vendas. Como ela não mudou, o ensaio lê a que já existe.</figcaption>
+</figure>
+
+<p>A lista sai do <a href="../../orquestracao/dags/">grafo de dependências</a>:</p>
+<pre class="trace">USA = {
+    "itens": [],
+    "clientes": [],
+    "vendas": ["itens", "clientes"],
+    "painel": ["vendas"],
+    "estoque": ["itens"],
+}
+
+def afetadas(mudou):
+    ruins = set(mudou)
+    for _ in USA:
+        for t, pais in USA.items():
+            if ruins &amp; set(pais):
+                ruins.add(t)
+    return sorted(ruins)
+
+print(afetadas(["clientes"]))
+print(afetadas(["itens"]))</pre>
+
+<p>As saídas são <code>['clientes', 'painel', 'vendas']</code> e <code>['estoque', 'itens', 'painel', 'vendas']</code>.</p>
+<p>O dbt faz isso com <code>state:modified+</code>, em que o sinal de mais quer dizer "e tudo o que vem depois". Com a opção <code>--defer</code>, o que não mudou é lido da produção. A documentação avisa de um tropeço: uma <a href="../../transformacao/modelos-incrementais/">tabela incremental</a> que não existe no ensaio é montada inteira, e o robô passa uma hora testando o caminho que nunca acontece em produção. A saída sugerida é clonar a tabela antes.</p>
+<p>A economia tem um limite. A lista só enxerga dependências declaradas. Se alguém lê a tabela por fora, numa planilha ou num painel com SQL próprio, o robô não sabe.</p>
+<h2 id="publicar">Publicar</h2>
+<p>Aprovada a mudança, o robô instala. Em dados, "instalar" junta três coisas que nem sempre andam no mesmo passo:</p>
+
+<div class="cols">
+<div><b>O código</b>O programa agendado passa a ser o novo. É rápido e fácil de desfazer.</div>
+<div><b>A estrutura</b>Uma coluna nova, um tipo trocado. Precisa valer antes do código que a usa.</div>
+<div><b>O passado</b>As linhas já gravadas pela regra antiga. Refazê-las pode levar horas.</div>
+</div>
+
+<p>O erro comum é publicar o primeiro e esquecer o terceiro. A regra nova vale a partir de hoje, a antiga continua em janeiro, e a soma do ano mistura as duas. Toda proposta que muda uma conta responde: <strong>o histórico será refeito?</strong> A aula <a href="../../orquestracao/reprocessamento/">Reprocessamento</a> ensina a fazer isso.</p>
+<h3>A ordem para mudar a estrutura</h3>
+<p>Renomear uma coluna de uma vez quebra quem ainda usa o nome antigo. A técnica se chama <strong>mudança paralela</strong>, ou expandir e contrair:</p>
+
+<div class="passo"><h3>Expandir</h3>
+<p>Crie a coluna nova e preencha as duas. Ninguém percebe.</p></div>
+
+<div class="passo"><h3>Migrar</h3>
+<p>Cada leitor passa a usar a nova, no próprio ritmo.</p></div>
+
+<div class="passo"><h3>Contrair</h3>
+<p>Quando ninguém mais lê a antiga, apague.</p></div>
+
+<p>São três publicações pequenas, e cada uma pode ser desfeita. O registro de consultas do banco mostra quem ainda lê a antiga.</p>
+<h3>Duas pessoas no mesmo minuto</h3>
+<p>Duas propostas aprovadas ao mesmo tempo podem estar certas sozinhas e erradas juntas. Uma renomeia a coluna, a outra passa a usá-la pelo nome antigo. O remédio é conferir de novo depois de juntar com o ramo principal e publicar uma por vez. Os serviços de integração contínua têm uma opção para isso, em geral com o nome de fila ou de concorrência.</p>
+<h3>Quando publicar</h3>
+<p>Evite a hora da carga. Se o código troca no meio de uma execução, metade das tarefas roda com o antigo. E prefira uma hora em que alguém esteja olhando. Uma mudança publicada às 18h de sexta será testada pela carga da madrugada de sábado e descoberta na segunda.</p>
+<p>Voltar atrás também precisa ser um comando. Para o código, é reinstalar a versão anterior. Para o dado, é a <a href="../publicacao-segura/">próxima aula</a>.</p>
+<h2 id="medir">Medir se está ajudando</h2>
+<p>O grupo de pesquisa DORA acompanha equipes de software há mais de dez anos. As medidas dele servem aqui com pouca adaptação:</p>
+<div class="tw"><table>
+<tr><th>Medida</th><th>Pergunta</th></tr>
+<tr><td><strong>Tempo até a produção</strong></td><td>quanto leva do commit até valer?</td></tr>
+<tr><td><strong>Frequência</strong></td><td>quantas vezes se publica por semana?</td></tr>
+<tr><td><strong>Taxa de falha</strong></td><td>quantas publicações exigem conserto imediato?</td></tr>
+<tr><td><strong>Tempo de recuperação</strong></td><td>quanto leva para consertar uma que falhou?</td></tr>
+</table></div>
+<p>O achado que mais surpreende é que rapidez e estabilidade andam juntas nas equipes medidas. Quem publica mudanças pequenas e frequentes também falha menos. É uma associação observada em pesquisas com respostas das próprias equipes, e não uma garantia de que publicar mais vezes melhora a sua.</p>
+<p>Para começar a medir, basta uma planilha com uma linha por publicação: data do commit, data em que valeu, se precisou de conserto e quando ficou bom. Em três meses há número suficiente para uma conversa. Use as medidas para olhar o processo, nunca para comparar pessoas. Quem é cobrado pela quantidade de publicações passa a dividir uma mudança em cinco.</p>
+<p>Cuide também do tempo da conferência. Se passa de dez minutos, as pessoas trocam de tarefa e param de esperar. E um teste que falha às vezes, sem motivo, ensina todos a apertar "rodar de novo". Conserte-o ou remova-o na mesma semana.</p>
+<div class="nota">Para começar, bastam três comandos: rodar os testes, montar a tabela alterada e imprimir o total antes e depois. O resto do processo pode crescer em volta deles. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: um comentário com três números</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia que este site usa nos exemplos, Vendas e Financeiro já discutem porque <a href="../../../aurora/#faturamento">cada um calcula o faturamento de um jeito</a>. Uma mudança que altere esse número sem aviso reabre a discussão do zero.</p>
+<p>O acordo anterior diz que toda mudança que altera um número publicado precisa do OK de duas pessoas: Nelson, que lê o SQL, e Sônia, analista financeira, que lê os totais. Falta alguém produzir esses totais. Hoje seria trabalho manual, e trabalho manual some na semana apertada.</p>
+<p><strong>A decisão:</strong> um robô no repositório <code>aurora-dados</code>, com três etapas a cada proposta.</p>
+<ol>
+<li>Os testes de unidade, sobre a amostra de 12 clientes, sem tocar no warehouse.</li>
+<li>A montagem das tabelas afetadas no esquema <code>ensaio</code>.</li>
+<li>Um comentário na proposta, com o faturamento dos últimos doze meses antes e depois.</li>
+</ol>
+<pre class="trace">faturamento, 12 meses
+notas  igual
+total  igual
+meses com diferença: nenhum</pre>
+
+<p>Se tudo está igual, Nelson aprova e pronto. Se algo mudou, o robô marca Sônia. A publicação sai na manhã seguinte à aprovação, depois da carga e com alguém no escritório, nunca nas semanas de fechamento.</p>
+<p><strong>O que custa:</strong> suponha dois dias para montar e meia hora por mês para manter. O maior custo é outro. Uma correção urgente também passa pelo robô, e espera uns dez minutos com a diretoria no telefone. A saída combinada é voltar à versão anterior, que não precisa de teste nenhum, e corrigir com calma.</p>
+<p><strong>O que fica de fora:</strong> publicação automática. O robô prepara, e uma pessoa aperta o botão. Com uma equipe deste tamanho e uma publicação por semana, o ganho de automatizar o último clique é pequeno.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A integração contínua confere cada mudança automaticamente. A entrega contínua deixa a publicação a um comando de distância.</li>
+<li>Comece pelo que é rápido e impeça que uma proposta vermelha seja juntada.</li>
+<li>Passar nos testes não garante o número. Compare a tabela nova com a atual e mostre a diferença a quem revisa.</li>
+<li>Refaça só o que mudou e o que depende dele.</li>
+<li>Publicar envolve código, estrutura e passado. Decida sempre o que acontece com o histórico.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma proposta diz "só reorganizei a consulta". A comparação mostra 12&nbsp;linhas a menos em 40&nbsp;mil. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Aprovar, porque é menos de 0,1%</span><small>Doze linhas podem ser as doze maiores notas do ano.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Pedir a explicação das 12 antes de aprovar</span><small>Uma reorganização deve dar diferença zero. Quais são as linhas quase sempre aponta a causa.</small></label>
+<label><input type="radio" name="e1"><span>Reprovar e desfazer tudo</span><small>Pode ser um erro antigo que a versão nova corrigiu. Descubra primeiro.</small></label>
+<label><input type="radio" name="e1"><span>Rodar a comparação de novo</span><small>Com os mesmos dados, o resultado é o mesmo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O robô leva 50&nbsp;minutos porque refaz as 60 tabelas a cada proposta. Qual é o melhor primeiro passo?</legend>
+<label><input type="radio" name="e2"><span>Rodar o robô só uma vez por semana</span><small>As mudanças se acumulam, e fica difícil saber qual quebrou.</small></label>
+<label><input type="radio" name="e2"><span>Retirar os testes de dados</span><small>Eles pegam o que os outros não veem.</small></label>
+<label><input type="radio" name="e2"><span>Alugar uma máquina quatro vezes maior</span><small>Ajuda um pouco e custa a cada execução.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Refazer só as tabelas alteradas e as que dependem delas</span><small>Uma proposta comum afeta poucas. O resto é lido da produção.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A regra de comissão mudou, e o código novo foi publicado na terça. O total do ano não bate com nenhuma das duas regras. Por quê?</legend>
+<label><input type="radio" name="e3"><span>O robô publicou a versão errada</span><small>O código novo está rodando desde terça.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O passado continua com a regra antiga</span><small>O ano soma linhas das duas. Refaça o histórico ou registre a data em que a regra mudou.</small></label>
+<label><input type="radio" name="e3"><span>Faltou um teste de unidade</span><small>O cálculo novo pode estar perfeito.</small></label>
+<label><input type="radio" name="e3"><span>A comparação usou uma amostra</span><small>Ela mostraria a diferença antes, e não a causaria depois.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. É preciso renomear a coluna <code>valor</code> para <code>valor_bruto</code>, lida por quatro painéis. Qual sequência é segura?</legend>
+<label><input type="radio" name="e4"><span>Renomear à noite e corrigir os painéis de manhã</span><small>De madrugada, alguma tarefa que lê a coluna vai falhar.</small></label>
+<label><input type="radio" name="e4"><span>Avisar por e-mail e renomear na sexta</span><small>O aviso não muda os painéis.</small></label>
+<label><input type="radio" name="e4"><span>Criar uma cópia da tabela para cada painel</span><small>São quatro tabelas para manter iguais.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Criar a nova, manter as duas, migrar os painéis e só então apagar</span><small>Em nenhum momento um leitor fica sem a coluna que usa.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escreva o comparador.</strong> Com o banco da Aurora e <code>sqlite3</code>, escreva um programa que receba duas consultas de faturamento por mês e imprima só os meses diferentes, com a diferença. Teste com a consulta certa e com a do <code>JOIN erp_representantes</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+db = sqlite3.connect("aurora.db")
+BASE = """
+select substr(n.emitida_em, 1, 7),
+       round(sum(n.valor), 2)
+from erp_notas_fiscais n
+join erp_pedidos p using (pedido_id)
+{extra}
+where n.situacao = 'emitida'
+group by 1"""
+
+def meses(extra=""):
+    sql = BASE.format(extra=extra)
+    return dict(db.execute(sql))
+
+def compara(a, b):
+    todos = a.keys() | b.keys()
+    for m in sorted(todos):
+        d = b.get(m, 0) - a.get(m, 0)
+        if abs(d) &gt; 0.005:
+            print(m, round(d, 2))
+
+novo = meses("""
+join erp_representantes r
+  using (representante_id)""")
+compara(meses(), meses())
+compara(meses(), novo)</pre>
+
+<p>A primeira comparação não imprime nada, e isso é um resultado. A segunda imprime os doze meses, a começar por <code>2025-01 -43970.5</code>.</p>
+<p>Repare no <code>a.keys() | b.keys()</code>. Comparar só os meses que existem dos dois lados esconderia o pior caso, em que um mês inteiro some.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Na sua última mudança, como você soube que o número não ia mudar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta foi "olhei a consulta", rode as duas versões e compare. Leva dez minutos e costuma surpreender.</p></details></li>
+<li>Quem consegue publicar na sua ausência?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a instalação depende da memória de uma pessoa, escreva os passos. Um texto que funciona já é metade de um robô.</p></details></li>
+<li>Quanto tempo leva para voltar à versão de ontem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Teste num dia calmo. A resposta decide quanta coragem a equipe tem para publicar mudanças pequenas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, com a parte de automação em DataOps.</li>
+<li><span class="tp">Artigo</span><a href="https://martinfowler.com/articles/continuousIntegration.html">Continuous Integration</a>, de Martin Fowler, sobre a prática e o que ela exige da equipe.</li>
+<li><span class="tp">Artigo</span><a href="https://martinfowler.com/bliki/ParallelChange.html">Parallel Change</a>, do site de Martin Fowler, sobre expandir, migrar e contrair.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/docs/deploy/ci-jobs">Conferência contínua no dbt</a>, com a seleção do que mudou, e o caso das <a href="https://docs.getdbt.com/best-practices/clone-incremental-models">tabelas incrementais</a>.</li>
+<li><span class="tp">Pesquisa</span><a href="https://dora.dev/guides/dora-metrics/">As medidas do DORA</a>, com a definição de cada uma.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows">Eventos do GitHub Actions</a>, com a regra dos segredos em cópias do repositório.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As duas mudanças de exemplo foram rodadas sobre o banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">DataOps</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filas e logs</title>
+<meta name="description" content="Dois jeitos de guardar mensagens entre sistemas. Na fila, quem pega leva, e a mensagem some. No log, ler não apaga, e cada leitor anota onde parou. Quando usar cada um.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#meio">Um lugar para esperar</a></li>
+    <li><a href="#fila">A fila</a></li>
+    <li><a href="#log">O log</a></li>
+    <li><a href="#programa">Os dois num programa</a></li>
+    <li><a href="#escolher">Como escolher</a></li>
+    <li><a href="#produtos">O que os produtos fazem</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Mensageria · o que acontece depois de ler</div>
+<h1>Filas e logs</h1>
+<p class="lead">Sessenta mensagens entram num canal, e três programas leem. Num caso, eles dividem o trabalho e cada mensagem é tratada uma vez. No outro, cada programa recebe as sessenta. Os dois comportamentos são úteis, e confundir um com o outro faz um sistema perder metade dos dados sem dar erro.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="meio">Um lugar para esperar</h2>
+<p>Um site registra um pedido e precisa avisar o estoque. O jeito direto é chamar o programa do estoque e esperar a resposta. Funciona enquanto os dois estão de pé, na mesma velocidade. Se o estoque parar por dez minutos, o site para junto ou perde o aviso.</p>
+<p>A alternativa é pôr algo no meio. O site entrega a mensagem ali e segue a vida. O estoque busca quando puder.</p>
+<figure class="fig" aria-label="Com algo no meio, um lado não espera o outro">
+<div class="fluxo"><div class="caixa"><b>Site</b>registra o pedido</div><div class="caixa verde" data-passo="envia"><b>Canal</b>guarda a mensagem</div><div class="caixa" data-passo="busca"><b>Estoque</b>lê quando pode</div></div>
+<figcaption>Se o estoque parar, as mensagens se acumulam no meio. Quando ele voltar, continua de onde estava.</figcaption>
+</figure>
+
+<div class="def"><strong>Mensageria</strong> (<em>messaging</em>) é a troca de mensagens entre sistemas por meio de um intermediário que as guarda até serem lidas. Esse intermediário costuma se chamar <em>broker</em>.</div>
+
+<p>Quem entrega é o <strong>produtor</strong> (<em>producer</em>). Quem busca é o <strong>consumidor</strong> (<em>consumer</em>). Os dois nomes aparecem em quase toda documentação do assunto.</p>
+<p>O ganho é a folga. O produtor não precisa saber se o consumidor está de pé, nem quantos são, nem em que linguagem foram escritos. A aula de <a href="../../arquitetura/acoplamento/">Acoplamento</a> trata do que essa folga custa no desenho geral. Aqui o interesse está no meio: o que acontece com a mensagem <strong>depois</strong> que alguém a lê?</p>
+<h3>Uma lista de tarefas e um diário</h3>
+<p>Pense em dois cadernos. O primeiro é a lista de tarefas da cozinha de um restaurante. Alguém pega a comanda, faz o prato e a comanda vai para o lixo. Se houver três cozinheiros, cada comanda é de um só, e ninguém quer que o mesmo prato saia três vezes.</p>
+<p>O segundo é o diário de bordo de um navio. Escreve-se no fim, em ordem, e nada se apaga. O capitão lê, o engenheiro lê, um fiscal lê dois meses depois. A leitura de um não muda a do outro.</p>
+<p>A <strong>fila</strong> é a lista de tarefas. O <strong>log</strong> é o diário. Muita confusão do assunto vem de usar a palavra "fila" para os dois.</p>
+<h2 id="fila">A fila: quem pega, leva</h2>
+<div class="def"><strong>Fila de mensagens</strong> (<em>message queue</em>) é um canal em que cada mensagem é entregue a um consumidor e apagada quando ele confirma que terminou.</div>
+
+<p>A palavra importante é "confirma". A mensagem não some no instante da leitura, porque o consumidor pode cair com ela na mão. O percurso tem três etapas:</p>
+<figure class="fig quadros" aria-label="O caminho de uma mensagem numa fila">
+<div class="palco">
+<div><p class="raia">1. Alguém pega</p>
+<div class="fluxo"><div class="caixa"><b>Fila</b>m1, m2, m3</div><div class="caixa ambar" data-passo="envia"><b>Consumidor A</b>trabalhando em m1</div></div>
+
+<p>A mensagem m1 continua na fila, escondida dos outros. Ninguém mais a recebe por enquanto.</p></div>
+<div><p class="raia">2. O trabalho termina</p>
+<div class="fluxo"><div class="caixa"><b>Consumidor A</b>m1 pronta</div><div class="caixa verde" data-passo="confirma"><b>Fila</b>m2, m3</div></div>
+
+<p>Só agora m1 é apagada. A confirmação se chama <em>acknowledgement</em>, ou <em>ack</em>.</p></div>
+<div><p class="raia">3. Ou o consumidor cai</p>
+<div class="fluxo"><div class="caixa"><b>Fila</b>m1, m2, m3</div><div class="caixa ambar" data-passo="envia"><b>Consumidor B</b>recebe m1 de novo</div></div>
+
+<p>A confirmação não chegou. Depois de um prazo, m1 volta a aparecer, e outro consumidor a pega.</p></div>
+</div>
+<figcaption>A fila troca o risco de perder pelo risco de repetir. O consumidor B pode refazer algo que A já tinha feito.</figcaption>
+</figure>
+
+<p>O prazo do terceiro quadro é uma escolha de quem configura. No SQS, a fila de mensagens da AWS, ele se chama <em>visibility timeout</em>. Vale 30&nbsp;segundos por padrão e pode chegar a 12&nbsp;horas. Curto demais, uma tarefa demorada é entregue a dois consumidores ao mesmo tempo. Longo demais, uma queda deixa a mensagem parada até o prazo vencer.</p>
+<h3>Mais gente, mais vazão</h3>
+<p>Numa fila, aumentar a velocidade é simples: ponha mais consumidores. Cada um pega a próxima mensagem livre. Não há divisão combinada antes, e uma tarefa lenta só ocupa quem a pegou.</p>
+<p>O preço é a ordem. Se A pega m1 e B pega m2, B pode terminar primeiro. Para "gerar o PDF da nota", tanto faz. Para "criar o cadastro" seguido de "bloquear o cadastro", não.</p>
+<h2 id="log">O log: ler não apaga</h2>
+<div class="def"><strong>Log</strong> é um registro em que cada mensagem entra no fim, recebe um número de posição e continua ali depois de lida. Cada consumidor anota a posição em que parou.</div>
+
+<p>A posição se chama <em>offset</em>. Ela é um número inteiro que só cresce: 0, 1, 2. A palavra "log" aqui não tem a ver com o arquivo de mensagens de erro de um servidor. É o mesmo desenho do registro que um banco de dados escreve antes de mudar uma tabela, visto em <a href="../../internos-de-bancos/recuperacao/">Recuperação</a>.</p>
+<figure class="fig" aria-label="Um log e dois leitores em posições diferentes">
+<div class="blocos" style="--n:6"><span class="lido">0</span><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span>9</span><span>10</span><span>11</span></div>
+<figcaption>Em destaque, o que o painel já leu: da posição 0 à 8. Um leitor que começou hoje pode estar na 1. O log é o mesmo.</figcaption>
+</figure>
+
+<p>O canal não sabe quem já leu o quê, mensagem por mensagem. Guarda só um número por leitor, e esse desenho traz três consequências:</p>
+<ul>
+<li><strong>Leitores não se atrapalham.</strong> Um lê ao vivo, outro está três horas atrasado, e um terceiro começa hoje do início.</li>
+<li><strong>Dá para voltar.</strong> Se o programa tinha um defeito, corrija, volte a posição e leia de novo. O assunto está em <a href="../retencao-e-releitura/">Retenção e releitura</a>.</li>
+<li><strong>O espaço precisa de outra regra.</strong> Como ler não apaga, algo tem de apagar. Em geral é o tempo: "guarde sete dias".</li>
+</ul>
+<p>Jay Kreps, um dos autores do Kafka, defendeu num texto de 2013 que esse registro simples está por baixo de bancos, réplicas e integração de dados. Quem quiser uma leitura longa sobre o tema deve começar por ele.</p>
+<h3>A ordem fica</h3>
+<p>No log, as mensagens têm uma ordem só, e todo leitor a vê igual. Isso permite reconstruir um estado: lendo do começo, dois programas chegam ao mesmo resultado. Numa fila com vários consumidores, essa garantia não existe.</p>
+<p>Essa ordem tem um limite, porque um log muito movimentado é dividido em pedaços. A aula seguinte, <a href="../topicos-e-particoes/">Tópicos e partições</a>, mostra até onde ela vai.</p>
+<h2 id="programa">Os dois num programa</h2>
+<p>A diferença cabe em poucas linhas. Este programa guarda as mesmas seis mensagens nos dois formatos:</p>
+<pre class="trace">from collections import deque
+
+mensagens = ["m1", "m2", "m3",
+             "m4", "m5", "m6"]
+
+fila = deque(mensagens)
+log = list(mensagens)
+posicao = {"painel": 0, "arquivo": 0}
+
+def ler_fila():
+    if fila:
+        return fila.popleft()
+
+def ler_log(leitor):
+    p = posicao[leitor]
+    if p &gt;= len(log):
+        return None
+    posicao[leitor] = p + 1
+    return log[p]
+
+for _ in range(3):
+    a, b = ler_fila(), ler_fila()
+    print("fila:", a, b)
+
+for _ in range(6):
+    ler_log("painel")
+ler_log("arquivo")
+
+print("sobrou na fila:", len(fila))
+print("sobrou no log:", len(log))
+print("posições:", posicao)</pre>
+
+<p>A saída é esta:</p>
+<pre class="trace">fila: m1 m2
+fila: m3 m4
+fila: m5 m6
+sobrou na fila: 0
+sobrou no log: 6
+posições: {'painel': 6, 'arquivo': 1}</pre>
+
+<p>Na fila, dois leitores dividiram as mensagens. No log, o painel leu as seis, o arquivo leu uma, e nada saiu do lugar. Falta muita coisa para isso servir de verdade: gravar em disco, aguentar uma queda, copiar para outra máquina. A lógica, porém, é essa.</p>
+<div class="nota"><b>O erro silencioso.</b> Se o painel e o arquivo lessem da <strong>fila</strong>, cada um ficaria com três mensagens. Nenhum dos dois daria erro. O painel mostraria metade das vendas, e alguém descobriria no fim do mês.</div>
+
+<h2 id="escolher">Como escolher</h2>
+<p>A pergunta que mais ajuda é: a mensagem é uma <strong>tarefa</strong> ou um <strong>fato</strong>?</p>
+
+<div class="sinais">
+<div class="bom"><b>Uma tarefa pede fila</b><ul>
+<li>"Envie este e-mail", "gere este PDF".</li>
+<li>Uma pessoa ou programa deve fazer, uma vez.</li>
+<li>Depois de feita, não interessa a ninguém.</li>
+<li>As tarefas demoram tempos diferentes.</li>
+</ul></div>
+<div class="ruim"><b>Um fato pede log</b><ul>
+<li>"O pedido foi criado", "a temperatura era 9 graus".</li>
+<li>Vários sistemas podem se interessar.</li>
+<li>O histórico tem valor amanhã.</li>
+<li>A ordem importa para entender o que houve.</li>
+</ul></div>
+</div>
+
+<p>Repare no tempo do verbo. Tarefa vem no imperativo, e fato vem no passado. A aula de <a href="../../geracao/eventos-e-logs/">Eventos e logs</a> usa a mesma distinção para dar nome a eventos.</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Fila</th><th>Log</th></tr>
+<tr><td><strong>Quem recebe</strong></td><td>Um consumidor</td><td>Todos os que quiserem</td></tr>
+<tr><td><strong>Depois de lida</strong></td><td>Apagada</td><td>Fica até o prazo</td></tr>
+<tr><td><strong>Reler</strong></td><td>Não</td><td>Sim</td></tr>
+<tr><td><strong>Ordem</strong></td><td>Fraca com vários leitores</td><td>Mantida em cada pedaço</td></tr>
+<tr><td><strong>Mensagem lenta</strong></td><td>Ocupa um consumidor</td><td>Segura as de trás</td></tr>
+</table></div>
+<p>A última linha costuma surpreender. No log, o leitor anota uma posição, então precisa avançar em ordem. Se a mensagem 40 demora dez minutos, a 41 espera. Na fila, outro consumidor pega a 41 na hora. Para tarefas demoradas e desiguais, a fila é melhor.</p>
+<p>O livro <em>Designing Data-Intensive Applications</em> chega a uma recomendação parecida: fila quando cada mensagem custa caro para processar e a ordem não importa, log quando as mensagens são muitas, rápidas e a ordem conta.</p>
+<h3>Para dados, quase sempre o log</h3>
+<p>Numa plataforma de dados, quase tudo é fato, e quase tudo ganha um segundo leitor com o tempo. O pedido alimenta o painel hoje, e o modelo de previsão no ano que vem. Por isso os livros da área falam mais em Kafka que em RabbitMQ. <em>(opinião deste site)</em> Ainda assim, há lugar para fila: disparar uma conversão pesada de arquivo, por exemplo, é uma tarefa.</p>
+<h2 id="produtos">O que os produtos fazem</h2>
+<p>Os nomes da prática não respeitam a divisão, então confira o comportamento.</p>
+<ul>
+<li><strong>SQS</strong>, da AWS, é fila. A versão padrão pode entregar a mesma mensagem mais de uma vez e tenta manter a ordem, sem garantir.</li>
+<li><strong>RabbitMQ</strong> nasceu como fila, e nas filas dele a mensagem lida e confirmada é apagada. Tem também um tipo chamado <em>stream</em>, que é um log: a leitura não apaga, e dá para começar de uma posição ou de uma data.</li>
+<li><strong>Kafka</strong> nasceu como log. Desde a versão 4.2, de fevereiro de 2026, tem também um modo parecido com fila, os <em>share groups</em>, em que vários consumidores dividem o mesmo trecho e confirmam uma mensagem por vez.</li>
+<li><strong>Kinesis</strong>, da AWS, e <strong>Pub/Sub</strong>, do Google, são serviços para eventos na nuvem. Leia a documentação do que você for usar antes de supor um dos dois comportamentos.</li>
+</ul>
+<p>Para ver a diferença, pusemos 60 mensagens num canal do Kafka 4.3.0 e ligamos três leitores de cada tipo, todos com uma única divisão:</p>
+<div class="tw"><table>
+<tr><th>Modo</th><th>Leitor 1</th><th>Leitor 2</th><th>Leitor 3</th></tr>
+<tr><td><strong>Grupo comum</strong></td><td>60</td><td>0</td><td>0</td></tr>
+<tr><td><strong>Grupo de fila (<em>share group</em>)</strong></td><td>13</td><td>13</td><td>34</td></tr>
+</table></div>
+<p>No grupo comum, o trecho tem um dono, e os outros dois ficam parados. Eles assumem se o primeiro cair. No grupo de fila, os três trabalharam. A divisão saiu desigual, porque cada um pega o que está livre.</p>
+<h3>Um banco também serve</h3>
+<p>Uma tabela com um número crescente é um log. Quem escreve faz <code>INSERT</code>. Quem lê guarda o último número que viu e pede os maiores:</p>
+<pre class="trace"><span class="k">SELECT</span> id, tipo, dados
+<span class="k">FROM</span> eventos
+<span class="k">WHERE</span> id &gt; 1840
+<span class="k">ORDER</span> <span class="k">BY</span> id
+<span class="k">LIMIT</span> 100;</pre>
+
+<p>Com uma coluna <code>situacao</code> e uma trava por linha, a tabela vira fila. Bancos como o PostgreSQL têm até um comando para isso, <code>FOR UPDATE SKIP LOCKED</code>, que entrega a cada consumidor uma linha que ninguém pegou.</p>
+<p>Isso aguenta mais do que parece. O limite aparece com milhares de mensagens por segundo, muitos leitores ou muito histórico. Antes disso, um banco que a equipe já opera custa menos que um sistema novo. <em>(opinião deste site)</em></p>
+<p class="tambem">Há uma armadilha na tabela com número crescente: duas transações podem confirmar fora de ordem, e o número 1841 aparecer depois do 1842. Quem já leu até 1842 não volta. O conserto comum é ler com alguns segundos de folga e descartar os repetidos.</p>
+
+<h2 id="aurora">Na Aurora: um registro para dois leitores</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos nossos exemplos, entrega alimentos em caminhões refrigerados. O baú mede a temperatura a cada dois minutos. Em 13 de novembro de 2025, <a href="../../../aurora/#caminhao">um caminhão ficou sem sinal e a refrigeração falhou nesse trecho</a>. Quando ele voltou, 20 leituras chegaram juntas, às 14:38.</p>
+<p>O plano já decidido é buscar as leituras no fornecedor a cada dez minutos. Falta saber onde pô-las, e há dois interessados. Tânia, da logística, quer a última temperatura de cada caminhão numa tela. O histórico quer todas, para investigar uma perda ou cobrar do fornecedor.</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>O que acontece</th></tr>
+<tr><td><strong>O programa grava nos dois lugares</strong></td><td>Se cair no meio, um fica com a leitura e o outro não</td></tr>
+<tr><td><strong>Uma fila, dois consumidores</strong></td><td>Cada um recebe metade das leituras</td></tr>
+<tr><td><strong>Um log, dois leitores</strong></td><td>Cada um lê tudo, no próprio ritmo</td></tr>
+</table></div>
+<p>A leitura é um fato, e a terceira opção serve. A decisão é fazer o log com uma tabela no banco do warehouse: <code>leituras_recebidas</code>, com número crescente, caminhão, hora da medição, hora do recebimento e temperatura. Uma segunda tabela, <code>posicoes</code>, guarda até onde cada leitor foi.</p>
+<pre class="trace">leitor      ultima_posicao
+painel      28410
+arquivo     26975</pre>
+
+<p>Suponha 40 caminhões ligados o dia todo: são 28.800&nbsp;linhas por dia, uma a cada três segundos. Qualquer banco faz isso sem notar. Um Kafka exigiria servidor, monitoramento e alguém de plantão, e Nelson já cuida sozinho dos sistemas da empresa.</p>
+<p>O custo da escolha é cuidar de três coisas à mão: o prazo para apagar linhas velhas, a posição de cada leitor e o aviso de que um deles parou. O painel também passa a depender do banco do warehouse. Se ele ficar fora do ar, a tela mostra a última leitura e a hora dela.</p>
+<p>O aviso "a temperatura passou de 8 graus" é outra história. Ele é uma tarefa: alguém deve ligar para o motorista, uma vez só. Vai para uma tabela de avisos em que a primeira pessoa que assume marca o próprio nome. É uma fila, com uma linha por aviso.</p>
+<p>A escolha volta à mesa se aparecer um terceiro leitor fora da rede da empresa ou se o número de leituras crescer cem vezes.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Mensageria põe um intermediário entre sistemas, e um lado não precisa esperar o outro.</li>
+<li>Na fila, cada mensagem vai para um consumidor e é apagada depois da confirmação.</li>
+<li>No log, ler não apaga. Cada leitor guarda a posição em que parou.</li>
+<li>Tarefa combina com fila. Fato combina com log.</li>
+<li>Dois sistemas que precisam da mesma mensagem não podem dividir uma fila.</li>
+<li>No log, uma mensagem lenta segura as seguintes.</li>
+<li>Uma tabela com número crescente já é um log, e basta para volumes pequenos.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Vendas e estoque precisam receber cada pedido. A equipe criou uma fila e ligou os dois programas nela. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>Cada pedido chega aos dois</span><small>Isso seria um log, ou duas filas com uma cópia em cada.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Cada pedido chega a só um dos dois</span><small>A fila entrega cada mensagem a um consumidor. Os dois recebem uma parte, e nenhum dá erro.</small></label>
+<label><input type="radio" name="e1"><span>A fila recusa o segundo programa</span><small>Filas aceitam vários consumidores. É assim que se divide trabalho.</small></label>
+<label><input type="radio" name="e1"><span>Os pedidos chegam em dobro</span><small>A fila faz o contrário: divide.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um consumidor pega uma mensagem da fila, grava o resultado e cai antes de confirmar. O que a fila faz?</legend>
+<label><input type="radio" name="e2"><span>Apaga a mensagem, porque ela foi lida</span><small>Ler não basta. A fila espera a confirmação.</small></label>
+<label><input type="radio" name="e2"><span>Avisa o produtor para mandar de novo</span><small>O produtor nem sabe quem consome.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Entrega a mensagem de novo depois de um prazo</span><small>Sem confirmação, ela volta a aparecer. O trabalho será feito duas vezes, e o consumidor precisa aguentar isso.</small></label>
+<label><input type="radio" name="e2"><span>Guarda a mensagem para sempre, escondida</span><small>O prazo existe para evitar justamente isso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destas mensagens combina mais com uma fila?</legend>
+<label><input type="radio" name="e3"><span>"A nota 90001 foi emitida"</span><small>É um fato. Financeiro, painel e entrega podem querer saber.</small></label>
+<label><input type="radio" name="e3"><span>"O cliente mudou de endereço"</span><small>Também é um fato, e a ordem entre duas mudanças importa.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>"Gere o PDF da nota 90001"</span><small>É uma tarefa, para ser feita uma vez por um programa qualquer.</small></label>
+<label><input type="radio" name="e3"><span>"O caminhão C9 mediu 4 graus"</span><small>O histórico das medições tem valor, e a fila o apagaria.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Num log com um só leitor, a mensagem 40 leva dez minutos para processar. O que acontece com a 41?</legend>
+<label><input type="radio" name="e4"><span>Outro leitor do mesmo grupo a pega</span><small>No grupo comum, cada trecho tem um dono só.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Espera a 40 terminar</span><small>O leitor avança em ordem, porque guarda uma posição. Tarefas lentas e desiguais combinam mais com fila.</small></label>
+<label><input type="radio" name="e4"><span>É descartada depois de um prazo</span><small>O prazo de guarda se conta em dias e vale para o canal inteiro.</small></label>
+<label><input type="radio" name="e4"><span>Passa na frente</span><small>Para isso, o leitor teria de guardar quais terminou, uma a uma.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A tabela que é um log.</strong> Usando SQLite, crie uma tabela <code>eventos</code> com três linhas e uma tabela <code>posicoes</code> com os leitores <code>painel</code> e <code>arquivo</code>. Escreva a consulta que mostra o que falta para cada um. O painel já leu até a 2, e o arquivo ainda não leu nada.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> eventos (
+  id INTEGER <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  dados TEXT
+);
+<span class="k">CREATE</span> <span class="k">TABLE</span> posicoes (
+  leitor TEXT <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  ultima INTEGER
+);
+<span class="k">INSERT</span> <span class="k">INTO</span> eventos (dados)
+<span class="k">VALUES</span> ('a'), ('b'), ('c');
+<span class="k">INSERT</span> <span class="k">INTO</span> posicoes
+<span class="k">VALUES</span> ('painel', 2), ('arquivo', 0);
+
+<span class="k">SELECT</span> p.leitor,
+       count(e.id) <span class="k">AS</span> faltam
+<span class="k">FROM</span> posicoes p
+<span class="k">LEFT</span> <span class="k">JOIN</span> eventos e <span class="k">ON</span> e.id &gt; p.ultima
+<span class="k">GROUP</span> <span class="k">BY</span> p.leitor;</pre>
+
+<p>O resultado é <code>arquivo</code> com 3 e <code>painel</code> com 1. O <code>LEFT JOIN</code> garante que um leitor em dia apareça com zero, em vez de sumir da lista. Essa diferença é o <strong>atraso</strong> do leitor, e a aula <a href="../consumidores/">Consumidores</a> mostra por que vale vigiá-la.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Fila, log ou nenhum.</strong> Uma clínica quer: (a) lembrar o paciente da consulta por mensagem; (b) manter o histórico de alterações da agenda; (c) mostrar na tela da recepção se o médico chegou. Escolha para cada caso e diga por quê.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>(a) Fila.</strong> Cada lembrete é uma tarefa, feita uma vez. Dois programas podem dividir o envio, e a ordem não importa.</li>
+<li><strong>(b) Log.</strong> São fatos em ordem, e tanto a auditoria quanto um relatório de faltas podem ler os mesmos eventos.</li>
+<li><strong>(c) Nenhum.</strong> A recepção quer saber o estado de agora. Uma consulta ao banco da agenda resolve, com menos peças.</li>
+</ul>
+<p>O terceiro caso merece atenção. Um canal de mensagens só vale quando alguém precisa reagir a cada mudança ou quando os sistemas não podem depender um do outro.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No seu trabalho, que aviso entre sistemas se perde quando um dos lados está fora do ar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure onde um programa chama outro e, se der erro, só registra a falha. Cada um desses pontos é um candidato a ter algo no meio, mesmo que seja uma tabela.</p></details></li>
+<li>Há alguma fila que um segundo sistema já pediu para ler?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Esse pedido indica que a mensagem é um fato. A saída rápida é copiar para uma segunda fila. A saída durável é um log.</p></details></li>
+<li>Quanto tempo de história você gostaria de poder reler?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "nenhuma", uma fila basta. Se for "o último mês, caso o cálculo mude", você precisa de um log ou de uma cópia em arquivos.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12, sobre fluxos e sistemas de mensagens.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 5, sobre filas e plataformas de eventos como origem de dados.</li>
+<li><span class="tp">Artigo</span><a href="https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying">The Log</a>, de Jay Kreps (2013), sobre o log como peça comum a bancos e integração.</li>
+<li><span class="tp">Documentação</span><a href="https://kafka.apache.org/documentation/#introduction">Introdução ao Kafka</a>, com a definição de tópicos e a leitura que não apaga.</li>
+<li><span class="tp">Documentação</span><a href="https://www.rabbitmq.com/docs/streams">Streams do RabbitMQ</a>, que compara a leitura que apaga e a que não apaga.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-visibility-timeout.html">Visibility timeout do SQS</a>, com o prazo para a mensagem reaparecer.</li>
+<li><span class="tp">Documentação</span><a href="https://kafka.apache.org/blog/2026/02/17/apache-kafka-4.2.0-release-announcement/">Anúncio do Kafka 4.2</a>, com o modo de fila pronto para produção.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A divisão das mensagens foi medida num Kafka 4.3.0, numa máquina só. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Mensageria</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

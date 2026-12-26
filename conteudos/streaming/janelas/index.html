@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Janelas</title>
+<meta name="description" content="Um fluxo não tem fim, e uma soma precisa de um. As janelas cortam o tempo em pedaços fixos, que se sobrepõem ou que seguem a atividade. Como escolher o corte e o que ele esconde.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Somar o que não acaba</a></li>
+    <li><a href="#fixas">Fixas</a></li>
+    <li><a href="#deslizantes">Deslizantes</a></li>
+    <li><a href="#sessao">De sessão</a></li>
+    <li><a href="#escolher">Como escolher</a></li>
+    <li><a href="#sql">Em SQL</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento de fluxo · onde cortar</div>
+<h1>Janelas</h1>
+<p class="lead">"Qual é a temperatura média do caminhão?" Desde quando? Num arquivo, a média vai da primeira à última linha. Num fluxo, a última linha nunca chega, e a pergunta não tem resposta até alguém dizer o período.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">Somar o que não acaba</h2>
+<p>Um <code>GROUP BY</code> numa tabela lê tudo e devolve o resultado. Num fluxo, "tudo" não existe. Ou o programa devolve um número que muda a cada evento, ou decide onde parar de somar.</p>
+<div class="def"><strong>Janela</strong> (<em>window</em>) é um pedaço do tempo, com começo e fim, em que se agrupam eventos para calcular um resultado.</div>
+
+<p>A ideia é velha. "Vendas por dia" já é uma janela, que toda empresa usa sem dar nome. O que muda no fluxo é o momento do cálculo: a janela está aberta enquanto os eventos chegam, e o programa guarda a conta parcial até fechá-la.</p>
+<p>Dois detalhes evitam muita confusão:</p>
+<ul>
+<li><strong>A janela usa o tempo do evento.</strong> A leitura das 14h12 entra na janela das 14h10, mesmo que chegue às 14h38. O motivo está em <a href="../tempo-do-evento/">Tempo do evento</a>.</li>
+<li><strong>O começo entra e o fim não.</strong> A janela das 14h00 às 14h10 vai de 14:00:00 até 14:09:59. A leitura de 14:10:00 é da seguinte. Sem essa regra, ela contaria duas vezes ou nenhuma.</li>
+</ul>
+<p>E a janela quase sempre vem acompanhada de uma <strong>chave</strong>: por caminhão, por loja, por cliente. Cada chave tem as próprias janelas.</p>
+<h2 id="fixas">Fixas: um bloco depois do outro</h2>
+<p>A <strong>janela fixa</strong> (<em>tumbling window</em>) divide o tempo em blocos iguais, encostados. Cada evento cai em exatamente um.</p>
+<figure class="fig" aria-label="Janelas fixas de dez minutos">
+<div class="fluxo"><div class="caixa verde"><b>14:00 a 14:10</b>5 leituras</div><div class="caixa verde"><b>14:10 a 14:20</b>5 leituras</div><div class="caixa verde"><b>14:20 a 14:30</b>5 leituras</div></div>
+<figcaption>Blocos de tamanho igual, sem espaço e sem sobra entre eles.</figcaption>
+</figure>
+
+<p>Achar a janela de um evento é uma conta de resto. Este programa agrupa sem biblioteca nenhuma:</p>
+<pre class="trace">from collections import defaultdict
+
+<span class="c"># minuto do dia, temperatura</span>
+leituras = [
+    (842, 5.9), (848, 7.4),
+    (852, 8.5), (858, 10.0),
+    (862, 11.0), (868, 12.5),
+]
+
+def hora(m):
+    return f"{m // 60}:{m % 60:02}"
+
+tamanho = 10
+janelas = defaultdict(list)
+for minuto, temp in leituras:
+    inicio = minuto - minuto % tamanho
+    janelas[inicio].append(temp)
+
+for inicio, temps in janelas.items():
+    print(hora(inicio), len(temps),
+          "maior:", max(temps))</pre>
+
+<pre class="trace">14:00 2 maior: 7.4
+14:10 2 maior: 10.0
+14:20 2 maior: 12.5</pre>
+
+<p>É a janela mais barata. Cada evento é guardado uma vez, e os resultados somam: seis janelas de dez minutos dão a hora, se a conta for soma, contagem, máximo ou mínimo.</p>
+<p>Média não entra na lista. A média das médias só dá certo quando todos os blocos têm o mesmo número de eventos. Guarde a soma e a contagem, e divida no fim. Contagem de clientes diferentes também não soma, porque o mesmo cliente aparece em dois blocos.</p>
+<h3>O corte pode esconder o fato</h3>
+<p>Um problema que começa às 14h08 e termina às 14h12 fica partido em dois. Cada janela vê metade, e nenhuma parece grave. É o defeito das janelas fixas, e a razão do próximo tipo.</p>
+<h2 id="deslizantes">Deslizantes: a mesma leitura em várias</h2>
+<p>A <strong>janela deslizante</strong> (<em>sliding</em> ou <em>hopping window</em>) tem um tamanho e um passo. Com tamanho de 30&nbsp;minutos e passo de 10, começa uma nova a cada dez minutos, e cada evento cai em três.</p>
+<figure class="fig quadros" aria-label="A leitura das 14:12 entra em três janelas">
+<div class="palco">
+<div><p class="raia">1. A primeira</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>13:50 a 14:20</b>contém 14:12</div><div class="caixa"><b>14:00 a 14:30</b>também contém</div><div class="caixa"><b>14:10 a 14:40</b>também contém</div></div>
+
+<p>A leitura está no fim dessa janela.</p></div>
+<div><p class="raia">2. A segunda</p>
+<div class="fluxo em-pe"><div class="caixa"><b>13:50 a 14:20</b>já contou</div><div class="caixa verde"><b>14:00 a 14:30</b>contém 14:12</div><div class="caixa"><b>14:10 a 14:40</b>também contém</div></div>
+
+<p>Dez minutos depois, a janela andou e a leitura está perto do meio.</p></div>
+<div><p class="raia">3. A terceira</p>
+<div class="fluxo em-pe"><div class="caixa"><b>13:50 a 14:20</b>já contou</div><div class="caixa"><b>14:00 a 14:30</b>já contou</div><div class="caixa verde"><b>14:10 a 14:40</b>contém 14:12</div></div>
+
+<p>Agora ela está no começo. Na próxima, sai.</p></div>
+</div>
+<figcaption>Tamanho dividido por passo dá o número de janelas de cada evento: 30 por 10, três.</figcaption>
+</figure>
+
+<p>Veja as leituras do caminhão C2 da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia de alimentos usada nos exemplos, na tarde em que <a href="../../../aurora/#caminhao">a refrigeração falhou na serra</a>. Com janelas de 30&nbsp;minutos:</p>
+<div class="tw"><table>
+<tr><th>Janela</th><th>Tipo</th><th>Média (graus)</th></tr>
+<tr><td><strong>13:30 a 14:00</strong></td><td>Fixa</td><td>2,9</td></tr>
+<tr><td><strong>14:00 a 14:30</strong></td><td>Fixa</td><td>8,9</td></tr>
+<tr><td><strong>14:30 a 15:00</strong></td><td>Fixa</td><td>13,1</td></tr>
+<tr><td><strong>14:20 a 14:50</strong></td><td>Só na deslizante</td><td>13,5</td></tr>
+</table></div>
+<p>A pior meia hora do dia foi das 14h20 às 14h50. A janela fixa nunca a vê, porque ela atravessa um corte. Aqui a diferença é pequena. Num pico curto, seria grande.</p>
+<p>O preço é o trabalho repetido. Uma janela de 24&nbsp;horas com passo de 1&nbsp;minuto põe cada evento em 1.440 janelas. A documentação do Flink avisa sobre esse caso. As ferramentas economizam guardando pedaços do tamanho do passo e somando-os, e mesmo assim a conta cresce.</p>
+<p>E os resultados <strong>não somam</strong>. Quem soma as três janelas da figura conta a leitura três vezes. É um erro comum em painéis: a tabela tem uma linha a cada dez minutos, e alguém pede o total do dia.</p>
+<h3>O nome muda</h3>
+<p>No Flink, <em>sliding</em> é a janela com passo na API de Java, e <em>hopping</em> é o nome dela em SQL. No Kafka Streams, <em>sliding</em> é outra coisa: uma janela que se move a cada evento, sem passo. Confira a definição antes de comparar duas ferramentas.</p>
+<h2 id="sessao">De sessão: o fim é o silêncio</h2>
+<p>A <strong>janela de sessão</strong> (<em>session window</em>) não tem tamanho. Ela começa num evento e dura enquanto os eventos chegam perto uns dos outros. Quando passa um intervalo sem nada, ela acaba.</p>
+<p>É o jeito natural de medir uma visita a um site, uma ligação, uma viagem. O nome vem daí: uma sessão de navegação termina depois de, digamos, 30&nbsp;minutos sem clique.</p>
+<pre class="trace">def sessoes(minutos, silencio):
+    grupos = []
+    for m in sorted(minutos):
+        fim = (grupos[-1][-1] if grupos
+               else None)
+        if grupos and \
+                m - fim &lt;= silencio:
+            grupos[-1].append(m)
+        else:
+            grupos.append([m])
+    return grupos
+
+cliques = [1, 3, 8, 50, 52, 90]
+for g in sessoes(cliques, 30):
+    print(g[0], "a", g[-1], len(g))</pre>
+
+<pre class="trace">1 a 8 3
+50 a 52 2
+90 a 90 1</pre>
+
+<p>O silêncio é uma escolha, e o resultado depende dela. Troque 30 por 40 no programa: o clique do minuto 90 se junta ao do 52, e sobram duas sessões. Com 45, o minuto 50 também alcança o 8, e tudo vira uma sessão só. Os mesmos seis cliques deram três visitas, duas e uma.</p>
+<h3>Uma sessão pode juntar duas</h3>
+<p>Suponha que cheguem os cliques dos minutos 1 e 50, em duas sessões. Depois chega, atrasado, o do minuto 25. Ele está a menos de 30 dos dois lados, e as duas viram uma.</p>
+<p>Nenhuma outra janela faz isso. As fixas e as deslizantes já existem antes do evento chegar. As de sessão nascem dos dados, crescem e se fundem. Um resultado já publicado, "duas visitas", passa a ser "uma visita". Quem recebe precisa saber apagar a linha antiga. A aula <a href="../dados-atrasados/">Dados atrasados</a> trata das correções.</p>
+<h2 id="escolher">Como escolher</h2>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Janela</th><th>Cuidado</th></tr>
+<tr><td><strong>Quanto por hora, por dia?</strong></td><td>Fixa</td><td>Um fato pode ficar partido</td></tr>
+<tr><td><strong>Como estão os últimos 30&nbsp;minutos?</strong></td><td>Deslizante</td><td>Os resultados não somam</td></tr>
+<tr><td><strong>Quanto durou cada visita ou falha?</strong></td><td>De sessão</td><td>O silêncio certo depende do caso</td></tr>
+</table></div>
+<p>O tamanho também decide. Ele deve ser parecido com o tempo da ação que o número provoca. Se alguém liga para o motorista em dez minutos, uma janela de uma hora chega tarde, e uma de dez segundos só tem ruído.</p>
+<p>Conte ainda os eventos por janela. Com uma leitura a cada dois minutos, uma janela de um minuto tem zero ou uma. Abaixo de cinco ou dez eventos, uma média diz pouco. <em>(opinião deste site)</em></p>
+<h3>Dois cortes que parecem fáceis</h3>
+<p><strong>O dia.</strong> Uma janela de 24&nbsp;horas começa à meia-noite de <strong>UTC</strong> na maioria das ferramentas. O dia de Brasília vai das 3h às 3h. Sem o ajuste, as vendas da noite caem no dia seguinte. Tanto o Flink quanto o Spark têm um parâmetro para deslocar o começo.</p>
+<p><strong>O mês.</strong> Ele não tem tamanho fixo. Janelas de 30&nbsp;dias se afastam do calendário aos poucos. Para mês, use a coluna de mês e agrupe por ela.</p>
+<h3>Janelas por quantidade</h3>
+<p>Também se corta por número de eventos: a média das últimas 100 leituras. É útil quando importa a amostra, e não o tempo. O risco está no aparelho lento. Cem leituras de um caminhão parado podem cobrir três dias.</p>
+<p class="tambem">Janela em fluxo e função de janela em SQL são coisas diferentes com nomes parecidos. A <a href="../../sql/funcoes-de-janela/">função de janela</a> calcula para cada linha olhando as vizinhas, sem juntar linhas. A janela desta aula agrupa.</p>
+
+<h2 id="sql">Em SQL, numa tabela</h2>
+<p>Nenhum desses cortes exige uma ferramenta de fluxo. Se os eventos estão numa tabela, a janela fixa é um <code>GROUP BY</code> de uma hora arredondada:</p>
+<pre class="trace"><span class="k">SELECT</span> caminhao,
+  strftime('%H:', lida_em) ||
+    <span class="k">CASE</span> <span class="k">WHEN</span> strftime('%M', lida_em)
+      &lt; '30' <span class="k">THEN</span> '00' <span class="k">ELSE</span> '30' <span class="k">END</span>
+    <span class="k">AS</span> janela,
+  count(<span class="k">DISTINCT</span> lida_em) <span class="k">AS</span> leituras,
+  max(temperatura) <span class="k">AS</span> maior
+<span class="k">FROM</span> caminhao_leituras
+<span class="k">WHERE</span> caminhao = 'C2'
+  <span class="k">AND</span> lida_em &gt;= '2025-11-13 13:30'
+  <span class="k">AND</span> lida_em &lt;  '2025-11-13 15:00'
+<span class="k">GROUP</span> <span class="k">BY</span> caminhao, janela;</pre>
+
+<p>No banco da Aurora, a consulta devolve três linhas de 15 leituras, com máximos de 5,1, 12,5 e 16,3 graus.</p>
+<p>A sessão sai com <code>lag</code>: marque onde o silêncio passou do limite e some as marcas para numerar os grupos. É o exercício 5.</p>
+<p>A deslizante precisa de uma lista de começos de janela e de uma junção por intervalo. Fica mais lenta, pelo motivo que você já viu: cada linha entra várias vezes.</p>
+<p>O que a tabela <strong>não</strong> resolve é saber quando a janela terminou. Uma consulta às 14h31 sobre a janela das 14h00 às 14h30 devolve um número, completo ou não. Num fluxo, essa é a pergunta central, e a próxima aula é toda sobre ela.</p>
+<h2 id="aurora">Na Aurora: três cortes para o mesmo baú</h2>
+<p>A cada dez minutos, das 6h às 18h, o plano da Aurora é buscar as leituras novas e atualizar a tela de Tânia, da logística. Três perguntas dela pedem três janelas.</p>
+<p><strong>"Como foi o dia?"</strong> Janela fixa de dez minutos, por caminhão, com maior temperatura e contagem. São 72&nbsp;linhas por caminhão entre 6h e 18h, e o gráfico sai direto delas. A contagem fica ao lado, porque o normal são cinco leituras. Duas indicam falha de sinal.</p>
+<p><strong>"Está esquentando agora?"</strong> A média dos últimos dez minutos, por caminhão, recalculada a cada rodada. Aqui a deslizante teria o mesmo tamanho e o mesmo passo, e seria igual à fixa. A escolha é a menor temperatura das cinco últimas leituras, uma janela por quantidade. Uma leitura alta isolada pode ser só a porta aberta para descarregar. Se até a menor das cinco está alta, todas estão.</p>
+<p><strong>"Quanto tempo a carga ficou quente?"</strong> Janela de sessão sobre as leituras acima de 8 graus, com silêncio de seis minutos, o equivalente a três leituras. No dia 13, ela devolve um episódio só do C2: das 14h12 às 14h58, com 24 leituras e máximo de 16,3 graus. O C1 não tem nenhum.</p>
+<p>O terceiro resultado é o que vira ação. As entregas feitas entre 14h12 e 14h58 entram na lista de suspeitas. Com janelas fixas, o mesmo episódio apareceria partido em cinco linhas, e alguém teria de juntá-las no olho.</p>
+<p>A decisão custa uma regra a explicar. Se a temperatura cair para 7,9 por quatro minutos e voltar, o episódio continua um só. Se cair por oito, vira dois. Tânia precisa concordar com os seis minutos, e o número fica escrito junto da consulta. Uma alternativa mais simples, "tempo total acima de 8 graus no dia", dispensa a sessão e serve ao relatório do mês. Ela não serve para a lista de entregas, porque não diz a hora.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma janela dá começo e fim a uma conta que, no fluxo, não terminaria.</li>
+<li>A fixa divide o tempo em blocos. É barata, e os resultados somam.</li>
+<li>A deslizante sobrepõe blocos. Enxerga o que atravessa o corte, e os resultados não somam.</li>
+<li>A de sessão acompanha a atividade e termina no silêncio. Duas podem virar uma.</li>
+<li>O começo entra na janela, e o fim não.</li>
+<li>O tamanho segue o tempo da decisão e o número de eventos disponíveis.</li>
+<li>Dia e mês pedem cuidado com o fuso e com o calendário.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma janela deslizante tem uma hora de tamanho e passo de 15&nbsp;minutos. Em quantas janelas cai cada evento?</legend>
+<label><input type="radio" name="e1"><span>Uma</span><small>Só na janela fixa, em que o passo é igual ao tamanho.</small></label>
+<label><input type="radio" name="e1"><span>Quinze</span><small>O passo é o intervalo entre os começos, e não a quantidade.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Quatro</span><small>Sessenta dividido por quinze.</small></label>
+<label><input type="radio" name="e1"><span>Sessenta</span><small>Seria com passo de um minuto.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O painel tem uma tabela com "vendas dos últimos 60&nbsp;minutos", atualizada a cada 10. Alguém soma a coluna para achar o total do dia. O que acontece?</legend>
+<label><input type="radio" name="e2"><span>Dá o total certo</span><small>Cada venda está em seis linhas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Dá cerca de seis vezes o total</span><small>As janelas se sobrepõem. Para o total, use janelas fixas ou a tabela de vendas.</small></label>
+<label><input type="radio" name="e2"><span>Falta a última hora</span><small>O problema maior é a repetição.</small></label>
+<label><input type="radio" name="e2"><span>Dá a média por hora</span><small>Somar linhas repetidas não vira média.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um evento atrasado chega entre duas janelas de sessão já fechadas, perto das duas. O que um programa correto faz?</legend>
+<label><input type="radio" name="e3"><span>Cria uma terceira sessão só com ele</span><small>Ele está a menos do silêncio combinado das duas.</small></label>
+<label><input type="radio" name="e3"><span>Põe o evento na mais antiga</span><small>A mais nova também está ao alcance.</small></label>
+<label><input type="radio" name="e3"><span>Ignora, porque sessões não mudam</span><small>Elas mudam mais do que qualquer outra janela.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Junta tudo numa sessão só e corrige o que já publicou</span><small>Quem recebeu "duas visitas" precisa trocar por uma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Você tem a média de temperatura de seis janelas de dez minutos, com números diferentes de leituras. Como obter a média da hora?</legend>
+<label><input type="radio" name="e4"><span>Somar as seis médias e dividir por seis</span><small>Uma janela com 2 leituras pesaria igual a uma com 5.</small></label>
+<label><input type="radio" name="e4"><span>Usar a mediana das médias</span><small>Também ignora o peso de cada janela.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Guardar soma e contagem em cada janela e dividir no fim</span><small>As duas somam corretamente, e a divisão sai exata.</small></label>
+<label><input type="radio" name="e4"><span>Não dá para calcular de jeito nenhum</span><small>Dá, se o que foi guardado permitir.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Encontre o episódio.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, use <code>lag</code> para achar as sessões em que o baú de algum caminhão ficou acima de 8 graus, com silêncio de seis minutos. Mostre começo, fim, número de leituras e maior temperatura. Cuidado com leituras repetidas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> quentes <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span> caminhao, lida_em,
+    temperatura
+  <span class="k">FROM</span> caminhao_leituras
+  <span class="k">WHERE</span> temperatura &gt; 8
+),
+marcadas <span class="k">AS</span> (
+  <span class="k">SELECT</span> *, 1440 * (julianday(lida_em)
+    - julianday(lag(lida_em) <span class="k">OVER</span> w))
+    <span class="k">AS</span> espera
+  <span class="k">FROM</span> quentes
+  <span class="k">WINDOW</span> w <span class="k">AS</span> (<span class="k">PARTITION</span> <span class="k">BY</span> caminhao
+               <span class="k">ORDER</span> <span class="k">BY</span> lida_em)
+),
+grupos <span class="k">AS</span> (
+  <span class="k">SELECT</span> *, sum(espera <span class="k">IS</span> <span class="k">NULL</span>
+      <span class="k">OR</span> espera &gt; 6) <span class="k">OVER</span> (
+    <span class="k">PARTITION</span> <span class="k">BY</span> caminhao
+    <span class="k">ORDER</span> <span class="k">BY</span> lida_em) <span class="k">AS</span> sessao
+  <span class="k">FROM</span> marcadas
+)
+<span class="k">SELECT</span> caminhao, min(lida_em),
+  max(lida_em), count(*),
+  max(temperatura)
+<span class="k">FROM</span> grupos
+<span class="k">GROUP</span> <span class="k">BY</span> caminhao, sessao;</pre>
+
+<p>Sai uma linha: C2, das 14:12:10 às 14:58:10, 24 leituras, 16,3 graus.</p>
+<p><code>espera IS NULL</code> marca a primeira leitura de cada caminhão. A soma acumulada só cresce onde há marca, e por isso todas as leituras de uma sessão recebem o mesmo número. O <code>DISTINCT</code> tira a cópia da leitura das 14h52, que chegou duas vezes.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escolha as janelas.</strong> Uma empresa de estacionamentos recebe um evento a cada entrada e a cada saída. Ela quer: (a) a receita por dia, por unidade; (b) avisar o gerente quando entrarem mais de 40 carros em 15&nbsp;minutos; (c) a duração de cada visita de um cliente mensalista, que às vezes sai para almoçar e volta. Escolha tipo, tamanho e chave.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>(a) Fixa, de um dia, por unidade,</strong> com o começo à meia-noite local. Os valores somam para o mês.</li>
+<li><strong>(b) Deslizante, de 15&nbsp;minutos com passo de 1, por unidade.</strong> Uma fixa de 15 deixaria passar 30 carros antes do corte e 30 depois. Cada entrada conta em 15 janelas, o que é pouco para esse volume. O aviso precisa de uma pausa depois de tocar, senão dispara 15 vezes pelo mesmo pico.</li>
+<li><strong>(c) De sessão, por cliente, com silêncio de duas horas.</strong> O almoço não termina a visita. O silêncio começa a contar na <strong>saída</strong>, e não na entrada. Um carro parado seis horas não gera evento nenhum e não pode ser tratado como ausente.</li>
+</ul>
+<p>O item (c) mostra o limite da sessão simples: aqui o fim é um evento conhecido, a saída. Emparelhar entrada e saída talvez seja melhor do que olhar o silêncio.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que número por hora ou por dia, no seu trabalho, pode estar partindo um fato em dois?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure picos perto da virada: campanhas à meia-noite, turnos que cruzam o dia. Recalcule com o corte deslocado e veja se a conclusão muda.</p></details></li>
+<li>Quem escolheu o tamanho das janelas dos painéis que você usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Muitas vezes foi o padrão da ferramenta. Pergunte quanto tempo a pessoa leva para agir, e compare com o tamanho.</p></details></li>
+<li>O que conta como "fim" de uma visita, de um atendimento ou de uma falha no seu negócio?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se for um silêncio, escreva quanto e por quê. Duas equipes com silêncios diferentes terão números de visitas diferentes, e as duas estarão certas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/streaming-systems/9781491983867/ch04.html">Streaming Systems</a>, de Tyler Akidau, Slava Chernyak e Reuven Lax (O'Reilly, 2018), capítulo 4, sobre janelas avançadas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12.</li>
+<li><span class="tp">Documentação</span><a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/operators/windows/">Janelas no Flink</a>, com os tipos, o deslocamento e o custo das deslizantes.</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol8/p1792-Akidau.pdf">The Dataflow Model</a>, de Tyler Akidau e outros (VLDB, 2015), que descreve janelas, inclusive as de sessão, como peça separada do cálculo.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora, e os programas rodam em Python puro. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento de fluxo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

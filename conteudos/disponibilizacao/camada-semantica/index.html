@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Camada semântica</title>
+<meta name="description" content="Como definir uma métrica uma vez e usá-la em painéis, planilhas e programas. O que é medida, dimensão e métrica, por que uma tabela pronta não basta e quando vale a pena ter essa camada.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#limite">O limite da tabela pronta</a></li>
+    <li><a href="#pecas">As três peças</a></li>
+    <li><a href="#programa">Uma camada em Python</a></li>
+    <li><a href="#dois-fatos">Métricas de dois fatos</a></li>
+    <li><a href="#onde">Onde ela pode morar</a></li>
+    <li><a href="#definir">Definir bem</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Disponibilização · uma definição por métrica</div>
+<h1>Camada semântica</h1>
+<p class="lead">O ticket médio da região é R$&nbsp;809,10. A média dos tickets das cinco cidades dá R$&nbsp;824,37. As duas contas partem dos mesmos dados, e a segunda está errada. Ela costuma aparecer quando alguém monta um painel em cima de uma tabela já somada. A camada semântica guarda a <strong>conta</strong>, para que ela seja refeita do jeito certo a cada corte.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="limite">O que uma tabela pronta não resolve</h2>
+<p>A aula <a href="../../transformacao/regras-de-negocio/">Regras de negócio</a> termina com um bom conselho: ponha a regra numa tabela, e todos leem dela. Para somas, funciona. Para outras contas, a tabela só vale no corte em que foi feita.</p>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, distribuidora de alimentos fictícia dos exemplos deste site, tem notas em cinco cidades. O banco para baixar traz só a região Serra, em 2025. O ticket médio é o valor total dividido pelo número de notas:</p>
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Notas</th><th>Ticket (em R$)</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>1.146</td><td>743,25</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>768</td><td>878,35</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>493</td><td>838,81</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>248</td><td>776,66</td></tr>
+<tr><td><strong>São Brás</strong></td><td>207</td><td>884,76</td></tr>
+</table></div>
+<p>Se essa tabela é tudo o que o painel recebe, o total da região vira a média da coluna: R$&nbsp;824,37. Só que Santa Lívia tem mais de cinco vezes as notas de São Brás, e na média simples as duas pesam igual. O certo é somar os valores, somar as notas e só então dividir: R$&nbsp;809,10.</p>
+<p>O mesmo acontece com percentual, margem, taxa de devolução e contagem de clientes. São contas que precisam voltar ao detalhe quando o corte muda.</p>
+<h3>Uma tabela para cada corte?</h3>
+<p>Dá para gravar o ticket por cidade, por mês, por mês e cidade, por representante. Com cinco dimensões há 32 combinações, e cada métrica nova multiplica o trabalho. Ninguém mantém isso. O que se quer é guardar a receita e deixar que o corte seja escolhido na hora.</p>
+<h2 id="pecas">Medida, dimensão e métrica</h2>
+<div class="def"><strong>Camada semântica</strong> (<em>semantic layer</em>) é uma camada entre as tabelas e quem consulta, que guarda o significado: quais métricas existem, como cada uma é calculada e por quais características pode ser dividida.</div>
+
+<div class="etapa"><h3>Medida</h3>
+<p>Uma coluna e o jeito de agregá-la: somar <code>valor</code>, contar notas, contar CNPJs diferentes.</p></div>
+
+<div class="etapa"><h3>Dimensão</h3>
+<p>Uma característica usada para dividir ou filtrar: cidade, mês, categoria. São as mesmas <a href="../../modelagem-dimensional/dimensoes/">dimensões</a> do modelo estrela.</p></div>
+
+<div class="etapa"><h3>Métrica</h3>
+<p>A conta que as pessoas conhecem pelo nome, feita de medidas. Ticket médio é uma medida dividida por outra.</p></div>
+
+<p>Quem pede informa a métrica e o corte. A camada escreve o SQL.</p>
+<figure class="fig" aria-label="Um pedido em palavras vira SQL">
+<div class="fluxo em-pe"><div class="caixa"><b>Pedido</b>ticket médio, por cidade</div><div class="caixa" data-passo="traduz"><b>Camada semântica</b>acha a conta e as junções</div><div class="caixa" data-passo="consulta"><b>Warehouse</b>executa a consulta</div><div class="caixa verde" data-passo="volta"><b>Resposta</b>igual no painel e na planilha</div></div>
+<figcaption>Quem pede não escreve a divisão nem a junção. A conta existe uma vez, na segunda caixa.</figcaption>
+</figure>
+
+<h3>Tipos de métrica</h3>
+<p>A documentação do dbt, uma das ferramentas dessa área, separa alguns tipos que aparecem em quase todas:</p>
+<ul>
+<li><strong>simples</strong>: uma medida só, como o total de vendas;</li>
+<li><strong>razão</strong>: uma medida sobre outra, como o ticket ou a taxa de devolução;</li>
+<li><strong>acumulada</strong>: soma dentro de uma janela, como os últimos 30&nbsp;dias;</li>
+<li><strong>derivada</strong>: conta feita com outras métricas, como vendas menos devoluções.</li>
+</ul>
+<p>A lista serve de roteiro mesmo sem ferramenta. Ao definir uma métrica, diga de que tipo ela é. Uma razão precisa do numerador e do denominador guardados separados. Uma acumulada precisa do tamanho da janela.</p>
+<h2 id="programa">Uma camada em trinta linhas</h2>
+<p>Para ver o mecanismo, este programa guarda quatro métricas e monta a consulta para o corte pedido:</p>
+<pre class="trace">FONTE = """
+  SELECT n.nota_id, n.valor,
+    c.cidade, c.cnpj,
+    substr(n.emitida_em, 1, 7) AS mes
+  FROM erp_notas_fiscais n
+  JOIN erp_pedidos p
+    ON p.pedido_id = n.pedido_id
+  JOIN erp_clientes c
+    ON c.cliente_id = p.cliente_id
+  WHERE n.situacao = 'emitida'
+"""
+METRICAS = {
+    "vendas": "sum(valor)",
+    "notas": "count(*)",
+    "clientes": "count(DISTINCT cnpj)",
+    "ticket": "sum(valor) / count(*)",
+}
+CORTES = {"mes", "cidade"}
+
+def consulta(metrica, por=()):
+    conta = METRICAS[metrica]
+    fora = set(por) - CORTES
+    if fora:
+        raise ValueError(
+            f"corte errado: {fora}")
+    campos = ", ".join(por)
+    sql = "SELECT "
+    if campos:
+        sql += campos + ", "
+    sql += f"round({conta}, 2)"
+    sql += f" FROM ({FONTE})"
+    if campos:
+        sql += f" GROUP BY {campos}"
+    return sql
+
+print(consulta("ticket", ["cidade"])
+      [:35])</pre>
+
+<p>Ele imprime o começo da consulta, <code>SELECT cidade, round(sum(valor) / c</code>. Rodando no <a href="../../../aurora/#banco">banco da Aurora</a> com <code>sqlite3</code>, <code>consulta("ticket")</code> devolve 809,10, e <code>consulta("ticket", ["cidade"])</code> devolve a tabela da seção anterior. A conta é a mesma. Só o <code>GROUP BY</code> mudou.</p>
+<p>Três detalhes do programa aparecem nas ferramentas de verdade:</p>
+<ol>
+<li><strong>O filtro mora na fonte.</strong> Ninguém esquece que nota cancelada não conta.</li>
+<li><strong>O corte passa por uma lista.</strong> Pedir "por vendedor" dá erro, em vez de um número estranho. A lista também impede que alguém enfie SQL no pedido.</li>
+<li><strong>A métrica não sabe quem pergunta.</strong> Painel, planilha e programa recebem a mesma resposta.</li>
+</ol>
+<p>O que falta ao programa é o difícil: juntar tabelas de grãos diferentes, controlar acesso, guardar resultados em cache e falar com as ferramentas de painel.</p>
+<h2 id="dois-fatos">Quando a métrica atravessa dois fatos</h2>
+<p>Taxa de devolução é o valor devolvido dividido pelo valor vendido. As devoluções estão numa tabela, e as notas, em outra. A tentação é juntar tudo e dividir.</p>
+<figure class="fig quadros" aria-label="O que acontece com R$ 100 devolvidos">
+<div class="palco">
+<div><p class="raia">1. Uma nota com três itens</p>
+<pre class="trace">nota 90001   valor 500,00
+  item 1     arroz
+  item 2     café
+  item 3     suco
+devolução    100,00</pre>
+
+<p>Uma devolução, de uma nota que tem três itens.</p></div>
+<div><p class="raia">2. Tudo numa junção</p>
+<pre class="trace">item    nota    devolvido
+arroz   90001      100,00
+café    90001      100,00
+suco    90001      100,00
+total              300,00</pre>
+
+<p>A devolução se repetiu para cada item. O total triplicou.</p></div>
+<div><p class="raia">3. Cada fato somado antes</p>
+<pre class="trace">vendas da nota     500,00
+devolvido          100,00
+taxa                  20%</pre>
+
+<p>Primeiro se soma cada tabela no seu grão. Depois se juntam os dois resultados.</p></div>
+</div>
+<figcaption>É a mesma multiplicação de linhas vista na aula Junções. Aqui ela se esconde dentro de uma métrica.</figcaption>
+</figure>
+
+<p>No banco da Aurora, as 84 devoluções somam R$&nbsp;48.028,42. Juntadas aos itens, viram R$&nbsp;189.602,99, quase quatro vezes mais. A taxa sairia de 2,07% para mais de 8%.</p>
+<p>Uma camada semântica boa resolve isso ao montar o SQL: agrega cada fato no próprio grão, com as mesmas dimensões, e junta no fim. Kimball chama essa técnica de <em>drill across</em>, e ela depende de <a href="../../modelagem-dimensional/dimensoes-conformadas/">dimensões conformadas</a>. Quando for avaliar uma ferramenta, teste exatamente este caso. <em>(sugestão deste site)</em></p>
+<h3>Nem todo corte faz sentido</h3>
+<p>A devolução na Aurora é registrada por nota, e não por produto. Pedir "taxa de devolução por categoria" exige repartir o valor, e a repartição seria inventada. A camada deve recusar o corte, com uma mensagem que explique. Quem pediu entende o motivo e escolhe outra conta, como o número de notas com devolução que contêm aquela categoria. Ela responde a uma pergunta um pouco diferente e não inventa nada.</p>
+<p>Escreva esses cortes proibidos junto da métrica, com o motivo. Quem chegar depois saberá que a ausência foi uma decisão. E, se um dia a origem passar a registrar o produto devolvido, a lista mostra quais cortes podem ser liberados.</p>
+<h2 id="onde">Onde ela pode morar</h2>
+<p>A ideia é antiga. Ferramentas de painel dos anos 1990 já tinham um catálogo de métricas por dentro. O que muda entre as opções é <strong>quem consegue usar</strong> a definição.</p>
+<div class="tw"><table>
+<tr><th>Lugar</th><th>Quem usa a definição</th></tr>
+<tr><td><strong>Dentro da ferramenta de painel</strong></td><td>só quem usa aquela ferramenta</td></tr>
+<tr><td><strong>No warehouse, como objeto do banco</strong></td><td>tudo o que consulta aquele warehouse</td></tr>
+<tr><td><strong>Num serviço à parte</strong></td><td>qualquer ferramenta que saiba falar com ele</td></tr>
+<tr><td><strong>Num arquivo do repositório</strong></td><td>quem gera SQL a partir dele</td></tr>
+</table></div>
+<p>Dentro do painel é o mais fácil, e basta quando há uma ferramenta só. O problema chega com a segunda: a planilha do financeiro, o caderno da cientista de dados, o assistente de IA. Cada um refaz a conta.</p>
+<p>O Airbnb contou publicamente o seu caso. Times diferentes calculavam a mesma métrica a partir de tabelas um pouco diferentes, e os números não batiam. A empresa criou uma plataforma chamada Minerva, com as definições num repositório central, versionadas como código. É um sistema para milhares de métricas, com um time dedicado. O princípio serve para dez.</p>
+<h3>Um formato em comum</h3>
+<p>Até há pouco, cada fabricante tinha o seu jeito de escrever métricas, e trocar de ferramenta era reescrever tudo. Em janeiro de 2026 saiu a primeira versão de uma especificação aberta, apoiada por Snowflake, dbt Labs, Salesforce e outras. Ela está em incubação na Apache Software Foundation, com o nome de Ossie. O dbt já aceita definições nesse formato.</p>
+<p>É cedo para apostar nela. Vale perguntar ao fornecedor se ele importa e exporta, e guardar as definições em texto, fora da tela da ferramenta.</p>
+<h2 id="definir">Definir bem uma métrica</h2>
+<p>A ferramenta não decide o que é "cliente ativo". Uma definição completa cabe numa ficha:</p>
+<pre class="trace">nome: ticket_medio
+pergunta: quanto vale uma nota?
+tipo: razão
+numerador: soma do valor das notas
+denominador: quantidade de notas
+filtro: situação emitida
+data: emissão da nota
+cortes: [mes, cidade, representante]
+nao_aceita: [produto]
+dono: Renato
+exemplo: 2025, Serra = 809,10</pre>
+
+<p>O campo <strong>exemplo</strong> é o mais útil e o menos usado. Ele vira um teste: se alguém mexer na conta e o valor de 2025 mudar, a alteração para e alguém explica.</p>
+<p>O campo <strong>não aceita</strong> evita a pergunta sem resposta. E o <strong>dono</strong> decide mudanças, como em toda <a href="../../governanca/dono-do-dado/">definição que atravessa áreas</a>.</p>
+<h3>Dois nomes, duas métricas</h3>
+<p>Se o financeiro e o comercial precisam de datas diferentes, crie duas métricas com nomes que dizem a diferença. Um parâmetro escondido, do tipo "por qual data?", devolve a briga para dentro da ferramenta: os dois lados pedem "faturamento" e recebem valores diferentes.</p>
+<h3>Quantas métricas ter</h3>
+<p>Comece pelas que aparecem em reunião: cinco a dez. Uma camada com 400 métricas, metade quase igual, recria o problema com mais um sistema para cuidar. <em>(opinião deste site)</em></p>
+<h2 id="aurora">Na Aurora: dez linhas antes de uma ferramenta</h2>
+<p>O <a href="../../../aurora/#faturamento">faturamento que nunca bate</a> já tem uma solução combinada: "Faturamento" e "Vendas" são dois nomes, com donos diferentes. Falta decidir onde a conta mora quando alguém quiser faturamento por cidade, por representante ou por semana.</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>A favor</th><th>Contra</th></tr>
+<tr><td><strong>Fórmula no painel</strong></td><td>pronta hoje</td><td>a planilha da Sônia continua com a dela</td></tr>
+<tr><td><strong>Tabela por corte</strong></td><td>simples de consultar</td><td>uma tabela nova a cada pergunta</td></tr>
+<tr><td><strong>Visão com as partes</strong></td><td>SQL comum, sem ferramenta</td><td>quem consulta precisa saber dividir</td></tr>
+<tr><td><strong>Ferramenta semântica</strong></td><td>resolve todos os cortes</td><td>mais um serviço para uma pessoa só</td></tr>
+</table></div>
+<p>A escolha é a <strong>terceira</strong>, com uma regra: nenhuma tabela pronta guarda razão. A visão <code>metricas_dia</code> tem uma linha por dia, cidade e representante, com as partes de cada conta em colunas próprias: valor das notas, quantidade de notas, valor devolvido. O painel divide na hora, e o ticket sai certo em qualquer corte.</p>
+<p>As definições ficam num arquivo do repositório, no formato da ficha acima, com os exemplos conferidos toda noite. São seis métricas no começo: faturamento, vendas, ticket médio, taxa de devolução, clientes que compraram e pedidos em aberto.</p>
+<p>"Clientes que compraram" não cabe na visão, porque contagem de diferentes não se soma. Ela sai de uma consulta própria, sobre o detalhe. É a exceção que mostra o limite do arranjo.</p>
+<p>O custo aparece na mão de quem consulta: Renato precisa saber que ticket é uma coluna dividida por outra. A ficha explica, e o painel já traz a conta feita. A decisão deve ser revista quando uma <strong>segunda ferramenta</strong> passar a consumir as mesmas métricas, ou quando aparecer a terceira exceção como a dos clientes.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Médias, percentuais e contagens de diferentes precisam ser refeitos a cada corte.</li>
+<li>Camada semântica guarda a conta e as dimensões, e escreve o SQL na hora.</li>
+<li>Guarde numerador e denominador separados. Nunca guarde só a razão.</li>
+<li>Métrica de dois fatos soma cada um no seu grão antes de juntar.</li>
+<li>Um corte sem sentido deve dar erro.</li>
+<li>A definição traz tipo, filtro, data, dono e um exemplo que vira teste.</li>
+<li>Com uma ferramenta só e poucas métricas, uma visão bem feita resolve.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela guarda a taxa de aprovação por turma: 90% numa turma de 10 alunos e 50% numa de 90. Qual é a taxa da escola?</legend>
+<label><input type="radio" name="e1"><span>70%, a média das duas</span><small>Trata uma turma de 10 como se pesasse o mesmo que uma de 90.</small></label>
+<label><input type="radio" name="e1"><span>90%, a maior</span><small>Não há motivo para escolher a maior.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>54%, porque foram 54 aprovados em 100 alunos</span><small>Nove mais 45, divididos pelo total. É preciso ter as quantidades, e não só as taxas.</small></label>
+<label><input type="radio" name="e1"><span>Não dá para saber, mesmo com o tamanho das turmas</span><small>Com o tamanho, dá. Sem ele, não daria.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O painel mostra 1.200 visitantes em janeiro e 1.100 em fevereiro. O total do bimestre aparece como 2.300. O que está errado?</legend>
+<label><input type="radio" name="e2"><span>Nada, basta somar</span><small>Vale para visitas. Visitantes se repetem de um mês para o outro.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Quem veio nos dois meses foi contado duas vezes</span><small>A contagem de pessoas diferentes precisa voltar ao detalhe do bimestre inteiro.</small></label>
+<label><input type="radio" name="e2"><span>Fevereiro tem menos dias</span><small>Isso explica a diferença entre os meses. A soma continua errada.</small></label>
+<label><input type="radio" name="e2"><span>O total deveria ser a média, 1.150</span><small>A média também não diz quantas pessoas diferentes vieram.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destas tabelas permite calcular a taxa de devolução em qualquer combinação de mês e cidade?</legend>
+<label><input type="radio" name="e3"><span>Mês, cidade, taxa</span><small>Serve só para aquele corte. Não dá para juntar dois meses.</small></label>
+<label><input type="radio" name="e3"><span>Mês, taxa; e outra com cidade, taxa</span><small>Nenhuma das duas tem a combinação.</small></label>
+<label><input type="radio" name="e3"><span>Mês, cidade, taxa e número de notas</span><small>Com o peso errado. A taxa é sobre valor, e não sobre quantidade de notas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Mês, cidade, valor vendido e valor devolvido</span><small>As duas partes podem ser somadas em qualquer corte, e a divisão fica para o fim.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma empresa usa uma única ferramenta de painel, tem oito métricas e nenhuma outra forma de consulta. Um fornecedor oferece um serviço de camada semântica. O que responder?</legend>
+<label><input type="radio" name="e4"><span>Contratar, porque toda empresa moderna tem uma</span><small>O que outras fazem não é um problema seu.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Usar o catálogo de métricas da própria ferramenta e guardar as definições também em texto</span><small>Atende hoje, e o texto facilita a mudança se aparecer uma segunda ferramenta.</small></label>
+<label><input type="radio" name="e4"><span>Recusar e deixar cada painel com sua fórmula</span><small>O excesso no outro sentido. Oito métricas já merecem um lugar só.</small></label>
+<label><input type="radio" name="e4"><span>Gravar uma tabela para cada combinação de filtros</span><small>Muitas tabelas, e as razões continuam sem poder ser somadas.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Taxa de devolução por cidade.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule a taxa de devolução (valor devolvido sobre valor das notas emitidas) por cidade e no total, somando cada fato no seu grão. Compare o total certo com a média das cinco taxas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> base <span class="k">AS</span> (
+  <span class="k">SELECT</span> n.nota_id, n.valor, c.cidade
+  <span class="k">FROM</span> erp_notas_fiscais n
+  <span class="k">JOIN</span> erp_pedidos p
+    <span class="k">ON</span> p.pedido_id = n.pedido_id
+  <span class="k">JOIN</span> erp_clientes c
+    <span class="k">ON</span> c.cliente_id = p.cliente_id
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+),
+dev <span class="k">AS</span> (
+  <span class="k">SELECT</span> nota_id, sum(valor) <span class="k">AS</span> valor
+  <span class="k">FROM</span> devolucoes
+  <span class="k">GROUP</span> <span class="k">BY</span> nota_id
+),
+partes <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    b.cidade,
+    sum(b.valor) <span class="k">AS</span> vendido,
+    sum(coalesce(d.valor, 0))
+      <span class="k">AS</span> voltou
+  <span class="k">FROM</span> base b
+  <span class="k">LEFT</span> <span class="k">JOIN</span> dev d
+    <span class="k">ON</span> d.nota_id = b.nota_id
+  <span class="k">GROUP</span> <span class="k">BY</span> b.cidade
+)
+<span class="k">SELECT</span>
+  cidade,
+  round(100 * voltou / vendido, 2)
+    <span class="k">AS</span> taxa
+<span class="k">FROM</span> partes
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> 'Total',
+  round(100 * sum(voltou)
+    / sum(vendido), 2)
+<span class="k">FROM</span> partes
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> 'Média das taxas',
+  round(avg(100 * voltou
+    / vendido), 2)
+<span class="k">FROM</span> partes;</pre>
+
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Taxa</th></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>2,84%</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>0,89%</td></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>1,95%</td></tr>
+<tr><td><strong>São Brás da Serra</strong></td><td>1,64%</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>1,82%</td></tr>
+<tr><td><strong>Total</strong></td><td>2,07%</td></tr>
+<tr><td><strong>Média das taxas</strong></td><td>1,83%</td></tr>
+</table></div>
+<p>A junção com <code>dev</code> não multiplica nada porque os dois lados têm uma linha por nota. Se <code>base</code> tivesse uma linha por item, o devolvido se repetiria. A média das taxas erra para baixo porque Pedra Miúda, pequena e com poucas devoluções, pesa tanto quanto Alto Cedro.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Uma métrica nova no programa.</strong> Acrescente ao programa da aula uma forma de recusar cortes que uma métrica não aceita. "Clientes" deve aceitar <code>mes</code> e <code>cidade</code>. Uma métrica nova, <code>maior_nota</code>, deve aceitar só <code>mes</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">METRICAS = {
+    "clientes": {
+        "conta": "count(DISTINCT cnpj)",
+        "cortes": {"mes", "cidade"},
+    },
+    "maior_nota": {
+        "conta": "max(valor)",
+        "cortes": {"mes"},
+    },
+}
+
+def confere(metrica, por):
+    m = METRICAS[metrica]
+    fora = set(por) - m["cortes"]
+    if fora:
+        aceita = sorted(m["cortes"])
+        raise ValueError(
+            f"{metrica} não aceita "
+            f"{sorted(fora)}; "
+            f"use {aceita}")
+    return m["conta"]
+
+print(confere("clientes", ["mes"]))
+try:
+    confere("maior_nota", ["cidade"])
+except ValueError as erro:
+    print(erro)</pre>
+
+<p>A primeira chamada imprime <code>count(DISTINCT cnpj)</code>. A segunda imprime <code>maior_<wbr>nota não aceita ['cidade']; use ['mes']</code>.</p>
+<p>A lista de cortes deixou de ser global e passou a pertencer à métrica. A mensagem diz o que fazer, e não só o que deu errado.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual média do seu painel é uma média de médias?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure cartões com <code>avg</code> sobre uma tabela já agrupada. Refaça um deles a partir do detalhe e compare. A diferença costuma ser maior quando os grupos têm tamanhos muito desiguais.</p></details></li>
+<li>Se você trocasse de ferramenta de painel, onde estariam as definições?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se só existem dentro dela, a troca começa por descobrir o que cada número significa. Um arquivo de texto com dez fichas já reduz o risco.</p></details></li>
+<li>Que métrica a sua empresa calcula em mais de um lugar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare os resultados de um mês fechado. Se baterem, ótimo, e o exemplo vira teste. Se não, você achou por onde começar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 9, sobre definições, lógica e camadas de métricas.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/docs/build/about-metricflow">About MetricFlow</a>, do dbt, com os tipos de métrica e os modelos semânticos.</li>
+<li><span class="tp">Artigo</span><a href="https://medium.com/airbnb-engineering/how-airbnb-achieved-metric-consistency-at-scale-f23cc53dea70">How Airbnb Achieved Metric Consistency at Scale</a>, de Robert Chang e colegas, sobre a plataforma Minerva.</li>
+<li><span class="tp">Especificação</span><a href="https://ossie.apache.org/">Apache Ossie (em incubação)</a>, o formato aberto para trocar definições entre ferramentas.</li>
+<li><span class="tp">Livro</span><em>The Data Warehouse Toolkit</em>, de Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013), sobre medidas aditivas e consultas que atravessam dois fatos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora para baixar. O programa em Python é uma versão de estudo, escrita para esta aula. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Disponibilização</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

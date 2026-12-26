@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regras de negócio</title>
+<meta name="description" content="Onde colocar cada regra para que ela exista em um lugar só. Como escrevê-la em português antes do SQL, guardar valores que mudam com o tempo e trocar uma regra sem mudar o passado em silêncio.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#quatro">Quatro números certos</a></li>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#escrever">Primeiro em português</a></li>
+    <li><a href="#onde">Onde colocar</a></li>
+    <li><a href="#parametros">Valores que mudam</a></li>
+    <li><a href="#trocar">Trocar uma regra</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Transformação · uma definição, muitos usos</div>
+<h1>Regras de negócio</h1>
+<p class="lead">Quanto foi o faturamento de março? Com os mesmos dados e consultas sem nenhum erro de SQL, há quatro respostas, com quase 18&nbsp;mil reais entre a maior e a menor. O que muda de uma para outra é uma decisão que alguém tomou, escreveu num <code>WHERE</code> e não contou.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="quatro">Quatro números certos</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é uma distribuidora de alimentos fictícia, usada nos exemplos deste site. O banco para baixar tem só a região Serra em 2025. Nele, março pode ser:</p>
+<div class="tw"><table>
+<tr><th>O que se soma</th><th>Total de março (em R$)</th></tr>
+<tr><td><strong>Todos os pedidos feitos no mês</strong></td><td>191.172,02</td></tr>
+<tr><td><strong>Pedidos, sem os cancelados</strong></td><td>187.946,16</td></tr>
+<tr><td><strong>Notas emitidas no mês</strong></td><td>179.317,24</td></tr>
+<tr><td><strong>Notas do mês, menos devoluções do mês</strong></td><td>173.247,44</td></tr>
+</table></div>
+<p>Cada linha responde a uma pergunta útil. A segunda mostra quanto o time vendeu. A quarta mostra o que sobrou de receita. O estrago acontece quando as quatro aparecem com o mesmo nome, "faturamento", em quatro relatórios.</p>
+<figure class="fig" aria-label="De um total ao outro, uma decisão por vez">
+<div class="fluxo em-pe"><div class="caixa"><b>Pedidos do mês</b>191.172,02</div><div class="caixa" data-passo="tira"><b>Sem cancelados</b>187.946,16</div><div class="caixa" data-passo="troca"><b>Pela data da nota</b>179.317,24</div><div class="caixa verde" data-passo="tira"><b>Sem devoluções</b>173.247,44</div></div>
+<figcaption>O maior degrau, de R$&nbsp;8.628,92, vem de trocar a data do pedido pela da nota. Nenhum pedido some: parte deles só passa para outro mês.</figcaption>
+</figure>
+
+<h2 id="o-que-e">O que é uma regra de negócio</h2>
+<div class="def">Uma <strong>regra de negócio</strong>, neste contexto, é uma decisão da empresa que muda o resultado de uma conta. Outra empresa, com os mesmos dados, poderia decidir diferente.</div>
+
+<p>Isso a separa de outros dois tratamentos que moram no mesmo SQL:</p>
+
+<div class="cols">
+<div><b>Limpeza</b>Que <code>R$ 96,00</code> vale 96 não é decisão de ninguém. Muda a forma do dado.</div>
+<div><b>Regra</b>Se a devolução desconta do mês da venda ou do mês da volta. Muda o significado do número.</div>
+<div><b>Apresentação</b>Mostrar em milhares, com duas casas, do maior para o menor. Muda a leitura.</div>
+</div>
+
+<p>A limpeza pertence à camada limpa, e a apresentação, ao painel. A regra fica entre as duas, e por isso é empurrada para um lado e para o outro.</p>
+<h3>Regras que ninguém chama de regra</h3>
+<p>As mais perigosas não parecem decisões:</p>
+<ul>
+<li><strong>a data escolhida</strong>: do pedido, da nota ou do pagamento;</li>
+<li><strong>o que fica de fora</strong>: cancelados, testes, vendas para a própria empresa;</li>
+<li><strong>o arredondamento</strong>: por item, por nota ou só no total;</li>
+<li><strong>o fuso</strong>: a que dia pertence uma venda das 22h, gravada em UTC;</li>
+<li><strong>o que fazer com o vazio</strong>: contar como zero ou não contar.</li>
+</ul>
+<p>O arredondamento parece implicância. As comissões de 2025 da região Serra somam R$&nbsp;50.389,01 quando se arredonda no fim, e R$&nbsp;50.389,05 quando se arredonda nota por nota. São quatro centavos. Se a folha de pagamento usa um jeito e o relatório usa outro, alguém passará uma tarde procurando esses quatro centavos.</p>
+<h2 id="escrever">Escrever em português antes</h2>
+<p>O SQL é um péssimo lugar para discutir uma regra. Quem decide não lê, e quem lê não decide. Escreva primeiro um texto curto que responda a seis perguntas:</p>
+<pre class="trace">Nome:     faturamento
+Conta:    soma do valor das notas
+Quando:   mês da emissão da nota
+Entra:    notas com situação emitida
+Desconta: devoluções, no mês em que
+          a mercadoria voltou
+Não sabe: nota sem data fica de fora
+          e aparece na conferência
+Dono:     Sônia, do financeiro</pre>
+
+<p>O texto cabe num comentário no topo do arquivo SQL ou na descrição da tabela. Ele tem três usos: o dono consegue dizer "é isso", quem programa sabe o que testar, e quem lê o relatório entende o que está vendo.</p>
+<h3>Exemplos fecham a discussão</h3>
+<p>Uma frase admite duas leituras. Um exemplo, não. Escolha um caso difícil e escreva o resultado esperado:</p>
+<blockquote>
+<p>Nota de R$&nbsp;603,18 emitida em 1º de abril, de um pedido feito em março. Conta em <strong>abril</strong>.</p>
+<p>Nota de janeiro devolvida em fevereiro. Janeiro <strong>não muda</strong>. Fevereiro desconta.</p>
+</blockquote>
+<p>Com dois ou três assim, quem decide percebe na hora se foi mal entendido. Depois, eles viram testes, como mostra a aula <a href="../../engenharia-de-software/testes/">Testes</a>.</p>
+<h2 id="onde">Onde colocar</h2>
+<p>A regra pode morar em cinco lugares. Todos funcionam no primeiro dia.</p>
+<div class="tw"><table>
+<tr><th>Lugar</th><th>O que acontece depois</th></tr>
+<tr><td><strong>No sistema de origem</strong></td><td>vale para todos, e o time de dados não controla</td></tr>
+<tr><td><strong>Na camada limpa</strong></td><td>some de vista, e quem precisa do dado sem a regra não o encontra</td></tr>
+<tr><td><strong>Numa tabela ou visão pronta</strong></td><td>todos os relatórios leem o resultado</td></tr>
+<tr><td><strong>Na camada semântica</strong></td><td>a ferramenta monta a conta para cada corte</td></tr>
+<tr><td><strong>No painel ou na planilha</strong></td><td>nasce uma cópia por relatório</td></tr>
+</table></div>
+<p>O critério que usamos: <strong>o ponto mais cedo por onde passa todo mundo que precisa dela, e só quem precisa dela</strong>. <em>(critério deste site)</em></p>
+<p>O faturamento interessa ao painel, à planilha da diretoria e ao cálculo de metas. Os três leem da camada pronta. É ali que ele fica. Se estivesse no painel, os outros dois copiariam. Se estivesse na limpa, quem estuda notas canceladas não as acharia mais.</p>
+<p>Um rótulo como "cliente grande: acima de R$&nbsp;5&nbsp;mil por mês", usado num único gráfico, pode ficar no gráfico. No dia em que um segundo relatório precisar dele, mude de lugar. A aula <a href="../../disponibilizacao/camada-semantica/">Camada semântica</a> trata do caso em que a conta precisa ser feita na hora, para qualquer combinação de filtros.</p>
+<h3>Uma visão que guarda a regra</h3>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">VIEW</span> faturamento_mes <span class="k">AS</span>
+<span class="k">WITH</span> movimentos <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+    valor
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">UNION</span> <span class="k">ALL</span>
+  <span class="k">SELECT</span>
+    substr(devolvida_em, 1, 7),
+    -valor
+  <span class="k">FROM</span> devolucoes
+)
+<span class="k">SELECT</span>
+  mes,
+  round(sum(valor), 2)
+    <span class="k">AS</span> faturamento
+<span class="k">FROM</span> movimentos
+<span class="k">GROUP</span> <span class="k">BY</span> mes;</pre>
+
+<p>Para março, a visão devolve 173247.44. Todo relatório consulta <code>faturamento_mes</code>, e nenhum repete o <code>WHERE</code>.</p>
+<h3>Quando a regra já vem pronta do sistema</h3>
+<p>Às vezes, o sistema de origem calcula o valor: a nota já traz o imposto e o desconto. Recalcular do seu lado cria uma segunda versão da regra, e as duas vão divergir em centavos. Use o valor que veio, e recalcule só para <strong>conferir</strong>. Se a diferença passar de um limite combinado, a linha aparece numa lista.</p>
+<p>O contrário também acontece. O sistema traz um total que ninguém sabe como foi feito. Antes de usá-lo, reproduza a conta em dez registros. Se não conseguir, trate o campo como informação de terceiros, com essa observação na descrição.</p>
+<h3>Regras em cima de regras</h3>
+<p>"Meta atingida" usa o faturamento. "Bônus" usa a meta. Cada uma deve ler o resultado da anterior, em vez de recalcular desde o começo. Quando a definição de faturamento mudar, as duas acompanham. O preço é uma corrente em que um erro no primeiro elo chega ao último, e por isso o primeiro merece mais testes.</p>
+<h2 id="parametros">Valores que mudam com o tempo</h2>
+<p>Muitas regras têm um número dentro: 90&nbsp;dias, 3% de comissão, R$&nbsp;500 de pedido mínimo. Escrito no meio do SQL, ele tem dois defeitos. Quem procura não acha, e quando muda, muda o passado junto.</p>
+<p>Suponha que a comissão de uma representante suba de 2,5% para 3% em 1º de julho. Trocar o número na consulta faz o relatório de janeiro mostrar uma comissão que ninguém recebeu. A solução é uma tabela com <strong>vigência</strong>: o valor e o período em que ele valeu.</p>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> comissao (
+  representante_id INTEGER,
+  de TEXT, ate TEXT, taxa REAL);
+<span class="k">INSERT</span> <span class="k">INTO</span> comissao <span class="k">VALUES</span>
+ (24, '2015-01-01',
+      '2025-07-01', 0.025),
+ (24, '2025-07-01',
+      '9999-12-31', 0.03);
+
+<span class="k">SELECT</span>
+  c.taxa,
+  round(sum(n.valor * c.taxa), 2)
+    <span class="k">AS</span> comissao
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">JOIN</span> erp_pedidos p
+  <span class="k">ON</span> p.pedido_id = n.pedido_id
+<span class="k">JOIN</span> comissao c
+  <span class="k">ON</span> c.representante_id =
+     p.representante_id
+ <span class="k">AND</span> n.emitida_em &gt;= c.de
+ <span class="k">AND</span> n.emitida_em &lt; c.ate
+<span class="k">WHERE</span> n.situacao = 'emitida'
+<span class="k">GROUP</span> <span class="k">BY</span> c.taxa;</pre>
+
+<p>Cada nota encontra a taxa da própria data. O fim de um período é igual ao começo do outro, e a comparação usa <code>&gt;=</code> de um lado e <code>&lt;</code> do outro, para que nenhum dia fique em dois períodos nem em nenhum. É a mesma técnica do <a href="../../modelagem-dimensional/historico-de-mudancas/">histórico de mudanças</a>.</p>
+<p class="tambem">Tabelas de regra pedem dois testes: nenhum período sobreposto e nenhum buraco. Com sobreposição, a junção repete a nota. Com buraco, a nota some.</p>
+
+<h3>Quando a regra é uma lista</h3>
+<p>Nem todo parâmetro é um número. "Cidades da região Serra", "produtos que contam para a campanha" e "motivos de devolução que são culpa nossa" são listas, e costumam aparecer como um <code>IN (...)</code> comprido, copiado entre consultas. O tratamento é o mesmo: uma tabela com o item e a vigência. A consulta faz uma junção, e a lista tem um lugar só para ser corrigida.</p>
+<h3>Quem pode mexer na tabela</h3>
+<p>Uma tabela de parâmetros permite que alguém do comercial mude a taxa sem tocar em código. É uma vantagem e um risco, porque a mudança escapa da revisão. Um meio-termo que funciona é guardá-la como arquivo no repositório: a pessoa pede, e a alteração passa pelo mesmo caminho do SQL.</p>
+<h2 id="trocar">Trocar uma regra</h2>
+<p>Regras mudam, e a pergunta mais difícil é o que acontece com o passado. Há três respostas:</p>
+
+<div class="etapa"><h3>Vale daqui para a frente</h3>
+<p>O passado fica como foi calculado. É o caso de comissões pagas e de meses fechados. A tabela guarda qual versão da regra produziu cada linha.</p></div>
+
+<div class="etapa"><h3>Vale para tudo</h3>
+<p>O histórico é refeito com a regra nova. É o caso de uma correção de erro, ou de uma definição que precisa ser comparável ano a ano. Os números já publicados mudam, e as pessoas precisam saber antes.</p></div>
+
+<div class="etapa"><h3>As duas lado a lado</h3>
+<p>Por um tempo, a tabela tem <code>faturamento</code> e <code>faturamento_novo</code>. Todos veem a diferença antes da troca. É o caminho mais seguro para um número que muita gente acompanha.</p></div>
+
+<p>A escolha é do dono da regra, e o time de dados informa o tamanho da mudança em cada mês. Registre a decisão, com data e motivo, num <a href="../../arquitetura/registro-de-decisoes/">registro de decisões</a>. Refazer o histórico com segurança é o assunto de <a href="../../orquestracao/reprocessamento/">Reprocessamento</a>.</p>
+<h3>Avise com exemplo, e não com fórmula</h3>
+<p>"A partir de maio, devoluções descontam no mês da volta" é correto e não diz nada a quem lê o painel. Suponha que antes elas descontassem no mês da venda. Melhor: "Janeiro sobe R$&nbsp;99,00 e fevereiro cai R$&nbsp;99,00, porque uma nota de janeiro voltou em fevereiro." Mande a tabela com o antes e o depois de cada mês, antes da troca, para quem usa o número em reunião.</p>
+<h3>Quando a exceção vira regra</h3>
+<p>"Exceto o cliente 1034, que tem contrato especial." A primeira exceção entra como um <code>CASE</code>. Na décima, ninguém sabe mais quais ainda valem. Trate a exceção como dado: uma tabela com o cliente, o que muda, desde quando e quem pediu. Uma vez por ano, leia a lista com o dono. Metade costuma estar vencida. <em>(opinião deste site)</em></p>
+<h2 id="aurora">Na Aurora: dois nomes no lugar de um</h2>
+<p>O <a href="../../../aurora/#faturamento">faturamento que nunca bate</a> é o problema mais antigo da empresa. Otávio, diretor financeiro, usa notas menos devoluções. Renato, gerente comercial, usa pedidos. As duas contas convivem, com o mesmo nome, e cada reunião recomeça a discussão.</p>
+<p>O impulso é escolher a certa e proibir a outra. Só que as duas perguntas são legítimas. A diretoria quer saber o que entrou. O comercial quer saber o que foi vendido em março, inclusive o que só foi faturado em abril.</p>
+<p>A decisão é dar <strong>um nome para cada conta</strong> e um lugar só para as duas:</p>
+<div class="tw"><table>
+<tr><th>Nome</th><th>Regra</th><th>Dono</th></tr>
+<tr><td><strong>Faturamento</strong></td><td>notas do mês menos devoluções do mês</td><td>Sônia</td></tr>
+<tr><td><strong>Vendas</strong></td><td>pedidos faturados, pela data do pedido</td><td>Renato</td></tr>
+</table></div>
+<p>As duas ficam numa tabela com uma linha por mês, lado a lado, mais as colunas que explicam a diferença: o que foi pedido num mês e faturado em outro, e o que voltou. Em março, quem perguntar por que 187.946,16 virou 173.247,44 lê a resposta na mesma linha.</p>
+<p>Na prática, são três mudanças:</p>
+<ul>
+<li>as duas regras viram SQL no repositório, com o texto em português no topo;</li>
+<li>a palavra "faturamento" some do painel do comercial, trocada por "vendas";</li>
+<li>alteração em qualquer uma das duas pede o acordo do dono, e nenhuma é feita na semana do fechamento.</li>
+</ul>
+<p>O que isso custa é uma conversa desconfortável. Alguém vai ter de abrir mão da palavra. A parte técnica leva uma tarde, e a combinação dos nomes pode levar um mês. Quando a definição precisar valer para além do painel, ela vai para o <a href="../../governanca/glossario/">glossário</a> da empresa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Regra de negócio é uma decisão da empresa que muda o resultado de uma conta.</li>
+<li>Data, filtro, arredondamento, fuso e tratamento do vazio também são regras.</li>
+<li>Escreva em português, com dono e exemplos difíceis, antes de escrever em SQL.</li>
+<li>Ponha a regra no ponto mais cedo por onde passa todo mundo que precisa dela.</li>
+<li>Guarde valores que mudam numa tabela com início e fim de vigência.</li>
+<li>Ao trocar uma regra, decida o que acontece com o passado e avise antes.</li>
+<li>Duas contas legítimas pedem dois nomes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Três painéis calculam "cliente novo" com um filtro cada um: 30, 60 e 90&nbsp;dias. Qual é a primeira coisa a fazer?</legend>
+<label><input type="radio" name="e1"><span>Trocar os três para 60, que é a média</span><small>Muda dois relatórios sem saber por que eram diferentes.</small></label>
+<label><input type="radio" name="e1"><span>Criar uma tabela pronta com 90&nbsp;dias</span><small>Pode ser o destino, e a escolha do número ainda não foi feita.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Perguntar a quem usa cada painel que decisão toma com ele</span><small>Pode haver uma definição só, ou três perguntas que merecem nomes diferentes.</small></label>
+<label><input type="radio" name="e1"><span>Mostrar o número de dias no título de cada painel</span><small>Ajuda a ler, e as três regras continuam espalhadas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma loja considera "venda" só pedidos com pagamento confirmado. Cinco relatórios precisam disso. O time antifraude estuda justamente os não confirmados. Onde fica a regra?</legend>
+<label><input type="radio" name="e2"><span>Na camada limpa, que já tira os não confirmados</span><small>O antifraude ficaria sem os dados dele.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Numa tabela pronta de vendas, lida pelos cinco</span><small>A regra existe uma vez, e a limpa continua completa para o antifraude.</small></label>
+<label><input type="radio" name="e2"><span>Em cada relatório, por ser um filtro simples</span><small>Filtros simples são os mais esquecidos.</small></label>
+<label><input type="radio" name="e2"><span>No sistema de origem, que deixaria de gravar os outros</span><small>A loja precisa saber dos pagamentos que falharam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O imposto de um produto mudou de 12% para 18% em maio. A consulta tem <code>valor * 0.12</code>. Qual correção mantém janeiro certo?</legend>
+<label><input type="radio" name="e3"><span>Trocar para 0.18</span><small>Janeiro passaria a mostrar um imposto que não existia.</small></label>
+<label><input type="radio" name="e3"><span>Trocar para 0.18 e não rodar mais o relatório de janeiro</span><small>Alguém vai rodar.</small></label>
+<label><input type="radio" name="e3"><span>Usar a média das duas taxas</span><small>Erra os dois períodos.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Usar uma tabela com a taxa e o período em que valeu</span><small>Cada venda encontra a taxa da própria data, e a próxima mudança é só mais uma linha.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A tabela de taxas tem dois períodos para o mesmo produto: de 01/01 a 30/06 e de 30/06 a 31/12, com as duas pontas incluídas. O que acontece com as vendas de 30 de junho?</legend>
+<label><input type="radio" name="e4"><span>Não aparecem</span><small>Isso aconteceria se houvesse um buraco entre os períodos.</small></label>
+<label><input type="radio" name="e4"><span>Usam a taxa mais recente</span><small>O banco não sabe que deveria escolher.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Aparecem duas vezes, uma com cada taxa</span><small>As duas linhas atendem à condição, e a junção repete a venda.</small></label>
+<label><input type="radio" name="e4"><span>A consulta dá erro</span><small>Junção com mais de um par é permitida. Por isso o teste é necessário.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Explicar a diferença de março.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, escreva uma consulta que saia das vendas de março do comercial e chegue ao faturamento do financeiro, com uma coluna para cada passo: vendas; o que foi pedido em março e faturado depois; o que foi pedido antes e faturado em março; devoluções; faturamento.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> n <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    n.valor,
+    substr(p.feito_em, 1, 7)
+      <span class="k">AS</span> pedido,
+    substr(n.emitida_em, 1, 7)
+      <span class="k">AS</span> nota
+  <span class="k">FROM</span> erp_notas_fiscais n
+  <span class="k">JOIN</span> erp_pedidos p
+    <span class="k">ON</span> p.pedido_id = n.pedido_id
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+),
+partes <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    sum(valor) <span class="k">FILTER</span> (
+      <span class="k">WHERE</span> pedido = '2025-03'
+    ) <span class="k">AS</span> vendas,
+    sum(valor) <span class="k">FILTER</span> (
+      <span class="k">WHERE</span> pedido = '2025-03'
+        <span class="k">AND</span> nota &gt; '2025-03'
+    ) <span class="k">AS</span> depois,
+    sum(valor) <span class="k">FILTER</span> (
+      <span class="k">WHERE</span> pedido &lt; '2025-03'
+        <span class="k">AND</span> nota = '2025-03'
+    ) <span class="k">AS</span> de_antes,
+    (<span class="k">SELECT</span> sum(valor)
+     <span class="k">FROM</span> devolucoes
+     <span class="k">WHERE</span> substr(devolvida_em, 1, 7)
+       = '2025-03') <span class="k">AS</span> voltou
+  <span class="k">FROM</span> n
+)
+<span class="k">SELECT</span>
+  round(vendas, 2) <span class="k">AS</span> vendas,
+  round(depois, 2) <span class="k">AS</span> depois,
+  round(de_antes, 2) <span class="k">AS</span> de_antes,
+  round(voltou, 2) <span class="k">AS</span> voltou,
+  round(vendas - depois + de_antes
+    - voltou, 2) <span class="k">AS</span> faturamento
+<span class="k">FROM</span> partes;</pre>
+
+<div class="tw"><table>
+<tr><th>Passo</th><th>Valor (em R$)</th></tr>
+<tr><td><strong>Vendas</strong></td><td>187.946,16</td></tr>
+<tr><td><strong>Faturado depois</strong></td><td>15.784,30</td></tr>
+<tr><td><strong>Pedido antes</strong></td><td>7.155,38</td></tr>
+<tr><td><strong>Voltou</strong></td><td>6.069,80</td></tr>
+<tr><td><strong>Faturamento</strong></td><td>173.247,44</td></tr>
+</table></div>
+<p>Uma tabela assim, para todos os meses, encerra a discussão sobre qual número está certo. Os dois estão, e a conta entre eles está à vista.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva a regra.</strong> Uma academia quer medir "aluno que desistiu". Escreva a definição com as seis perguntas da aula e dois exemplos difíceis. Invente as respostas que faltarem, e marque quais o dono precisa confirmar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<pre class="trace">Nome:     desistência
+Conta:    alunos, uma vez cada
+Quando:   mês do último dia pago
+Entra:    quem não renovou em 30 dias
+          (confirmar o prazo)
+Não conta: quem trocou de plano
+Não sabe: aluno sem data de fim vai
+          para uma lista à parte
+Dono:     gerente da unidade</pre>
+
+<p><strong>Exemplo 1.</strong> Plano pago até 31 de março, renovado em 20 de abril. Não é desistência.</p>
+<p><strong>Exemplo 2.</strong> Plano até 31 de março, volta em 15 de junho. Conta como desistência em março e como aluno novo em junho (confirmar).</p>
+<p>O segundo exemplo revela uma consequência: o número de março só fica pronto em 30 de abril. Quem lê o relatório no começo de abril precisa saber que ele ainda vai mudar.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que palavra, na sua empresa, tem duas definições em uso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Cliente", "venda", "ativo" e "atraso" são boas candidatas. Peça a duas áreas o número do mês passado e compare. Se diferirem, proponha dois nomes antes de propor uma definição única.</p></details></li>
+<li>Quantos números soltos existem no SQL do seu time?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure por <code>90</code>, <code>0.</code> e nomes de cliente dentro de <code>CASE</code>. Para cada um, pergunte quando muda e quem decide. Os que têm resposta deveriam estar numa tabela.</p></details></li>
+<li>Se uma regra mudasse amanhã, você saberia quais relatórios são afetados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a regra mora num lugar só, a lista é quem lê aquela tabela. Se não, só procurando texto em todos eles. A diferença é o melhor argumento para centralizar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, sobre levar a lógica do negócio para os dados pela modelagem.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch06.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 6, que separa transformações com e sem contexto de negócio.</li>
+<li><span class="tp">Artigo</span><a href="https://www.brcommunity.com/articles.php?id=b628">Business Rules: Basic Principles</a>, de Ronald Ross (2011), sobre a ideia de que uma regra só existe depois que alguém a declara.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/best-practices/how-we-structure/4-marts">Marts: business-defined entities</a>, do dbt, sobre a camada em que as definições da empresa aparecem.</li>
+<li><span class="tp">Livro</span><em>DAMA-DMBOK</em>, da DAMA International (2ª edição, 2017), sobre definições de negócio e responsáveis por elas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os quatro totais de março e as comissões vêm do banco da Aurora para baixar. A mudança de comissão usada no exemplo é uma hipótese. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Transformação</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

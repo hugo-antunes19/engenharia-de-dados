@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painéis e relatórios</title>
+<meta name="description" content="Como preparar a tabela que alimenta um painel, para que ele abra rápido e mostre o número certo. Que perguntas fazer antes, em que grão gravar, como comparar períodos e o que dizer quando o dado atrasou.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tres">Painel, relatório, exploração</a></li>
+    <li><a href="#tabela">A tabela atrás do painel</a></li>
+    <li><a href="#lento">O que faz demorar</a></li>
+    <li><a href="#comparar">Comparar sem enganar</a></li>
+    <li><a href="#idade">Até quando vai o dado</a></li>
+    <li><a href="#ciclo">Do rascunho ao arquivo</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Disponibilização · o número na tela</div>
+<h1>Painéis e relatórios</h1>
+<p class="lead">O painel abre em 40&nbsp;segundos, e na metade das manhãs mostra os dados de anteontem sem avisar. Ninguém reclama: as pessoas pararam de abrir. O desenho dos gráficos tem pouco a ver com isso. Um painel bom começa na tabela que está atrás dele, e é dela que esta aula trata.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tres">Painel, relatório e exploração</h2>
+<p>Os três aparecem na mesma ferramenta, com os mesmos gráficos, e atendem a necessidades diferentes.</p>
+
+<div class="areas">
+<div><b>Painel</b>Poucos números, sempre os mesmos, vistos de relance. Responde a "está tudo bem?".</div>
+<div><b>Relatório</b>Uma lista ou tabela com período fechado, para conferir, imprimir ou enviar. Responde a "quais foram?".</div>
+<div><b>Exploração</b>Alguém muda filtros e cortes para entender um caso. Responde a "por que caiu?".</div>
+</div>
+
+<p>Stephen Few, autor de <em>Information Dashboard Design</em>, defende uma definição estreita: o painel reúne numa só tela o mais importante para um objetivo, para ser acompanhado num olhar. Muita gente acha a regra de uma tela só rígida demais, e ela é mesmo difícil de cumprir num celular. A parte que continua valendo é a do objetivo. Uma tela com 30 gráficos costuma ser a soma de cinco painéis que ninguém separou.</p>
+<p>A diferença importa para quem prepara os dados. Um painel pede uma tabela pequena e pronta. Um relatório pede o detalhe, linha por linha. A exploração pede colunas para filtrar que ninguém previu. Uma tabela só dificilmente serve bem aos três.</p>
+<h3>Comece pela decisão</h3>
+<p>Antes do primeiro gráfico, pergunte a quem pediu:</p>
+<ol>
+<li>O que você faz de diferente se este número subir ou cair?</li>
+<li>Com que frequência você vai olhar?</li>
+<li>Até que horas ele precisa estar pronto, e com dados de quando?</li>
+<li>Com o que você compara?</li>
+</ol>
+<p>Se a primeira pergunta não tem resposta, o painel vai virar decoração. A segunda e a terceira definem a carga, como mostra <a href="../../ciclo-de-vida/requisitos/">Requisitos</a>. A quarta costuma ser esquecida, e é ela que dá sentido ao número.</p>
+<h2 id="tabela">A tabela atrás do painel</h2>
+<p>Um painel que consulta as notas fiscais originais junta quatro tabelas a cada clique. Funciona com pouca gente e pouco dado. O caminho mais comum é gravar uma tabela já somada, no grão que a tela precisa.</p>
+<div class="def">Uma <strong>tabela de painel</strong> guarda o resultado das junções e das somas, no menor detalhe que a tela deixa filtrar, e é refeita a cada carga.</div>
+
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site. No banco para baixar, que tem a região Serra em 2025, dá para ver o efeito da escolha do grão:</p>
+<div class="tw"><table>
+<tr><th>Uma linha por</th><th>Linhas</th></tr>
+<tr><td><strong>Item de nota</strong></td><td>10.191</td></tr>
+<tr><td><strong>Dia, cidade e categoria</strong></td><td>3.213</td></tr>
+<tr><td><strong>Mês, cidade e categoria</strong></td><td>240</td></tr>
+</table></div>
+<p>As três somam os mesmos R$&nbsp;2.315.636,98. A última é a menor, e não responde a "como foi a terça-feira?". A primeira responde a tudo e obriga o painel a somar sempre.</p>
+<p>O grão certo sai dos filtros da tela. Se há filtro por dia, cidade e categoria, essas três colunas precisam existir. Se alguém pedir filtro por produto, a tabela cresce. Cada filtro novo é uma coluna a mais no grão, e por isso vale perguntar quem vai usá-lo.</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> painel_vendas <span class="k">AS</span>
+<span class="k">SELECT</span>
+  n.emitida_em <span class="k">AS</span> dia,
+  c.cidade,
+  pr.categoria,
+  sum(i.quantidade
+    * i.preco_unitario) <span class="k">AS</span> valor
+<span class="k">FROM</span> erp_itens_pedido i
+<span class="k">JOIN</span> erp_notas_fiscais n
+  <span class="k">ON</span> n.nota_id = i.nota_id
+<span class="k">JOIN</span> erp_pedidos p
+  <span class="k">ON</span> p.pedido_id = n.pedido_id
+<span class="k">JOIN</span> erp_clientes c
+  <span class="k">ON</span> c.cliente_id = p.cliente_id
+<span class="k">JOIN</span> erp_produtos pr
+  <span class="k">ON</span> pr.produto_id = i.produto_id
+<span class="k">WHERE</span> n.situacao = 'emitida'
+<span class="k">GROUP</span> <span class="k">BY</span> 1, 2, 3;</pre>
+
+<h3>O que não dá para somar depois</h3>
+<p>Valor e quantidade podem ser somados de novo: a soma dos dias dá o mês. <strong>Clientes diferentes</strong>, não. No primeiro trimestre, a Serra teve 96, 98 e 100 clientes com pedido em cada mês. A soma dá 294, e no trimestre foram 100.</p>
+<p>Se a tela mostra clientes por mês e por trimestre, grave as duas contagens, ou deixe esse número ser calculado no detalhe. O mesmo vale para médias e percentuais, assunto da próxima aula, <a href="../camada-semantica/">Camada semântica</a>.</p>
+<h2 id="lento">O que faz um painel demorar</h2>
+<p>O tempo que a pessoa espera é a soma de várias etapas. Antes de comprar uma máquina maior, descubra qual pesa.</p>
+<figure class="fig" aria-label="Do clique ao gráfico">
+<div class="fluxo em-pe"><div class="caixa"><b>Clique</b>a tela pede vários gráficos</div><div class="caixa" data-passo="dispara"><b>Consultas</b>uma por gráfico, às vezes em fila</div><div class="caixa" data-passo="devolve"><b>Transporte</b>o resultado viaja até a ferramenta</div><div class="caixa verde" data-passo="por fim"><b>Desenho</b>o navegador monta a tela</div></div>
+<figcaption>Vinte gráficos são vinte consultas. Se o banco atende cinco por vez, as outras quinze esperam.</figcaption>
+</figure>
+
+<p>As causas mais frequentes, da mais barata de resolver para a mais cara:</p>
+<ul>
+<li><strong>Gráficos demais.</strong> Cada um é uma consulta. Tirar metade costuma ajudar mais do que qualquer ajuste.</li>
+<li><strong>Resultado grande demais.</strong> Uma tabela com 200&nbsp;mil linhas na tela viaja inteira, e ninguém lê.</li>
+<li><strong>Conta repetida.</strong> Todos os visitantes pedem a mesma soma. É o caso da tabela pronta.</li>
+<li><strong>Leitura sem filtro.</strong> O painel mostra 30&nbsp;dias e lê cinco anos. A aula <a href="../../armazenamento/particoes-e-ordenacao/">Partições e ordenação</a> resolve.</li>
+</ul>
+<p>Para ter uma ideia da conta repetida, geramos 5&nbsp;milhões de notas e somamos por mês num motor local. Direto das notas, 7 milissegundos. De uma tabela com uma linha por dia, menos de 1. Nos dois casos ninguém perceberia a espera, e é esse o ponto: <strong>meça antes de otimizar</strong>. A tabela pronta compensa mesmo em bases pequenas por outro motivo: o número sai de um lugar só.</p>
+<h3>Cópia dentro da ferramenta ou consulta ao vivo?</h3>
+<p>As ferramentas de painel oferecem dois modos. No Power BI, por exemplo, chamam-se <em>Import</em> e <em>DirectQuery</em>.</p>
+
+<div class="duo">
+<div><b>Importar</b>A ferramenta guarda uma cópia e responde da memória. Rápido. O dado é o da última cópia.</div>
+<div><b>Consultar ao vivo</b>Cada clique vira consulta no banco. O dado é o que está lá agora. A velocidade depende do banco, e a conta também.</div>
+</div>
+
+<p>O material de treinamento da Microsoft recomenda importar sempre que possível, e a lógica vale para outras ferramentas. Dado que muda uma vez por noite não ganha nada com a consulta ao vivo. O modo importado traz um cuidado: são <strong>duas</strong> atualizações, a do banco e a da ferramenta. Se a segunda rodar antes de a primeira terminar, o painel copia o dado velho com cara de novo. Prenda uma à outra, como em <a href="../../orquestracao/orientada-a-dados/">Orquestração por dados</a>.</p>
+<h2 id="comparar">Comparar sem enganar</h2>
+<p>"Vendemos R$&nbsp;112&nbsp;mil" não diz se é muito. O número precisa de um vizinho: a meta, o mês passado, o mesmo mês do ano anterior. E a comparação é onde o painel mais erra.</p>
+<h3>O mês que ainda não acabou</h3>
+<p>No dia 15 de dezembro, a Serra tinha R$&nbsp;112.455,16 em notas no mês. Novembro inteiro teve R$&nbsp;187.816,12. Um cartão que compara os dois mostra <strong>queda de 40%</strong>, em vermelho, e a reunião começa mal.</p>
+<p>A comparação justa usa o mesmo trecho. Até o dia 15, novembro tinha R$&nbsp;87.743,39. Dezembro está <strong>28% acima</strong>.</p>
+<figure class="fig quadros" aria-label="O mesmo número com três vizinhos">
+<div class="palco">
+<div><p class="raia">1. Mês parcial contra mês inteiro</p>
+<dl class="barras"><dt>Novembro inteiro</dt><dd style="--p:1.000">187816 reais</dd><dt>Dezembro até o dia 15</dt><dd style="--p:0.599">112455 reais</dd></dl>
+
+<p>Parece queda de 40%. Metade do mês está sendo comparada com o mês todo.</p></div>
+<div><p class="raia">2. Mesmo trecho dos dois meses</p>
+<dl class="barras"><dt>Novembro até o dia 15</dt><dd style="--p:0.780">87743 reais</dd><dt>Dezembro até o dia 15</dt><dd style="--p:1.000">112455 reais</dd></dl>
+
+<p>Alta de 28%. É a comparação que o cartão deveria mostrar.</p></div>
+<div><p class="raia">3. Os dois meses completos</p>
+<dl class="barras"><dt>Novembro inteiro</dt><dd style="--p:0.723">187816 reais</dd><dt>Dezembro inteiro</dt><dd style="--p:1.000">259647 reais</dd></dl>
+
+<p>Alta de 38%, que só se conhece em janeiro.</p></div>
+</div>
+<figcaption>Os três cálculos estão certos. Só o segundo responde à pergunta feita no dia 15.</figcaption>
+</figure>
+
+<p>Nem o mesmo trecho é perfeito. Um mês pode ter mais segundas-feiras até o dia 15, ou um feriado. Quem vende só em dia útil compara melhor pelo décimo dia útil do que pelo dia 15. A escolha é uma <a href="../../transformacao/regras-de-negocio/">regra de negócio</a>, e deve estar escrita perto do gráfico.</p>
+<h3>Outras três armadilhas</h3>
+<ul>
+<li><strong>Eixo cortado.</strong> Uma barra que começa em 170&nbsp;mil transforma 5% de diferença no dobro da altura. Barras começam no zero.</li>
+<li><strong>Percentual de base pequena.</strong> "Subiu 100%" pode ser de um pedido para dois. Mostre a quantidade junto.</li>
+<li><strong>Zero no lugar do vazio.</strong> Um dia sem carga não vendeu zero. Deixe o buraco aparecer.</li>
+</ul>
+<h2 id="idade">Diga até quando vai o dado</h2>
+<p>Cargas falham. No banco da Aurora, a carga da madrugada falhou em 46 dos 261&nbsp;dias úteis de 2025. Nesses dias o painel abriu com aparência normal e número velho. Quem percebeu foi quem estranhou o valor.</p>
+<p>Um texto na tela resolve boa parte: <strong>dados até 11/12, atualizado às 5h12</strong>. Três cuidados o tornam confiável:</p>
+<ul>
+<li>a data vem do <strong>dado</strong>, com um <code>max(dia)</code>, e não da hora em que a ferramenta atualizou;</li>
+<li>quando está atrasado, o texto muda de forma e fica no topo, sem depender só da cor;</li>
+<li>cada origem tem a sua data, se elas chegam em horas diferentes.</li>
+</ul>
+<pre class="trace"><span class="k">SELECT</span>
+  max(emitida_em) <span class="k">AS</span> dados_ate,
+  <span class="k">CAST</span>(julianday('2025-12-31')
+    - julianday(max(emitida_em))
+    <span class="k">AS</span> INTEGER) <span class="k">AS</span> dias_atras
+<span class="k">FROM</span> erp_notas_fiscais;</pre>
+
+<p>A consulta devolve <code>2025-12-31</code> e 0. Num banco de verdade, <code>date('now')</code> entra no lugar da data fixa. Lembre que <code>max</code> só mostra a última linha que chegou. Se a carga trouxe metade do dia, a data parece boa. A conferência de volume fica em <a href="../../qualidade/qualidade-em-producao/">Qualidade em produção</a>.</p>
+<p class="tambem">A confiança é o que se perde mais rápido e se recupera mais devagar. Um painel que avisa "estou atrasado" continua sendo usado. Um que foi pego mentindo, não. <em>(opinião deste site)</em></p>
+
+<h2 id="ciclo">O ciclo de vida de um painel</h2>
+<p>Painéis nascem rápido e quase nunca morrem. Depois de dois anos, há duzentos, e ninguém sabe quais importam. Trate cada um como algo com começo, meio e fim.</p>
+
+<div class="etapa"><h3>Rascunho</h3>
+<p>Feito em um ou dois dias, com dados de verdade e aparência simples. Serve para a pessoa dizer "não era isso" enquanto é barato.</p></div>
+
+<div class="etapa"><h3>Publicado</h3>
+<p>Tem dono, título que diz a pergunta, definição dos números e data do dado. As contas estão no banco, e não em fórmulas dentro do painel.</p></div>
+
+<div class="etapa"><h3>Aposentado</h3>
+<p>Ninguém abriu em 90&nbsp;dias. Avise o dono, tire do ar e guarde o arquivo por um tempo. Se alguém reclamar, volta em cinco minutos.</p></div>
+
+<p>Quase toda ferramenta registra quem abriu o quê. Esse registro diz mais sobre utilidade do que qualquer pesquisa. E ele evita um custo escondido: cada painel esquecido continua sendo atualizado toda noite.</p>
+<h3>Fórmula no painel ou coluna no banco?</h3>
+<p>É tentador resolver tudo na ferramenta, onde se vê o resultado na hora. O problema aparece no segundo painel, quando a fórmula é copiada. A regra que usamos: <strong>se outra pessoa pode precisar da mesma conta, ela desce para o banco</strong>. Ficam no painel a ordem, as cores, o arredondamento e o texto.</p>
+<h2 id="aurora">Na Aurora: o painel das 9h</h2>
+<p>Renato, gerente comercial, pede <a href="../../../aurora/#tempo-real">um painel em tempo real</a>. Quando se pergunta o que ele faz com o número, a resposta é uma reunião às 9h em que o time olha as vendas de ontem. Hoje ele só tem isso uma vez por semana, quando monta a planilha.</p>
+<p>O pedido real cabe numa carga por noite. O desenho:</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Escolha</th></tr>
+<tr><td><strong>Pergunta</strong></td><td>como foram as vendas de ontem e do mês?</td></tr>
+<tr><td><strong>Horário</strong></td><td>pronto às 8h, com os dados do dia anterior</td></tr>
+<tr><td><strong>Tabela</strong></td><td><code>painel_<wbr>vendas</code>, por dia, cidade, categoria e representante (ou loja online)</td></tr>
+<tr><td><strong>Tamanho</strong></td><td>5.527&nbsp;linhas para a Serra em 2025</td></tr>
+<tr><td><strong>Comparação</strong></td><td>mesmo número de dias úteis do mês anterior</td></tr>
+<tr><td><strong>Aviso</strong></td><td>"dados até", no topo</td></tr>
+</table></div>
+<p>A tela tem quatro números: vendas de ontem, vendas do mês, diferença para o mês anterior e pedidos em aberto. Abaixo, um gráfico por dia e uma tabela por representante. Mais nada. A lista de pedidos que explica um dia ruim fica em outra página, aberta por um clique.</p>
+<p>Três coisas ficam de fora, de propósito:</p>
+<ul>
+<li><strong>O faturamento do financeiro.</strong> Ele tem outro nome e outra data, e mora no painel da diretoria.</li>
+<li><strong>A atualização durante o dia.</strong> Se um dia a reunião passar a ser às 14h, a carga ganha uma segunda execução.</li>
+<li><strong>A exploração.</strong> Renato pode investigar na tabela larga, assunto de <a href="../autosservico/">Autosserviço</a>.</li>
+</ul>
+<p>O custo é dizer não ao que foi pedido. Convém mostrar o rascunho com dados de ontem antes de discutir a palavra "tempo real". Se, depois de um mês de uso, alguém tomar uma decisão que dependia da última hora, a conversa recomeça com um caso concreto na mesa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Painel, relatório e exploração pedem tabelas diferentes. Descubra qual foi pedido.</li>
+<li>Comece pela decisão que o número muda.</li>
+<li>O grão da tabela de painel sai dos filtros da tela.</li>
+<li>Contagens de valores diferentes não podem ser somadas depois.</li>
+<li>Corte gráficos e linhas antes de comprar máquina, e meça antes de tudo.</li>
+<li>Compare períodos do mesmo tamanho.</li>
+<li>Mostre até quando vai o dado, com a data tirada do próprio dado.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um painel tem filtros por mês, loja e vendedor. A tabela atrás dele tem uma linha por mês e loja. O que acontece quando alguém filtra por vendedor?</legend>
+<label><input type="radio" name="e1"><span>O painel divide o total igualmente entre os vendedores</span><small>Nenhuma ferramenta faz isso sozinha, e o resultado seria inventado.</small></label>
+<label><input type="radio" name="e1"><span>O filtro funciona, só que mais devagar</span><small>A informação não existe na tabela. Tempo não a cria.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O filtro não tem como funcionar, porque a coluna não está no grão</span><small>Para filtrar por vendedor, a tabela precisa ter uma linha por mês, loja e vendedor.</small></label>
+<label><input type="radio" name="e1"><span>A ferramenta busca o vendedor na origem</span><small>Só se alguém ligar o painel à outra tabela.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Hoje é dia 10. O cartão "vendas do mês" mostra queda de 65% em relação ao mês passado. Qual é a primeira suspeita?</legend>
+<label><input type="radio" name="e2"><span>A carga trouxe vendas em dobro no mês passado</span><small>Possível, e há uma explicação bem mais comum.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O mês parcial está sendo comparado com o mês inteiro</span><small>Dez dias são cerca de um terço de um mês. A "queda" é quase toda isso.</small></label>
+<label><input type="radio" name="e2"><span>O time comercial parou de vender</span><small>Convém conferir o cálculo antes de levar isso à reunião.</small></label>
+<label><input type="radio" name="e2"><span>O painel está lendo a tabela errada</span><small>Se estivesse, o valor absoluto também chamaria a atenção.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um painel com 24 gráficos leva 7&nbsp;segundos. Cada consulta, sozinha, leva 1&nbsp;segundo. O banco atende quatro por vez. O que testar primeiro?</legend>
+<label><input type="radio" name="e3"><span>Uma máquina com o dobro de memória</span><small>As consultas já são rápidas. A espera está na fila.</small></label>
+<label><input type="radio" name="e3"><span>Reescrever a consulta mais lenta</span><small>Todas levam 1&nbsp;segundo. Não há vilã.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Separar o painel em dois ou três, com o essencial na primeira tela</span><small>Menos consultas de uma vez, menos fila. E provavelmente eram painéis diferentes.</small></label>
+<label><input type="radio" name="e3"><span>Mudar as cores para carregar mais rápido</span><small>O desenho é a menor parte do tempo aqui.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A carga da noite falhou. Qual destes textos no topo do painel ajuda mais?</legend>
+<label><input type="radio" name="e4"><span>"Última atualização: hoje, 7h00"</span><small>É a hora em que a ferramenta copiou o banco. O dado continua sendo o de anteontem.</small></label>
+<label><input type="radio" name="e4"><span>Nenhum texto, para não preocupar as pessoas</span><small>Elas vão decidir com número velho sem saber.</small></label>
+<label><input type="radio" name="e4"><span>"Erro 1205 em sp_carga_vendas"</span><small>Informa quem cuida da carga. Quem lê o painel não sabe o que fazer.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>"Dados até 11/12. A carga de hoje atrasou, e a próxima é às 10h."</span><small>Diz o que o número representa e quando melhora.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A comparação justa.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, compare as notas emitidas de dezembro até o dia 15 com as de novembro até o dia 15. Mostre os dois valores e a variação em percentual. Depois troque o critério: compare os <strong>dez primeiros dias com nota</strong> de cada mês. O resultado muda?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> d <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+    emitida_em <span class="k">AS</span> dia,
+    sum(valor) <span class="k">AS</span> v
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> situacao = 'emitida'
+    <span class="k">AND</span> emitida_em &gt;= '2025-11-01'
+  <span class="k">GROUP</span> <span class="k">BY</span> emitida_em
+),
+r <span class="k">AS</span> (
+  <span class="k">SELECT</span> *,
+    row_number() <span class="k">OVER</span> (
+      <span class="k">PARTITION</span> <span class="k">BY</span> mes
+      <span class="k">ORDER</span> <span class="k">BY</span> dia) <span class="k">AS</span> ordem
+  <span class="k">FROM</span> d
+)
+<span class="k">SELECT</span>
+  mes,
+  round(sum(v) <span class="k">FILTER</span> (
+    <span class="k">WHERE</span> substr(dia, 9, 2)
+      &lt;= '15'), 2) <span class="k">AS</span> ate_dia_15,
+  round(sum(v) <span class="k">FILTER</span> (
+    <span class="k">WHERE</span> ordem &lt;= 10), 2)
+    <span class="k">AS</span> dez_dias
+<span class="k">FROM</span> r
+<span class="k">GROUP</span> <span class="k">BY</span> mes;</pre>
+
+<div class="tw"><table>
+<tr><th>Mês</th><th>Até o dia 15</th><th>Dez primeiros dias</th></tr>
+<tr><td><strong>2025-11</strong></td><td>87.743,39</td><td>87.743,39</td></tr>
+<tr><td><strong>2025-12</strong></td><td>112.455,16</td><td>105.012,04</td></tr>
+</table></div>
+<p>Pelo dia 15, dezembro está 28% acima. Pelos dez primeiros dias com nota, 20%. Dezembro teve um dia útil a mais até o dia 15, e parte da alta vem dele.</p>
+<p>As duas contas dizem que dezembro vai bem. O tamanho da alta depende do critério, e por isso ele precisa estar escrito no painel.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Desenhe a primeira tela.</strong> O dono de três padarias pede "um painel com tudo". Ele abre a loja às 6h e decide quanto pão mandar para cada unidade. Escolha quatro números para a primeira tela, o grão da tabela e a hora em que ela precisa estar pronta.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Vendas de ontem</strong>, por loja, contra a média do mesmo dia da semana.</li>
+<li><strong>Sobras de ontem</strong>, em unidades, por loja.</li>
+<li><strong>Itens que acabaram antes das 17h</strong>, por loja.</li>
+<li><strong>Previsão do dia</strong>, que pode ser só a média das quatro últimas semanas para aquele dia.</li>
+</ul>
+<p><strong>Grão:</strong> dia, loja e produto. Sem produto, não dá para saber que pão faltou.</p>
+<p><strong>Hora:</strong> antes das 5h, porque a decisão é às 6h.</p>
+<p>Repare que "faturamento do ano" ficou de fora. É um bom número, que não muda o que ele faz às 6h. Vai para um relatório mensal. A comparação é com o mesmo dia da semana porque domingo e terça vendem diferente.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha um painel que você usa. Que decisão ele já mudou?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não vier nada à cabeça, pergunte a mais duas pessoas. Um painel sem decisão pode ser aposentado, e o tempo de máquina dele também.</p></details></li>
+<li>Seu painel avisaria se os dados fossem de anteontem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Teste: procure na tela a data do dado. Se só houver a hora da atualização, ela pode estar escondendo uma carga que falhou.</p></details></li>
+<li>Quantas fórmulas moram dentro dos seus painéis?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte as que aparecem em mais de um. Cada repetida é uma candidata a coluna no banco, com um nome e um dono.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 9, sobre servir dados para análise.</li>
+<li><span class="tp">Artigo</span><a href="https://blogs.ischool.berkeley.edu/i247s13/files/2013/02/WhyMostDashboardsFail.pdf">Why Most Dashboards Fail</a>, de Stephen Few, resumo das ideias do livro <em>Information Dashboard Design</em>.</li>
+<li><span class="tp">Documentação</span><a href="https://learn.microsoft.com/en-us/power-bi/connect-data/service-dataset-modes-understand">Semantic model modes in the Power BI service</a>, da Microsoft, que compara importar e consultar ao vivo.</li>
+<li><span class="tp">Livro</span><em>The Data Warehouse Toolkit</em>, de Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013), sobre grão, agregados e medidas que não podem ser somadas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os totais e as contagens vêm do banco da Aurora para baixar. Os tempos foram medidos numa máquina de quatro núcleos, com 5&nbsp;milhões de notas geradas a partir desse banco. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Disponibilização</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

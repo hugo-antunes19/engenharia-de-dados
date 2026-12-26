@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processamento de fluxo</title>
+<meta name="description" content="Calcular resultados enquanto os eventos ainda estão chegando. O que muda quando o dado não tem fim, as peças de um programa de fluxo e quando uma consulta repetida resolve.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+<script src="../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#pecas">As peças</a></li>
+    <li><a href="#aulas">As seis aulas</a></li>
+    <li><a href="#escada">Três formas</a></li>
+    <li><a href="#enganos">Enganos comuns</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · calcular sem esperar o fim</div>
+<h1>Processamento de fluxo</h1>
+<p class="lead">Um lote começa com todos os dados na mesa. Um programa de fluxo começa com nada e recebe um evento de cada vez, fora de ordem, para sempre. Quase toda a dificuldade deste tema vem dessa diferença, e quase nenhuma vem da velocidade.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é processar um fluxo</h2>
+<div class="def"><strong>Processamento de fluxo</strong> (<em>stream processing</em>) é calcular resultados sobre dados que continuam chegando, sem esperar que terminem.</div>
+
+<p>O dado sem fim é mais comum do que parece. Vendas não acabam, cliques também não. O lote diário resolve isso com um corte: finge que o mundo terminou à meia-noite, calcula e finge de novo no dia seguinte. A aula <a href="../ciclo-de-vida/batch-e-streaming/">Batch e streaming</a> compara os dois jeitos e ajuda a escolher. Este tema explica o que acontece quando o corte deixa de servir.</p>
+<p>Ele começa onde <a href="../mensageria/">Mensageria</a> termina. Lá, os eventos foram guardados num canal, e os programas aprenderam a lê-los sem perder nada. Aqui eles são <strong>calculados</strong>: contados, comparados, somados por hora, juntados com outros.</p>
+<p>Repare que a definição não fala em rapidez. Um programa que recebe uma nota fiscal por hora e atualiza o total do mês é processamento de fluxo. Um que lê um arquivo fechado em meio segundo é lote. O que separa os dois é a entrada ter fim.</p>
+<p>O contrário também vale: um arquivo pode ser lido como se fosse um fluxo, do começo ao fim, com o mesmo programa. É assim que se refaz o passado. Um programa que usa a hora do evento lê três meses de história em minutos e chega ao mesmo resultado que daria ao vivo.</p>
+<h3>O que fica difícil</h3>
+<p>Três coisas que o lote dava de graça precisam ser decididas:</p>
+<ul>
+<li><strong>Quando a conta está completa.</strong> O lote sabe que leu tudo. O fluxo nunca sabe.</li>
+<li><strong>O que lembrar.</strong> O lote esquece tudo ao terminar. O fluxo carrega memória por meses.</li>
+<li><strong>O que fazer depois de uma queda.</strong> O lote roda de novo. O fluxo precisa voltar ao ponto exato, com a memória certa.</li>
+</ul>
+<h2 id="pecas">As peças de um programa</h2>
+<p>Um exemplo pequeno mostra todas. A pergunta é: qual foi a maior temperatura de cada caminhão, a cada dez minutos?</p>
+<figure class="fig" aria-label="O caminho de uma leitura até o resultado">
+<div class="fluxo"><div class="caixa"><b>Leitura</b>C2, 8,5 graus, medida às 14:12</div><div class="caixa verde"><b>Janela</b>14:10 a 14:20 do C2</div><div class="caixa verde"><b>Estado</b>maior até agora: 8,5</div><div class="caixa"><b>Marca</b>já passou das 14:20?</div><div class="caixa verde"><b>Resultado</b>C2, 14:10, 10,0 graus</div></div>
+<figcaption>A leitura escolhe a janela pela hora em que foi medida. O estado guarda a conta parcial. A marca decide quando publicar.</figcaption>
+</figure>
+
+<p>A mesma leitura contada passo a passo:</p>
+<figure class="fig quadros" aria-label="Uma janela do C2, da primeira leitura ao resultado">
+<div class="palco">
+<div><p class="raia">1. A janela abre</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Leitura</b>14:10, 7,7 graus</div><div class="caixa verde"><b>Estado</b>maior: 7,7</div><div class="caixa"><b>Marca</b>14:05</div></div>
+
+<p>A primeira leitura do período cria a janela.</p></div>
+<div><p class="raia">2. A conta avança</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Leitura</b>14:12, 8,5 graus</div><div class="caixa verde"><b>Estado</b>maior: 8,5</div><div class="caixa"><b>Marca</b>14:07</div></div>
+
+<p>Só o maior valor fica guardado. As leituras podem ser esquecidas.</p></div>
+<div><p class="raia">3. Uma fora de ordem</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>Leitura</b>14:18, antes da 14:16</div><div class="caixa verde"><b>Estado</b>maior: 10,0</div><div class="caixa"><b>Marca</b>14:13</div></div>
+
+<p>A ordem não muda o máximo. Mudaria uma conta como "a última".</p></div>
+<div><p class="raia">4. O resultado sai</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Leitura</b>14:26, de outra janela</div><div class="caixa verde"><b>Estado</b>apagado</div><div class="caixa verde"><b>Marca</b>14:21, passou das 14:20</div></div>
+
+<p>A marca passa do fim da janela. O programa publica 10,0 e libera a memória.</p></div>
+</div>
+<figcaption>A marca, aqui, é a maior hora vista menos cinco minutos.</figcaption>
+</figure>
+
+<p>Cada peça responde a uma pergunta, e cada pergunta tem uma aula. O artigo do modelo Dataflow, do Google, organizou o assunto em quatro delas: <strong>o que</strong> calcular, <strong>onde</strong> no tempo do evento, <strong>quando</strong> publicar e <strong>como</strong> corrigir o que já foi publicado. Elas valem para qualquer ferramenta e são um bom roteiro para revisar um programa pronto.</p>
+<p>As ferramentas mais conhecidas são o Apache Flink, o Spark Structured Streaming, o Kafka Streams e o Apache Beam, que descreve o programa e o entrega a outra para rodar. Elas diferem no ritmo. O Flink e o Kafka Streams tratam evento por evento. O Spark junta pequenos lotes por padrão e, desde a versão 4.1, tem um modo de tempo real. As peças da figura estão em todas.</p>
+<h2 id="aulas">As seis aulas</h2>
+<p>As cinco primeiras seguem uma ordem, porque cada uma usa a anterior.</p>
+
+<div class="etapa"><h3><a href="tempo-do-evento/">Tempo do evento</a></h3>
+<p>A hora em que aconteceu e a hora em que chegou. Qual usar, e por que o relógio da origem merece desconfiança.</p></div>
+
+<div class="etapa"><h3><a href="janelas/">Janelas</a></h3>
+<p>Como cortar o tempo em pedaços: fixos, que se sobrepõem ou que acompanham a atividade.</p></div>
+
+<div class="etapa"><h3><a href="dados-atrasados/">Dados atrasados</a></h3>
+<p>Até quando esperar, o que se perde e como corrigir um número já publicado.</p></div>
+
+<div class="etapa"><h3><a href="estado-e-checkpoint/">Estado e checkpoint</a></h3>
+<p>O que o programa lembra, por que isso cresce e como ele volta depois de cair.</p></div>
+
+<div class="etapa"><h3><a href="exatamente-uma-vez/">Exatamente uma vez</a></h3>
+<p>O que essa promessa cobre e o que fica por sua conta no destino.</p></div>
+
+<div class="etapa"><h3><a href="juncao-de-fluxos/">Junção de fluxos</a></h3>
+<p>Combinar dois lados que chegam em ritmos diferentes, e saber quando desistir do par.</p></div>
+
+<p>Tempo do evento é a que mais muda a forma de pensar, e serve a quem só trabalha com lotes. As duas últimas podem esperar até você precisar delas.</p>
+<p>Se você quer entender por que um painel "ao vivo" não bate com o relatório do dia seguinte, comece por Tempo do evento e Dados atrasados. A explicação costuma estar numa das duas.</p>
+<h2 id="escada">Fluxo, lote pequeno e consulta repetida</h2>
+<p>Existe uma escada entre o lote noturno e o programa sempre ligado. Suba só o degrau que a decisão pede.</p>
+<div class="tw"><table>
+<tr><th>Forma</th><th>Atraso típico</th><th>Quem guarda a memória</th></tr>
+<tr><td><strong>Consulta repetida sobre uma tabela</strong></td><td>Minutos</td><td>O banco</td></tr>
+<tr><td><strong>Lotes pequenos, numa ferramenta</strong></td><td>Segundos</td><td>A ferramenta</td></tr>
+<tr><td><strong>Evento por evento</strong></td><td>Frações de segundo</td><td>A ferramenta</td></tr>
+</table></div>
+<p><strong>A consulta repetida</strong> é a mais subestimada. Os eventos caem numa tabela, e a cada poucos minutos uma consulta refaz as últimas horas. Um evento atrasado entra sozinho na próxima rodada. Uma regra errada se corrige rodando de novo. Não há marca d'água nem checkpoint para administrar. O limite é o tamanho: quando a consulta demora mais do que o intervalo, acabou.</p>
+<p><strong>Os lotes pequenos</strong> servem quando o volume passa do que o banco aguenta e alguns segundos não incomodam. A documentação do Spark fala em cerca de cem milésimos de segundo como o melhor caso dos lotes pequenos.</p>
+<p><strong>Evento por evento</strong> é para quando a reação precisa ser imediata, como barrar um cartão antes de a compra terminar.</p>
+<div class="nota"><b>Pergunte quem age, e em quanto tempo.</b> Um número que muda a cada segundo, visto por alguém uma vez por hora, tem uma hora de atraso. <em>(opinião deste site)</em></div>
+
+<h3>O que muda para quem cuida</h3>
+<p>O degrau também decide o trabalho de manter. Um lote que falha às 2h pode esperar até as 6h. Um programa sempre ligado que falha às 2h acumula eventos desde as 2h, e o canal guarda só por alguns dias. Alguém precisa ser avisado e saber religar.</p>
+<p>Trocar a versão também é outro serviço. No lote, a versão nova entra na próxima execução. No fluxo, há uma memória acumulada que a versão nova pode não entender, e às vezes é preciso reler dias de eventos para refazê-la.</p>
+<p>Some esses dois custos ao preço das máquinas antes de comparar. Eles se repetem todo mês, e a planilha do projeto costuma trazer só o primeiro. <em>(opinião deste site)</em></p>
+<h3>O lote também ganha com estas ideias</h3>
+<p>Mesmo quem nunca vai ligar um programa de fluxo usa este tema. Agrupar pela data do fato, medir o atraso, reler sem duplicar e dizer até que hora o número está completo são problemas de qualquer carga noturna. O fluxo só os deixa impossíveis de ignorar.</p>
+<h2 id="enganos">Os enganos mais comuns</h2>
+<p><strong>Testar com dados em ordem.</strong> O programa passa, e falha no dia em que uma filial fica sem rede. Embaralhe a chegada no teste.</p>
+<p><strong>Esquecer o limite da memória.</strong> Tirar repetidos ou juntar fluxos sem prazo funciona por semanas e derruba o programa num domingo.</p>
+<p><strong>Descartar em silêncio.</strong> As ferramentas jogam fora o evento atrasado e seguem. Se ninguém conta quantos foram, ninguém sabe.</p>
+<p><strong>Confiar na etiqueta "exactly-once".</strong> Ela descreve o interior da ferramenta. A tabela de destino precisa da própria proteção.</p>
+<p><strong>Mandar o resultado para quem não sabe corrigir.</strong> O fluxo publica, e depois conserta. Se o destino é uma tabela com chave, a correção entra por cima. Se é um e-mail ou uma planilha que alguém copiou, o primeiro número fica para sempre.</p>
+<p><strong>Tratar o programa como um lote.</strong> Ele não termina, então "terminou com sucesso" não existe. O que se vigia é outra coisa: a distância entre a hora do último evento tratado e a hora de agora. Se ela cresce, o programa está perdendo a corrida.</p>
+<h2 id="aurora">Na Aurora: o tema inteiro em dez minutos</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a> é a empresa fictícia que acompanha o site, uma distribuidora de alimentos de 300 funcionários. O pedido por <a href="../../aurora/#tempo-real">"tempo real"</a> aparece lá como em toda parte, e o caso que mais se aproxima dele é <a href="../../aurora/#caminhao">o caminhão que esquentou sem sinal na serra</a>.</p>
+<p>O desenho escolhido fica no primeiro degrau da escada: uma rodada a cada dez minutos, das 6h às 18h, sobre uma tabela de leituras. Veja o que cada aula decidiu:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Decisão</th></tr>
+<tr><td><strong>Que hora usar?</strong></td><td>A da medição, com a da chegada ao lado</td></tr>
+<tr><td><strong>Que janela?</strong></td><td>Dez minutos fixos, e um episódio para o tempo acima de 8 graus</td></tr>
+<tr><td><strong>Até quando esperar?</strong></td><td>O dia todo é refeito a cada rodada, e às 5h os dois últimos</td></tr>
+<tr><td><strong>Onde fica a memória?</strong></td><td>Em tabelas do warehouse, na mesma transação</td></tr>
+<tr><td><strong>E se o aviso repetir?</strong></td><td>Aceita-se. A mensagem diz o caminhão e a hora do início</td></tr>
+<tr><td><strong>E a junção loja × ERP?</strong></td><td>Uma lista diária às 7h, com dois prazos: um e três dias</td></tr>
+</table></div>
+<p>Não há Flink, Spark nem Kafka nessa tabela. Suponha 40 caminhões, com uma leitura a cada dois minutos: são 28.800&nbsp;linhas por dia, pouco para qualquer banco. As perguntas do tema continuaram todas ali. O que mudou foi a ferramenta que as responde.</p>
+<p>O que faria a Aurora subir um degrau? Um ritmo em que dez minutos custassem caro. O caso óbvio, a carga que esquenta, não é um deles, porque o alarme toca na cabine e não depende da rede. Enquanto ninguém apontar outra decisão que precise de segundos, a escada para aqui.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Processar um fluxo é calcular sobre dados que não terminam.</li>
+<li>As dificuldades são saber quando a conta está completa, o que lembrar e como voltar.</li>
+<li>Um programa tem janela, estado, marca d'água e uma regra para corrigir.</li>
+<li>Entre o lote noturno e o evento a evento há degraus. A consulta repetida resolve muita coisa.</li>
+<li>As ideias valem para o lote: data do fato, atraso medido, releitura sem repetição.</li>
+<li>Vigie a distância entre o último evento tratado e a hora de agora.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O que torna o processamento de fluxo mais difícil que o lote?</legend>
+<label><input type="radio" name="e1"><span>A velocidade dos eventos</span><small>Um fluxo de dez eventos por hora tem as mesmas dúvidas.</small></label>
+<label><input type="radio" name="e1"><span>O formato dos dados</span><small>Pode ser idêntico ao do lote.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Não saber quando os dados de um período estão completos</span><small>Daí vêm a espera, a correção e a memória.</small></label>
+<label><input type="radio" name="e1"><span>O número de máquinas</span><small>Um programa de fluxo pode rodar numa só.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma equipe olha um painel de estoque duas vezes por dia, às 9h e às 15h. Pede "atualização em segundos". Qual é a melhor proposta?</legend>
+<label><input type="radio" name="e2"><span>Evento por evento, para garantir</span><small>Custa caro e ninguém vê a diferença.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma consulta que termine um pouco antes das 9h e das 15h</span><small>O número chega fresco na hora em que alguém o usa.</small></label>
+<label><input type="radio" name="e2"><span>Lotes pequenos a cada cinco segundos</span><small>São milhares de rodadas para duas leituras.</small></label>
+<label><input type="radio" name="e2"><span>Manter o lote noturno e não discutir</span><small>Às 15h, o dado teria quase um dia. A pergunta merece resposta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um programa de fluxo está de pé, sem erros, e o último evento tratado é de três horas atrás. A entrada recebe eventos novos a cada segundo. O que isso indica?</legend>
+<label><input type="radio" name="e3"><span>Está tudo certo, porque não há erro</span><small>Um fluxo pode estar de pé e inútil.</small></label>
+<label><input type="radio" name="e3"><span>A origem parou</span><small>Ela continua mandando.</small></label>
+<label><input type="radio" name="e3"><span>O programa terminou o trabalho</span><small>Um programa de fluxo não termina.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Ele está mais lento que a chegada, ou travado à espera de algo</span><small>É a medida a vigiar. A causa pode ser volume, uma origem parada ou um destino lento.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. As quatro perguntas.</strong> Um aplicativo de transporte quer mostrar "corridas pedidas por bairro nos últimos 15&nbsp;minutos", para que motoristas se desloquem. Responda às quatro perguntas do modelo Dataflow: o que calcular, onde no tempo, quando publicar e como corrigir. Depois diga em que degrau da escada o caso cabe.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>O que:</strong> a contagem de pedidos diferentes por bairro. O mesmo passageiro que pede três vezes em um minuto conta uma vez, senão um aplicativo com defeito parece uma multidão.</li>
+<li><strong>Onde:</strong> janela deslizante de 15&nbsp;minutos, com passo de 1, pela hora do pedido no celular, conferida contra a da chegada.</li>
+<li><strong>Quando:</strong> a cada minuto, sem esperar atrasados. Um pedido que chega dez minutos depois não ajuda mais ninguém a se deslocar.</li>
+<li><strong>Como corrigir:</strong> não corrige o que já foi mostrado. A rodada seguinte traz o número novo por cima. Os atrasados entram só na tabela usada para estudar a demanda.</li>
+<li><strong>Degrau:</strong> numa cidade média, uma consulta por minuto sobre os últimos 15 pode bastar. Em centenas de cidades, lotes pequenos numa ferramenta. Evento por evento não traz nada, porque o motorista leva minutos para chegar.</li>
+</ul>
+<p>Um efeito a discutir com o produto: se todos os motoristas veem o mesmo mapa, todos vão para o mesmo bairro.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que decisão do seu trabalho perde valor em minutos, e não em horas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não vier nenhuma à cabeça, isso já é uma resposta. Se vier, descreva quem age e o que faz. É o melhor começo para um projeto de fluxo.</p></details></li>
+<li>O seu lote noturno poderia rodar de hora em hora com pouca mudança?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O que impede costuma ser a gravação que não aguenta repetição ou a janela da origem. Resolver isso melhora o lote, mesmo que o ritmo não mude.</p></details></li>
+<li>Quem seria acordado se um programa sempre ligado parasse às 3h?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ninguém seria, o programa pode parar de madrugada, e talvez não precise ficar sempre ligado.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/streaming-systems/9781491983867/">Streaming Systems</a>, de Tyler Akidau, Slava Chernyak e Reuven Lax (O'Reilly, 2018).</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol8/p1792-Akidau.pdf">The Dataflow Model</a>, de Tyler Akidau e outros (VLDB, 2015), com as quatro perguntas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, sobre consultas e transformações em fluxos.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12.</li>
+<li><span class="tp">Documentação</span><a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/overview/">Conceitos do Flink</a> e <a href="https://spark.apache.org/docs/latest/streaming/index.html">Structured Streaming</a>, do Spark.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números da Aurora vêm do banco que você pode baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

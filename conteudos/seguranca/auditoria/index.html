@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Auditoria</title>
+<meta name="description" content="Saber quem acessou o quê, e quando. O que registrar e o que deixar de fora, a diferença entre o registro do banco e o do painel, como proteger o próprio registro, transformar linhas em perguntas e decidir por quanto tempo guardar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#perguntas">Perguntas que chegam depois</a></li>
+    <li><a href="#linha">Uma boa linha</a></li>
+    <li><a href="#onde">Onde ligar</a></li>
+    <li><a href="#proteger">Proteger o registro</a></li>
+    <li><a href="#ler">Do arquivo à resposta</a></li>
+    <li><a href="#prazo">Por quanto tempo</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Segurança · quem viu o quê</div>
+<h1>Auditoria</h1>
+<p class="lead">Um cliente liga e pergunta quem, na empresa, viu o telefone dele nos últimos meses. Um vendedor foi para o concorrente, e a diretoria quer saber se levou a lista. Nos dois casos, a resposta precisava estar sendo guardada antes de a pergunta existir.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="perguntas">Perguntas que chegam depois</h2>
+<p>O registro de auditoria difere do registro comum de um programa. O comum ajuda a consertar o que quebrou, e pode ser apagado em semanas. O de auditoria responde a uma pessoa, às vezes a um juiz, sobre algo que <strong>funcionou</strong>: o acesso foi permitido e aconteceu.</p>
+<div class="def"><strong>Registro de auditoria</strong> (<em>audit log</em>) é a lista, em ordem e protegida contra alteração, de quem fez o quê, sobre qual dado, quando e com qual resultado.</div>
+
+<p>As perguntas são poucas e se repetem:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>O que precisa estar guardado</th></tr>
+<tr><td><strong>Quem leu este dado?</strong></td><td>leituras, com pessoa e tabela</td></tr>
+<tr><td><strong>Quem deu acesso a esta pessoa?</strong></td><td>mudanças de permissão</td></tr>
+<tr><td><strong>O que esta conta fez ontem?</strong></td><td>tudo dela, em ordem</td></tr>
+<tr><td><strong>Alguém tentou e não conseguiu?</strong></td><td>recusas</td></tr>
+<tr><td><strong>Quem apagou?</strong></td><td>gravações e exclusões</td></tr>
+</table></div>
+<p>A quarta é esquecida com frequência. Quem está sondando erra bastante antes de acertar, e uma sequência de recusas é o sinal mais barato que existe.</p>
+<p>Repare que quase todas pedem <strong>pessoa</strong>. Se dez pessoas usam a conta <code>analista</code>, o registro diz que <code>analista</code> leu a tabela, e a pergunta fica sem resposta. Conta individual, assunto de <a href="../identidade-e-segredos/">Identidades e segredos</a>, é a condição para que o resto desta aula sirva.</p>
+<h2 id="linha">Uma boa linha</h2>
+<p>Cada acesso vira uma linha com campos fixos:</p>
+<pre class="trace">quando: 2025-12-18T14:03:22Z
+quem: ana@empresa.example
+por_onde: painel
+acao: exportar
+recurso: pronta.vendas_por_item
+linhas: 2747
+resultado: permitido
+origem: 203.0.113.8
+pedido: 7f3a</pre>
+
+<p>A hora fica num fuso só, com o fuso escrito, senão ninguém consegue juntar o registro do painel com o do banco. O campo <code>por_onde</code> separa a pessoa que consultou pelo painel da que abriu o banco direto. O campo <code>linhas</code> distingue quem viu um cliente de quem levou todos. O <code>pedido</code> é um código que acompanha a ação de um sistema a outro.</p>
+<h3>O que não pode estar nela</h3>
+<p>O registro é lido por gente que não tem acesso ao dado. Se o dado estiver dentro, o registro vira a porta dos fundos. A OWASP, organização que publica guias de segurança, lista o que manter de fora: senhas, identificadores de sessão, dados pessoais delicados.</p>
+<p>O caso difícil é o <strong>texto da consulta</strong>. <code>SELECT * FROM clientes WHERE cnpj = '...'</code> traz o CNPJ junto. Sem o texto, perde-se a informação mais útil para investigar. Uma saída é guardar o texto num lugar mais fechado que o resto e por menos tempo. Outra é trocar os valores por marcas:</p>
+<pre class="trace">import re
+
+def limpar(sql):
+    sql = re.sub(r"'[^']*'", "'?'", sql)
+    return re.sub(r"\b\d+\b", "?", sql)
+
+print(limpar(
+    "SELECT nome FROM clientes "
+    "WHERE cnpj = '11222333000181' "
+    "LIMIT 10"))</pre>
+
+<p>A saída é <code>SELECT nome FROM clientes WHERE cnpj = '?' LIMIT ?</code>. Sobrou a forma da consulta: quem leu qual coluna, com qual tipo de filtro. Perdeu-se qual cliente. Escolha sabendo qual pergunta deixou de ter resposta.</p>
+<h2 id="onde">Onde ligar</h2>
+<p>O mesmo dado é lido por caminhos diferentes, e cada um enxerga uma parte:</p>
+<figure class="fig" aria-label="Três lugares que registram">
+<div class="fluxo em-pe"><div class="caixa"><b>Painel</b>sabe a pessoa, a tela e a exportação</div><div class="caixa" data-passo="consulta"><b>Warehouse</b>sabe a conta, a consulta e as tabelas</div><div class="caixa" data-passo="lê"><b>Armazenamento</b>sabe a chave e o arquivo</div></div>
+<figcaption>A pessoa é conhecida em cima, e o arquivo, embaixo. Se o painel usa uma conta só, o warehouse registra "painel" para todos.</figcaption>
+</figure>
+
+<p>O que vem ligado muda muito de um produto para outro, e a surpresa costuma vir no dia da investigação:</p>
+
+<div class="etapa"><h3>Snowflake</h3>
+<p>Na edição Enterprise ou superior, guarda um ano de histórico de acesso, com colunas lidas e objetos alterados, numa visão pronta para consultar. A visão pode atrasar até três horas.</p></div>
+
+<div class="etapa"><h3>S3</h3>
+<p>O serviço de registro da AWS anota por padrão as mudanças de configuração. As leituras de <strong>objetos</strong> ficam de fora, precisam ser ligadas e são cobradas.</p></div>
+
+<div class="etapa"><h3>PostgreSQL</h3>
+<p>Registra pouco sozinho. A extensão pgAudit acrescenta a trilha por comando ou por tabela. O próprio manual sugere escolher as tabelas, porque registrar tudo gera um volume enorme.</p></div>
+
+<p>Confira no seu ambiente em vez de supor. Leia uma tabela com a sua conta e procure a sua própria leitura no registro. Se ela não aparecer em um dia, não existe.</p>
+<h3>Escolher o que vale registrar</h3>
+<p>Registrar tudo custa caro e atrapalha a busca. Comece pelo que faria falta:</p>
+<ol>
+<li>entradas no sistema, aceitas e recusadas;</li>
+<li>mudanças de permissão e de política;</li>
+<li>exportações e envios para fora;</li>
+<li>toda leitura das tabelas com dado pessoal ou salário;</li>
+<li>toda ação feita com conta de administração.</li>
+</ol>
+<p>As leituras das tabelas comuns podem ficar no histórico normal do warehouse, com o prazo dele. O mesmo guia da OWASP faz o alerta nas duas direções: nem demais, nem de menos.</p>
+<h2 id="proteger">Proteger o registro</h2>
+<p>Quem invade um sistema tenta apagar o rastro. Quem administra o banco consegue, se o registro mora no banco. Três defesas, da mais simples à mais forte:</p>
+<p><strong>Mandar para fora.</strong> O registro sai da máquina assim que é escrito, para um lugar em que o administrador do banco só consegue acrescentar.</p>
+<p><strong>Impedir a alteração.</strong> Armazenamentos de objetos têm uma trava de prazo. No modo mais rígido do S3, o de conformidade, ninguém apaga nem altera o objeto antes da data, incluindo a conta principal.</p>
+<p><strong>Deixar a alteração visível.</strong> Cada linha leva um resumo que depende da anterior. Mexer numa linha antiga quebra todas as seguintes:</p>
+<pre class="trace">import hashlib
+
+def resumo(anterior, texto):
+    junto = anterior + "|" + texto
+    return hashlib.sha256(
+        junto.encode()).hexdigest()
+
+def anotar(diario, texto):
+    ultimo = (diario[-1][1]
+              if diario else "")
+    diario.append(
+        (texto, resumo(ultimo, texto)))
+
+def conferir(diario):
+    ultimo = ""
+    for n, linha in enumerate(diario, 1):
+        texto, marca = linha
+        ultimo = resumo(ultimo, texto)
+        if ultimo != marca:
+            return f"linha {n} mexida"
+    return "inteiro"
+
+diario = []
+anotar(diario, "ana leu vendas")
+anotar(diario, "rui exportou contatos")
+anotar(diario, "ana leu frete")
+print(conferir(diario))
+
+marca = diario[1][1]
+diario[1] = ("rui leu frete", marca)
+print(conferir(diario))</pre>
+
+<p>A saída é <code>inteiro</code> e depois <code>linha 2 mexida</code>. A cadeia tem um limite: quem puder reescrever o arquivo inteiro refaz todos os resumos. Por isso o último é guardado em outro lugar, por exemplo num e-mail diário a duas pessoas. A conferência também não nota linhas cortadas do fim, pelo mesmo motivo.</p>
+<figure class="fig quadros" aria-label="A tentativa de apagar o rastro">
+<div class="palco">
+<div><p class="raia">1. O registro está no banco</p>
+<div class="fluxo"><div class="caixa ambar"><b>Invasor</b>conta de administração</div><div class="caixa" data-passo="apaga"><b>Tabela de registro</b>no mesmo banco</div></div>
+
+<p>A ação e o rastro dela somem com o mesmo comando.</p></div>
+<div><p class="raia">2. O registro foi para fora</p>
+<div class="fluxo"><div class="caixa"><b>Banco</b>escreve</div><div class="caixa verde" data-passo="envia"><b>Outra conta</b>só aceita acréscimo</div></div>
+
+<p>A linha já saiu quando o invasor resolve apagar.</p></div>
+<div><p class="raia">3. O que sobra</p>
+<div class="fluxo"><div class="caixa ambar"><b>Invasor</b>desliga o registro</div><div class="caixa verde" data-passo="silêncio"><b>Outra conta</b>parou de receber às 3h12</div></div>
+
+<p>Ele ainda pode desligar o envio. A última linha guardada é a do desligamento, e a falta de linhas depois dela é um sinal.</p></div>
+</div>
+<figcaption>Um registro que para de chegar merece o mesmo aviso que uma carga que não rodou.</figcaption>
+</figure>
+
+<h2 id="ler">Do arquivo à resposta</h2>
+<p>Registros que ninguém lê servem para depois do estrago, e só se alguém souber procurar. Um pouco de leitura regular muda isso. Uma tabela pequena basta para mostrar as consultas:</p>
+<pre class="trace">import sqlite3
+
+b = sqlite3.connect(":memory:")
+b.execute("""CREATE TABLE acessos (
+  dia TEXT, quem TEXT, acao TEXT,
+  tabela TEXT, linhas INT,
+  resultado TEXT)""")
+b.executemany(
+    "INSERT INTO acessos "
+    "VALUES (?,?,?,?,?,?)", [
+  ("12-01", "ana", "ler",
+   "vendas", 40, "permitido"),
+  ("12-02", "ana", "ler",
+   "vendas", 55, "permitido"),
+  ("12-03", "ana", "exportar",
+   "contatos", 4800, "permitido"),
+  ("12-03", "rui", "ler",
+   "salarios", 0, "recusado"),
+  ("12-03", "rui", "ler",
+   "comissoes", 0, "recusado"),
+  ("12-04", "rui", "ler",
+   "vendas", 60, "permitido"),
+])
+print(b.execute("""
+SELECT quem, count(*)
+FROM acessos
+WHERE resultado = 'recusado'
+GROUP BY quem
+HAVING count(*) &gt;= 2""").fetchall())
+print(b.execute("""
+SELECT a.dia, a.quem, a.linhas
+FROM acessos AS a
+WHERE a.linhas &gt; 10 * (
+  SELECT avg(x.linhas)
+  FROM acessos AS x
+  WHERE x.quem = a.quem
+    AND x.resultado = 'permitido'
+    AND x.dia &lt; a.dia)
+""").fetchall())</pre>
+
+<p>A primeira consulta devolve <code>[('rui', 2)]</code>, e a segunda, <code>[('12-03', 'ana', 4800)]</code>. O Rui tentou duas tabelas que não pode ler. A Ana levou cem vezes mais linhas do que costuma. A média usa só as leituras permitidas: com as recusas, que têm zero linha, a primeira leitura normal do Rui também seria acusada.</p>
+<p>Nenhum dos dois fez algo errado, até prova em contrário. O Rui pode ter clicado num painel antigo. A Ana pode ter recebido um pedido do gerente. O registro aponta para onde olhar, e a conversa vem depois.</p>
+<div class="nota"><b>Vigiar pessoas tem limite.</b> Um registro de acesso também mostra a que horas alguém trabalha e o que lê. Combine antes para que ele serve, conte às pessoas que existe e restrinja quem consulta. Usá-lo para medir produtividade destrói a confiança e ensina todo mundo a pedir a consulta ao colega.</div>
+
+<h3>Alguém consulta o registro</h3>
+<p>O registro também é um dado delicado, com <a href="../../governanca/dono-do-dado/">dono</a> e acesso próprios. Quem o consulta fica registrado. E quem administra o banco não deveria ser a única pessoa a ler o registro do banco, porque as perguntas incômodas são sobre essa conta.</p>
+<h2 id="prazo">Por quanto tempo</h2>
+<p>O prazo sai da distância entre o fato e a pergunta. Uma invasão pode ser descoberta meses depois. Um ex-cliente pode perguntar no ano seguinte. Guardar para sempre, por outro lado, acumula informação sobre pessoas sem motivo, que também precisa ser protegida.</p>
+<p>Há prazos em lei para alguns casos. O Marco Civil da Internet manda que provedores de aplicações guardem os registros de acesso por <strong>seis meses</strong>, em sigilo e em ambiente controlado. A LGPD exige que a empresa mantenha registro das operações que faz com dados pessoais, o que é outro documento: descreve o que se faz e por quê, e não cada leitura. Confirme com alguém do jurídico o que vale para a sua empresa.</p>
+<p>Na falta de regra específica, uma combinação comum: noventa dias à mão, um ano no armazenamento barato e nada depois disso. <em>(estimativa deste site)</em></p>
+<p>O custo é menor do que parece. Suponha 20&nbsp;mil linhas por dia com 300 bytes cada. São 6&nbsp;MB por dia e perto de 2&nbsp;GB por ano, antes de comprimir. O que pesa na conta é registrar cada leitura de cada arquivo, em ambientes com milhões delas.</p>
+<h2 id="aurora">Na Aurora: três perguntas por mês</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora, fictícia, atende mercados e restaurantes com 110 representantes</a>. Hoje o painel entra no banco com uma conta única. Se alguém perguntar <a href="../../../aurora/#acesso">quem viu os contatos dos clientes</a>, a resposta é "todo mundo podia". Quem viu, ninguém sabe.</p>
+<p>No plano novo, cada pessoa entra com a própria conta, e o warehouse já guarda o histórico de consultas. Falta juntar o painel e decidir o que olhar. São três perguntas, lidas na mesma olhada mensal de 15&nbsp;minutos que a <a href="../../dataops/observabilidade/">observabilidade</a> já previa:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>O que fazer com a resposta</th></tr>
+<tr><td><strong>Quem mudou permissões?</strong></td><td>comparar com o arquivo de papéis</td></tr>
+<tr><td><strong>Quem usou a conta de administração?</strong></td><td>cada uso precisa de um motivo</td></tr>
+<tr><td><strong>Que exportações passaram de 1.000&nbsp;linhas?</strong></td><td>perguntar para que serviu</td></tr>
+</table></div>
+<p>O limite de 1.000 é um palpite para começar. A Serra tem 120 códigos de cliente, e a empresa, 5&nbsp;mil. Um representante que exporta a própria carteira fica bem abaixo. Quem leva a base inteira aparece.</p>
+<p><strong>A decisão:</strong> registro do painel e do warehouse copiado toda noite para a pasta de objetos, com trava de um ano. Quem lê é Otávio, com você ao lado para explicar. Otávio não administra o banco, e você sim, então a conta que mais pode é vista por outra pessoa.</p>
+<p><strong>O que custa:</strong> a cópia é mais um passo na carga, com aviso próprio se parar. A trava de um ano impede apagar até por engano honesto: se um dado pessoal cair no registro, fica lá até o prazo. Por isso o texto das consultas é limpo antes da cópia, com a função da aula.</p>
+<p><strong>O que fica de fora:</strong> alertas em tempo real sobre comportamento estranho. Com seis papéis e menos de dez pessoas no warehouse, cada alerta seria uma pessoa conhecida fazendo o próprio trabalho. O CRM também fica de fora, e isso é um buraco. Os contatos moram lá, e a Aurora ainda não sabe o que ele registra. A pergunta vai para o fornecedor, por escrito.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A pergunta chega depois. O que não foi registrado não tem resposta.</li>
+<li>Pessoa, ação, recurso, hora, quantidade e resultado, inclusive as recusas.</li>
+<li>O registro não pode conter o dado que ele vigia.</li>
+<li>Mande para fora do sistema vigiado e trave por um prazo.</li>
+<li>Poucas consultas lidas todo mês valem mais que um arquivo gigante.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O painel usa uma conta só para se conectar ao warehouse. O que o registro do warehouse responde sobre "quem viu a tabela de salários"?</legend>
+<label><input type="radio" name="e1"><span>O nome de cada pessoa que abriu a tela</span><small>O warehouse não sabe quem estava na frente do painel.</small></label>
+<label><input type="radio" name="e1"><span>Nada, porque painéis não geram registro</span><small>Geram, no nome da conta que se conectou.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Só que o painel leu, e quando</span><small>Para chegar à pessoa, é preciso o registro do próprio painel ou repassar a identidade.</small></label>
+<label><input type="radio" name="e1"><span>Quem tem permissão de ler salários</span><small>Isso é a lista de permissões. O registro mostra uso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Onde guardar o registro de um banco para que ele sirva numa investigação sobre o administrador?</legend>
+<label><input type="radio" name="e2"><span>Numa tabela do mesmo banco, com senha própria</span><small>O administrador muda a senha e a tabela.</small></label>
+<label><input type="radio" name="e2"><span>Na máquina do administrador, cifrado</span><small>Ele tem a chave e o arquivo.</small></label>
+<label><input type="radio" name="e2"><span>Numa réplica do banco</span><small>A réplica copia também a exclusão.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Em outra conta, que só aceita acréscimo e tem trava de prazo</span><small>Ele consegue parar o envio, e a parada fica visível.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O texto completo das consultas está sendo registrado, com CPFs dentro dos filtros. Qual é o risco?</legend>
+<label><input type="radio" name="e3"><span>O registro fica lento para escrever</span><small>O tamanho cresce pouco com isso.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Quem lê o registro passa a ver dados que não poderia ver nas tabelas</span><small>O registro vira uma cópia mal protegida do que se queria vigiar.</small></label>
+<label><input type="radio" name="e3"><span>As consultas podem ser executadas de novo por acidente</span><small>Ninguém executa o registro.</small></label>
+<label><input type="radio" name="e3"><span>O banco recusa consultas com CPF</span><small>Não recusa.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Investigue.</strong> Usando a tabela <code>acessos</code> da aula, escreva as consultas para responder: (a) quais tabelas o Rui leu com sucesso; (b) quem exportou alguma coisa; (c) em quais dias houve recusa. Depois diga o que falta na tabela para responder "de onde a Ana exportou".</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> <span class="k">DISTINCT</span> tabela
+<span class="k">FROM</span> acessos
+<span class="k">WHERE</span> quem = 'rui'
+  <span class="k">AND</span> resultado = 'permitido';
+
+<span class="k">SELECT</span> dia, quem, tabela, linhas
+<span class="k">FROM</span> acessos
+<span class="k">WHERE</span> acao = 'exportar';
+
+<span class="k">SELECT</span> <span class="k">DISTINCT</span> dia
+<span class="k">FROM</span> acessos
+<span class="k">WHERE</span> resultado = 'recusado';</pre>
+
+<p>As respostas são <code>vendas</code>; Ana, no dia 12-03, com 4.800&nbsp;linhas de contatos; e 12-03.</p>
+<p>Falta a <strong>origem</strong>, o endereço de onde veio o pedido, e <strong>por onde</strong> ele foi feito. Uma exportação de contatos feita do escritório, pelo painel, às 15h é diferente da mesma exportação feita por um programa, de outro país, às 3h. O dia sem hora também atrapalha: não dá para saber se a exportação veio antes ou depois das recusas do Rui.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Monte a cadeia em outro lugar.</strong> No programa do diário encadeado, simule um invasor que reescreve a linha 2 <strong>e refaz todos os resumos</strong>. Mostre que a conferência passa, e depois mostre como um único valor guardado fora revela a troca.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import hashlib
+
+def resumo(anterior, texto):
+    junto = anterior + "|" + texto
+    return hashlib.sha256(
+        junto.encode()).hexdigest()
+
+def montar(textos):
+    ultimo, diario = "", []
+    for texto in textos:
+        ultimo = resumo(ultimo, texto)
+        diario.append((texto, ultimo))
+    return diario
+
+certo = montar(["ana leu vendas",
+                "rui exportou contatos",
+                "ana leu frete"])
+guardado_fora = certo[-1][1]
+
+falso = montar(["ana leu vendas",
+                "rui leu frete",
+                "ana leu frete"])
+refeito = montar([t for t, _ in falso])
+print("cadeia coerente:",
+      refeito == falso)
+print("bate com o de fora:",
+      falso[-1][1] == guardado_fora)</pre>
+
+<p>A saída é <code>cadeia coerente: True</code> e <code>bate com o de fora: False</code>. O diário falso está perfeito por dentro. O valor guardado em outro lugar o denuncia, porque o último resumo depende de todas as linhas.</p>
+<p>A lição serve além do código. A prova de que um registro não mudou precisa morar onde quem o mudaria não alcança.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se um cliente perguntasse hoje quem viu os dados dele, o que você conseguiria responder?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tente de verdade, com o seu próprio cadastro. O ponto em que a trilha some é o próximo a registrar.</p></details></li>
+<li>Quem, na sua empresa, consegue apagar o registro dos próprios atos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Costuma ser a equipe de dados. Mandar uma cópia para outra conta protege também essa equipe, quando a dúvida cair sobre ela.</p></details></li>
+<li>O registro de acessos já foi usado para algo que as pessoas não sabiam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se foi, a conversa sobre o uso está atrasada. Escreva para que ele serve e quem pode consultar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.cl.cam.ac.uk/archive/rja14/book.html">Security Engineering</a>, de Ross Anderson (Wiley, 3ª edição, 2020), sobre controles internos e registro.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-governance-the/9781492063483/">Data Governance: The Definitive Guide</a>, de Eryurek, Gilad, Lakshmanan, Kibunguchy-Grant e Ashdown (O'Reilly, 2021), sobre acesso e acompanhamento de uso.</li>
+<li><span class="tp">Guia</span><a href="https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html">Logging Cheat Sheet</a>, da OWASP, sobre o que registrar e o que deixar de fora.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/sql-reference/account-usage/access_history">ACCESS_HISTORY</a>, do Snowflake; <a href="https://docs.aws.amazon.com/awscloudtrail/latest/userguide/logging-data-events-with-cloudtrail.html">eventos de dados do CloudTrail</a>, da AWS; e <a href="https://raw.githubusercontent.com/pgaudit/pgaudit/main/README.md">pgAudit</a>, para PostgreSQL.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/object-lock.html">S3 Object Lock</a>, da AWS, sobre a trava de prazo.</li>
+<li><span class="tp">Lei</span><a href="https://modeloinicial.com.br/lei/27460/marco-civil-internet/art-15">Marco Civil da Internet, artigo 15</a>, sobre a guarda de registros de acesso, e <a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">LGPD</a>, artigo 37.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas desta página foram executados. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Segurança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

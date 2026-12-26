@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Autosserviço</title>
+<meta name="description" content="Como deixar as pessoas responderem às próprias perguntas sem que cada uma chegue a um número diferente. O que oferecer a cada público, como marcar o que é confiável e que limites evitam sustos.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#fila">Quando a fila acaba</a></li>
+    <li><a href="#degraus">Um degrau por público</a></li>
+    <li><a href="#prateleira">A prateleira e a etiqueta</a></li>
+    <li><a href="#versoes">Por que se separam</a></li>
+    <li><a href="#limites">Limites</a></li>
+    <li><a href="#medir">Deu certo?</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Disponibilização · perguntar sem fila</div>
+<h1>Autosserviço</h1>
+<p class="lead">"Consegue puxar as vendas de Alto Cedro por produto?" É um pedido de dez minutos que espera três dias numa fila. A saída parece óbvia: dar acesso aos dados e deixar cada um puxar o seu. Um mês depois, a reunião tem cinco números para a mesma pergunta. Autosserviço funciona quando alguém prepara o que está na prateleira.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="fila">O que muda quando a fila acaba</h2>
+<p>Num time de dados pequeno, boa parte do tempo vai para pedidos avulsos. Cada um é rápido, e a soma ocupa a semana. Quem pede espera e, cansado, exporta uma planilha e faz a conta sozinho.</p>
+<div class="def"><strong>Autosserviço</strong> (<em>self-service</em>) é o arranjo em que a pessoa que tem a pergunta consegue respondê-la sem pedir a alguém do time de dados, usando dados preparados para isso.</div>
+
+<p>A segunda metade da definição é a que costuma faltar. Abrir o banco inteiro para todos também acaba com a fila. Transfere para cada pessoa o trabalho de descobrir que nota cancelada não conta, que há clientes com dois códigos e que o valor da nota se repete por item.</p>
+<figure class="fig" aria-label="O mesmo pedido, em três arranjos">
+<div class="leque" style="--n:3"><div class="caixa"><b>Vendas de Alto Cedro por produto</b>a pergunta</div><div class="caixa ambar"><b>Fila</b>resposta certa, em três dias</div><div class="caixa ambar"><b>Banco aberto</b>resposta na hora, talvez errada</div><div class="caixa verde"><b>Dado preparado</b>resposta na hora, com regra pronta</div></div>
+<figcaption>O terceiro caminho dá trabalho antes da pergunta. Os outros dois dão trabalho depois.</figcaption>
+</figure>
+
+<p>Joe Reis e Matt Housley, em <em>Fundamentals of Data Engineering</em>, são cautelosos com o assunto: tratam o autosserviço como uma meta que muita gente anuncia e poucos conseguem. A nossa leitura é que ele falha quando é visto como ferramenta. Comprar a ferramenta é a parte rápida.</p>
+<p>Há um motivo para essa dificuldade. Quem trabalha com os dados todos os dias esquece quanto sabe. A data do pedido e a data da nota são coisas diferentes, a coluna <code>valor</code> já tem desconto, a cidade vem do cadastro e pode ter mudado. Nada disso está escrito na tabela. Quem chega de fora faz a conta de boa-fé e erra num ponto que nem sabia existir.</p>
+<h3>O pedido repetido é um presente</h3>
+<p>Antes de abrir qualquer coisa, olhe os pedidos dos últimos três meses. Agrupe os parecidos. Se 40 de 60 são "vendas por alguma coisa, em algum período", uma tabela resolve dois terços da fila. Os que sobram são perguntas difíceis, que continuam merecendo uma pessoa.</p>
+<h2 id="degraus">Cada público, um degrau</h2>
+<p>"Os usuários" não existem. Há quem queira olhar, quem queira filtrar e quem queira escrever consulta. Dar o mesmo acesso aos três atende mal a todos.</p>
+<div class="tw"><table>
+<tr><th>Quem</th><th>O que recebe</th><th>Erro típico</th></tr>
+<tr><td><strong>Quem consulta</strong></td><td>painel com filtros</td><td>ler o filtro errado</td></tr>
+<tr><td><strong>Quem explora</strong></td><td>tabela larga, na ferramenta visual</td><td>somar o que não se soma</td></tr>
+<tr><td><strong>Quem escreve SQL</strong></td><td>tabelas prontas, com descrição</td><td>juntar sem olhar o grão</td></tr>
+</table></div>
+<p>O primeiro grupo é o maior, e muitas vezes o único que precisa de atenção. Um bom filtro num painel resolve mais pedidos do que um curso de SQL.</p>
+<p>O segundo grupo é o público do autosserviço propriamente dito. Para ele, a melhor estrutura é a <a href="../../modelagem/one-big-table/">tabela larga</a>: uma linha por item vendido, com nome de cliente, cidade, produto e representante já nas colunas. Nenhuma junção, e portanto nenhuma junção errada.</p>
+<p>O terceiro grupo é pequeno e exigente. Precisa de acesso à camada pronta, de descrição das colunas e de um lugar para testar sem atrapalhar ninguém.</p>
+<p>A mesma pessoa pode mudar de degrau. Um gerente que só consultava começa a cruzar duas tabelas porque ficou curioso. É bom sinal, e o ambiente precisa ter para onde ele subir sem pedir licença. O que não funciona é começar pelo último degrau e esperar que os outros se virem.</p>
+<h3>Ensinar a perguntar</h3>
+<p>Uma hora de treinamento com os dados da própria empresa vale mais que um dia de curso da ferramenta. Três coisas para mostrar:</p>
+<ol>
+<li>o que é uma linha desta tabela;</li>
+<li>até quando vão os dados;</li>
+<li>um exemplo de conta errada, feita ao vivo, e como percebê-la.</li>
+</ol>
+<p>O terceiro item é o que fica na memória.</p>
+<h2 id="prateleira">Uma prateleira com etiqueta</h2>
+<p>Depois de um ano de autosserviço, a busca por "vendas" devolve <code>vendas</code>, <code>vendas_v2</code>, <code>vendas_renato</code> e <code>teste_vendas_ok</code>. A pessoa escolhe pela sorte. É preciso que o ambiente diga o que é oficial.</p>
+
+<div class="etapa"><h3>Certificado</h3>
+<p>Tem dono, descrição, teste e aviso de mudança. É o que se usa em reunião.</p></div>
+
+<div class="etapa"><h3>Compartilhado</h3>
+<p>Alguém fez, funciona e outros usam. Sem garantia. O nome de quem fez aparece.</p></div>
+
+<div class="etapa"><h3>Rascunho</h3>
+<p>De uma pessoa só, numa área própria. Some sozinho depois de um prazo.</p></div>
+
+<p>As ferramentas grandes têm algo parecido. O Power BI, por exemplo, distingue conteúdo <em>promoted</em>, que o próprio autor pode marcar, de <em>certified</em>, que só pessoas autorizadas pela administração podem conceder. Se a sua não tem, um prefixo no nome e uma pasta separada fazem o mesmo efeito.</p>
+<p>A etiqueta só vale se for rara. Quando metade das tabelas é certificada, ela não ajuda a escolher. Comece com cinco.</p>
+<h3>Como algo sobe de prateleira</h3>
+<p>A melhor parte do autosserviço é descobrir o que falta. Alguém monta um rascunho, três colegas passam a usar, e aquela conta vira uma necessidade da empresa. Combine um caminho de subida:</p>
+<ul>
+<li>mais de três pessoas usam por mais de um mês;</li>
+<li>a conta é revista e escrita no repositório, com teste;</li>
+<li>a versão nova recebe a etiqueta, e a antiga aponta para ela.</li>
+</ul>
+<p>Sem esse caminho, o rascunho de uma pessoa vira peça essencial, e a empresa descobre isso quando ela sai de férias.</p>
+<h2 id="versoes">Por que os números se separam</h2>
+<p>Duas pessoas competentes, com os mesmos dados, chegam a resultados diferentes. Os motivos se repetem:</p>
+<ul>
+<li><strong>Filtro esquecido.</strong> Um incluiu as notas canceladas.</li>
+<li><strong>Data diferente.</strong> Um usou a do pedido, o outro a da nota.</li>
+<li><strong>Junção que repete.</strong> Um somou o valor da nota numa tabela de itens.</li>
+<li><strong>Unidade contada.</strong> Um contou códigos de cliente, o outro contou empresas.</li>
+<li><strong>Hora da cópia.</strong> Um exportou na segunda, o outro na quarta.</li>
+</ul>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia que serve de exemplo neste site, tem um caso de cada. O quarto é o mais discreto. O painel da região Serra diz que há <strong>96 clientes ativos</strong>, os que compraram nos últimos 90&nbsp;dias. Alguém refaz a conta na tabela larga e encontra <strong>90</strong>.</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(<span class="k">DISTINCT</span> p.cliente_id)
+    <span class="k">AS</span> codigos,
+  count(<span class="k">DISTINCT</span> c.cnpj) <span class="k">AS</span> empresas
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> erp_clientes c
+  <span class="k">ON</span> c.cliente_id = p.cliente_id
+<span class="k">WHERE</span> p.situacao = 'faturado'
+  <span class="k">AND</span> julianday('2025-12-31')
+    - julianday(p.feito_em) &lt;= 90;</pre>
+
+<p>A consulta devolve 96 e 90. Seis empresas têm dois códigos no sistema de vendas, e as duas metades compraram no período. O painel contou códigos. Nenhum dos dois errou o SQL, e só um respondeu à pergunta que todos achavam que estava sendo feita.</p>
+<p>Uma tabela preparada fecha essa porta: ela traz a coluna <code>cliente</code> já resolvida por CNPJ e deixa o código de fora, ou com um nome que assusta, como <code>codigo_cadastro_erp</code>. O que não se quer que contem não deve estar à mão.</p>
+<h3>Faça o caminho certo ser o mais curto</h3>
+<p>Proibir não funciona, porque quem precisa do número dá um jeito. Funciona quando a tabela oficial é a mais fácil de achar, a mais rápida e a que tem os nomes mais claros. Se a planilha caseira for mais cômoda, ela ganha.</p>
+<h3>Quando dois números aparecem na reunião</h3>
+<p>Vai acontecer. O pior caminho é decidir ali quem tem razão. Peça as duas consultas e compare na ordem da lista acima, do filtro à hora da cópia. Quase sempre a diferença aparece nos três primeiros itens. Depois, corrija a causa: um nome de coluna, uma linha na descrição, uma tabela que não deveria estar visível. Se a mesma confusão volta no mês seguinte, o defeito está no dado preparado, e não nas pessoas.</p>
+<h2 id="limites">Limites que protegem sem atrapalhar</h2>
+<p>Abrir acesso traz três riscos: ver o que não deveria, gastar demais e atrapalhar os outros.</p>
+
+<div class="cols">
+<div><b>Acesso</b>Tire da tabela larga o que o público não precisa: telefone, comissão, custo. O que não está lá não vaza.</div>
+<div><b>Custo</b>Ponha um teto por consulta e por pessoa. Uma conta sem filtro em cinco anos de dados deve ser interrompida com uma explicação.</div>
+<div><b>Fila</b>Separe as máquinas da exploração das que montam o painel. Uma consulta pesada às 8h não pode atrasar a reunião.</div>
+</div>
+
+<p>A separação de máquinas é um dos ganhos da <a href="../../motores-analiticos/computacao-separada/">computação separada</a>. Quando não dá, um horário já ajuda: exploração pesada só depois das 10h.</p>
+<h3>A planilha exportada</h3>
+<p>O limite mais difícil é o botão "exportar". Dali em diante, não há atualização, permissão nem registro. Bloquear o botão costuma piorar, porque a pessoa copia a tela.</p>
+<p>Duas medidas ajudam mais. Muitas ferramentas permitem ligar a planilha à tabela, de forma que ela se atualize e respeite o acesso. E todo arquivo exportado pode levar, na primeira linha, a data dos dados e o nome da tabela. Quando ele reaparecer numa reunião três meses depois, dá para saber o que é.</p>
+<h2 id="medir">Como saber se deu certo</h2>
+<p>"Temos 200 usuários" mede licenças. Medidas mais honestas:</p>
+<div class="tw"><table>
+<tr><th>Sinal</th><th>O que indica</th></tr>
+<tr><td><strong>Pedidos avulsos por mês</strong></td><td>a fila está mesmo diminuindo?</td></tr>
+<tr><td><strong>Uso das tabelas certificadas</strong></td><td>as pessoas acham o que é oficial?</td></tr>
+<tr><td><strong>Números divergentes em reunião</strong></td><td>a definição está clara?</td></tr>
+<tr><td><strong>Rascunhos que subiram</strong></td><td>o ambiente aprende com o uso?</td></tr>
+</table></div>
+<p>Espere que os pedidos <strong>mudem</strong> mais do que diminuam. Quando as perguntas simples somem da fila, aparecem as difíceis. É um bom sinal, e convém avisar a chefia antes que ela conte pedidos para decidir o tamanho do time.</p>
+<p>Essas medidas pedem pouco. O registro de consultas do banco já mostra quem leu cada tabela. Os pedidos avulsos podem ser contados numa planilha com três colunas: data, quem pediu e assunto. Dois meses antes de abrir o acesso, comece a contar, para ter com o que comparar.</p>
+<h3>Quando não vale a pena</h3>
+<p>Se cinco pessoas fazem perguntas parecidas toda semana, um painel com filtros atende melhor do que um ambiente de exploração. Se os dados ainda mudam de definição todo mês, abrir o acesso espalha a confusão. O autosserviço vem <strong>depois</strong> de as principais métricas terem nome e dono. <em>(opinião deste site)</em></p>
+<h2 id="aurora">Na Aurora: uma tabela para uma pessoa</h2>
+<p>Quem faz as perguntas avulsas na Aurora é Renato, o gerente comercial. Ele conhece planilha, não escreve SQL e gosta de investigar. O nome do problema é conhecido: <a href="../../../aurora/#cliente-ativo">quantos clientes ativos?</a></p>
+<p>O que se oferece a ele:</p>
+<ul>
+<li><strong>uma tabela larga</strong>, <code>vendas_por_item</code>, com doze colunas e uma linha por item vendido, ligada à planilha que ele já usa;</li>
+<li><strong>uma irmã</strong>, <code>devolucoes_por_nota</code>, separada porque o grão é outro;</li>
+<li><strong>uma página de descrição</strong>, com o que é uma linha, até quando vão os dados e três contas prontas para copiar;</li>
+<li><strong>um encontro</strong> de uma hora, com a conta dos 96 e 90 feita ao vivo.</li>
+</ul>
+<p>A coluna <code>cliente</code> vem resolvida por CNPJ. O painel é corrigido no mesmo dia: passa a contar empresas, e o número cai de 96 para 90. A queda precisa de aviso antes, porque seis clientes "somem" sem que ninguém tenha ido embora.</p>
+<p>O CRM continua dizendo 104, porque ali o status é preenchido à mão. Os três números tinham o mesmo nome. Agora o painel diz "clientes que compraram em 90&nbsp;dias", e o CRM fica com o dele até que Renato, dono da definição, resolva o que fazer. A aula <a href="../reverse-etl/">Reverse ETL</a> mostra uma saída.</p>
+<p><strong>O que fica de fora.</strong> Nenhum outro usuário recebe acesso de exploração agora. As comissões não entram na tabela. E não se compra ferramenta: a planilha ligada ao banco atende uma pessoa.</p>
+<p>O custo é manter duas tabelas que só Renato usa, e responder às dúvidas dele nas primeiras semanas. Em troca, some a planilha que ele monta toda semana. O sinal para ampliar é outra pessoa pedir a planilha dele. Nesse dia, em vez de mandar o arquivo, dá-se acesso à tabela.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Autosserviço é responder sozinho usando dados preparados. Só abrir o banco transfere o trabalho.</li>
+<li>Os pedidos repetidos dizem o que preparar primeiro.</li>
+<li>Quem olha, quem explora e quem escreve SQL precisam de coisas diferentes.</li>
+<li>Etiquetas de confiança funcionam quando são poucas.</li>
+<li>Números se separam por filtro, data, junção, unidade contada e hora da cópia.</li>
+<li>Limite acesso, custo e fila, e deixe o caminho oficial ser o mais curto.</li>
+<li>Definições com nome e dono vêm antes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um time abre o banco inteiro para 50 pessoas. A fila de pedidos acaba, e as reuniões passam a discutir qual número vale. O que faltou?</legend>
+<label><input type="radio" name="e1"><span>Treinar as 50 pessoas em SQL avançado</span><small>Ajuda algumas. As regras da empresa continuariam na cabeça de cada um.</small></label>
+<label><input type="radio" name="e1"><span>Uma ferramenta visual melhor</span><small>Facilita escrever a consulta, inclusive a errada.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Tabelas preparadas, com as regras aplicadas e uma etiqueta do que é oficial</span><small>O trabalho de saber o que conta foi passado para 50 pessoas. Ele precisa ser feito uma vez.</small></label>
+<label><input type="radio" name="e1"><span>Voltar com a fila</span><small>Resolve a divergência e traz de volta a planilha escondida.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Duas analistas contam alunos de uma escola. Uma acha 480, a outra 512. A tabela tem uma linha por matrícula em curso. Qual é a explicação mais provável?</legend>
+<label><input type="radio" name="e2"><span>Uma delas esqueceu o <code>ORDER BY</code></span><small>A ordem não muda contagem.</small></label>
+<label><input type="radio" name="e2"><span>O banco devolveu resultados diferentes por estar em uso</span><small>Uma mudança de 32 matrículas entre duas consultas seria rara.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma contou matrículas, e a outra, alunos diferentes</span><small>Quem faz dois cursos tem duas linhas. É a diferença entre contar linhas e contar pessoas.</small></label>
+<label><input type="radio" name="e2"><span>A de 480 usou <code>INNER JOIN</code> com notas</span><small>Possível, e pede uma tabela que nem foi citada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A tabela larga tem as colunas <code>codigo_erp</code>, <code>codigo_crm</code> e <code>cliente</code>. Todo mês alguém conta a coluna errada. Qual mudança ajuda mais?</legend>
+<label><input type="radio" name="e3"><span>Um aviso por e-mail explicando a diferença</span><small>Quem erra no mês que vem não leu o e-mail deste mês.</small></label>
+<label><input type="radio" name="e3"><span>Trocar o nome para <code>cliente_1</code>, <code>cliente_2</code> e <code>cliente_3</code></span><small>Piora. Ninguém saberá a diferença.</small></label>
+<label><input type="radio" name="e3"><span>Pedir que consultem um colega antes</span><small>É a fila de volta.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Tirar os dois códigos da tabela e deixá-los numa outra, para quem cuida de cadastro</span><small>Quem explora só encontra o que deve contar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Depois de seis meses de autosserviço, o número de pedidos ao time de dados caiu só 10%, e cada um demora mais. O que isso sugere?</legend>
+<label><input type="radio" name="e4"><span>O projeto falhou, porque a fila quase não caiu</span><small>O total esconde a mudança no tipo de pedido.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>As perguntas simples saíram da fila e ficaram as difíceis</span><small>Confira comparando os tipos de pedido antes e depois. É o resultado esperado.</small></label>
+<label><input type="radio" name="e4"><span>As pessoas não gostaram da ferramenta</span><small>Se não usassem, os pedidos simples continuariam chegando.</small></label>
+<label><input type="radio" name="e4"><span>O time ficou mais lento</span><small>Só dá para afirmar comparando pedidos do mesmo tipo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quatro contagens, uma pergunta.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte os clientes "ativos" de quatro jeitos: códigos do ERP que compraram em 90&nbsp;dias; CNPJs que compraram em 90&nbsp;dias; contatos com status <code>ativo</code> no CRM; e contatos <code>ativo</code> no CRM cujo CNPJ <strong>não</strong> comprou em 90&nbsp;dias. Considere 31/12/2025 como hoje.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> compras <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span>
+    p.cliente_id, c.cnpj
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">JOIN</span> erp_clientes c
+    <span class="k">ON</span> c.cliente_id = p.cliente_id
+  <span class="k">WHERE</span> p.situacao = 'faturado'
+    <span class="k">AND</span> julianday('2025-12-31')
+      - julianday(p.feito_em) &lt;= 90
+),
+crm <span class="k">AS</span> (
+  <span class="k">SELECT</span> crm_id,
+    replace(replace(replace(
+      cnpj, '.', ''),
+      '/', ''), '-', '') <span class="k">AS</span> cnpj
+  <span class="k">FROM</span> crm_clientes
+  <span class="k">WHERE</span> status = 'ativo'
+)
+<span class="k">SELECT</span>
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> compras)
+    <span class="k">AS</span> codigos,
+  (<span class="k">SELECT</span> count(<span class="k">DISTINCT</span> cnpj)
+   <span class="k">FROM</span> compras) <span class="k">AS</span> empresas,
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> crm)
+    <span class="k">AS</span> crm_ativos,
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> crm
+   <span class="k">WHERE</span> cnpj &lt;&gt; ''
+     <span class="k">AND</span> cnpj <span class="k">NOT</span> <span class="k">IN</span> (
+       <span class="k">SELECT</span> cnpj <span class="k">FROM</span> compras))
+    <span class="k">AS</span> ativos_sem_compra;</pre>
+
+<p>O resultado é 96, 90, 104 e 17. Dezessete clientes marcados como ativos não compram há mais de 90&nbsp;dias. Outros dez contatos ativos estão sem CNPJ e nem dá para conferir por esse caminho.</p>
+<p>Dos quatro números, nenhum está "errado". Cada um responde a uma pergunta, e só um deles deveria se chamar "clientes que compraram em 90&nbsp;dias".</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A etiqueta de uma tabela.</strong> Escreva a página de descrição de uma tabela de vendas de uma livraria, para quem vai explorá-la numa planilha. Use no máximo dez linhas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<pre class="trace">vendas_livros (certificada)
+Uma linha: um livro numa venda.
+Dados até: ver coluna dados_ate.
+Atualiza: todo dia, às 6h.
+Fora: vendas canceladas e trocas.
+Some: quantidade, valor.
+Não some: preco_unitario, desconto_%.
+Clientes: use count distinct em cliente.
+Dona: Marta, da loja.
+Dúvidas: canal #dados.</pre>
+
+<p>As linhas "some" e "não some" evitam o erro mais comum. "Fora" responde à pergunta que a pessoa faria ao ver um total menor que o do caixa.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais foram os dez últimos pedidos avulsos que você fez ou recebeu?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Agrupe por assunto. Se metade couber numa tabela com filtros, ela é o seu primeiro projeto de autosserviço.</p></details></li>
+<li>Se alguém buscar "vendas" no seu ambiente, quantas opções aparecem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se forem mais de três, escolha uma como oficial e renomeie as outras. Leva uma tarde e evita meses de dúvida.</p></details></li>
+<li>Que coluna você esconderia da sua tabela mais usada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure as que já causaram conta errada e as que têm dado pessoal. Nos dois casos, quem precisa delas é um público menor.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 9, sobre servir dados para análise e o cuidado com o autosserviço.</li>
+<li><span class="tp">Artigo</span><a href="https://tdwi.org/articles/2016/07/28/governed-data-discovery.aspx">Governed Data Discovery</a>, da TDWI (2016), sobre equilibrar liberdade e padrão.</li>
+<li><span class="tp">Documentação</span><a href="https://learn.microsoft.com/en-us/power-bi/collaborate-share/service-endorsement-overview">Endorsement overview</a>, da Microsoft, sobre conteúdo promovido e certificado no Power BI.</li>
+<li><span class="tp">Livro</span><em>DAMA-DMBOK</em>, da DAMA International (2ª edição, 2017), sobre definições compartilhadas e responsáveis pelos dados.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contagens de clientes e os totais vêm do banco da Aurora para baixar. Os níveis de usuário e o roteiro de abertura são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Disponibilização</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

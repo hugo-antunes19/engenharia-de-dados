@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Redes para dados</title>
+<meta name="description" content="Endereços, portas e redes privadas, o que cada erro de conexão quer dizer, e quanto custa mover dados entre zonas, regiões e provedores.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#endereco">Endereço, porta e nome</a></li>
+    <li><a href="#privada">Rede privada</a></li>
+    <li><a href="#erro">O que cada erro diz</a></li>
+    <li><a href="#distancia">A distância custa tempo</a></li>
+    <li><a href="#preco">O preço de mover</a></li>
+    <li><a href="#caminho">O caminho não escolhido</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Nuvem e infraestrutura · o caminho do dado</div>
+<h1>Redes para dados</h1>
+<p class="lead">O programa roda no seu computador e lê o banco. Você o coloca no servidor, e ele fica parado três segundos e morre com <code>timed out</code>. A senha está certa, o banco está no ar e o código é o mesmo. O que mudou foi o caminho entre os dois.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="endereco">Endereço, porta e nome</h2>
+<p>Para um programa falar com um banco, ele precisa de duas coisas: em que máquina o banco está e em que porta ele atende.</p>
+<p>O <strong>endereço IP</strong> identifica a máquina na rede, como <code>10.20.1.15</code>. A <strong>porta</strong> é um número que separa os programas dentro dela. O PostgreSQL atende por costume na 5432, o SQL Server na 1433 e as páginas seguras da internet na 443.</p>
+<p>Ninguém decora endereço, e ele muda. Por isso existe o <strong>DNS</strong> (<em>domain name system</em>, sistema de nomes de domínio), a agenda que troca <code>banco.empresa.com</code> pelo IP do momento. O programa pergunta à agenda, recebe o endereço e só então conecta.</p>
+<figure class="fig" aria-label="O caminho de uma conexão">
+<div class="fluxo"><div class="caixa"><b>Programa</b>quer falar com banco.empresa.com</div><div class="caixa" data-passo="nome"><b>Agenda (DNS)</b>responde 10.20.1.15</div><div class="caixa ambar" data-passo="IP"><b>Rotas e bloqueios</b>pode passar?</div><div class="caixa verde" data-passo="porta"><b>Banco</b>atende na 5432</div></div>
+<figcaption>Uma falha em cada etapa produz um erro diferente. Saber qual é economiza horas.</figcaption>
+</figure>
+
+<p>O nome traz uma vantagem prática. Se o banco for trocado por uma <a href="../../sistemas-distribuidos/replicacao/">réplica</a>, basta mudar a agenda, e os programas seguem usando o mesmo nome. Traz também uma pegadinha: a resposta fica guardada por um tempo, e alguns programas continuam procurando o endereço antigo até serem reiniciados.</p>
+<p>Conexão tem dois lados, e só um deles começa. Quando o seu programa abre uma conexão com um site, o site responde pela mesma conexão. Ele não precisa de permissão para "entrar" na sua rede. Isso vai decidir o desenho da Aurora no fim da aula.</p>
+<h2 id="privada">Rede privada</h2>
+<p>Alguns endereços são reservados para uso interno e não existem na internet: os que começam com <code>10.</code>, os de <code>172.16.</code> a <code>172.31.</code> e os que começam com <code>192.168.</code>. A rede da sua casa usa um deles. A da empresa também.</p>
+<div class="def"><strong>Rede privada na nuvem</strong> (<em>virtual private cloud</em>, VPC) é uma rede só sua dentro do provedor. Você escolhe a faixa de endereços e decide o que entra e o que sai.</div>
+
+<p>A faixa é escrita com uma barra: <code>10.20.0.0/16</code>. O número depois da barra diz quantos dos 32 bits do endereço são fixos. Quanto maior ele for, menor é a faixa:</p>
+<div class="tw"><table>
+<tr><th>Faixa</th><th>Endereços</th></tr>
+<tr><td><code>10.20.0.0/16</code></td><td>65.536</td></tr>
+<tr><td><code>10.20.1.0/24</code></td><td>256</td></tr>
+<tr><td><code>10.<wbr>20.<wbr>1.<wbr>15/<wbr>32</code></td><td>1</td></tr>
+</table></div>
+<p>A rede é dividida em pedaços menores, as <strong>sub-redes</strong>. O desenho mais comum usa dois tipos. Na <strong>pública</strong> ficam as poucas máquinas que recebem visitas da internet. Na <strong>privada</strong> ficam os bancos e os programas de carga, que ninguém de fora alcança.</p>
+<h3>A faixa que se repete</h3>
+<p>Duas redes com a mesma faixa não conseguem se ligar. Se o escritório usa <code>10.0.0.0/16</code> e a nuvem também, o endereço <code>10.0.1.5</code> existe nos dois lados, e ninguém sabe para onde mandar o pacote. Entre duas redes da própria nuvem, a AWS recusa a ligação. Entre o escritório e a nuvem, a ligação pode até ser criada, e o tráfego não chega ao outro lado. Nos dois casos, o conserto é recriar uma das duas com outra faixa.</p>
+<p>O problema aparece em menor escala também. O Docker cria redes na faixa <code>172.17.0.0/16</code> por conta própria. Se o banco da empresa mora nessa faixa, um contêiner procura por ele dentro da própria máquina e não acha.</p>
+<p>A prevenção é barata: antes de criar a primeira rede, escolha faixas diferentes para escritório, produção e testes, e anote num lugar só. Mudar depois custa uma migração.</p>
+<h2 id="erro">O que cada erro quer dizer</h2>
+<p>Montamos duas redes separadas. Numa ficaram o banco e o programa de carga. Na outra, um painel. A rede do banco não tem saída para a internet. Cada tentativa falhou de um jeito:</p>
+<div class="tw"><table>
+<tr><th>Tentativa</th><th>Resposta e tempo</th></tr>
+<tr><td><strong>Carga chama o banco</strong></td><td>conectou, 27&nbsp;ms</td></tr>
+<tr><td><strong>Carga chama a porta errada</strong></td><td><code>Connection refused</code>, 4&nbsp;ms</td></tr>
+<tr><td><strong>Painel chama pelo nome</strong></td><td><code>Name or service not known</code>, 25&nbsp;ms</td></tr>
+<tr><td><strong>Painel chama pelo IP</strong></td><td><code>timed out</code>, 3.008&nbsp;ms</td></tr>
+<tr><td><strong>Carga chama a internet</strong></td><td><code>Network is unreachable</code>, 3&nbsp;ms</td></tr>
+</table></div>
+<p><strong>Recusada</strong> (<em>connection refused</em>) é uma boa notícia disfarçada. O pacote chegou à máquina, e ela respondeu que não há ninguém naquela porta. O caminho está certo. Confira se o banco está ligado, se a porta é essa e se ele aceita conexões de fora da própria máquina.</p>
+<p><strong>Nome desconhecido</strong> quer dizer que a agenda não respondeu. Ou o nome está errado, ou aquela rede consulta outra agenda, que não conhece nomes internos.</p>
+<p><strong>Tempo esgotado</strong> (<em>timed out</em>) quer dizer silêncio. Um bloqueio no caminho costuma descartar o pacote sem avisar. Os 3&nbsp;segundos foram o limite que pusemos no programa. Sem ele, a espera pode passar de um minuto, e uma carga com dez tabelas fica dez minutos parada.</p>
+<p><strong>Rede inalcançável</strong> quer dizer que a própria máquina não tem rota para lá.</p>
+<div class="nota">Senha errada, certificado inválido e usuário sem permissão são erros do banco. Se você chegou a um deles, a rede já funcionou, e mexer nela só atrapalha.</div>
+
+<h3>Um teste curto</h3>
+<p>Este programa responde à pergunta "consigo chegar lá?" sem senha e sem instalar o cliente do banco:</p>
+<pre class="trace">import socket
+
+def chega(maquina, porta):
+    try:
+        s = socket.create_connection(
+            (maquina, porta), timeout=3)
+        s.close()
+        return "conectou"
+    except OSError as erro:
+        return type(erro).__name__
+
+print(chega("127.0.0.1", 9))</pre>
+
+<p>Rode-o <strong>na máquina que tem o problema</strong>. Testar do seu computador responde sobre o caminho do seu computador. No exemplo, a saída é <code>ConnectionRefusedError</code>, porque nada atende na porta 9.</p>
+<h2 id="distancia">A distância custa tempo</h2>
+<p>Dois números descrevem um caminho. A <strong>latência</strong> é quanto demora uma ida e volta. A <strong>banda</strong> é quantos bits passam por segundo. Um caminhão cheio de discos tem banda enorme e latência de um dia.</p>
+<p>A latência tem um piso físico. Na fibra ótica, a luz percorre cerca de 200&nbsp;mil quilômetros por segundo. De São Paulo aos centros de dados da Virgínia, nos Estados Unidos, são uns 7.660 quilômetros em linha reta. Ida e volta não podem levar menos de <strong>77 milissegundos</strong>, e na prática levam mais, porque o cabo faz curvas.</p>
+<p>Isso castiga quem conversa muito. Suponha um programa que grava os 10.530 itens de pedido do <a href="../../../aurora/#banco">banco de exemplo deste site</a>, um por vez, num warehouse na Virgínia:</p>
+<figure class="fig" aria-label="Só o tempo de viagem, a cerca de 77 ms por ida e volta">
+<dl class="barras"><dt>Um item por vez</dt><dd style="--p:1.000">807&nbsp;segundos</dd><dt>Lotes de mil</dt><dd style="--p:0.001">1&nbsp;segundo</dd></dl>
+<figcaption>São 10.530 viagens contra 11. O trabalho do banco não entra na conta.</figcaption>
+</figure>
+
+<p>Mais banda não ajudaria em nada no primeiro caso. O programa passa o tempo esperando a resposta de um item para enviar o próximo. O conserto é mandar em lotes, ou enviar um arquivo só e pedir ao destino que o leia.</p>
+<p>A banda decide o outro extremo, o volume. Um terabyte por uma ligação de 100 megabits por segundo leva 22&nbsp;horas, com a ligação inteira para ele. Antes de prometer uma migração "neste fim de semana", faça essa divisão:</p>
+<pre class="trace">def horas(gigabytes, megabits):
+    bits = gigabytes * 8 * 1000
+    return bits / megabits / 3600
+
+print(round(horas(1000, 100), 1))
+print(round(horas(20, 100), 2))</pre>
+
+<p>As saídas são 22,2 e 0,44. Vinte gigabytes passam em menos de meia hora. Lembre que a internet é vendida em mega<strong>bits</strong>, e os arquivos são medidos em mega<strong>bytes</strong>, oito vezes maiores.</p>
+<h2 id="preco">O preço de mover</h2>
+<p>Os provedores dividem o mundo em <strong>regiões</strong>, como São Paulo, e cada região em <strong>zonas</strong>, que são conjuntos de prédios separados, com energia e rede próprias, próximos o bastante para responder depressa. Mover dados entre esses lugares tem preço, e ele depende da direção.</p>
+<figure class="fig" aria-label="Dólares para mover 1 TB uma vez">
+<dl class="barras"><dt>Entrar em São Paulo</dt><dd style="--p:0.000">0 dólares</dd><dt>Virgínia para São Paulo</dt><dd style="--p:0.142">20 dólares</dd><dt>Entre zonas, somando os dois lados</dt><dd style="--p:0.142">20 dólares</dd><dt>São Paulo para Virgínia</dt><dd style="--p:1.000">141 dólares</dd><dt>São Paulo para a internet</dt><dd style="--p:0.986">139 dólares</dd></dl>
+<figcaption>Na saída para a internet, os primeiros 100&nbsp;GB do mês são gratuitos e já foram descontados.</figcaption>
+</figure>
+
+<p><strong>Entrar é grátis, sair é pago.</strong> Isso facilita começar e encarece ir embora. É a parte mais concreta do aprisionamento de que fala <a href="../modelos-de-nuvem/">Modelos de nuvem</a>.</p>
+<p><strong>A direção importa.</strong> Da Virgínia para São Paulo, 2 centavos por gigabyte. No sentido contrário, quase 14. Quem lê só a tabela da região americana erra a conta por sete.</p>
+<p><strong>Entre zonas também cobra.</strong> Cada lado paga 1 centavo por gigabyte. Um <a href="../../processamento-distribuido/shuffle/">cluster espalhado por três zonas</a> que troca muitos dados entre as máquinas paga por essa conversa, e ela não aparece na consulta de ninguém.</p>
+<p><strong>Uma vez é pouco, todo dia é muito.</strong> Um terabyte por mês para fora custa 139 dólares. Por dia, passa de 4&nbsp;mil por mês.</p>
+<h3>O barato da outra região</h3>
+<p>Uma máquina na Virgínia custa quase 40% menos do que a mesma em São Paulo: 25 dólares contra 39 no tamanho pequeno que usamos em <a href="../serverless/">Serverless</a>. Muita gente põe a análise lá por causa disso. A economia existe, e a conta precisa incluir três itens: a saída diária dos dados de São Paulo, a espera de quem abre o painel do outro lado do continente e a pergunta sobre onde os dados pessoais podem ficar, que é de <a href="../../privacidade/lgpd/">LGPD</a> e não de rede.</p>
+<h2 id="caminho">O caminho que ninguém escolheu</h2>
+<p>Uma máquina na sub-rede privada não alcança a internet. Quando ela precisa baixar uma atualização, passa por um intermediário, o <strong>NAT</strong> (<em>network address translation</em>, tradução de endereços): ele empresta o próprio endereço, deixa sair e não deixa ninguém começar uma conexão de fora.</p>
+<p>Na nuvem, esse intermediário é um serviço cobrado. Em São Paulo são 9 centavos de dólar por hora, o que dá 68 dólares por mês parado, e mais 9 centavos por gigabyte que passa.</p>
+<p>Agora o detalhe que surpreende. O armazenamento de objetos do provedor fica fora da sua rede privada. Um programa de carga na sub-rede privada que lê arquivos dele pode sair pelo intermediário, e cada gigabyte paga pedágio para ir a um serviço que está na mesma região.</p>
+<figure class="fig quadros" aria-label="O mesmo arquivo, por dois caminhos">
+<div class="palco">
+<div><p class="raia">1. Pelo intermediário</p>
+<div class="fluxo"><div class="caixa"><b>Carga</b>sub-rede privada</div><div class="caixa ambar"><b>NAT</b>cobra por GB</div><div class="caixa"><b>Objetos</b>mesma região</div></div>
+
+<p>Ler 1&nbsp;TB por mês assim custa 95 dólares de passagem, fora os 68 fixos.</p></div>
+<div><p class="raia">2. Por uma porta própria</p>
+<div class="fluxo"><div class="caixa"><b>Carga</b>sub-rede privada</div><div class="caixa verde"><b>Porta para objetos</b>sem cobrança</div><div class="caixa"><b>Objetos</b>mesma região</div></div>
+
+<p>A AWS chama essa porta de <em>gateway endpoint</em>. Ela não cobra por hora nem por gigabyte, e só precisa ser criada.</p></div>
+</div>
+<figcaption>Os dados e o programa são os mesmos. A diferença está numa linha da tabela de rotas.</figcaption>
+</figure>
+
+<p>Ninguém escolhe pagar o primeiro caminho. Ele é o que acontece quando não se escolhe. Quem descobre costuma descobrir pela fatura, num item com nome estranho que cresce junto com os dados.</p>
+<h3>Perguntas sobre todo caminho novo</h3>
+
+<div class="passo"><h3>Quem começa a conexão?</h3>
+<p>Prefira que o lado de dentro ligue para fora. Assim nenhuma porta precisa ficar aberta à internet.</p></div>
+
+<div class="passo"><h3>Por onde ele passa?</h3>
+<p>Desenhe cada salto. Todo intermediário tem um limite, um preço ou os dois.</p></div>
+
+<div class="passo"><h3>Quantos gigabytes por mês?</h3>
+<p>Multiplique pelo preço da direção certa.</p></div>
+
+<div class="passo"><h3>O que acontece quando cai?</h3>
+<p>O programa precisa de um tempo-limite e de uma nova tentativa, e a <a href="../../orquestracao/idempotencia/">repetição não pode duplicar</a>.</p></div>
+
+<p>Quem pode entrar por cada porta, como se cifra o caminho e o que é uma VPN são perguntas de <a href="../../seguranca/protecao-de-rede/">Proteção de rede</a>.</p>
+<h2 id="aurora">Na Aurora: do escritório à nuvem</h2>
+<p>A <strong>Distribuidora Aurora</strong> é <a href="../../../aurora/">uma empresa inventada para os exemplos deste site: vende alimentos no atacado e tem 40&nbsp;mil notas por mês</a>. O ERP dela roda num SQL Server dentro da empresa e <a href="../../../aurora/#erp-travado">já travou num fechamento, porque a carga e os relatórios pesados consultam o mesmo banco</a>. O plano é ler de uma <a href="../../sistemas-distribuidos/replicacao/">réplica</a> e mandar os dados para um warehouse gerenciado. Falta ligar os dois.</p>
+<p>Há dois desenhos possíveis:</p>
+
+<div class="duo">
+<div><b>O warehouse busca</b>Um serviço na nuvem conecta na réplica. O banco da empresa precisa aceitar visitas de fora: uma porta aberta na internet ou um túnel permanente entre as redes.</div>
+<div><b>A empresa envia</b>O programa de carga roda dentro da empresa, lê a réplica pela rede local, grava arquivos e os envia pela porta 443. Nenhuma porta de entrada é aberta.</div>
+</div>
+
+<p>O segundo combina com o que já existe. A réplica está ao lado, então a leitura tem latência de menos de um milissegundo. O envio vai em arquivos, e a distância pesa pouco. Se a internet cair, os arquivos esperam na pasta e saem na tentativa seguinte.</p>
+<p>Falta a região. Suponha que a cópia diária das dez tabelas maiores some 2&nbsp;GB comprimidos. Entrar na nuvem é gratuito nas duas regiões. Os 60&nbsp;GB por mês sairiam por uma ligação de 100 megabits em menos de 3&nbsp;minutos por noite. O preço de rede é irrelevante aqui, e a decisão fica com o resto: em São Paulo, os objetos e o warehouse ficam na mesma região, perto de quem abre o painel às 9h.</p>
+<p><strong>A decisão:</strong> a empresa envia, por HTTPS, em arquivos. Objetos e warehouse em São Paulo, na mesma região. Nenhuma porta de entrada para o ERP.</p>
+<p><strong>O que custa:</strong> o preço por hora em São Paulo é maior do que na Virgínia. O programa de carga depende de um computador dentro da empresa, e se ele estiver desligado nada sai. O aviso das 6h, que roda em outra máquina, existe por isso. Também é preciso liberar no bloqueio da empresa a saída para os endereços do provedor, e registrar essa liberação, porque em dois anos ninguém vai lembrar por que ela está lá.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma conexão precisa de nome, endereço, caminho livre e porta atendendo. Cada etapa falha com um erro próprio.</li>
+<li>Recusada quer dizer que você chegou. Tempo esgotado quer dizer que alguém no caminho descartou o pacote.</li>
+<li>Escolha faixas de endereço diferentes desde o começo. Duas redes com a mesma faixa não se ligam.</li>
+<li>Latência pune muitas viagens pequenas, e o remédio é o lote. Banda limita o volume, e o remédio é fazer a divisão antes de prometer prazo.</li>
+<li>Entrar na nuvem é grátis, sair é pago, e a direção muda o preço. Desenhe o caminho para não pagar um intermediário sem saber.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga nova falha com <code>Connection refused</code> ao chamar o banco. Qual é a primeira coisa a conferir?</legend>
+<label><input type="radio" name="e1"><span>Se a rede privada tem rota até lá</span><small>A resposta chegou, então a rota existe.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Se o banco está ligado e atende naquela porta</span><small>A máquina respondeu que não há ninguém ali. O caminho funciona.</small></label>
+<label><input type="radio" name="e1"><span>Se a senha está certa</span><small>O programa nem chegou a enviar a senha.</small></label>
+<label><input type="radio" name="e1"><span>Se o nome está na agenda de DNS</span><small>Sem o endereço, a máquina não teria sido encontrada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um programa grava 50&nbsp;mil linhas, uma por vez, num banco a 80&nbsp;ms de distância. A equipe quer contratar mais banda. O que esperar?</legend>
+<label><input type="radio" name="e2"><span>O tempo cai pela metade com o dobro de banda</span><small>Cada linha é minúscula. O gargalo é a espera pela resposta.</small></label>
+<label><input type="radio" name="e2"><span>O tempo fica igual, porque o banco é lento</span><small>O banco pode estar ocioso. Quem espera é o programa.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Quase nada muda. É preciso gravar em lotes</span><small>São 50&nbsp;mil idas e voltas de 80&nbsp;ms, mais de uma hora de viagem. Em lotes de mil, são 50 viagens.</small></label>
+<label><input type="radio" name="e2"><span>O programa falha por excesso de conexões</span><small>Ele usa uma conexão só, e a mantém aberta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Na AWS, a rede de produção usa <code>10.0.0.0/16</code>. Outra equipe criou a de testes com a mesma faixa e agora quer ligar as duas diretamente. O que acontece?</legend>
+<label><input type="radio" name="e3"><span>Funciona, porque são redes privadas</span><small>Privadas ou não, os endereços se repetem.</small></label>
+<label><input type="radio" name="e3"><span>Funciona se nenhuma máquina usar o mesmo endereço</span><small>O provedor recusa pela faixa, mesmo sem repetição real.</small></label>
+<label><input type="radio" name="e3"><span>Basta mudar a porta do banco</span><small>A porta separa programas dentro de uma máquina. O conflito é de máquinas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A ligação é recusada, e uma das redes terá de mudar de faixa</span><small>O mesmo endereço existiria dos dois lados. Escolher faixas diferentes antes custa cinco minutos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A fatura mostra 95 dólares de "NAT, dados processados". A carga só lê arquivos do armazenamento de objetos da mesma região. O que fazer?</legend>
+<label><input type="radio" name="e4"><span>Mudar os arquivos para outra região</span><small>Aí haveria também a transferência entre regiões.</small></label>
+<label><input type="radio" name="e4"><span>Comprimir os arquivos e aceitar o resto</span><small>Comprimir ajuda, e o pedágio continua sem necessidade.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Criar a porta própria para o armazenamento de objetos</span><small>O tráfego deixa de passar pelo intermediário, e essa porta não tem cobrança.</small></label>
+<label><input type="radio" name="e4"><span>Pôr a carga na sub-rede pública</span><small>Resolve a cobrança e expõe a máquina à internet.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. As faixas se cruzam?</strong> Escreva um programa que receba as faixas de escritório (<code>10.0.0.0/16</code>), produção (<code>10.20.0.0/16</code>), testes (<code>10.20.8.0/22</code>) e Docker (<code>172.17.0.0/16</code>) e liste os pares que se sobrepõem. O Python traz o módulo <code>ipaddress</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from ipaddress import ip_network
+from itertools import combinations
+
+faixas = {
+    "escritorio": "10.0.0.0/16",
+    "producao": "10.20.0.0/16",
+    "testes": "10.20.8.0/22",
+    "docker": "172.17.0.0/16",
+}
+for a, b in combinations(faixas, 2):
+    um = ip_network(faixas[a])
+    outro = ip_network(faixas[b])
+    if um.overlaps(outro):
+        print(a, "e", b)</pre>
+
+<p>A saída é <code>producao e testes</code>. A faixa de testes cabe inteira dentro da de produção: ela vai de <code>10.20.8.0</code> a <code>10.20.11.255</code>. Se as duas são sub-redes da mesma rede, está certo, e até desejado. Se são redes separadas que um dia precisarão se ligar, o conserto é agora: <code>10.21.0.0/16</code> para testes, por exemplo.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A mudança de região vale a pena?</strong> Uma empresa em São Paulo quer rodar a análise na Virgínia. As máquinas custariam 95 dólares por mês em São Paulo e 60 na Virgínia. Todo dia, 30&nbsp;GB novos saem de São Paulo para lá, a 0,138 dólar por gigabyte. Em um mês de 30&nbsp;dias, vale? A partir de quantos gigabytes por dia deixa de valer?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>A economia nas máquinas é de 35 dólares por mês.</p>
+<p>A transferência é de 30 × 30 = 900&nbsp;GB por mês. A 0,138, são 124,20 dólares. <strong>Não vale:</strong> a empresa gastaria 89 dólares a mais.</p>
+<p>O empate é em 35 ÷ 0,138, cerca de 254&nbsp;GB por mês, ou <strong>8,5&nbsp;GB por dia</strong>. Abaixo disso, o dinheiro favorece a Virgínia, e entram na balança a espera de quem abre o painel e a regra sobre dados pessoais fora do país.</p>
+<p>Um caminho do meio é resumir em São Paulo e enviar só o resumo. Se os 30&nbsp;GB viram 200&nbsp;MB, o preço da viagem some.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quem na sua empresa sabe dizer por quais lugares um dado passa entre o sistema de origem e o relatório?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tente desenhar e mostre a duas pessoas. Se os desenhos forem diferentes, há um trecho que ninguém está cuidando.</p></details></li>
+<li>Qual parte da fatura de nuvem é transferência de dados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Ela vem espalhada em vários itens. Somá-los por um mês dá uma medida e costuma revelar um caminho que ninguém escolheu.</p></details></li>
+<li>Que programas da sua equipe não têm tempo-limite para conectar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure as chamadas sem esse parâmetro. Uma conexão que espera para sempre faz a carga parecer lenta em vez de quebrada, e o aviso não dispara.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/app02.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), apêndice B, sobre redes na nuvem.</li>
+<li><span class="tp">Artigo</span><a href="https://aws.amazon.com/blogs/architecture/overview-of-data-transfer-costs-for-common-architectures">Custos de transferência em arquiteturas comuns</a>, do blog de arquitetura da AWS.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html">Porta própria para o S3</a>, da AWS, com a informação de que ela não tem custo adicional.</li>
+<li><span class="tp">Norma</span><a href="https://datatracker.ietf.org/doc/html/rfc1918">RFC 1918</a> (1996), que reserva as três faixas de endereços internos.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/vpc/latest/peering/vpc-peering-basics.html">Ligação entre redes privadas</a>, da AWS, com a regra das faixas sobrepostas.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions-availability-zones.html">Regiões e zonas</a>, da AWS.</li>
+<li><span class="tp">Vídeos</span><a href="https://www.youtube.com/playlist?list=PLdsnXVqbHDUcTGjNZuRYCVj3AZtdt6oG7">Introdução a Redes</a>, de Fabio Akita, para quem quer entender o que há por baixo de IP, porta e DNS.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os erros de conexão foram provocados em redes de contêineres, com Docker. Preços da lista pública da AWS, publicada em dezembro de 2026. Links conferidos no mesmo mês.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Nuvem e infraestrutura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dimensões</title>
+<meta name="description" content="As tabelas que dão nome aos números. O que entra em uma boa dimensão, como tratar códigos e vazios, por que ter uma tabela de datas e onde guardar uma classificação que muda.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#leitura">O que é</a></li>
+    <li><a href="#palavras">Palavras, não códigos</a></li>
+    <li><a href="#vazio">O vazio</a></li>
+    <li><a href="#datas">Tabela de datas</a></li>
+    <li><a href="#origens">De onde vêm</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem dimensional · o contexto do número</div>
+<h1>Dimensões</h1>
+<p class="lead">Um painel mostra "canal 2: R$&nbsp;584&nbsp;mil" e "tipo NULL: 688 pedidos". A soma está perfeita, e ninguém na reunião sabe o que fazer com ela. O número saiu da tabela fato. As palavras deveriam ter saído da dimensão, e alguém deixou para depois. Dimensão é a parte do modelo que as pessoas leem, e a qualidade dela decide quantas perguntas o warehouse responde sem um telefonema.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="leitura">A tabela que as pessoas leem</h2>
+<div class="def"><strong>Dimensão</strong> é a tabela que descreve o contexto de um fato: quem, o quê, onde, quando, como. Cada linha é uma coisa, como um cliente ou um produto, e cada coluna é uma característica dela.</div>
+
+<p>O fato guarda chaves e números. Tudo o que aparece como filtro, título de coluna, legenda ou linha de relatório vem das dimensões. Se elas têm dez colunas boas, existem dez maneiras de cortar cada medida. Se têm três, nenhuma ferramenta de painel inventa a quarta.</p>
+<p>Uma boa forma de achar as dimensões é ler a pergunta e procurar as preposições: vendas <strong>por</strong> cidade, <strong>de</strong> congelados, <strong>em</strong> março, <strong>para</strong> restaurantes. Cada uma aponta um atributo, e os atributos se agrupam em coisas. Cidade e restaurante são do cliente. Congelado é do produto. Março é da data.</p>
+<p>Lawrence Corr e Jim Stagnitto, em <em>Agile Data Warehouse Design</em>, usam as perguntas de jornal para conduzir essa conversa: quem, o quê, quando, onde, quantos, por quê e como. Cada resposta vira uma dimensão ou uma medida, e a pessoa do negócio não precisa saber o que é nenhuma das duas.</p>
+<h3>Larga e baixa</h3>
+<p>Dimensões costumam ter poucas linhas e muitas colunas. O cadastro de clientes da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia deste site, tem 5&nbsp;mil linhas na empresa inteira. Acrescentar vinte colunas a ele custa menos espaço do que acrescentar uma ao fato. Por isso a economia ali não compensa: se um atributo pode virar pergunta, ele entra.</p>
+<h2 id="palavras">Palavras no lugar de códigos</h2>
+<p>Sistemas gravam códigos porque códigos são curtos e estáveis. Relatórios precisam de palavras. A tradução acontece uma vez, na dimensão:</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Na dimensão</th></tr>
+<tr><td><code>refrigerado = 1</code></td><td>Refrigerado</td></tr>
+<tr><td><code>refrigerado = 0</code></td><td>Temperatura ambiente</td></tr>
+<tr><td><code>cidade = 'Sta. Lívia'</code></td><td>Santa Lívia</td></tr>
+</table></div>
+<p>Sem isso, cada painel faz a sua tradução, e em algum deles o 1 e o 0 estarão trocados. Se o código for útil para alguém que conhece o sistema, guarde os dois, com nomes diferentes.</p>
+<p>Três hábitos ajudam quem vai ler:</p>
+<ul>
+<li><strong>Valores completos e uniformes.</strong> "Santa Lívia" e "Sta. Lívia" viram duas barras no gráfico. A limpeza é assunto de <a href="../../transformacao/limpeza/">Limpeza</a>, e o resultado dela mora aqui.</li>
+<li><strong>Nomes de coluna que se explicam sozinhos.</strong> <code>cidade_entrega</code> e <code>cidade_cobranca</code>, no lugar de <code>cidade</code> e <code>cidade2</code>.</li>
+<li><strong>Uma descrição por coluna</strong>, escrita por quem entende do assunto.</li>
+</ul>
+<h3>Quem escolhe as palavras</h3>
+<p>A tradução parece trabalho de programador, e a parte difícil é combinar. Para o sistema, "refrigerado" é um campo com 0 ou 1. Para quem compra, o leite integral de caixinha está entre os laticínios e não precisa de geladeira. No cadastro da Aurora é assim mesmo: a categoria diz "Frios e laticínios", e o campo diz 0. Quem filtrar por categoria para calcular a carga dos caminhões refrigerados vai incluir o leite.</p>
+<p>Os dois atributos estão certos e respondem a perguntas diferentes. A dimensão guarda os dois, com nomes que evitem a confusão: <code>categoria_comercial</code> e <code>temperatura_<wbr>de_<wbr>transporte</code>. Uma conversa de meia hora com quem usa a lista, olhando os valores um por um, encontra a maioria desses casos. Vinte e duas linhas de produto cabem numa folha.</p>
+<h3>Números também viram palavras</h3>
+<p>Uma dimensão pode guardar faixas. "Validade de 40&nbsp;dias" é um número. "Validade curta" é um recorte. Se três relatórios usam faixas diferentes, cada um chega a uma conclusão. Definir a faixa na dimensão obriga a combinar.</p>
+<p>Guarde o número junto. A faixa vai mudar um dia, e com o número ela pode ser refeita.</p>
+<h2 id="vazio">O que fazer com o vazio</h2>
+<p>Nem todo fato tem todos os contextos. Na região Serra, 688 dos 2.822 pedidos vieram da loja online e não têm representante. No ERP, o campo está vazio.</p>
+<p>Deixar o vazio no fato cria dois problemas silenciosos. Uma junção comum com a dimensão de representantes descarta os 688 pedidos, e com eles R$&nbsp;584.564,84 faturados. E quem agrupa vê uma linha sem nome, que alguém apaga do slide por achar feia.</p>
+<p>A solução é uma linha de verdade na dimensão, para o caso sem valor:</p>
+<pre class="trace">chave nome
+-2    Ainda não informado
+-1    Venda sem representante
+1     Ivone Prado
+2     Cícero Lemos</pre>
+
+<p>O fato aponta para o -1, a junção acha uma linha e o relatório mostra uma frase que faz sentido. O Kimball Group recomenda evitar chaves vazias no fato e usar uma linha padrão, e sugere combinar com o negócio o texto que aparece.</p>
+<p>Vale separar os motivos. "Não se aplica" é uma resposta final: a loja online não tem representante. "Ainda não informado" é uma pendência, e deve diminuir com o tempo. Uma linha só para os dois esconde a diferença entre normal e atrasado.</p>
+<figure class="fig" aria-label="O fato aponta sempre para uma linha da dimensão, mesmo sem valor na origem">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>Pedido da loja</b>sem representante, usa -1</div><div class="caixa"><b>Pedido de Ivone</b>usa 1</div><div class="caixa"><b>Pedido novo</b>cadastro não chegou, usa -2</div><div class="caixa verde"><b>dim_representante</b>todas as chaves existem</div></div>
+<figcaption>Nenhuma junção perde linhas, e o relatório explica o que falta.</figcaption>
+</figure>
+
+<p>Nas medidas é o contrário. Um valor desconhecido deve continuar vazio. Trocá-lo por zero muda a média.</p>
+<h3>O vazio nos atributos</h3>
+<p>O mesmo cuidado vale dentro da dimensão. Um cliente existe, e o segmento dele está em branco. Bancos diferentes tratam o vazio de formas diferentes em filtros e agrupamentos, e a condição <code>segmento &lt;&gt; 'restaurante'</code> descarta em silêncio quem não tem segmento, como explica <a href="../../sql/nulos-e-tipos/">Nulos e tipos</a>. Por isso se escreve "Não informado" no atributo de texto.</p>
+<p>Datas e números são a exceção. Escrever 1900-01-01 em uma data de nascimento desconhecida cria clientes de mais de cem anos na média. Nesses campos, o vazio fica, e uma segunda coluna em texto, como <code>faixa_de_idade</code>, traz o "Não informada".</p>
+<h2 id="datas">Uma tabela só de datas</h2>
+<p>A dimensão que aparece em quase todo modelo tem uma linha por dia. Ela é criada uma vez, por programa, para dez anos ou mais:</p>
+<pre class="trace">dia        mes semana    util feriado
+2025-04-17 4   quinta    sim  -
+2025-04-18 4   sexta     não  Paixão
+2025-04-21 4   segunda   não  Tirad.
+2025-04-22 4   terça     sim  -</pre>
+
+<p>O banco sabe extrair mês e ano de uma data. A tabela existe para o que ele não sabe: feriados, dias úteis, mês fiscal, semana de promoção, nomes em português.</p>
+<p>Ela também resolve o dia sem movimento. Em 2025 houve nota em 251 dos 365&nbsp;dias na região Serra. Um gráfico feito só do fato liga sexta a segunda como se fossem vizinhas. Começando pela dimensão, os 114&nbsp;dias restantes aparecem com zero, ou são marcados como não úteis.</p>
+<p>Comparações ficam honestas. "Abril vendeu menos por causa dos feriados" deixa de ser palpite quando se divide a venda pelos dias úteis de cada mês.</p>
+<p>Colunas que costumam valer o trabalho: dia da semana por extenso, número do mês (para ordenar, porque "abril" vem antes de "janeiro" no alfabeto), nome do mês, trimestre, dia útil, feriado e o mesmo dia do ano anterior. Uma coluna <code>mes_fechado</code> ajuda os painéis a não comparar um mês inteiro com cinco dias do mês atual.</p>
+<p>A hora do dia fica em outra tabela, quando alguém agrupa por ela. Juntar as duas criaria uma linha por minuto de cada dia, mais de 500&nbsp;mil por ano. O Kimball Group sugere guardar o instante completo no fato e só criar a dimensão de hora se houver recortes como "manhã" ou "segundo turno".</p>
+<div class="nota"><b>Gere, não digite.</b> Um programa cria as datas, e uma lista pequena, revisada por alguém, traz os feriados da região. Feriado municipal quase sempre falta na biblioteca pronta. <em>(opinião deste site)</em></div>
+
+<h2 id="origens">De onde vêm as colunas</h2>
+<p>Uma dimensão raramente sai de uma tabela só. A de clientes junta o cadastro do ERP, o contato do CRM e classificações calculadas. Isso traz três decisões.</p>
+<p><strong>Quem manda em cada coluna.</strong> O nome pode vir do ERP e do CRM, e os dois o escrevem de formas diferentes em 33 dos 99 clientes que aparecem em ambos, quase sempre por causa de acentos e maiúsculas. Escolha uma origem por coluna e escreva a escolha. "O mais recente" parece justo e muda de resposta sem aviso.</p>
+<p><strong>O que fazer com quem falta em uma delas.</strong> Dos 120 cadastros do ERP, 16 não têm contato no CRM. A dimensão parte do ERP e completa com o CRM quando há, e escreve "Sem contato no CRM" nos demais.</p>
+<p><strong>O que é do cliente e o que é do momento.</strong> O segmento do cliente é dele. A forma de pagamento daquela compra é da compra, e vai para o fato ou para uma dimensão própria.</p>
+<h3>Uma tabela ou várias</h3>
+<p>É comum a dimensão nascer grande e alguém propor dividi-la: uma tabela para o endereço, outra para o contato, outra para o segmento. O argumento é a organização. O custo aparece em cada consulta, que passa a juntar três tabelas para montar um cliente. A preferência da modelagem dimensional é manter tudo junto, repetindo o nome da cidade em cada linha, como discute <a href="../../modelagem/estrela/#plana">Modelo estrela</a>.</p>
+<p>Há dois motivos bons para separar. O primeiro é a sensibilidade: telefone e e-mail podem morar numa tabela com acesso restrito. O segundo é a velocidade da mudança, quando um grupo de atributos muda toda semana e o resto quase nunca. O formato para esse caso está em <a href="../dimensoes-especiais/#rapida">Dimensões especiais</a>.</p>
+<h3>Uma linha por coisa</h3>
+<p>O <a href="../grao/">grão</a> vale para dimensões também. "Uma linha por CNPJ" precisa ser testada a cada carga. Se um cliente entra duas vezes, cada venda dele se junta a duas linhas e conta em dobro. É o defeito mais caro de uma dimensão, porque o erro aparece no fato, longe da causa.</p>
+<p>Se o mesmo cliente precisar de mais de uma linha, para guardar o passado, a chave tem de mudar junto. As aulas <a href="../chaves-substitutas/">Chaves substitutas</a> e <a href="../historico-de-mudancas/">Histórico de mudanças</a> tratam disso.</p>
+<h2 id="aurora">Na Aurora: onde mora o cliente ativo</h2>
+<p>Renato, o gerente comercial, quer filtrar qualquer painel por "cliente ativo". Já se sabe que <a href="../../../aurora/#cliente-ativo">há duas contas para isso</a>: o painel diz 96, e o CRM diz 104. A dúvida agora é onde a informação deve ficar.</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>Vantagem</th><th>Problema</th></tr>
+<tr><td><strong>Coluna <code>ativo</code> na dimensão</strong></td><td>Filtro pronto</td><td>Qual das duas regras? E ativo em que dia?</td></tr>
+<tr><td><strong>Calcular em cada painel</strong></td><td>Nada a manter</td><td>Cada painel com sua regra</td></tr>
+<tr><td><strong>Duas colunas, com o nome da regra</strong></td><td>Os dois números existem</td><td>Alguém precisa escolher qual usar</td></tr>
+</table></div>
+<p>A primeira tem um defeito que demora a aparecer. "Ativo" muda com o passar dos dias, mesmo sem nenhum evento: um cliente deixa de ser ativo por <strong>não</strong> comprar. Se a coluna é refeita toda noite, o filtro aplicado às vendas de março usa a situação de hoje. O painel mostraria que clientes inativos compraram bem em março, o que é verdade e confunde todo mundo.</p>
+<p>A decisão combina as opções:</p>
+<ul>
+<li><code>dim_cliente</code> ganha <code>dias_sem_comprar</code>, <code>comprou_em_90_dias</code> e <code>situacao_no_crm</code>, todas referentes a hoje. O nome diz a regra, e ninguém precisa adivinhar.</li>
+<li>A pergunta "quantos eram ativos em março" vai para uma <a href="../tipos-de-fato/">foto mensal</a> de clientes, com a situação no fim de cada mês.</li>
+<li>O filtro padrão dos painéis usa <code>comprou_em_90_dias</code>, porque foi a definição que Renato assinou.</li>
+</ul>
+<p>O custo é ter três colunas onde pediram uma, e uma tabela a mais. A alternativa barata, uma coluna <code>ativo</code> sem explicação, foi o que criou a briga entre 96 e 104.</p>
+<h3>Como saber se a dimensão está boa</h3>
+<p>Dalva, a compradora, serve de teste. Ela abre a lista de colunas de <code>dim_produto</code> sem ajuda e tenta responder três perguntas suas: quais produtos vencem em menos de dois meses, quais viajam refrigerados, quais são vendidos em fardo. Se ela precisar perguntar o que uma coluna significa, o nome ou a descrição muda. É uma revisão de quinze minutos, e encontra o que nenhum teste automático encontra <em>(opinião deste site)</em>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A dimensão traz as palavras: filtros, legendas e agrupamentos saem dela.</li>
+<li>Traduza códigos uma vez, ali. Guarde o número junto da faixa.</li>
+<li>Contexto ausente vira uma linha de verdade, com uma frase que explique o motivo. Medida ausente continua vazia.</li>
+<li>Uma tabela de datas traz feriados, dias úteis e os dias sem movimento.</li>
+<li>Teste que há uma linha por coisa. Uma linha repetida na dimensão dobra o fato.</li>
+<li>Classificação que muda com o tempo precisa de um nome que diga a regra e a data.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um relatório de entregas por motorista perdeu 8% das entregas depois de ganhar o nome do motorista. O que provavelmente aconteceu?</legend>
+<label><input type="radio" name="e1"><span>O fato tem linhas repetidas</span><small>Repetição aumentaria a contagem.</small></label>
+<label><input type="radio" name="e1"><span>A dimensão tem dois motoristas com o mesmo nome</span><small>Isso juntaria linhas no agrupamento, sem perder entregas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Entregas sem motorista foram descartadas pela junção</span><small>Uma linha padrão na dimensão, como "terceirizado", manteria todas.</small></label>
+<label><input type="radio" name="e1"><span>O nome do motorista é longo demais</span><small>O tamanho do texto não descarta linhas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A temperatura de uma câmara não foi lida às 3h. O que gravar na medida?</legend>
+<label><input type="radio" name="e2"><span>Zero</span><small>Zero é uma temperatura possível, e assustadora numa câmara de verduras.</small></label>
+<label><input type="radio" name="e2"><span>-999, para marcar o erro</span><small>Quem calcular a média vai receber um valor absurdo.</small></label>
+<label><input type="radio" name="e2"><span>A leitura das 2h</span><small>Esconde a falha. Pode ser feito na análise, às claras.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Vazio, porque o valor é desconhecido</span><small>As funções de soma e média ignoram o vazio. A linha padrão é para chaves de dimensão.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que ter uma tabela de datas, se o banco extrai o mês de uma data?</legend>
+<label><input type="radio" name="e3"><span>Porque extrair o mês é lento</span><small>O ganho de tempo é pequeno.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque ela traz feriados, dias úteis e os dias em que nada aconteceu</span><small>São informações que não estão na data nem no fato.</small></label>
+<label><input type="radio" name="e3"><span>Porque datas não podem ficar no fato</span><small>Podem, e muitas vezes ficam.</small></label>
+<label><input type="radio" name="e3"><span>Porque os bancos não reconhecem anos bissextos</span><small>Reconhecem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A carga da dimensão de produtos passou a trazer um produto duas vezes. Onde o problema aparece primeiro?</legend>
+<label><input type="radio" name="e4"><span>Num erro da carga</span><small>A maioria dos bancos analíticos aceita a repetição sem reclamar.</small></label>
+<label><input type="radio" name="e4"><span>Na lista de produtos, que ninguém confere</span><small>Está lá, e raramente alguém olha.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>No total de vendas daquele produto, que dobra</span><small>Cada venda encontra duas linhas na junção. Por isso o teste de unicidade roda na dimensão.</small></label>
+<label><input type="radio" name="e4"><span>No total de vendas do produto, que cai pela metade</span><small>A junção multiplica linhas, então o total sobe.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A linha que faltava.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, some o valor dos pedidos faturados por representante com uma junção comum. Compare com o total. Depois, monte uma dimensão com uma linha para venda sem representante e refaça.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> r.nome,
+  round(sum(p.valor), 2) <span class="k">AS</span> vendas
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> erp_representantes r
+  <span class="k">USING</span> (representante_id)
+<span class="k">WHERE</span> p.situacao = 'faturado'
+<span class="k">GROUP</span> <span class="k">BY</span> r.nome;</pre>
+
+<p>As quatro linhas somam R$&nbsp;1.731.072,14. O total faturado é R$&nbsp;2.315.636,98.</p>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> dim_rep <span class="k">AS</span>
+<span class="k">SELECT</span> -1 <span class="k">AS</span> chave,
+  'Venda sem representante' <span class="k">AS</span> nome
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> representante_id, nome
+<span class="k">FROM</span> erp_representantes;
+
+<span class="k">SELECT</span> d.nome,
+  round(sum(p.valor), 2) <span class="k">AS</span> vendas
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> dim_rep d <span class="k">ON</span> d.chave =
+  coalesce(p.representante_id, -1)
+<span class="k">WHERE</span> p.situacao = 'faturado'
+<span class="k">GROUP</span> <span class="k">BY</span> d.nome
+<span class="k">ORDER</span> <span class="k">BY</span> vendas <span class="k">DESC</span>;</pre>
+
+<p>Agora aparecem R$&nbsp;584.564,84 em "Venda sem representante", e a soma fecha. Um <code>LEFT JOIN</code> também recuperaria as linhas, com o nome vazio. A diferença é que ele depende de cada pessoa se lembrar dele em cada consulta.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A dimensão de um cinema.</strong> Liste de oito a doze atributos para a dimensão de filme de uma rede de cinemas. Marque quais são códigos traduzidos, quais são faixas e quais podem mudar com o tempo. Diga um atributo que parece ser do filme e não é.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma lista possível: título, título original, gênero principal, classificação indicativa (código traduzido: "14" vira "Não recomendado para menores de 14&nbsp;anos"), duração em minutos, faixa de duração (faixa: até 90, 91 a 120, mais de 120), país, idioma original, distribuidora, data de estreia e nota média do público.</p>
+<p><strong>Podem mudar:</strong> a nota do público, toda semana. A classificação indicativa, raramente. O gênero, quando alguém discorda.</p>
+<p><strong>Parece do filme e não é:</strong> "dublado ou legendado". O mesmo filme passa das duas formas, então isso é da sessão. O mesmo vale para "3D". Se virassem atributos do filme, seria preciso repetir o filme na dimensão, e a contagem de filmes em cartaz sairia errada.</p>
+<p>A nota média merece cuidado parecido com o do cliente ativo: usar a de hoje para explicar a bilheteria da estreia mistura causa e consequência.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que código aparece nos seus relatórios e só algumas pessoas sabem ler?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Status 7". Quer dizer "devolvido pelo cliente", e duas pessoas sabem. Os novos contam como entregue.</p></details></li>
+<li>O que os seus painéis mostram quando falta informação?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma barra sem nome, que costumamos esconder no filtro. Fui olhar: são 12% dos pedidos, todos de um parceiro que não preenche a região.</p></details></li>
+<li>Que classificação do seu trabalho muda sem que ninguém a altere?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Cliente novo". Todo mundo deixa de ser novo depois de 90&nbsp;dias, e o relatório do ano passado hoje mostra zero clientes novos.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). O caso de varejo descreve as dimensões de data e de produto.</li>
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/wp-content/uploads/2013/08/2013.09-Kimball-Dimensional-Modeling-Techniques11.pdf"><em>Kimball Dimensional Modeling Techniques</em></a> (2013, PDF). Vazios no fato, linha padrão e dimensão de calendário.</li>
+<li><span class="tp">Livro</span>Lawrence Corr e Jim Stagnitto, <em>Agile Data Warehouse Design</em> (2011). As perguntas que levam da conversa às dimensões.</li>
+<li><span class="tp">Documentação</span>Microsoft, <a href="https://learn.microsoft.com/en-us/power-bi/guidance/star-schema"><em>Understand star schema and the importance for Power BI</em></a>. O papel das dimensões numa ferramenta de painel.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025). A lista de cuidados é deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem dimensional</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

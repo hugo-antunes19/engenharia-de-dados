@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bancos vetoriais</title>
+<meta name="description" content="Encontrar rapidamente os trechos mais parecidos. Comparar com todos ou com alguns, como funciona um índice aproximado, o que se perde em troca de velocidade, o problema dos filtros, quanto espaço ocupa e quando o banco que você já tem basta.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#todos">Comparar com todos</a></li>
+    <li><a href="#indice">O índice aproximado</a></li>
+    <li><a href="#perda">Quanto se perde</a></li>
+    <li><a href="#filtro">O problema dos filtros</a></li>
+    <li><a href="#espaco">Quanto espaço ocupa</a></li>
+    <li><a href="#escolher">Qual banco usar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para IA · os vizinhos mais próximos</div>
+<h1>Bancos vetoriais</h1>
+<p class="lead">Um índice comum acha o pedido 4.812 porque os pedidos estão em ordem. Um vetor de significado tem 384 números, e não existe ordem que ponha os parecidos lado a lado em todas as direções ao mesmo tempo. Procurar vizinhos pede outra estrutura, ou um computador rápido e um pouco de paciência.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="todos">Comparar com todos</h2>
+<p>A aula de <a href="../embeddings/">Embeddings</a> transforma textos em listas de números, os vetores. A busca agora é esta: dada a lista da pergunta, quais são as cinco mais parecidas entre as guardadas?</p>
+<p>O jeito direto calcula a semelhança com cada uma e fica com as maiores. Em Python com NumPy:</p>
+<pre class="trace">import numpy as np
+
+sorteio = np.random.default_rng(0)
+v = sorteio.normal(size=(15_000, 384))
+v = v.astype("float32")
+v /= np.linalg.norm(
+    v, axis=1, keepdims=True)
+
+def busca(q, k=5):
+    notas = v @ q
+    ids = np.argsort(-notas)[:k]
+    return ids, notas[ids]
+
+ids, notas = busca(v[42])
+print(ids[0], round(float(notas[0]), 2))
+print(v.nbytes / 1e6, "MB")</pre>
+
+<pre class="trace">42 1.0
+23.04 MB</pre>
+
+<p>O vetor mais parecido com o 42 é ele mesmo, com nota 1. São 15&nbsp;mil vetores em 23 megabytes, e cada busca levou menos de <strong>meio milésimo de segundo</strong>. Medimos com quantidades maiores:</p>
+<figure class="fig" aria-label="Tempo por busca, comparando com todos (milésimos de segundo)">
+<dl class="barras"><dt>3&nbsp;mil vetores</dt><dd style="--p:0.034">0,06</dd><dt>30&nbsp;mil</dt><dd style="--p:0.282">0,49</dd><dt>100&nbsp;mil</dt><dd style="--p:1.000">1,74</dd></dl>
+<figcaption>Milésimos de segundo por busca, comparando com todos. Cada vetor tinha 384 números.</figcaption>
+</figure>
+
+<p>A comparação com todos se chama <strong>busca exata</strong>, porque nunca perde um vizinho. Ela lê a memória em sequência, o que os processadores fazem muito bem. Cem mil trechos são mais ou menos vinte mil páginas de documento, e a resposta sai em menos de dois milésimos de segundo.</p>
+<div class="nota"><b>Faça essa conta primeiro.</b> Boa parte dos projetos tem menos de cem mil trechos. Nesse tamanho, o tempo da busca some perto do tempo que um modelo leva para escrever a resposta.</div>
+
+<p>A busca exata pesa quando os vetores passam de milhões, quando há centenas de buscas por segundo ou quando os vetores não cabem na memória e precisam vir do disco.</p>
+<h2 id="indice">Comparar com alguns</h2>
+<p>Para ir mais rápido, aceita-se olhar só uma parte dos vetores, escolhida com inteligência. O resultado pode perder um vizinho de vez em quando.</p>
+<div class="def"><strong>Busca aproximada de vizinhos</strong> (<em>approximate nearest neighbor</em>, ANN) encontra quase todos os vetores mais próximos comparando com uma pequena parte deles.</div>
+
+<p>Duas ideias dominam:</p>
+<figure class="fig quadros" aria-label="Dois jeitos de olhar menos">
+<div class="palco">
+<div><p class="raia">1. Bairros (IVF)</p>
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Pergunta</b>em que bairro ela cai?</div><div class="caixa"><b>Bairro 7</b>olhar todos</div><div class="caixa"><b>Bairro 12</b>olhar todos</div><div class="caixa"><b>Outros 98</b>ignorar</div></div>
+
+<p>Os vetores são separados em grupos por proximidade. A busca visita só os grupos mais próximos da pergunta. Quem mora na divisa pode ficar de fora.</p></div>
+<div><p class="raia">2. Amigos de amigos (HNSW)</p>
+<div class="fluxo"><div class="caixa"><b>Entrada</b>um ponto qualquer</div><div class="caixa" data-passo="saltar"><b>Vizinho melhor</b>mais perto da pergunta</div><div class="caixa verde" data-passo="saltar"><b>Chegada</b>ninguém por perto melhora</div></div>
+
+<p>Cada vetor guarda ligações com alguns vizinhos. A busca parte de um ponto e segue sempre para quem estiver mais perto, até não melhorar.</p></div>
+</div>
+<figcaption>As duas trocam uma parte da certeza por velocidade. O quanto se troca é um botão.</figcaption>
+</figure>
+
+<p>O segundo método é o mais usado hoje. O nome completo é <em>hierarchical navigable small world</em>, proposto por Yury Malkov e Dmitry Yashunin em 2016. "Hierárquico" porque há camadas, como num mapa de estradas: a de cima tem poucos pontos e saltos longos, a de baixo tem todos os pontos e saltos curtos. A busca começa na rodovia e termina na rua.</p>
+<p>O preço aparece na construção. Montar o índice de 100&nbsp;mil vetores levou 6,6&nbsp;segundos com quatro núcleos, e o arquivo ficou com 168&nbsp;MB, contra 154&nbsp;MB dos vetores sozinhos. Os vetores estão dentro dele. A diferença são as ligações. E um vetor novo precisa encontrar os seus vizinhos antes de entrar, o que deixa a gravação mais lenta do que num índice comum.</p>
+<p>O método dos bairros gasta menos memória e é montado mais depressa. Em troca, os grupos são definidos pelos dados que existiam no dia. Se o conteúdo mudar muito, é preciso refazê-los.</p>
+<h2 id="perda">Quanto se perde</h2>
+<p>Uma busca aproximada precisa de uma medida que a exata dispensa: dos dez vizinhos verdadeiros, quantos ela trouxe? O nome é <strong>recall</strong> (cobertura). Para medir, roda-se a busca exata em algumas centenas de perguntas e compara-se.</p>
+<p>No HNSW, o botão se chama <code>ef</code> em muitas ferramentas: quantos candidatos manter na lista durante a caminhada. Com 200 perguntas:</p>
+<figure class="fig" aria-label="Vizinhos verdadeiros encontrados, em cada 10">
+<dl class="barras"><dt>ef 10</dt><dd style="--p:0.790">7,9</dd><dt>ef 20</dt><dd style="--p:0.950">9,5</dd><dt>ef 50</dt><dd style="--p:1.000">10,0</dd></dl>
+<figcaption>Quantos dos dez vizinhos verdadeiros vieram, em média. O tempo por busca foi de 0,06, 0,08 e 0,13 milésimos de segundo.</figcaption>
+</figure>
+
+<p>Com <code>ef</code> 50, a busca achou praticamente todos em um treze avos do tempo da exata, que levou 1,74. Nossos vetores foram sorteados em grupos bem separados, o que facilita. Textos reais são mais misturados e costumam pedir valores maiores.</p>
+<p>A consequência prática é que o índice pode estar <strong>mal regulado sem dar sinal</strong>. A busca responde rápido, devolve dez resultados com notas altas, e falta o melhor. Ninguém vê o que não veio. Por isso, guarde um teste com a comparação entre exata e aproximada, e rode-o depois de cada carga grande.</p>
+<p>Convém não exagerar a importância dessa perda. Se o próprio modelo de vetores põe a regra certa em oitavo lugar, um índice perfeito a devolve em oitavo lugar. Em muitos projetos, o erro do modelo é maior que o do índice.</p>
+<h2 id="filtro">O problema dos filtros</h2>
+<p>Na prática, ninguém procura em tudo. A pergunta é "os trechos mais parecidos, <strong>entre os documentos vigentes que esta pessoa pode ver</strong>". E aí o índice aproximado tropeça.</p>
+<p>Os filtros mais comuns são a vigência do documento, o público, o cliente e o idioma. Alguns deixam passar quase tudo e não incomodam. Outros deixam passar uma fatia mínima, e são esses que mudam o resultado.</p>
+<p>O índice foi montado com todos os vetores. Se o filtro vem <strong>depois</strong> da busca, os dez vizinhos são achados primeiro, e então se descartam os proibidos. Simulamos um filtro que deixava passar 2% dos vetores:</p>
+<div class="tw"><table>
+<tr><th>Candidatos buscados</th><th>Sobraram, em média</th></tr>
+<tr><td><strong>10</strong></td><td>0,2</td></tr>
+<tr><td><strong>100</strong></td><td>2,1</td></tr>
+<tr><td><strong>500</strong></td><td>9,8</td></tr>
+</table></div>
+<p>Pedindo dez, 155 das 200 perguntas voltaram <strong>vazias</strong>. Os vetores permitidos existiam. Eram 1.990, só que nenhum estava entre os dez primeiros da lista geral.</p>
+<p>Quem usa o sistema lê "nada encontrado" e conclui que não há regra sobre o assunto. É um erro pior que a lentidão.</p>
+<p>Três saídas, em ordem de simplicidade:</p>
+
+<div class="passo"><h3>Filtrar antes e comparar com todos</h3>
+<p>Selecione os 1.990 permitidos e faça a busca exata neles. No teste, 0,02 milésimo de segundo. Quando o filtro é forte, sobra pouco para comparar.</p></div>
+
+<div class="passo"><h3>Buscar até completar</h3>
+<p>A ferramenta continua a caminhada até juntar dez permitidos. O pgvector, extensão do PostgreSQL, faz isso desde a versão 0.8.0, com um limite configurável.</p></div>
+
+<div class="passo"><h3>Separar os índices</h3>
+<p>Um por cliente ou por área, quando a divisão é fixa. Vale também como proteção: a busca de um cliente nem chega perto dos vetores do outro.</p></div>
+
+<p class="tambem"><strong>Permissão se confere no banco.</strong> Pedir ao modelo de linguagem que "não mostre documentos sigilosos" depois de entregá-los a ele não protege nada. O trecho proibido não pode sair da busca. A aula de <a href="../../seguranca/linhas-e-colunas/">Linhas e colunas</a> mostra como o próprio banco aplica a regra.</p>
+
+<h2 id="espaco">Quanto espaço ocupa</h2>
+<p>Cada número costuma ocupar quatro bytes. A conta é uma multiplicação:</p>
+<pre class="trace">vetores × dimensões × 4 bytes
+
+  15 mil ×   384 × 4 =  23 MB
+ 1 milhão ×   384 × 4 = 1,5 GB
+ 1 milhão × 1.536 × 4 = 6,1 GB
+50 milhões × 1.536 × 4 = 307 GB</pre>
+
+<p>O índice HNSW funciona melhor quando tudo isso fica na memória, e memória é a parte cara do servidor. Nas duas últimas linhas, encolher os vetores passa a compensar.</p>
+<p>A ideia é guardar cada número com menos precisão, a <strong>quantização</strong>. Com um byte no lugar de quatro, os vetores do teste ficaram com um quarto do tamanho e trouxeram 98% dos mesmos vizinhos. Com <strong>um bit</strong> por número, só o sinal, o tamanho cai 32 vezes, e a cobertura caiu para 46%.</p>
+<p>Parece inútil, e há um truque: usar os bits para separar 200 candidatos e reordená-los com os vetores completos, lidos do disco. No teste, os dez vizinhos voltaram todos. É o mesmo raciocínio de <a href="../../armazenamento/particoes-e-ordenacao/#pular">pular arquivos pelo mínimo e máximo</a>: um passe barato que descarta quase tudo e um passe preciso no que sobrou.</p>
+<h2 id="escolher">Banco especial ou o que você já tem</h2>
+<p>Um <strong>banco vetorial</strong> é um banco que guarda vetores com os textos e as fichas, monta o índice aproximado e responde buscas com filtro. Há os que nasceram para isso, como Qdrant, Milvus e Weaviate. E há bancos conhecidos que aprenderam o serviço, como o PostgreSQL com pgvector, os servidores de busca textual e vários warehouses.</p>
+<p>No PostgreSQL, a busca é uma consulta comum:</p>
+<pre class="trace"><span class="k">SELECT</span> s.titulo, s.texto
+<span class="k">FROM</span> trechos <span class="k">AS</span> s
+<span class="k">JOIN</span> documentos <span class="k">AS</span> d
+  <span class="k">USING</span> (documento_id)
+<span class="k">WHERE</span> d.vale_ate <span class="k">IS</span> <span class="k">NULL</span>
+  <span class="k">AND</span> d.publico = 'representantes'
+<span class="k">ORDER</span> <span class="k">BY</span> s.vetor &lt;=&gt; $1
+<span class="k">LIMIT</span> 5;</pre>
+
+<p>O sinal <code>&lt;=&gt;</code> é a distância de cosseno do pgvector. <strong>Sem índice, essa consulta é exata</strong>, e a documentação garante a cobertura completa. O índice aproximado é uma escolha posterior, criada com um comando.</p>
+<div class="tw"><table>
+<tr><th>Fique com o seu banco</th><th>Procure um especial</th></tr>
+<tr><td><strong>até alguns milhões de vetores</strong></td><td>dezenas de milhões para cima</td></tr>
+<tr><td><strong>filtros que dependem de outras tabelas</strong></td><td>filtros simples</td></tr>
+<tr><td><strong>poucas buscas por segundo</strong></td><td>centenas por segundo, sem pausa</td></tr>
+<tr><td><strong>uma equipe pequena</strong></td><td>alguém para cuidar de mais um servidor</td></tr>
+</table></div>
+<p>A coluna da esquerda tem uma vantagem que não aparece em testes de velocidade: <strong>não há cópia</strong>. Quando o documento perde a validade, a próxima busca já sabe. Com um banco à parte, a mudança precisa viajar, e vale tudo o que a aula de <a href="../../bancos-nosql/busca-textual/#sincronizar">Busca textual</a> diz sobre manter dois lugares de acordo.</p>
+<p>Os números da tabela são ordens de grandeza <em>(opinião deste site)</em>. Meça com os seus vetores antes de decidir, em qualquer direção.</p>
+<h2 id="aurora">Na Aurora: uma coluna a mais, sem índice</h2>
+<p>A <a href="../../../aurora/">distribuidora fictícia deste site, a Aurora,</a> tem regras, fichas e contratos numa pasta, e <a href="../../../aurora/#documentos">os representantes não encontram as respostas</a>. Na aula de <a href="../embeddings/#aurora">Embeddings</a>, a busca por significado ficou condicionada a um mês de perguntas reais. Suponha que ela passe no critério. Onde guardar os vetores?</p>
+<p>A conta, com os 300 documentos supostos na aula de busca textual:</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Valor</th></tr>
+<tr><td><strong>Páginas</strong></td><td>3&nbsp;mil</td></tr>
+<tr><td><strong>Trechos, a cinco por página</strong></td><td>15&nbsp;mil</td></tr>
+<tr><td><strong>Espaço, com 384 números</strong></td><td>23&nbsp;MB</td></tr>
+<tr><td><strong>Tempo da busca exata</strong></td><td>menos de 1 milésimo de segundo</td></tr>
+</table></div>
+<p><strong>A decisão é</strong> uma coluna de vetor na tabela de trechos, no banco que a empresa já vai ter, com busca exata e <strong>sem índice aproximado</strong>. Quinze mil é o tamanho do exemplo que abriu esta aula. Um índice traria um botão para regular, uma perda para vigiar e o problema dos filtros, em troca de um ganho que ninguém perceberia na tela.</p>
+<p>O filtro por vigência e público roda na mesma consulta. Um contrato de fornecedor marcado para a área de compras não aparece para Ivone, porque a linha é descartada antes da comparação.</p>
+<p><strong>O que custa:</strong> o banco precisa ter um tipo de vetor ou uma função de semelhança. Se o warehouse escolhido não tiver, o plano muda para um arquivo de 23&nbsp;MB carregado na memória por um programa pequeno, refeito toda noite. É menos elegante e dá conta.</p>
+<p><strong>O que fica de fora:</strong> um banco vetorial dedicado. A revisão tem gatilho: 200&nbsp;mil trechos ou busca acima de 200 milésimos de segundo. Com o volume atual de documentos, isso levaria muitos anos.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Comparar com todos é exato e, até cerca de cem mil vetores, muito rápido.</li>
+<li>Índice aproximado olha uma parte e pode perder vizinhos. Meça a cobertura contra a busca exata.</li>
+<li>Filtro aplicado depois da busca pode devolver lista vazia com respostas existindo.</li>
+<li>Espaço é quantidade vezes dimensões vezes quatro bytes. Dá para encolher com pouca perda.</li>
+<li>Comece pelo banco que você já tem. Uma cópia a menos vale muito.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um site interno tem 8&nbsp;mil trechos. A equipe discute qual índice aproximado criar. O que você sugere?</legend>
+<label><input type="radio" name="e1"><span>HNSW, porque é o mais usado</span><small>É o mais usado em volumes em que faz diferença.</small></label>
+<label><input type="radio" name="e1"><span>Bairros, porque gasta menos memória</span><small>Oito mil vetores ocupam poucos megabytes.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Nenhum: busca exata, com a medida do tempo guardada</span><small>Leva uma fração de milésimo de segundo e não perde ninguém. O índice pode vir depois.</small></label>
+<label><input type="radio" name="e1"><span>Um banco vetorial dedicado, para crescer sem susto</span><small>Traz um servidor e uma cópia para resolver um problema que não existe.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A busca mostra "nada encontrado" para alguns usuários, e para o administrador funciona sempre. Há um índice aproximado e um filtro de permissão. Qual é a causa provável?</legend>
+<label><input type="radio" name="e2"><span>Os vetores desses usuários estão corrompidos</span><small>Os vetores são dos documentos, e o administrador os encontra.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O filtro descarta os poucos vizinhos que o índice trouxe</span><small>O administrador vê tudo, então nada é descartado. Filtre antes ou busque até completar.</small></label>
+<label><input type="radio" name="e2"><span>O modelo de vetores não entende as perguntas deles</span><small>As perguntas podem ser as mesmas.</small></label>
+<label><input type="radio" name="e2"><span>Falta memória no servidor</span><small>Traria lentidão para todos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Depois de uma carga grande, a busca continua rápida e as notas continuam altas. Os usuários dizem que piorou. Que medida mostraria o problema?</legend>
+<label><input type="radio" name="e3"><span>O tempo médio por busca</span><small>Continua bom.</small></label>
+<label><input type="radio" name="e3"><span>A nota média do primeiro resultado</span><small>Pode seguir alta mesmo sem o melhor resultado.</small></label>
+<label><input type="radio" name="e3"><span>O tamanho do índice em disco</span><small>Cresce como esperado.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A cobertura contra a busca exata, numa amostra de perguntas</span><small>É a única que enxerga o que deixou de vir.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Faça a conta.</strong> Uma editora tem 4&nbsp;mil livros, com 300 páginas em média e quatro trechos por página. O modelo devolve 768 números. Calcule quantos vetores são e quanto ocupam, com quatro bytes e com um byte por número. A busca exata serve?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Vetores: 4.000 × 300 × 4 = 4,8&nbsp;milhões.</p>
+<p>Espaço com quatro bytes: 4,8&nbsp;milhões × 768 × 4 = 14,7&nbsp;GB. Com um byte: 3,7&nbsp;GB.</p>
+<p>Pela medida desta aula, 100&nbsp;mil vetores de 384 números levaram 1,74 milésimo de segundo. Aqui são 48 vezes mais vetores com o dobro de números: perto de 170 milésimos por busca, se tudo estiver na memória. Uma pessoa mal nota. Com cinquenta buscas ao mesmo tempo, a fila aparece.</p>
+<p>Antes do índice, olhe o filtro. Se o leitor sempre procura <strong>dentro de um livro</strong>, são 1.200 vetores por busca, e a exata resolve sem nenhuma ferramenta. Se procura no acervo todo, com muita gente ao mesmo tempo, o índice aproximado passa a valer, com um teste de cobertura ao lado.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Meça a cobertura.</strong> Para uma pergunta, a busca exata devolveu os trechos 3, 8, 15, 21 e 40. A aproximada devolveu 3, 15, 8, 44 e 21. Calcule a cobertura nos cinco primeiros. Depois diga se a ordem trocada entre 8 e 15 importa.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Quatro dos cinco verdadeiros vieram (3, 8, 15, 21). A cobertura é 4/5, ou 80%. Faltou o 40, e o 44 entrou no lugar.</p>
+<p>A ordem não entra nessa medida. Ela importa conforme o uso. Se os cinco trechos vão juntos para um modelo ou para uma tela, a troca entre o segundo e o terceiro muda pouco. Se só o primeiro é usado, a cobertura nos cinco deixa de ser a pergunta certa: meça se o primeiro da lista é o verdadeiro.</p>
+<p>O trecho perdido era o quinto. Verifique, em várias perguntas, se os perdidos ficam sempre no fim da lista. Perder o quinto de vez em quando é tolerável. Perder o primeiro indica que o índice está mal regulado.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantos trechos teriam todos os documentos úteis da sua equipe?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte arquivos e páginas de uma pasta e multiplique por cinco. O resultado costuma ser bem menor do que se imagina.</p></details></li>
+<li>Que filtros toda busca precisaria aplicar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Vigência, área, idioma, cliente. Se um deles deixa passar menos de um décimo dos trechos, ele deve vir antes da comparação.</p></details></li>
+<li>Se um documento for retirado do ar agora, em quanto tempo a busca para de mostrá-lo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Siga o caminho do dado e some as esperas. Para um documento com erro grave, uma noite pode ser demais.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/1603.09320">Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs</a>, de Yury Malkov e Dmitry Yashunin (2016), a origem do HNSW.</li>
+<li><span class="tp">Documentação</span><a href="https://pgxn.org/dist/vector">pgvector</a>, sobre a busca exata sem índice, os índices aproximados e os tipos de vetor.</li>
+<li><span class="tp">Notícia</span><a href="https://www.postgresql.org/about/news/pgvector-0.8.0-released-2952/">pgvector 0.8.0 Released</a> (PostgreSQL, 2024), sobre a busca que continua até completar os resultados depois do filtro.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/ai-engineering/9781098166298/">AI Engineering</a>, de Chip Huyen (O'Reilly, 2025), capítulo 6, sobre a busca que alimenta um modelo.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medidas rodaram num computador comum de quatro núcleos, com vetores sorteados em grupos e a biblioteca hnswlib. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para IA generativa</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

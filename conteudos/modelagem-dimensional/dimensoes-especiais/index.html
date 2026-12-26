@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dimensões especiais</title>
+<meta name="description" content="O que fazer com o número da nota, com três datas no mesmo fato, com um punhado de sinalizadores sim ou não e com atributos que mudam depressa. Quatro formatos que evitam tabelas inúteis.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#sobras">As sobras</a></li>
+    <li><a href="#degenerada">Um número sem tabela</a></li>
+    <li><a href="#papeis">Vários papéis</a></li>
+    <li><a href="#combinacoes">As combinações</a></li>
+    <li><a href="#rapida">O que muda depressa</a></li>
+    <li><a href="#apendice">Ligada a outra</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem dimensional · os casos que sobram</div>
+<h1>Dimensões especiais</h1>
+<p class="lead">Você desenhou cliente, produto e data. Aí olha para o que sobrou no pedido: o número da nota, um "sim/não" de entrega urgente, a forma de pagamento, o canal e mais duas datas. Criar uma tabela para cada um enche o desenho de dimensões com duas linhas. Deixar tudo no fato o enche de texto. Existem formatos prontos para essas sobras, e reconhecer cada um economiza horas de discussão.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="sobras">O que não cabe no molde</h2>
+<p>A <a href="../dimensoes/">dimensão</a> comum descreve uma coisa com muitos atributos. As sobras têm outra cara:</p>
+<div class="tw"><table>
+<tr><th>Sobra</th><th>Exemplo</th><th>Formato</th></tr>
+<tr><td><strong>Um identificador sem atributos</strong></td><td>Número da nota</td><td>Fica no próprio fato</td></tr>
+<tr><td><strong>A mesma coisa em papéis diferentes</strong></td><td>Data do pedido e da entrega</td><td>Uma dimensão, várias ligações</td></tr>
+<tr><td><strong>Sinalizadores soltos</strong></td><td>Urgente, presente, canal</td><td>Uma dimensão de combinações</td></tr>
+<tr><td><strong>Atributo que muda toda semana</strong></td><td>Faixa de compra</td><td>Uma dimensão pequena, à parte</td></tr>
+</table></div>
+<p>Os nomes em inglês são <em>degenerate</em>, <em>role-playing</em>, <em>junk</em> e <em>mini-dimension</em>. Eles aparecem em ferramentas e vagas de emprego, e convém reconhecê-los.</p>
+<p>O motivo de tratá-los com cuidado é prático. Um fato com dezenas de chaves é difícil de ler e pesado de carregar. O Kimball Group chama esse desenho de centopeia, e aponta duas causas: uma dimensão para cada nível (data, mês, trimestre, ano) e uma para cada sinalizador de sim ou não.</p>
+<h2 id="degenerada">Um número sem tabela</h2>
+<p>O número da nota identifica algo importante. Quais são os atributos dele? A data já está na dimensão de data. O cliente, na de cliente. O valor é a soma dos itens. Tirado tudo isso, sobra o número, sozinho.</p>
+<div class="def"><strong>Dimensão degenerada</strong> é um identificador que fica direto na tabela fato, porque não tem nenhum atributo próprio para guardar em outra tabela.</div>
+
+<p>Criar <code>dim_nota</code> com uma coluna daria uma tabela de 2.862&nbsp;linhas para a região Serra da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia deste site. A junção com ela não traria nenhuma informação. O número fica no fato e continua útil:</p>
+<ul>
+<li><strong>Agrupa</strong> os itens da mesma nota: <code>count(DISTINCT nota_id)</code> conta notas, e a soma por nota dá o valor de cada uma.</li>
+<li><strong>Leva de volta à origem.</strong> Quando Sônia, do financeiro, duvidar de um valor, ela procura a nota no ERP.</li>
+<li><strong>Ajuda a testar o grão.</strong> Nota e produto juntos não podem se repetir.</li>
+</ul>
+<p>O sinal de que ela deixou de ser degenerada é aparecer um atributo. Se a nota passar a ter transportadora, prazo de pagamento e observação, talvez mereça tabela. Antes, veja se os atributos novos não são dimensões por si: transportadora certamente é.</p>
+<h3>O número que se repete</h3>
+<p>Um cuidado antes de confiar no número como identificador: ele precisa ser único de verdade. Numeração de nota fiscal recomeça por série e por filial. A nota 1.500 da série 1 e a 1.500 da série 2 são documentos diferentes, e um <code>count(DISTINCT numero)</code> conta uma só. Se a origem trabalha assim, o identificador é o conjunto: filial, série e número. Leve os três para o fato, ou junte-os em um texto com separador.</p>
+<h2 id="papeis">Uma dimensão em vários papéis</h2>
+<p>Um pedido tem a data em que foi feito, a da nota e a da entrega. São três datas, e a dimensão de data é a mesma. Ela só está fazendo três papéis.</p>
+<p>No fato, são três colunas com nomes diferentes. Na consulta, a mesma tabela aparece com três apelidos:</p>
+<pre class="trace"><span class="k">SELECT</span> ped.mes <span class="k">AS</span> mes_do_pedido,
+  nf.mes <span class="k">AS</span> mes_da_nota,
+  sum(f.valor)
+<span class="k">FROM</span> fato_pedidos f
+<span class="k">JOIN</span> dim_data ped
+  <span class="k">ON</span> ped.dia = f.dia_pedido
+<span class="k">JOIN</span> dim_data nf
+  <span class="k">ON</span> nf.dia = f.dia_nota
+<span class="k">GROUP</span> <span class="k">BY</span> ped.mes, nf.mes;</pre>
+
+<p>A dificuldade aparece no painel. A pessoa vê três colunas chamadas <code>mes</code> e escolhe a primeira. O Kimball Group recomenda criar uma visão para cada papel, com nomes de coluna próprios:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">VIEW</span> dim_data_nota <span class="k">AS</span>
+<span class="k">SELECT</span> dia <span class="k">AS</span> dia_nota,
+  mes <span class="k">AS</span> mes_nota,
+  feriado <span class="k">AS</span> feriado_nota
+<span class="k">FROM</span> dim_data;</pre>
+
+<p>A tabela física continua uma só. Se um feriado for corrigido, os três papéis mudam juntos.</p>
+<figure class="fig" aria-label="Uma tabela de datas atende três colunas do mesmo fato">
+<div class="leque" style="--n:3"><div class="caixa verde"><b>dim_data</b>uma tabela, 365&nbsp;linhas por ano</div><div class="caixa"><b>Data do pedido</b>quando o cliente pediu</div><div class="caixa"><b>Data da nota</b>quando saiu a nota</div><div class="caixa"><b>Data da devolução</b>quando a mercadoria voltou</div></div>
+<figcaption>O papel está no nome da coluna. A definição de mês, feriado e dia útil é a mesma nos três.</figcaption>
+</figure>
+
+<p>O mesmo vale para lugares e pessoas. Um voo tem aeroporto de origem e de destino. Uma transferência tem uma conta que paga e outra que recebe. Uma empresa pode ser cliente em um fato e fornecedora em outro.</p>
+<div class="nota"><b>Escolha a data principal.</b> Um painel com três datas precisa de uma padrão, a que o filtro "este mês" usa. Escreva qual é no título. Boa parte das brigas sobre faturamento nasce aí. <em>(opinião deste site)</em></div>
+
+<h2 id="combinacoes">As combinações que existem</h2>
+<p>Um pedido pode ter: canal (loja ou representante), entrega urgente (sim ou não), nota de presente (sim ou não), forma de pagamento (cinco tipos). São quatro dimensões minúsculas, ou quatro textos repetidos em cada linha do fato.</p>
+<p>A terceira opção é uma tabela única com as combinações:</p>
+<pre class="trace">chave canal    urgente pagamento
+1     loja     não     cartão
+2     loja     sim     cartão
+3     loja     não     boleto
+4     repres.  não     boleto</pre>
+
+<p>O fato guarda um número só. O nome em inglês, <em>junk dimension</em>, sugere uma gaveta de tranqueiras. <strong>Dimensão de combinações</strong> descreve melhor.</p>
+<p>O tamanho não assusta. Quatro atributos com 2, 2, 2 e 5 valores dão no máximo 40&nbsp;linhas. E o recomendado é guardar só as combinações que <strong>acontecem</strong>, acrescentando uma linha quando surgir outra. Num caso real, canal e situação dos pedidos da Aurora têm 2 e 3 valores, e as seis combinações existem. Com dez sinalizadores, o máximo teórico passa de mil, e na prática aparecem algumas dezenas.</p>
+<p>Ela tem um efeito colateral bom. A lista de combinações é um relatório de qualidade: se surgir "loja, com representante", algo está errado na origem, e isso aparece em uma linha.</p>
+<p>Como decidir o que entra na mesma tabela? Junte atributos que descrevem o <strong>mesmo momento</strong> do processo e que alguém filtraria em conjunto. Canal, urgência e pagamento descrevem a forma de pedir. O motivo da devolução é de outro momento, e misturá-lo faria a tabela crescer com combinações que não querem dizer nada. Se houver dois grupos sem relação, faça duas tabelas pequenas.</p>
+<h3>E no banco colunar?</h3>
+<p>Parte do motivo original era espaço. Num banco colunar, um texto repetido milhões de vezes comprime muito bem, como mostra <a href="../../armazenamento/compressao/">Compressão</a>. Deixar <code>canal</code> e <code>urgente</code> direto no fato pode ser a escolha mais simples, e muita gente faz isso hoje.</p>
+<p>A dimensão continua valendo quando há descrições a acrescentar, quando os textos podem mudar ou quando a ferramenta de painel separa fatos de dimensões. Com dois sinalizadores e nenhum plano para eles, deixe no fato.</p>
+<p>Uma pista vem da pergunta. Se as pessoas filtram pelo sinalizador toda semana, ele merece um nome visível no painel. Se ninguém o usou em seis meses, pode sair do fato, e a cópia bruta continua com ele.</p>
+<h2 id="rapida">O que muda depressa</h2>
+<p>Alguns atributos mudam tanto que criar uma versão a cada mudança, como no <a href="../historico-de-mudancas/">tipo 2</a>, faria a dimensão de clientes crescer sem parar. Pense em pontos do programa de fidelidade, faixa de gasto mensal, pontuação de risco.</p>
+<p>A saída é tirá-los da dimensão principal e pô-los numa tabela pequena, em <strong>faixas</strong>:</p>
+<pre class="trace">chave compras_no_mes  gasto
+1     nenhuma         zero
+2     1 a 2           até 1 mil
+3     1 a 2           mais de 1 mil
+4     3 ou mais       até 1 mil
+5     3 ou mais       mais de 1 mil</pre>
+
+<p>O fato ganha uma segunda chave, a da faixa em que o cliente estava naquele momento. A dimensão de clientes fica estável, e a pequena quase não muda, porque descreve faixas, e não pessoas. Cinco linhas atendem cinco mil clientes.</p>
+<p>Perde-se o valor exato. Se ele importa, é uma medida, e o lugar dela é um fato: uma <a href="../tipos-de-fato/">foto mensal</a> do cliente, com o gasto em reais.</p>
+<p>Essa pergunta ajuda em muitos casos duvidosos. <strong>Vou somar ou vou agrupar?</strong> O gasto em reais se soma. A faixa se agrupa. Nada impede guardar os dois, cada um no seu lugar.</p>
+<p>As faixas também precisam de dono. "Até 1&nbsp;mil" parecia razoável em 2020, e a inflação empurra mais clientes para a faixa de cima a cada ano, sem que nada tenha mudado neles. Reveja os cortes de tempos em tempos, e trate a mudança como uma versão nova das faixas. Se os cortes forem alterados na mesma linha, o passado inteiro se reclassifica.</p>
+<h2 id="apendice">Uma dimensão ligada a outra</h2>
+<p>Às vezes um atributo de uma dimensão é, ele mesmo, uma dimensão. O cliente tem uma data de cadastro, e alguém quer filtrar por "cadastrados em mês de promoção". Dá para ligar <code>dim_cliente</code> a <code>dim_data</code>.</p>
+<p>O nome é <em>outrigger</em>, o flutuador lateral de uma canoa. É um pedacinho de <a href="../../modelagem/estrela/#plana">floco de neve</a>, tolerado com moderação. O Kimball Group diz que pode, e pede que seja raro, porque cada ligação assim é mais um passo para quem consulta.</p>
+<p>Antes de criar, veja duas alternativas. Copie para a dimensão do cliente os dois ou três atributos que interessam: <code>mes_do_cadastro</code>, <code>cadastro_em_promocao</code>. Ou, se a relação entre as duas coisas muda com o tempo, leve as duas chaves para o fato, onde a ligação fica registrada na época em que valeu.</p>
+<p>O representante é um bom exemplo. Dentro da dimensão de cliente, como atributo, ele descreve quem atende o cliente. Como dimensão própria, com a chave no fato, descreve quem fez aquela venda. São duas informações, e a Aurora precisa das duas.</p>
+<h2 id="aurora">Na Aurora: as sobras do pedido</h2>
+<p>O fato de vendas já tem data, cliente, produto e representante. Olhando o ERP e o JSON da loja, sobraram sete campos. A pessoa de dados faz a lista e decide um por um:</p>
+<div class="tw"><table>
+<tr><th>Sobra</th><th>Decisão</th></tr>
+<tr><td><strong>Número da nota</strong></td><td>No fato, sem tabela</td></tr>
+<tr><td><strong>Número do pedido na loja</strong></td><td>No fato, sem tabela</td></tr>
+<tr><td><strong>Data do pedido</strong></td><td>Segundo papel da data</td></tr>
+<tr><td><strong>Canal</strong></td><td>Texto no fato</td></tr>
+<tr><td><strong>Dispositivo (celular, computador)</strong></td><td>Fica de fora</td></tr>
+<tr><td><strong>Cupom</strong></td><td>Fica de fora</td></tr>
+<tr><td><strong>Situação do pedido</strong></td><td>Fica de fora</td></tr>
+</table></div>
+<p>O <strong>canal</strong> renderia uma dimensão de combinações, junto com dispositivo e cupom. Com um atributo só, a tabela teria duas linhas. Fica no fato, por escrito: "loja online" ou "representante".</p>
+<p>O <strong>dispositivo</strong> exigiu mais conversa. Bruna, do marketing, gostaria de tê-lo. Ele só existe em pedidos da loja, e a agência trocou o nome do campo em setembro. A decisão é esperar por uma pergunta concreta. O JSON original está na cópia bruta, e a coluna pode ser criada depois para o ano inteiro.</p>
+<p>A <strong>situação</strong> parece inofensiva e é a mais traiçoeira. O fato contém só notas emitidas, então todas as linhas teriam o mesmo valor. Pior: ela muda no ERP depois da carga, e o fato ficaria com a situação antiga. Quem quer acompanhar situação precisa de outro tipo de fato.</p>
+<p>A <strong>segunda data</strong> é a que mais rende. Com as duas no fato, a diferença entre <a href="../../../aurora/#faturamento">o número do comercial e o do financeiro</a> vira uma consulta: março pela data do pedido, contra março pela data da nota. Os dois papéis têm visões próprias, e o filtro padrão do painel usa a data da nota, que é a definição de Sônia. O custo é explicar isso a Renato, o gerente comercial, toda vez que ele estranhar um número. A explicação agora cabe em uma frase, e o painel mostra as duas somas lado a lado.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um identificador sem atributos fica no próprio fato. Ele agrupa, conta e leva de volta à origem.</li>
+<li>A mesma dimensão pode fazer vários papéis. Dê nomes de coluna próprios a cada um.</li>
+<li>Sinalizadores soltos podem virar uma tabela com as combinações que existem. Com um ou dois, deixe no fato.</li>
+<li>Atributo que muda depressa sai da dimensão principal, em faixas.</li>
+<li>Uma dimensão ligada a outra é permitida e deve ser rara.</li>
+<li>Cada sobra pede uma decisão, e "fica de fora, guardado na cópia bruta" é uma delas.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma passagem aérea tem um código localizador, como <code>XK4P2Q</code>. Todos os outros dados já estão em dimensões. Onde ele fica?</legend>
+<label><input type="radio" name="e1"><span>Numa dimensão de localizadores</span><small>Teria uma linha por passagem e nenhuma informação além do código.</small></label>
+<label><input type="radio" name="e1"><span>Em lugar nenhum, porque não é uma medida</span><small>Ele permite contar reservas e encontrar a passagem no sistema.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>No próprio fato, sem tabela</span><small>É uma dimensão degenerada: identifica, agrupa e não tem atributos.</small></label>
+<label><input type="radio" name="e1"><span>Na dimensão de passageiros</span><small>Um passageiro tem várias passagens.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um fato de fretes tem cidade de origem e cidade de destino. Como modelar?</legend>
+<label><input type="radio" name="e2"><span>Duas tabelas físicas, <code>dim_origem</code> e <code>dim_destino</code>, carregadas à parte</span><small>Em pouco tempo, elas teriam cidades diferentes.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma tabela de cidades, usada em dois papéis, com nomes próprios em cada um</span><small>A definição é uma só, e as colunas deixam claro qual é qual.</small></label>
+<label><input type="radio" name="e2"><span>Uma coluna com o texto "Santa Lívia → Alto Cedro"</span><small>Filtrar só pela origem exigiria quebrar o texto.</small></label>
+<label><input type="radio" name="e2"><span>Só o destino, porque a origem é sempre a mesma</span><small>O enunciado diz que há as duas. Se um dia abrir outro depósito, ela varia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Seis sinalizadores de sim ou não foram reunidos numa dimensão de combinações. Quantas linhas ela deve ter?</legend>
+<label><input type="radio" name="e3"><span>Sempre 64, uma para cada possibilidade</span><small>É o máximo. Muitas combinações nunca acontecem.</small></label>
+<label><input type="radio" name="e3"><span>Seis, uma por sinalizador</span><small>Cada linha traz os seis valores juntos.</small></label>
+<label><input type="radio" name="e3"><span>Uma por pedido</span><small>Aí não haveria ganho nenhum.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>As que de fato aparecem nos dados, até 64</span><small>Combinações novas ganham uma linha quando surgirem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma pontuação de risco muda toda semana para cada um de 200&nbsp;mil clientes. O que fazer?</legend>
+<label><input type="radio" name="e4"><span>Criar uma versão do cliente a cada mudança</span><small>Seriam 10&nbsp;milhões de linhas por ano, quase todas repetindo nome e endereço.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Pôr a faixa de risco numa dimensão pequena, e o valor exato num fato por semana</span><small>Agrupa-se pela faixa e calcula-se com o valor, sem inflar a dimensão de clientes.</small></label>
+<label><input type="radio" name="e4"><span>Sobrescrever a pontuação no cliente</span><small>A inadimplência de março seria explicada pelo risco de hoje.</small></label>
+<label><input type="radio" name="e4"><span>Ignorar, porque muda demais</span><small>O fato de mudar muito pode ser a informação mais útil.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Duas datas, dois marços.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, monte um fato com uma linha por nota emitida e duas datas: a do pedido e a da nota. Mostre uma tabela com o mês do pedido nas linhas e o mês da nota nas colunas, só para fevereiro, março e abril. Ache nela os dois marços.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> f <span class="k">AS</span> (
+  <span class="k">SELECT</span> substr(p.feito_em, 1, 7)
+      <span class="k">AS</span> pedido,
+    substr(n.emitida_em, 1, 7)
+      <span class="k">AS</span> nota,
+    n.valor
+  <span class="k">FROM</span> erp_notas_fiscais n
+  <span class="k">JOIN</span> erp_pedidos p <span class="k">USING</span> (pedido_id)
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+)
+<span class="k">SELECT</span> pedido,
+  round(sum(<span class="k">CASE</span> <span class="k">WHEN</span> nota = '2025-02'
+    <span class="k">THEN</span> valor <span class="k">END</span>), 2) <span class="k">AS</span> nota_fev,
+  round(sum(<span class="k">CASE</span> <span class="k">WHEN</span> nota = '2025-03'
+    <span class="k">THEN</span> valor <span class="k">END</span>), 2) <span class="k">AS</span> nota_mar,
+  round(sum(<span class="k">CASE</span> <span class="k">WHEN</span> nota = '2025-04'
+    <span class="k">THEN</span> valor <span class="k">END</span>), 2) <span class="k">AS</span> nota_abr
+<span class="k">FROM</span> f
+<span class="k">WHERE</span> pedido <span class="k">BETWEEN</span> '2025-02'
+  <span class="k">AND</span> '2025-04'
+<span class="k">GROUP</span> <span class="k">BY</span> pedido;</pre>
+
+<p>Na linha de março, R$&nbsp;172.161,86 saíram em nota do próprio mês e R$&nbsp;15.784,30, em abril. Somando a <strong>linha</strong>, dá R$&nbsp;187.946,16, o março do comercial.</p>
+<p>Na coluna de março, há R$&nbsp;7.155,38 de pedidos de fevereiro e os mesmos R$&nbsp;172.161,86. Somando a <strong>coluna</strong>, dá R$&nbsp;179.317,24, o março do financeiro antes das devoluções.</p>
+<p>Os dois saem do mesmo fato. A diferença é qual papel da data está no filtro.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. As sobras de uma consulta médica.</strong> O fato de consultas já tem data, paciente, médico e unidade. Sobraram: número da guia do convênio, "primeira consulta ou retorno", "presencial ou por vídeo", hora marcada, hora de início, texto da queixa e tempo de espera em minutos. Decida o destino de cada um.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Sobra</th><th>Destino</th></tr>
+<tr><td><strong>Número da guia</strong></td><td>No fato, sem tabela</td></tr>
+<tr><td><strong>Primeira ou retorno</strong></td><td>Combinações, ou texto no fato</td></tr>
+<tr><td><strong>Presencial ou vídeo</strong></td><td>Combinações, ou texto no fato</td></tr>
+<tr><td><strong>Hora marcada e de início</strong></td><td>Dois papéis de uma dimensão de hora</td></tr>
+<tr><td><strong>Texto da queixa</strong></td><td>Fora do fato</td></tr>
+<tr><td><strong>Tempo de espera</strong></td><td>Medida</td></tr>
+</table></div>
+<p><strong>A dimensão de hora</strong> é separada da de data. Juntas, dariam 1.440&nbsp;linhas por dia. Separadas, são 1.440 no total, com faixas como "manhã" e "fim de tarde".</p>
+<p><strong>O texto da queixa</strong> é longo, quase único e muito sensível. Ele não agrupa nem soma. Se alguém precisar estudá-lo, que seja em outra tabela, com acesso restrito.</p>
+<p><strong>O tempo de espera</strong> pode ser calculado das duas horas. Guardá-lo poupa a conta e evita que cada painel trate de um jeito a consulta que começou antes da hora.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas datas tem o principal registro do seu trabalho? Qual delas o filtro "este mês" usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quatro: abertura, aceite, conclusão e faturamento. O painel usa a de conclusão, e a diretoria acha que é a de abertura.</p></details></li>
+<li>Há alguma tabela com duas ou três linhas no seu banco? Ela faz falta?
+<details class="resposta"><summary>Uma resposta possível</summary><p><code>tipo_pessoa</code>, com "física" e "jurídica". Toda consulta junta com ela. Poderia ser um texto.</p></details></li>
+<li>Que campo foi levado para o warehouse "porque estava lá" e nunca foi usado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Observação 2". Está vazia em 99% das linhas. No 1% restante, há telefones de clientes, que nem deveriam estar ali.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/degenerate-dimension/"><em>Degenerate Dimensions</em></a> e <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/outrigger-dimension/"><em>Outrigger Dimensions</em></a>. Dois dos formatos, em um parágrafo cada.</li>
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/wp-content/uploads/2013/08/2013.09-Kimball-Dimensional-Modeling-Techniques11.pdf"><em>Kimball Dimensional Modeling Techniques</em></a> (2013, PDF). Papéis, combinações e a centopeia.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2004/02/design-tip-51-latest-thinking-on-time-dimension-tables/"><em>Latest Thinking on Time Dimension Tables</em></a> (2004). Por que separar a data da hora do dia.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2010/09/design-tip-127-creating-and-managing-mini-dimensions/"><em>Creating and Managing Mini-Dimensions</em></a> (2010). Como montar a dimensão pequena para o que muda depressa.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). O caso de gestão de pedidos reúne quase todos estes formatos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem dimensional</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Colunas largas</title>
+<meta name="description" content="Bancos feitos para receber muita gravação em muitas máquinas. A chave de duas partes, uma tabela para cada pergunta, o que acontece ao apagar e quanto volume justifica o esforço.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#para-que">Para que foi feito</a></li>
+    <li><a href="#chave">Uma chave em duas partes</a></li>
+    <li><a href="#perguntas">Uma tabela por pergunta</a></li>
+    <li><a href="#contas">Contas antes de criar</a></li>
+    <li><a href="#gravar">Gravar sem olhar</a></li>
+    <li><a href="#apagar">Apagar deixa marca</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Bancos NoSQL · gravar sem parar</div>
+<h1>Colunas largas</h1>
+<p class="lead">Pedimos ao Cassandra "todas as leituras do caminhão C2". Ele recusou. A tabela tinha a resposta, o comando estava bem escrito, e o banco disse que não podia prever quanto aquilo demoraria. Essa recusa explica quase tudo sobre bancos de colunas largas.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="para-que">Para que ele foi feito</h2>
+<p>Alguns sistemas gravam muito mais do que leem, e não podem parar: mensagens de um aplicativo, cliques, leituras de milhões de aparelhos. Uma máquina só não dá conta, e qualquer máquina pode cair a qualquer hora.</p>
+<div class="def"><strong>Banco de colunas largas</strong> (<em>wide-column store</em>) guarda linhas agrupadas por uma chave de partição e ordenadas dentro do grupo. Cada grupo mora inteiro em algumas máquinas, e cada linha pode preencher colunas diferentes.</div>
+
+<p>A origem está em dois artigos. O <strong>Bigtable</strong>, do Google, em 2006, descreveu o modelo de dados. O <strong>Dynamo</strong>, da Amazon, em 2007, descreveu como repartir e copiar sem uma máquina que manda nas outras. O Cassandra, criado no Facebook, juntou as duas ideias. O HBase segue o Bigtable de perto, e o ScyllaDB reescreve o Cassandra em outra linguagem.</p>
+<h3>O nome confunde</h3>
+<p>Apesar do nome, eles <strong>não</strong> guardam os dados por coluna. Um <a href="../../armazenamento/linha-e-coluna/">banco colunar</a>, como os de análise, põe todos os valores de uma coluna juntos para somar depressa. Aqui, os valores de uma linha ficam juntos, e a soma de uma coluna inteira é lenta. "Largas" vem do Bigtable, em que uma linha podia ter milhares de colunas, com nomes criados na hora da gravação.</p>
+<h3>Por que grava depressa</h3>
+<p>Cada máquina usa uma <a href="../../internos-de-bancos/lsm/">árvore LSM</a>: a gravação vai para um registro no disco e para a memória, e a arrumação fica para depois. Medimos 35&nbsp;mil gravações por segundo numa máquina de quatro núcleos, com a ferramenta de carga do próprio Cassandra e linhas pequenas. Na leitura foram 17&nbsp;mil.</p>
+<p>Repare que a leitura saiu mais lenta que a gravação. Num banco relacional comum, seria o contrário.</p>
+<h2 id="chave">Uma chave em duas partes</h2>
+<p>A chave primária decide onde a linha mora e em que ordem fica:</p>
+<pre class="trace">create table leituras (
+  caminhao    text,
+  dia         date,
+  lida_em     timestamp,
+  temperatura decimal,
+  primary key (
+    (caminhao, dia), lida_em)
+) with clustering order by
+    (lida_em desc);</pre>
+
+<figure class="fig" aria-label="As duas partes da chave">
+<div class="fluxo em-pe"><div class="caixa ambar"><b>Chave de partição</b>caminhão e dia: escolhem a máquina</div><div class="caixa verde"><b>Chave de ordenação</b>hora da leitura: ordena dentro do grupo</div><div class="caixa"><b>Linha</b>a temperatura daquele instante</div></div>
+<figcaption>A primeira parte diz onde procurar. A segunda permite pegar um trecho sem ler o resto.</figcaption>
+</figure>
+
+<p>A parte entre parênteses internos é a <strong>chave de partição</strong> (<em>partition key</em>). Todas as leituras do C2 em 3 de novembro formam uma partição e moram juntas. O que vem depois é a <strong>chave de ordenação</strong> (<em>clustering key</em>), que mantém as linhas em ordem.</p>
+<p>Gravamos 288&nbsp;mil leituras de 40 caminhões e testamos cinco pedidos:</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Resposta</th></tr>
+<tr><td><strong>C2 no dia 3</strong></td><td>720 leituras em 3&nbsp;ms</td></tr>
+<tr><td><strong>C2 no dia 3, das 10h às 11h</strong></td><td>30 leituras</td></tr>
+<tr><td><strong>C2, sem o dia</strong></td><td>Recusado</td></tr>
+<tr><td><strong>Temperatura acima de 5</strong></td><td>Recusado</td></tr>
+<tr><td><strong>C2 no dia 3, por temperatura</strong></td><td>Recusado</td></tr>
+</table></div>
+<p>Os dois primeiros vão direto ao grupo e leem um trecho em ordem. O terceiro não informa a chave de partição inteira, e o banco teria de perguntar a todas as máquinas. O quinto pede uma ordem diferente da gravada.</p>
+<p>A mensagem de recusa sugere escrever <code>ALLOW FILTERING</code>. Com isso, a contagem por temperatura rodou e leu as 288&nbsp;mil linhas em 0,3&nbsp;segundo. Num teste, é inofensivo. Em produção, com bilhões de linhas em trinta máquinas, essa consulta ocupa todas elas. A recusa é um favor.</p>
+<h2 id="perguntas">Uma tabela para cada pergunta</h2>
+<p>Se só dá para perguntar pela chave, a modelagem começa pelas perguntas. Um aplicativo de entregas precisa de três telas:</p>
+<div class="tw"><table>
+<tr><th>Tela</th><th>Chave de partição e ordem</th></tr>
+<tr><td><strong>Entregas do motorista hoje</strong></td><td>motorista e dia, por hora</td></tr>
+<tr><td><strong>Entregas de um cliente</strong></td><td>cliente, da mais nova para a mais antiga</td></tr>
+<tr><td><strong>Detalhe da entrega</strong></td><td>número da entrega</td></tr>
+</table></div>
+<p>São três tabelas com quase os mesmos dados. A entrega é gravada três vezes. Quem vem da <a href="../../modelagem/normalizacao/">normalização</a> estranha, e com razão: agora cabe ao programa manter as três de acordo. O disco e a gravação são baratos nesse banco. A consulta que visita todas as máquinas é cara.</p>
+<p>A ordem do trabalho se inverte. No relacional, você descreve o mundo e depois pergunta. Aqui, você lista as telas, desenha uma tabela para cada uma e aceita que uma pergunta nova pode exigir uma tabela nova e uma carga do passado.</p>
+<h3>O tamanho da partição</h3>
+<p>Uma partição mora inteira em cada máquina que a guarda, e não se divide. Por isso ela não pode crescer sem fim. A recomendação da DataStax, empresa que mantém uma versão comercial do Cassandra, é ficar abaixo de 100&nbsp;MB e de 100&nbsp;mil linhas.</p>
+<p>Se a chave de partição fosse só o caminhão, com uma leitura a cada dois minutos, seriam 262.800&nbsp;linhas por ano, para sempre. Com o dia na chave, são 720 e o grupo se fecha à meia-noite. Acrescentar um pedaço de tempo à chave tem nome: <em>bucketing</em>, separar em baldes.</p>
+<p>O erro oposto também existe. Uma partição com <code>cidade</code> concentra o movimento da maior cidade em poucas máquinas, o problema da <a href="../../sistemas-distribuidos/particionamento/">chave quente</a>.</p>
+<h2 id="contas">Fazer as contas antes de criar</h2>
+<p>Trocar a chave de uma tabela cheia exige criar outra e copiar tudo. Vale gastar meia hora com papel antes. O exemplo é uma empresa que lê 5&nbsp;milhões de medidores de energia a cada minuto, e a tela mostra um medidor por vez.</p>
+<div class="tw"><table>
+<tr><th>Conta</th><th>Com a chave (medidor, dia)</th></tr>
+<tr><td><strong>Linhas por partição</strong></td><td>1.440, uma por minuto</td></tr>
+<tr><td><strong>Tamanho, a 100 bytes por linha</strong></td><td>144&nbsp;KB</td></tr>
+<tr><td><strong>Partições novas por dia</strong></td><td>5&nbsp;milhões</td></tr>
+<tr><td><strong>Leitura de uma semana</strong></td><td>7 partições</td></tr>
+</table></div>
+<p>Os 1.440 estão longe do limite de 100&nbsp;mil linhas. Daria para usar o mês inteiro na chave: seriam 43&nbsp;mil linhas e pouco mais de 4&nbsp;MB. A semana passaria a ler uma partição, às vezes duas. O mês parece melhor para essa tela.</p>
+<p>Agora a mesma tabela com a chave <code>(cidade, dia)</code>. Uma cidade com 1&nbsp;milhão de medidores geraria 1,4&nbsp;bilhão de linhas por dia numa partição. As três máquinas que a guardam receberiam um quinto de todo o movimento, enquanto as outras descansam. A conta reprova o desenho em um minuto.</p>
+<h3>O que verificar</h3>
+<ul>
+<li><strong>A maior partição, e não a média.</strong> O maior cliente, a maior cidade, a sala mais movimentada. É ela que falha.</li>
+<li><strong>Quantas partições uma tela lê.</strong> Uma ou poucas. Se são trinta, o tempo de baldes está pequeno demais.</li>
+<li><strong>Como a partição se fecha.</strong> Uma chave que cresce para sempre é um problema com data marcada.</li>
+<li><strong>De onde vem a chave.</strong> Se a tela não sabe o valor na hora de perguntar, a chave não serve, por mais equilibrada que seja.</li>
+</ul>
+<p>O último item elimina a solução tentadora de usar um número sorteado. Ele espalha muito bem, e ninguém consegue achar nada depois.</p>
+<h2 id="gravar">Gravar sem olhar</h2>
+<p>Inserimos o cliente 1 com o nome "A" e depois inserimos o cliente 1 de novo, com o nome "B". Nenhum erro. Ficou "B". Atualizamos o cliente 9, que não existia. Ele passou a existir.</p>
+<p>Inserir e atualizar são a mesma operação, chamada <em>upsert</em>. O banco não confere se a linha já estava lá, porque conferir seria ler, e ler custa. Vale a gravação com a hora mais recente. Se os relógios de duas máquinas discordam, a mais nova pode perder. A aula <a href="../../sistemas-distribuidos/falhas-e-relogios/">Falhas e relógios</a> trata desse risco.</p>
+<p>Para um log de leituras, é ótimo: repetir a carga não duplica nada. Para um cadastro com regra de unicidade, é um perigo silencioso.</p>
+<p>Dá para pedir a conferência, com <code>IF NOT EXISTS</code>. As máquinas que guardam a linha precisam então entrar em acordo antes de gravar. No nosso teste, com uma máquina só, a gravação passou de 0,24 para 1,48 milissegundo, seis vezes mais. Guarde esse recurso para as poucas gravações que dependem da regra.</p>
+<h3>Quantas cópias confirmam</h3>
+<p>Cada linha é copiada em várias máquinas, em geral três. A cada pedido você escolhe quantas precisam responder. Com duas confirmações na gravação e duas na leitura, a leitura sempre encontra pelo menos uma cópia atualizada. Com uma e uma, é mais rápido, e às vezes você lê o valor antigo. A aula de <a href="../../sistemas-distribuidos/consistencia/">consistência</a> faz essa conta.</p>
+<h2 id="apagar">Apagar deixa marca</h2>
+<p>O arquivo no disco não é alterado. Para apagar, o banco grava uma <strong>lápide</strong> (<em>tombstone</em>), um aviso de que aquela linha morreu. A limpeza de verdade acontece depois, e por padrão só após dez dias, para que uma máquina que estava desligada tenha tempo de receber o aviso.</p>
+<p>Até lá, a leitura passa por cima das lápides. Simulamos uma fila: 120&nbsp;mil itens na mesma partição, e o programa sempre pede o primeiro que resta.</p>
+<figure class="fig" aria-label="Tempo para achar o primeiro item vivo">
+<dl class="barras"><dt>Nada apagado</dt><dd style="--p:0.027">1,4&nbsp;ms</dd><dt>10&nbsp;mil apagados</dt><dd style="--p:0.150">7,8&nbsp;ms</dd><dt>50&nbsp;mil apagados</dt><dd style="--p:0.725">37,7&nbsp;ms</dd><dt>90&nbsp;mil apagados</dt><dd style="--p:0.998">51,9&nbsp;ms</dd></dl>
+<figcaption>A resposta tem sempre uma linha. O que cresce é o caminho até ela.</figcaption>
+</figure>
+
+<p>Com 110&nbsp;mil apagados, a leitura falhou. O Cassandra desiste ao passar por 100&nbsp;mil lápides, para não travar a máquina. Uma fila que funcionou por meses para de vez num dia de movimento.</p>
+<p>A regra prática é apagar grupos inteiros, e não linhas soltas. Se cada partição é um dia, dá para definir um prazo de validade na gravação e deixar o banco descartar arquivos completos. Para filas, use uma <a href="../../mensageria/filas-e-logs/">fila</a>.</p>
+<h2 id="aurora">Na Aurora: três servidores para 40 caminhões</h2>
+<p>Suponha que alguém proponha um cluster de Cassandra à <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">a empresa de entrega de alimentos que inventamos para os exemplos</a>, para guardar as leituras dos caminhões. O mínimo sensato são três máquinas, uma para cada cópia.</p>
+<p>A conta começa pelo volume. Suponha 40 caminhões, com uma leitura a cada dois minutos:</p>
+<ul>
+<li>40 vezes 720 são <strong>28.800 leituras por dia</strong>.</li>
+<li>Dividido por 86.400&nbsp;segundos, dá <strong>uma leitura a cada três segundos</strong>.</li>
+<li>A máquina do nosso teste gravou 35&nbsp;mil por segundo.</li>
+</ul>
+<p>Um cluster de três máquinas passaria o dia parado, com capacidade cem mil vezes maior que o movimento. Em troca, a equipe teria de aprender a operá-lo, e <a href="../../../aurora/#custo">ninguém ainda somou nem o que se gasta hoje</a>.</p>
+<p>O que falta à Aurora também pesa. Suponha que Tânia, da logística, queira olhar as leituras por rota numa semana, por motorista na outra e por faixa de temperatura na seguinte. Com SQL, cada uma é uma consulta. Aqui, cada uma seria uma tabela a mais.</p>
+<p><strong>A decisão:</strong> recusar. As leituras ficam na tabela comum do warehouse, com 30&nbsp;dias, e em arquivos Parquet por dia para o histórico. A ideia que se aproveita é a da chave: os arquivos são separados por dia e ordenados por caminhão e hora, porque é assim que se procura.</p>
+<p><strong>O que custa:</strong> uma máquina só pode cair, e as leituras param de entrar até ela voltar. A Aurora aceita isso porque o alarme da cabine não depende do banco, e o site do fornecedor guarda as leituras para uma segunda busca. Quem não tem essas duas saídas precisa das cópias.</p>
+<h3>Quando a resposta seria sim</h3>
+<p>Uma empresa com 5&nbsp;milhões de aparelhos, um registro por minuto cada, grava 83&nbsp;mil vezes por segundo. As telas são fixas, e uma hora fora do ar perde dados que ninguém reenvia. Aí as três condições aparecem juntas: gravação alta demais para uma máquina, perguntas conhecidas e parada inaceitável. Se faltar uma delas, compare com alternativas mais simples. <em>(opinião deste site)</em></p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Bancos de colunas largas recebem muita gravação em muitas máquinas, sem depender de uma só.</li>
+<li>A chave de partição escolhe a máquina, e a de ordenação organiza o grupo. Pergunta sem a chave é recusada.</li>
+<li>Modele uma tabela por pergunta. Calcule a maior partição antes de criar e limite-a, em geral com o tempo na chave.</li>
+<li>Inserir por cima não dá erro. Pedir a conferência custa várias vezes mais.</li>
+<li>Apagar grava uma lápide. Linhas apagadas uma a uma deixam a leitura lenta até falhar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A tabela tem chave <code>((cliente), feito_em)</code>. Qual pedido ela atende bem?</legend>
+<label><input type="radio" name="e1"><span>Todos os pedidos de 13 de novembro</span><small>Falta o cliente. O banco teria de perguntar a todas as máquinas.</small></label>
+<label><input type="radio" name="e1"><span>Os clientes que mais compraram</span><small>Isso exige somar todas as partições.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os pedidos do cliente 1066 em novembro</span><small>A partição é o cliente, e a ordem por data permite ler só o trecho.</small></label>
+<label><input type="radio" name="e1"><span>Os pedidos do cliente 1066 por valor</span><small>A ordem gravada é a data.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela de mensagens usa <code>((sala), enviada_em)</code>. Uma sala com 2&nbsp;milhões de mensagens ficou lenta. O que mudar?</legend>
+<label><input type="radio" name="e2"><span>Aumentar o número de máquinas</span><small>A sala continua inteira nas mesmas máquinas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Pôr o mês na chave de partição</span><small>Cada mês vira um grupo limitado, e a tela lê o mês atual primeiro.</small></label>
+<label><input type="radio" name="e2"><span>Usar <code>ALLOW FILTERING</code></span><small>Isso permite consultas sem a chave, e não divide a partição.</small></label>
+<label><input type="radio" name="e2"><span>Apagar as mensagens antigas uma a uma</span><small>Cada uma vira uma lápide, e a leitura piora.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um programa insere o cadastro de um cliente que já existia, com outro nome. O que acontece no Cassandra?</legend>
+<label><input type="radio" name="e3"><span>Um erro de chave repetida</span><small>O banco não confere se a linha existe.</small></label>
+<label><input type="radio" name="e3"><span>Ficam duas linhas com o mesmo código</span><small>A chave é única. Só há uma.</small></label>
+<label><input type="radio" name="e3"><span>O banco pergunta às cópias qual vale</span><small>Isso só ocorre se a conferência for pedida.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O nome novo substitui o antigo, sem aviso</span><small>Inserir e atualizar são a mesma operação, e vale a gravação mais recente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que usar uma tabela do Cassandra como fila dá problema?</legend>
+<label><input type="radio" name="e4"><span>Porque ele não ordena as linhas</span><small>Ele ordena dentro da partição.</small></label>
+<label><input type="radio" name="e4"><span>Porque gravar é lento</span><small>É o ponto forte dele.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque cada item retirado deixa uma lápide que as próximas leituras atravessam</span><small>O começo da fila é justamente onde elas se acumulam.</small></label>
+<label><input type="radio" name="e4"><span>Porque a fila não cabe na memória</span><small>Ela fica no disco.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um Cassandra de papel.</strong> Escreva em Python uma classe com <code>gravar(particao, ordem, valor)</code> e <code>ler(particao, de, ate)</code>, que mantém cada partição em ordem. Carregue as leituras dos caminhões do banco da Aurora com partição <code>(caminhao, dia)</code>. Mostre o tamanho das partições e as leituras do C2 entre 14h30 e 14h40.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+from bisect import bisect_left
+
+class Tabela:
+    def __init__(self):
+        self.p = {}
+
+    def gravar(self, part, ordem, v):
+        self.p.setdefault(part, {})
+        self.p[part][ordem] = v
+
+    def ler(self, part, de, ate):
+        grupo = self.p[part]
+        chaves = sorted(grupo)
+        i = bisect_left(chaves, de)
+        f = bisect_left(chaves, ate)
+        return [(k, grupo[k])
+                for k in chaves[i:f]]
+
+banco = sqlite3.connect("aurora.db")
+t = Tabela()
+for cam, hora, grau in banco.execute("""
+    select caminhao, lida_em,
+           temperatura
+    from caminhao_leituras"""):
+    dia = hora[:10]
+    t.gravar((cam, dia), hora, grau)
+
+for part, grupo in t.p.items():
+    print(part, len(grupo))
+dia = "2025-11-13"
+for x in t.ler(("C2", dia),
+               dia + " 14:30",
+               dia + " 14:40"):
+    print(x)</pre>
+
+<p>Cada partição tem 301&nbsp;linhas, embora o banco traga 304 leituras do C1 e 307 do C2. As repetidas têm a mesma chave, e a segunda gravação caiu por cima da primeira. O trecho do C2 traz cinco leituras, até 15 graus.</p>
+<p>O programa ordena a cada leitura, para ficar curto. O banco mantém os arquivos já em ordem.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Tabelas para as telas.</strong> Um aplicativo de corridas mostra: as corridas de um passageiro, da mais nova para a mais antiga; as corridas de um motorista num dia; e o total de corridas por cidade no mês. Desenhe a chave de cada tabela, estime o tamanho das partições e diga o que não entra aqui.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Passageiro:</strong> <code>((passageiro), inicio)</code>, em ordem decrescente. Quem faz duas corridas por dia chega a 730 por ano. Mesmo em dez anos, fica longe de 100&nbsp;mil.</li>
+<li><strong>Motorista e dia:</strong> <code>((motorista, dia), inicio)</code>. São algumas dezenas de linhas por partição, e o grupo se fecha todo dia.</li>
+<li><strong>Total por cidade:</strong> não entra. É uma soma sobre tudo, e a chave <code>cidade</code> concentraria o movimento. Uma cópia noturna para o banco analítico responde, e responde também à próxima pergunta.</li>
+</ul>
+<p>A corrida é gravada em duas tabelas. Se o programa cair entre uma e outra, elas discordam. É preciso repetir a gravação até as duas confirmarem, o que é seguro, porque gravar de novo a mesma chave não duplica.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas gravações por segundo o seu sistema recebe no pior minuto do ano?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte no registro do banco. Muita gente descobre dezenas, e um banco relacional numa máquina comum aguenta milhares.</p></details></li>
+<li>As perguntas feitas aos seus dados são conhecidas de antemão?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se vêm de telas de um aplicativo, talvez. Se vêm de pessoas curiosas numa reunião, não, e um modelo de uma tabela por pergunta vai atrapalhar.</p></details></li>
+<li>O que na sua empresa é apagado linha por linha todos os dias?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Mesmo em bancos relacionais, isso deixa espaço para limpar. Separar por período e descartar o período inteiro costuma ser melhor.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://martinfowler.com/bliki/NosqlDistilled.html">NoSQL Distilled</a>, de Pramod Sadalage e Martin Fowler (Addison-Wesley, 2012), capítulo 10, sobre famílias de colunas.</li>
+<li><span class="tp">Artigo</span><a href="https://research.google.com/archive/bigtable-osdi06.pdf">Bigtable</a>, de Chang e colegas (OSDI, 2006), de onde vem o modelo de dados.</li>
+<li><span class="tp">Artigo</span><a href="https://www.allthingsdistributed.com/2007/10/amazons_dynamo.html">Amazon's Dynamo</a>, de DeCandia e colegas (SOSP, 2007), de onde vem a forma de repartir e copiar.</li>
+<li><span class="tp">Documentação</span><a href="https://cassandra.apache.org/doc/latest/cassandra/developing/data-modeling/data-modeling_refining.html">Avaliar e refinar modelos de dados</a> e <a href="https://cassandra.apache.org/doc/latest/cassandra/managing/operating/compaction/tombstones.html">lápides</a>, do Cassandra.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.datastax.com/en/cql/hcd/data-modeling/best-practices.html">Boas práticas de modelagem</a>, da DataStax, com os limites de tamanho de partição.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os testes foram feitos no Cassandra 5.0.9, com uma máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Bancos NoSQL</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

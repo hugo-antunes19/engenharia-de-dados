@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agendamento</title>
+<meta name="description" content="O que faz uma carga começar, de que dia são os dados que ela processa e o que acontece quando ela atrasa, se sobrepõe ou deixa de rodar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#gatilhos">Três gatilhos</a></li>
+    <li><a href="#horario">Escrever um horário</a></li>
+    <li><a href="#dia">De que dia é a execução</a></li>
+    <li><a href="#chegou">O dado já chegou?</a></li>
+    <li><a href="#atraso">Atrasos e buracos</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Orquestração · a hora de começar</div>
+<h1>Agendamento</h1>
+<p class="lead">"Roda todo dia às 2h" parece uma frase completa. Faltam nela quatro respostas: 2h de qual fuso, com os dados de que dia, o que fazer se eles ainda não chegaram e o que fazer se a execução de ontem não terminou. Esta aula passa pelas quatro, porque é nelas que uma carga correta produz números errados.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="gatilhos">Três jeitos de começar</h2>
+<p>Uma carga começa por um destes motivos:</p>
+
+<div class="cols">
+<div><b>Chegou a hora</b>Todo dia às 5h. Simples de entender e de prever. Roda mesmo que não haja nada novo, e não espera se o dado atrasou.</div>
+<div><b>Chegou o dado</b>O arquivo apareceu na pasta, a tabela anterior ficou pronta. Começa assim que dá. Se o dado não vier, nada acontece, e é preciso alguém notar o silêncio.</div>
+<div><b>Alguém pediu</b>Um botão, uma chamada de outro sistema. Bom para refazer e para testar. Como única forma, vira a memória de uma pessoa.</div>
+</div>
+
+<p>Na prática os três se misturam. Uma combinação comum é usar a hora como <strong>prazo</strong> e o dado como <strong>gatilho</strong>: comece quando o arquivo chegar, e avise se ele não chegar até as 6h.</p>
+<p>A escolha depende do que a pessoa do outro lado espera. Quem abre o painel às 8h precisa de uma promessa de horário. Uma tabela intermediária, que só outra tarefa lê, não precisa de hora nenhuma: ela roda quando a anterior acaba, como na aula <a href="../dags/">DAGs e dependências</a>.</p>
+<h3>A cada quanto tempo</h3>
+<p>"De hora em hora" soa melhor que "uma vez por dia" e custa 24 execuções, com 24 chances de falhar. Antes de aumentar a frequência, pergunte que decisão muda no intervalo. A aula <a href="../../ciclo-de-vida/batch-e-streaming/">Batch e streaming</a> detalha essa conta. Muitas vezes o que incomoda é o dado chegar às 10h em vez das 8h, e a solução é adiantar uma execução, e não criar outras 23.</p>
+<h2 id="horario">Escrever um horário</h2>
+<p>A maior parte das ferramentas aceita a notação do cron, com cinco campos: minuto, hora, dia do mês, mês e dia da semana. A aula <a href="../../engenharia-de-software/linha-de-comando/">Linha de comando</a> apresenta o programa. Aqui interessa ler:</p>
+<div class="tw"><table>
+<tr><th>Expressão</th><th>Quando roda</th></tr>
+<tr><td><code>0 5 * * *</code></td><td>todo dia, às 5h</td></tr>
+<tr><td><code>17 5 * * 1-5</code></td><td>dias úteis, às 5h17</td></tr>
+<tr><td><code>*/10 6-18 * * *</code></td><td>a cada 10&nbsp;minutos, das 6h às 18h50</td></tr>
+<tr><td><code>0 8 * * 5</code></td><td>sexta-feira, às 8h</td></tr>
+<tr><td><code>0 6 1 * *</code></td><td>dia 1º de cada mês, às 6h</td></tr>
+</table></div>
+<p>O terceiro caso pega muita gente: o 18 inclui a hora inteira, e a última execução sai às 18h50.</p>
+<p>A notação não tem palavra para "último dia útil do mês" nem para feriado. Uma saída é rodar todo dia e deixar a primeira tarefa decidir se há o que fazer. Fica visível no registro, melhor que uma expressão que ninguém lê.</p>
+<h3>Fuja da hora cheia</h3>
+<p>Todo mundo escolhe minuto zero, e os sistemas compartilhados sentem. A documentação do GitHub Actions, que também agenda tarefas, avisa que execuções agendadas podem atrasar em horários de muito movimento, cita o começo de cada hora e diz que algumas podem até ser descartadas. Escolher 5h17 não custa nada. Vale também dentro de casa: vinte cargas às 2h em ponto disputam o mesmo banco.</p>
+<h3>Que relógio é esse</h3>
+<p>Muitos agendadores usam UTC por padrão, e 5h em UTC são 2h em Brasília. O Airflow guarda tudo em UTC e aceita que o fluxo declare outro fuso. O nome do fuso, como <code>America/Sao_Paulo</code>, é melhor que uma diferença fixa de três horas, porque carrega o histórico de horário de verão do lugar.</p>
+<p>Em países com horário de verão, há uma noite por ano sem 2h30 e outra com duas. O cron do Debian trata os dois casos: a tarefa pulada roda logo depois da mudança, e a repetida não roda de novo. Outros agendadores fazem diferente. O Brasil não adota o horário de verão desde 2019, mas empresas com filiais fora, ou servidores em outro país, convivem com o problema. A aula <a href="../../sql/datas-e-fusos/">Datas e fusos</a> cuida do lado do dado.</p>
+<h2 id="dia">De que dia é esta execução</h2>
+<p>A carga das 5h de 13 de março processa que dia? Em geral, o dia 12, que acabou de fechar. Se o programa descobre isso perguntando a data ao computador, ele só funciona quando roda na data certa.</p>
+<figure class="fig quadros" aria-label="A carga do dia 12 falha e é refeita no dia 14">
+<div class="palco">
+<div><p class="raia">1. O previsto</p>
+<div class="fluxo"><div class="caixa"><b>Dia 12</b>acontecem as vendas</div><div class="caixa verde" data-passo="fecha"><b>Dia 13, 5h</b>a carga processa o dia 12</div></div>
+
+<p>Com a conta "hoje menos um", o programa acerta.</p></div>
+<div><p class="raia">2. A falha</p>
+<div class="fluxo"><div class="caixa"><b>Dia 12</b>acontecem as vendas</div><div class="caixa ambar" data-passo="fecha"><b>Dia 13, 5h</b>a carga falha</div></div>
+
+<p>O dia 12 ficou faltando na tabela.</p></div>
+<div><p class="raia">3. Refeita com "hoje menos um"</p>
+<div class="fluxo"><div class="caixa"><b>Dia 14</b>alguém roda de novo</div><div class="caixa ambar" data-passo="conta"><b>Hoje menos um</b>dá dia 13</div></div>
+
+<p>O programa termina bem e grava o dia 13. O dia 12 continua faltando, e agora há uma execução verde dizendo que está tudo certo.</p></div>
+<div><p class="raia">4. Refeita com a data como parâmetro</p>
+<div class="fluxo"><div class="caixa"><b>Execução do dia 12</b>leva a própria data</div><div class="caixa verde" data-passo="roda"><b>Dia 14</b>processa o dia 12</div></div>
+
+<p>A execução sabe a que dia pertence. O momento em que ela roda deixou de importar.</p></div>
+</div>
+<figcaption>A data faz parte da execução, e não do relógio da máquina.</figcaption>
+</figure>
+
+<p>Por isso os orquestradores dão a cada execução um <strong>intervalo de dados</strong> (<em>data interval</em>): do início ao fim do período que ela deve processar. O programa recebe o intervalo e o usa no filtro. O manual do Airflow é direto ao dizer que a função que pergunta a hora atual não deve entrar em cálculos dentro de uma tarefa.</p>
+<h3>O padrão que mudou</h3>
+<p>Vale conferir o que a sua versão entrega. No Airflow 2, uma expressão como <code>@daily</code> criava um intervalo de um dia: a execução com data 12 rodava logo depois de o dia 12 terminar. No Airflow 3, a mesma expressão cria, por padrão, um intervalo de largura zero: início e fim iguais ao momento do disparo. Quem quer a janela de um dia precisa pedir por ela:</p>
+<pre class="trace">from airflow.sdk import dag
+from airflow.timetables.interval \
+    import CronDataIntervalTimetable
+
+@dag(
+    schedule=CronDataIntervalTimetable(
+        "0 0 * * *",
+        timezone="America/Sao_Paulo",
+    ),
+)
+def notas():
+    ...</pre>
+
+<p>A janela segue o horário pedido. Com <code>0 0 * * *</code>, ela vai de meia-noite a meia-noite, e a tarefa roda à meia-noite. Com <code>0 5 * * *</code>, iria das 5h às 5h, e não cobriria um dia de calendário.</p>
+<p>Um fluxo antigo, que filtra "do início ao fim do intervalo", passa a pedir um período vazio na versão nova. Ele termina bem, com zero linhas. É um ótimo motivo para toda carga conferir quantas linhas gravou.</p>
+<div class="nota"><b>Escreva o período no nome do que você grava.</b> <code>vendas/dia=2025-03-12/</code> não deixa dúvida para quem abre a pasta dois anos depois. <em>(opinião deste site)</em></div>
+
+<h2 id="chegou">O dado já chegou?</h2>
+<p>Quando a origem é de outra equipe, o horário combinado é uma esperança. Há três formas de verificar.</p>
+<p><strong>Perguntar de tempos em tempos.</strong> Uma tarefa olha a pasta a cada minuto e termina quando o arquivo aparece. Nos orquestradores ela se chama <strong>sensor</strong>. Tem dois cuidados. O primeiro é o prazo, porque sem ele a espera é eterna. O segundo é o lugar que ocupa: um sensor dormindo pode segurar uma vaga de execução a noite inteira. No Airflow, o modo <code>reschedule</code> devolve a vaga entre uma pergunta e outra, e vale quando o intervalo é de minutos.</p>
+<p><strong>Ser avisado.</strong> A origem manda um <a href="../../geracao/eventos-e-logs/">evento</a> ou grava uma linha numa tabela de controle: "notas do dia 12, 1.904&nbsp;linhas, prontas às 3h40". É a forma mais precisa, e depende de combinar com quem produz.</p>
+<p><strong>Rodar e conferir.</strong> A carga roda na hora marcada e recusa o resultado se vier pouco. Serve quando não há como perguntar nem ser avisado.</p>
+<h3>Existir não é estar completo</h3>
+<p>Um arquivo aparece na pasta no começo da cópia, e não no fim. O sensor vê o nome, a carga abre e lê metade. O arquivo cortado muitas vezes é válido, só tem menos linhas.</p>
+<p>Três proteções resolvem: quem envia grava com outro nome e renomeia no fim; ou manda um segundo arquivo pequeno, vazio, quando acaba; ou informa a contagem, que você compara. A aula <a href="../../ingestao/ingestao-de-arquivos/">Ingestão de arquivos</a> mostra o controle completo.</p>
+<h3>E quando ele chega depois</h3>
+<p>Algumas linhas do dia 12 só aparecem no dia 15. A execução do dia 12 rodou, conferiu e passou. Esperar três dias para fechar cada dia atrasaria tudo. O comum é processar no horário e <strong>reler uma janela</strong>: a cada noite, os últimos 3, 7 ou 30&nbsp;dias. O tamanho sai do histórico. Meça quanto tempo as linhas demoram para chegar e escolha um prazo que pegue quase todas. O resto entra numa recarga maior, menos frequente.</p>
+<h2 id="atraso">Quando a execução atrasa</h2>
+<h3>Uma em cima da outra</h3>
+<p>Uma carga a cada 10&nbsp;minutos demora 12. A segunda começa com a primeira ainda gravando. As duas escrevem na mesma tabela, e cada nova execução deixa a máquina mais lenta para as próximas. A regra segura é <strong>uma execução por vez</strong>, com uma escolha explícita para as que chegam durante a espera: fazer fila ou pular.</p>
+<p>Fila serve quando cada período precisa ser processado. Pular serve quando a execução seguinte já inclui o que a anterior faria, como uma leitura de "tudo desde a última vez".</p>
+<h3>O tempo em que o agendador esteve desligado</h3>
+<p>O servidor caiu na sexta e voltou na segunda. Os três dias perdidos rodam? O cron comum não olha para trás. No Airflow, a opção se chama <em>catchup</em> (recuperar o atraso) e vem desligada: ele cria só a execução mais recente. Ligada, cria todas as que faltaram, de uma vez, até o limite de execuções simultâneas.</p>
+<p>Nenhuma das duas é sempre certa. Para uma tabela com uma fatia por dia, você quer os três dias. Para "mandar o resumo diário por e-mail", três mensagens na segunda de manhã só irritam. Deixe a decisão escrita em cada fluxo.</p>
+<h3>Pular ou repetir</h3>
+<p>O livro de confiabilidade do Google, num capítulo sobre cron em muitas máquinas, faz uma pergunta útil: na dúvida se uma tarefa foi disparada, é melhor correr o risco de não rodar ou o de rodar duas vezes? Eles preferem pular, porque uma falta se conserta com mais facilidade que uma repetição. Um boletim enviado duas vezes por e-mail não tem como ser recolhido. A exceção é a tarefa que não pode faltar, como a folha de pagamento do mês.</p>
+<p>Para cargas de dados, dá para inverter a preferência se a repetição for inofensiva. É o que a aula <a href="../idempotencia/">Idempotência</a> constrói, e é por isso que ela libera tantas decisões de agendamento.</p>
+<h2 id="aurora">Na Aurora: contar de trás para a frente</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. O relatório dela depende de uma <a href="../../../aurora/#madrugada">carga às 2h</a> que falhou 54 vezes em 2025. Por que 2h? Suponha que a resposta seja "porque de madrugada ninguém usa o sistema". Ela explica por que não às 14h, e não diz se 2h é cedo ou tarde o bastante.</p>
+<p>O caminho melhor começa pelo compromisso, que já está decidido: painel certo às 8h em dia útil. Dele se volta no tempo:</p>
+<div class="tw"><table>
+<tr><th>Hora</th><th>O que precisa estar pronto</th><th>De onde veio o número</th></tr>
+<tr><td><strong>8h</strong></td><td>painel aberto</td><td>o combinado com as áreas</td></tr>
+<tr><td><strong>7h</strong></td><td>conserto terminado, se houve</td><td>uma hora de folga</td></tr>
+<tr><td><strong>6h</strong></td><td>aviso de que algo falhou</td><td>tempo para uma pessoa agir</td></tr>
+<tr><td><strong>5h</strong></td><td>última tentativa automática começou</td><td>a mais longa de 2025 levou 40&nbsp;minutos</td></tr>
+<tr><td><strong>2h</strong></td><td>primeira tentativa</td><td>três tentativas com espera entre elas</td></tr>
+</table></div>
+<p>O registro ajuda a escolher a folga. Em janeiro, a carga levou 26,6&nbsp;minutos em média. Em dezembro, 37,4. São quase 11&nbsp;minutos a mais em onze meses, ou 1 por mês. Nesse ritmo, ela passaria de uma hora em cerca de dois anos. A tabela acima continua valendo até lá, e vale pôr um aviso para quando a duração cruzar 45&nbsp;minutos.</p>
+<p>Para as origens novas, a decisão varia com quem produz:</p>
+<ul>
+<li><strong>Notas e itens</strong>, da cópia do ERP: por horário, às 2h, com o dia anterior como parâmetro.</li>
+<li><strong>Loja online</strong>: por horário, às 5h, relendo os três últimos dias.</li>
+<li><strong>Frete</strong>: quando o arquivo chega. A transportadora manda um por semana, na sexta. Se não chegar até sexta às 12h, Tânia, da logística, recebe um aviso.</li>
+<li><strong>Planilha de devoluções</strong>: por horário, na madrugada de terça, depois que Sônia, do financeiro, digita na segunda.</li>
+</ul>
+<p>O custo é ter quatro regras em vez de uma. Elas cabem numa tabela do repositório, com a hora, o fuso, o período processado e o dono do aviso. Sem essa tabela, em um ano a pergunta sobre as 2h volta, agora para quatro horários.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma carga começa pela hora, pelo dado ou por um pedido. Hora como prazo e dado como gatilho combinam bem.</li>
+<li>Escreva o fuso pelo nome e evite o minuto zero.</li>
+<li>A execução recebe o período que deve processar. O programa não pergunta a data ao computador.</li>
+<li>Espera precisa de prazo, e um arquivo que existe pode estar incompleto.</li>
+<li>Decida por escrito o que fazer com sobreposição e com execuções perdidas.</li>
+<li>Escolha o horário voltando a partir do compromisso com quem usa.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga usa <code>date.today() - 1</code> para saber que dia processar. A de terça falhou e foi refeita na quinta. O que ficou na tabela?</legend>
+<label><input type="radio" name="e1"><span>A terça, corrigida</span><small>O programa não sabe que era para refazer a terça. Ele perguntou a data ao computador.</small></label>
+<label><input type="radio" name="e1"><span>Nada, porque a execução dá erro</span><small>Ela termina bem. É o que torna o problema difícil de ver.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A quarta, talvez duas vezes, e o buraco continua</span><small>"Hoje menos um", rodado na quinta, dá quarta. Se a gravação só acrescenta, a quarta ainda ficou dobrada.</small></label>
+<label><input type="radio" name="e1"><span>Terça e quarta, porque ela recupera o atraso</span><small>Nada no programa olha para trás.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O que faz <code>*/15 8-10 * * 1-5</code>?</legend>
+<label><input type="radio" name="e2"><span>A cada 15&nbsp;minutos entre 8h e 10h, em ponto, nos dias úteis</span><small>Quase. A hora 10 entra inteira, e as execuções vão além das 10h.</small></label>
+<label><input type="radio" name="e2"><span>Às 8h15 e às 10h15, nos dias úteis</span><small>O asterisco com barra indica repetição, e o traço, intervalo de horas.</small></label>
+<label><input type="radio" name="e2"><span>A cada 15&nbsp;dias, das 8h às 10h</span><small>O primeiro campo é o dos minutos.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A cada 15&nbsp;minutos, das 8h às 10h45, nos dias úteis</span><small>São 12 execuções por dia: quatro em cada uma das três horas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um sensor espera um arquivo que o parceiro copia para a pasta em cerca de 4&nbsp;minutos. Às vezes a carga entra com menos linhas. Qual é a melhor correção?</legend>
+<label><input type="radio" name="e3"><span>Aumentar o intervalo do sensor para 5&nbsp;minutos</span><small>Reduz a chance e não elimina. Se a pergunta cair no meio da cópia, o problema volta.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Combinar que o parceiro grave com outro nome e renomeie no fim</span><small>O nome esperado só passa a existir com o arquivo completo.</small></label>
+<label><input type="radio" name="e3"><span>Tentar de novo quando vierem poucas linhas</span><small>Exige saber quantas deveriam vir. Se você souber, já pode conferir. O corte continua existindo.</small></label>
+<label><input type="radio" name="e3"><span>Trocar o sensor por um horário fixo, bem mais tarde</span><small>É a folga por palpite de novo, agora com a rede do parceiro no meio.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um fluxo diário envia uma mensagem de cobrança aos clientes em atraso. O servidor ficou fora do ar por quatro dias. O que deve acontecer quando ele volta?</legend>
+<label><input type="radio" name="e4"><span>Rodar as quatro execuções perdidas</span><small>O cliente receberia quatro mensagens na mesma manhã.</small></label>
+<label><input type="radio" name="e4"><span>Rodar as quatro, uma por hora</span><small>Espalha o incômodo, sem ganho para ninguém.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Rodar só a de hoje</span><small>A lista de atrasados é recalculada, e a de hoje já inclui os dias anteriores. Recuperar o atraso faz sentido para tabelas com uma fatia por dia.</small></label>
+<label><input type="radio" name="e4"><span>Esperar uma pessoa decidir a cada queda</span><small>A decisão pode ser tomada uma vez e escrita no fluxo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escolha o horário de uma carga.</strong> Uma rede de clínicas quer a agenda do dia impressa às 7h. A carga leva em média 18&nbsp;minutos, e a pior do ano levou 35. O sistema de origem faz manutenção das 3h às 4h. Quando falha, uma pessoa de plantão leva até 40&nbsp;minutos para resolver. Proponha o horário de início, o número de tentativas e a hora do aviso.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Comece pelo fim e use a pior duração, não a média.</p>
+<ul>
+<li><strong>7h</strong>: agenda impressa. Reserve 10&nbsp;minutos para imprimir. O dado precisa estar pronto às 6h50.</li>
+<li><strong>Conserto humano</strong>: 40&nbsp;minutos, mais uma execução completa de 35. O aviso precisa sair até as 5h35.</li>
+<li><strong>Tentativas automáticas</strong>: a janela livre começa às 4h, quando a manutenção acaba. Uma tentativa às 4h10 termina, no pior caso, às 4h45. Uma segunda, às 4h55, termina às 5h30.</li>
+<li><strong>Aviso</strong>: às 5h35, se a segunda não terminou bem.</li>
+</ul>
+<p>São duas tentativas. Uma terceira só caberia tirando tempo da pessoa.</p>
+<p>Há uma alternativa: começar às 2h, antes da manutenção, e guardar as tentativas depois das 4h como reserva. Ela só serve se a agenda não mudar entre 2h e 7h. Pergunte à clínica se há marcação de madrugada pela internet. Se houver, a versão das 4h é a certa.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Por que as cargas do seu trabalho rodam na hora em que rodam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "sempre foi", refaça a conta a partir de quem usa. É comum descobrir que algumas poderiam esperar e que uma está perto demais do prazo.</p></details></li>
+<li>Se o servidor de agendamento ficasse fora do ar por um fim de semana, o que rodaria na segunda?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Teste a resposta na documentação ou num ambiente de teste. O padrão muda entre ferramentas e entre versões da mesma ferramenta.</p></details></li>
+<li>Quais das suas cargas dependem de alguém entregar algo na hora?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Para cada uma, anote o que acontece se a entrega não vier. Silêncio é a pior resposta, e um prazo com aviso resolve com uma linha.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.manning.com/books/data-pipelines-with-apache-airflow-second-edition"><em>Data Pipelines with Apache Airflow</em></a>, de Julian de Ruiter e colegas (Manning, 2ª edição, 2026), capítulo 3, sobre agendamento por tempo, e 4, por dados.</li>
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/distributed-periodic-scheduling/"><em>Site Reliability Engineering</em></a>, do Google (O'Reilly, 2016), capítulo 24, sobre cron em muitas máquinas. Aberto.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html">execuções e intervalo de dados</a>, <a href="https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/timetable.html">tabelas de horário</a> e <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/sensors.html">sensores</a>.</li>
+<li><span class="tp">Documentação</span>GitHub Actions: <a href="https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows">gatilho por horário</a>, com o aviso sobre atrasos.</li>
+<li><span class="tp">Manual</span>Debian: <a href="https://manpages.debian.org/unstable/cron/cron.8.en.html">cron(8)</a>, com a regra do horário de verão.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas de duração usam o registro de cargas da Aurora em 2025. O comportamento do Airflow vem da documentação da versão 3.4. Os horários da última seção são uma decisão de exemplo. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Orquestração</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

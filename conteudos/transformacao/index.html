@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transformação</title>
+<meta name="description" content="O trabalho entre o dado que chegou e o dado que alguém usa. Limpar, tirar repetições, combinar fontes e aplicar regras de negócio, numa ordem que deixa rastro.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é transformar</a></li>
+    <li><a href="#erros">Por que os erros nascem aqui</a></li>
+    <li><a href="#aulas">As sete aulas</a></li>
+    <li><a href="#onde">Com que ferramenta</a></li>
+    <li><a href="#investigar">Investigar um número</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · do dado bruto ao dado útil</div>
+<h1>Transformação</h1>
+<p class="lead">A carga terminou bem, e os dados estão no banco. Ainda não servem para nada. As datas estão em três formatos, o mesmo cliente tem três nomes e ninguém combinou o que é faturamento. Transformação é o trabalho que falta, e é onde a maioria dos números errados nasce.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é transformar</h2>
+<div class="def"><strong>Transformação</strong> é tudo o que muda o dado entre a chegada e o uso: a forma, a quantidade de linhas ou o significado.</div>
+
+<p>As três palavras do fim ajudam a organizar o assunto. Converter um texto em data muda a <strong>forma</strong>. Tirar um pedido repetido muda a <strong>quantidade de linhas</strong>. Descontar as devoluções das vendas muda o <strong>significado</strong>.</p>
+<p>Quanto mais à direita nessa lista, mais a decisão pertence à empresa e menos à técnica. Uma pessoa de dados converte datas sozinha. O que conta como venda, ela precisa perguntar.</p>
+<figure class="fig" aria-label="Quatro trabalhos, nesta ordem">
+<div class="fluxo em-pe"><div class="caixa"><b>Limpar</b>tipos, textos, datas e unidades</div><div class="caixa" data-passo="depois"><b>Tirar repetidos</b>um registro para cada coisa</div><div class="caixa" data-passo="depois"><b>Combinar</b>o mesmo cliente em vários sistemas</div><div class="caixa verde" data-passo="por fim"><b>Aplicar regras</b>o que conta, quando e quanto</div></div>
+<figcaption>A ordem importa. Não dá para achar repetidos com o CNPJ escrito de dois jeitos, nem somar antes de saber quem é quem.</figcaption>
+</figure>
+
+<h3>Antes ou depois de carregar?</h3>
+<p>Durante muito tempo, transformava-se num servidor à parte, antes de gravar no warehouse. Hoje é comum gravar o dado bruto e transformar lá dentro, em SQL. As duas ordens têm nome, ETL e ELT, e uma aula: <a href="../ciclo-de-vida/etl-e-elt/">ETL e ELT</a>. Tudo o que está neste tema vale para as duas. O que muda é o lugar em que o código roda.</p>
+<h3>Um registro, quatro trabalhos</h3>
+<p>Para ver a diferença entre as etapas, siga um pedido inventado, do jeito que ele chega:</p>
+<pre class="trace">pedido: W9001
+cnpj:   90.000.000/0001-00
+data:   03/11/25
+valor:  R$ 1.194,00</pre>
+
+<p><strong>Limpar</strong> transforma a data em 3 de novembro de 2025, o valor em 1194 e o CNPJ em catorze posições sem pontuação. O pedido continua sendo um só.</p>
+<p><strong>Tirar repetidos</strong> descobre que o mesmo W9001 entrou outra vez, dois minutos depois, com outro código interno. Fica o primeiro, e o segundo recebe uma marca.</p>
+<p><strong>Combinar</strong> encontra, pelo CNPJ, o cadastro desse cliente no sistema do comercial. Agora o pedido tem um telefone e um representante.</p>
+<p><strong>Aplicar regras</strong> decide que ele conta em novembro, porque a nota saiu no dia 5, e que o cliente é ativo, porque comprou nos últimos noventa dias.</p>
+<p>As três primeiras etapas dariam o mesmo resultado em qualquer empresa. A última, não.</p>
+<h3>Transformar e modelar</h3>
+<p>As duas palavras se confundem. <strong>Modelar</strong> é decidir que tabelas devem existir e o que é uma linha em cada uma, assunto de <a href="../modelagem/">Modelagem</a> e <a href="../modelagem-dimensional/">Modelagem dimensional</a>. <strong>Transformar</strong> é produzir essas tabelas a partir do que chegou. Uma é a planta da casa, e a outra é a obra. Reis e Housley tratam das duas no mesmo capítulo de <em>Fundamentals of Data Engineering</em>, junto com as consultas, porque na prática uma puxa a outra.</p>
+<h2 id="erros">Por que os erros nascem aqui</h2>
+<p>Quando a ingestão falha, costuma haver uma mensagem. A transformação erra em silêncio. A consulta está certa para o banco, devolve um número, e o número é plausível.</p>
+<p>Cinco enganos respondem por boa parte dos casos, e todos têm exemplo medido nas aulas:</p>
+<div class="tw"><table>
+<tr><th>Engano</th><th>O que se vê</th><th>Aula</th></tr>
+<tr><td><strong>Cidade escrita de dois jeitos</strong></td><td>43 clientes, e são 50</td><td><a href="limpeza/">Limpeza</a></td></tr>
+<tr><td><strong>Nulos juntados num grupo só</strong></td><td>673 pedidos, e eram 2.822</td><td><a href="deduplicacao/">Deduplicação</a></td></tr>
+<tr><td><strong>Chave com pontuação de um lado</strong></td><td>nenhum cliente em comum, e são 99</td><td><a href="combinar-fontes/">Combinar fontes</a></td></tr>
+<tr><td><strong>Duas definições com um nome</strong></td><td>março vale 187&nbsp;mil ou 173&nbsp;mil</td><td><a href="regras-de-negocio/">Regras de negócio</a></td></tr>
+<tr><td><strong>Janela curta demais</strong></td><td>faltam R$&nbsp;47&nbsp;mil no ano</td><td><a href="modelos-incrementais/">Modelos incrementais</a></td></tr>
+</table></div>
+<p>Nenhum deles dá erro de SQL. O que os encontra é um hábito: contar linhas e somar valores <strong>antes e depois</strong> de cada passo, e explicar a diferença.</p>
+<h3>Três contas para levar a toda transformação</h3>
+<ol>
+<li><strong>Linhas</strong>: quantas entraram, quantas saíram, e por quê.</li>
+<li><strong>Chaves</strong>: quantos valores diferentes havia, e quantos há.</li>
+<li><strong>Total</strong>: a soma de uma coluna de dinheiro ou quantidade, nos dois lados.</li>
+</ol>
+<p>Se uma junção fez as linhas aumentarem, alguma chave se repete. Se o total caiu sem explicação, um filtro ou uma junção tirou gente. As três cabem numa consulta de dez linhas, e viram <a href="../qualidade/testes-de-dados/">testes de dados</a> quando rodam sozinhas toda noite.</p>
+<h3>Quanto conferir</h3>
+<p>Conferir tudo custa tempo de máquina e de gente. Ponha as três contas nos passos que <strong>mudam o número de linhas</strong>: junções, filtros e deduplicação. Um passo que só converte tipos pede outra conta, a de quantos valores viraram nulos. E, nas tabelas que alguém apresenta em reunião, compare o total com um número de fora, como o da contabilidade. É a única conferência que pega um erro presente em todas as camadas. O nome disso é <a href="../qualidade/reconciliacao/">reconciliação</a>.</p>
+<h2 id="aulas">As sete aulas</h2>
+
+<div class="passo"><h3><a href="camadas/">Bronze, prata e ouro</a></h3>
+<p>Separar o dado bruto, o limpo e o pronto. O que é proibido em cada camada e quando três são demais.</p></div>
+
+<div class="passo"><h3><a href="limpeza/">Limpeza e padronização</a></h3>
+<p>Textos, listas de valores, datas e unidades. Como consertar deixando rastro e contar o que foi mexido.</p></div>
+
+<div class="passo"><h3><a href="deduplicacao/">Deduplicação</a></h3>
+<p>O que quer dizer "o mesmo registro", qual fica e por que às vezes é melhor marcar do que apagar.</p></div>
+
+<div class="passo"><h3><a href="combinar-fontes/">Combinar fontes</a></h3>
+<p>Achar a chave comum, comparar nomes quando ela falta e decidir em quem acreditar. Traz a medida de acertos e erros.</p></div>
+
+<div class="passo"><h3><a href="regras-de-negocio/">Regras de negócio</a></h3>
+<p>Escrever a regra em português, escolher um lugar só para ela e trocá-la sem mudar o passado em silêncio.</p></div>
+
+<div class="passo"><h3><a href="transformacao-como-codigo/">Transformação como código</a></h3>
+<p>Consultas em arquivos, com ordem automática, testes e descrição. O dbt por dentro, e uma versão curta em Python.</p></div>
+
+<div class="passo"><h3><a href="modelos-incrementais/">Modelos incrementais</a></h3>
+<p>Processar só o que mudou e continuar com o mesmo resultado de refazer tudo.</p></div>
+
+<p>As cinco primeiras servem para qualquer ferramenta, até para uma planilha. As duas últimas tratam de organizar e acelerar o que já está certo. Quem inverte a ordem acaba com uma tabela errada que fica pronta muito rápido.</p>
+<h2 id="onde">SQL, Python ou ferramenta visual</h2>
+<p>Quase toda transformação pode ser escrita de três maneiras. A escolha pesa mais no dia a dia de quem mantém do que no resultado. Antes de decidir, pergunte quem vai consertar isso daqui a um ano, e que linguagem essa pessoa lê.</p>
+
+<div class="areas">
+<div><b>SQL no warehouse</b>Junções, somas e regras sobre tabelas. Roda onde o dado está, e muita gente lê. Fica difícil em textos complicados e em lógica com muitos passos.</div>
+<div><b>Python ou outra linguagem</b>Arquivos estranhos, textos, chamadas a serviços, comparação de nomes. Exige tirar o dado do banco ou rodar perto dele.</div>
+<div><b>Ferramenta visual</b>Caixas ligadas por setas. Ajuda quem não programa a começar. Costuma ser ruim de comparar versões e de testar.</div>
+</div>
+
+<p>Nossa sugestão é usar SQL como padrão e Python para o que o SQL faz mal, como abrir um arquivo com três formatos ou comparar nomes parecidos. <em>(opinião deste site)</em></p>
+<p>Quando os dados não cabem numa máquina, as mesmas ideias continuam valendo sobre um motor que divide o trabalho, assunto de <a href="../processamento-distribuido/">Processamento distribuído</a>. E quando precisam sair em segundos, o cálculo acontece enquanto o dado passa, como em <a href="../streaming/">Streaming</a>.</p>
+<h3>Quando a transformação deve ser refeita</h3>
+<p>O melhor teste de uma transformação é poder apagar o resultado e produzi-lo de novo. Para isso, ela precisa depender só do que está guardado, sem ler a hora atual nem um arquivo que alguém troca. "Vendas dos últimos 90&nbsp;dias" calculada a partir de <em>hoje</em> dá um resultado por dia. Calculada a partir de uma <strong>data recebida</strong>, dá sempre o mesmo. A aula <a href="../orquestracao/idempotencia/">Idempotência</a> trata disso com calma.</p>
+<h2 id="investigar">O número está errado: por onde começar</h2>
+<p>Alguém avisa que o total de março está estranho. Sem método, a tarde vai embora lendo SQL. Siga o caminho de volta, da resposta até a origem:</p>
+
+<div class="etapa"><h3><ol>
+<li>Confirme a pergunta</li>
+</ol></h3>
+<p>Qual número a pessoa esperava, e de onde ele vem? Metade das vezes são duas definições, e não há erro para achar.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Ache a camada</li>
+</ol></h3>
+<p>Compare o total em cada camada. Se a limpa está certa e a pronta não, o problema está na regra. Se a limpa já está errada, olhe a limpeza.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>Ache o pedaço</li>
+</ol></h3>
+<p>Compare por dia, por cidade ou por produto. Um erro raramente se espalha por igual. Um dia ou uma cidade costuma concentrar a diferença.</p></div>
+
+<div class="etapa"><h3><ol start="4">
+<li>Ache uma linha</li>
+</ol></h3>
+<p>Pegue um registro errado e siga só ele, da bruta até o relatório. Uma linha explica o que mil não explicam.</p></div>
+
+<div class="etapa"><h3><ol start="5">
+<li>Deixe um teste</li>
+</ol></h3>
+<p>Corrigido o erro, escreva a conferência que o teria encontrado. Ele vai voltar.</p></div>
+
+<p>Os passos 2 e 4 só são possíveis se as camadas existirem e se a bruta tiver sido guardada. É o melhor argumento a favor delas.</p>
+<h2 id="aurora">Na Aurora: do bruto à reunião das 9h</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site. Ela tem seis origens, que nunca foram pensadas para trabalhar juntas. As decisões das sete aulas, reunidas:</p>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>Decisão</th></tr>
+<tr><td><strong>Camadas</strong></td><td>bruta em arquivos, limpa em visões, pronta em tabelas</td></tr>
+<tr><td><strong>Limpeza</strong></td><td>texto original ao lado do convertido; de-para aprovado por quem digita</td></tr>
+<tr><td><strong>Pedidos em dobro</strong></td><td>marcar a cópia, sem apagar</td></tr>
+<tr><td><strong>Clientes</strong></td><td>um por CNPJ: 120 cadastros viram 114 clientes</td></tr>
+<tr><td><strong>Regras</strong></td><td>faturamento e vendas são dois nomes, cada um com dono</td></tr>
+<tr><td><strong>Código</strong></td><td>arquivos SQL no repositório e um programa curto</td></tr>
+<tr><td><strong>Incremental</strong></td><td>só na cópia do ERP, com 30&nbsp;dias; o resto é refeito toda noite</td></tr>
+</table></div>
+<p>O resultado que as pessoas percebem é pequeno e concreto. Na reunião das 9h, o diretor financeiro e o gerente comercial olham para dois números diferentes, com nomes diferentes, e a conta entre eles está na linha de baixo. É o fim do <a href="../../aurora/#faturamento">faturamento que nunca bate</a>.</p>
+<p>O que não ficou resolvido também está escrito. Os clientes continuam sendo cadastrados duas vezes no ERP, os pedidos da loja continuam sendo digitados de novo, e a planilha continua com três formatos de data. A transformação trata os efeitos todas as noites. As causas estão nos sistemas de origem, e cada contagem de erro é um argumento para consertá-las.</p>
+<p>Se for preciso escolher por onde começar, a ordem é guardar a bruta, separar as duas definições de faturamento e marcar os pedidos em dobro. As três cabem num mês e resolvem as reclamações mais antigas.</p>
+<p>O preço do arranjo é cuidar de umas vinte consultas pequenas no lugar de uma grande. Para uma pessoa só, é bastante arquivo. A troca compensa na primeira vez em que alguém perguntar de onde veio um número.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Transformar muda a forma, a quantidade de linhas ou o significado do dado.</li>
+<li>A ordem é limpar, tirar repetidos, combinar e aplicar regras.</li>
+<li>Os erros daqui não dão mensagem. Conte linhas, chaves e totais antes e depois de cada passo.</li>
+<li>Regras de significado pertencem à empresa, e precisam de dono.</li>
+<li>Use SQL como padrão e Python onde o SQL sofre.</li>
+<li>Para investigar, volte camada por camada até achar uma linha errada.</li>
+<li>Primeiro acerte a conta, depois a deixe rápida.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela tinha 8.000 vendas. Depois de juntá-la com a de promoções, ficou com 8.350&nbsp;linhas, e o total em reais subiu. O que provavelmente aconteceu?</legend>
+<label><input type="radio" name="e1"><span>Entraram 350 vendas novas</span><small>A junção não cria vendas. Ela repete ou elimina linhas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Algumas vendas encontraram mais de uma promoção</span><small>Cada par vira uma linha, e o valor da venda é somado mais de uma vez.</small></label>
+<label><input type="radio" name="e1"><span>Faltou um <code>LEFT JOIN</code></span><small>Ele evita perder linhas. Aqui sobraram.</small></label>
+<label><input type="radio" name="e1"><span>O total estava errado antes</span><small>Pode até estar, e não é isso que a diferença mostra.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas mudanças precisa da aprovação de alguém de fora do time de dados?</legend>
+<label><input type="radio" name="e2"><span>Trocar <code>01/02/25</code> por <code>2025-02-01</code></span><small>Muda a forma. Basta saber que o dia vem primeiro.</small></label>
+<label><input type="radio" name="e2"><span>Tirar espaços do nome do cliente</span><small>Ninguém usa o espaço para decidir nada.</small></label>
+<label><input type="radio" name="e2"><span>Passar a tabela de visão para tabela gravada</span><small>É uma escolha técnica, com o mesmo resultado.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Deixar de contar como venda o pedido pago com vale-troca</span><small>Muda o significado do número. A decisão é de quem responde por ele.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Você recebeu a tarefa de contar clientes a partir de dois sistemas. Em que ordem trabalhar?</legend>
+<label><input type="radio" name="e3"><span>Juntar pelo nome, tirar repetidos e depois limpar</span><small>A junção perde os nomes escritos de outro jeito, e a limpeza chega tarde.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Limpar o CNPJ dos dois, tirar repetidos em cada um e juntar</span><small>Cada passo prepara o seguinte, e dá para contar as linhas entre eles.</small></label>
+<label><input type="radio" name="e3"><span>Tirar repetidos, juntar e limpar o resultado</span><small>Os repetidos escritos diferente passam pela primeira etapa.</small></label>
+<label><input type="radio" name="e3"><span>Somar as duas contagens e descontar 10%</span><small>É um palpite. Ninguém saberá explicar o número.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. As três contas.</strong> No <a href="../../aurora/#banco">banco da Aurora</a>, um colega juntou as notas emitidas com os itens do pedido e somou o valor da nota. Escreva uma consulta que mostre linhas, notas diferentes e total, antes e depois da junção. O que as três contas revelam?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> antes <span class="k">AS</span> (
+  <span class="k">SELECT</span> nota_id, valor
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> situacao = 'emitida'
+),
+depois <span class="k">AS</span> (
+  <span class="k">SELECT</span> a.nota_id, a.valor
+  <span class="k">FROM</span> antes a
+  <span class="k">JOIN</span> erp_itens_pedido i
+    <span class="k">ON</span> i.nota_id = a.nota_id
+)
+<span class="k">SELECT</span>
+  'antes' <span class="k">AS</span> quando,
+  count(*) <span class="k">AS</span> linhas,
+  count(<span class="k">DISTINCT</span> nota_id) <span class="k">AS</span> notas,
+  round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> antes
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span>
+  'depois',
+  count(*),
+  count(<span class="k">DISTINCT</span> nota_id),
+  round(sum(valor), 2)
+<span class="k">FROM</span> depois;</pre>
+
+<div class="tw"><table>
+<tr><th>Conta</th><th>Antes</th><th>Depois</th></tr>
+<tr><td><strong>Linhas</strong></td><td>2.862</td><td>10.191</td></tr>
+<tr><td><strong>Notas</strong></td><td>2.862</td><td>2.862</td></tr>
+<tr><td><strong>Total</strong></td><td>2.315.636,98</td><td>9.394.631,80</td></tr>
+</table></div>
+<p>O número de notas diferentes conta que ninguém se perdeu na junção. As linhas mais que triplicaram, porque cada nota aparece uma vez por item. E o total inflou, porque o valor da nota inteira se repete em cada linha.</p>
+<p>O conserto depende da pergunta. Para o faturamento, não junte os itens. Para vender por produto, some quantidade vezes preço de cada item, que é o valor daquele <a href="../modelagem-dimensional/grao/">grão</a>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Em qual dos quatro trabalhos o seu time gasta mais tempo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se for em limpar, o problema mora na origem, e vale levar a contagem ao dono dela. Se for em regras, falta uma conversa entre áreas.</p></details></li>
+<li>Escolha um número importante da sua empresa. Quantos passos há entre a origem e ele?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Desenhe o caminho. Os passos que você não souber explicar são os primeiros a documentar.</p></details></li>
+<li>Qual foi o último número errado, e que conta o teria encontrado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Linhas, chaves e totais pegam a maioria. Se nenhuma pegaria, anote qual pegaria e ponha para rodar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, sobre consultas, modelagem e transformação.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch06.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 6, curto e com exemplos em SQL.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/analytics-engineering-with/9781098142377/"><em>Analytics Engineering with SQL and dbt</em></a>, de Rui Machado e Hélder Russa (O'Reilly, 2023), para se aprofundar em transformação dentro do warehouse.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), com soluções nomeadas para problemas que se repetem.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/best-practices/how-we-structure/1-guide-overview">How we structure our dbt projects</a>, do dbt, um exemplo de organização de projeto.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora para baixar, com a região Serra em 2025. A ordem das etapas e o roteiro de investigação são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

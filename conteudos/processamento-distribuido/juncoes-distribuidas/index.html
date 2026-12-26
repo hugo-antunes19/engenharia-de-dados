@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Junções distribuídas</title>
+<meta name="description" content="Como duas tabelas repartidas entre máquinas se encontram, quando copiar a pequena para todas, quando redistribuir as duas, o que faz o planejador errar e como conferir que a junção não criou linhas.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#encontro">O problema</a></li>
+    <li><a href="#copiar">Copiar a pequena</a></li>
+    <li><a href="#redistribuir">Redistribuir as duas</a></li>
+    <li><a href="#planejador">Como ele escolhe</a></li>
+    <li><a href="#conferir">Conferir</a></li>
+    <li><a href="#lugar">Já no lugar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento distribuído · copiar ou redistribuir</div>
+<h1>Junções distribuídas</h1>
+<p class="lead">Juntamos 20&nbsp;milhões de vendas com uma tabela de mil produtos. De um jeito, levou 6,1&nbsp;segundos e moveu 204&nbsp;MB. Do outro, levou 1,8&nbsp;segundo e quase nada se moveu. A resposta é a mesma. O segundo jeito copiou os mil produtos para todo mundo e deixou as vendas onde estavam.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="encontro">O problema de se encontrar</h2>
+<p>Numa máquina só, juntar é procurar. Para cada venda, o banco acha a linha do cliente. As aulas de <a href="../../sql/juncoes/">junções em SQL</a> e de <a href="../../internos-de-bancos/otimizador/">otimizador</a> mostram os métodos: laço, tabela de hash e ordenação.</p>
+<p>Com as tabelas repartidas, há uma dificuldade antes dessa. A venda está na máquina 1. O cadastro do cliente dela está na máquina 3. As duas linhas precisam chegar ao mesmo lugar antes de qualquer comparação.</p>
+<p>Só existem três formas de promover o encontro:</p>
+<ul>
+<li><strong>Copiar a tabela pequena</strong> para todas as máquinas. A grande não se mexe.</li>
+<li><strong>Redistribuir as duas</strong> pela chave. As linhas do cliente 1066, dos dois lados, vão para o mesmo destino.</li>
+<li><strong>Já estar no lugar.</strong> As duas tabelas foram gravadas repartidas pela mesma chave.</li>
+</ul>
+<p>A primeira custa o tamanho da pequena vezes o número de máquinas. A segunda custa o tamanho das duas, uma vez. A terceira custou antes, na gravação. Escolher uma junção é comparar essas três contas.</p>
+<div class="def"><strong>Broadcast join</strong> (junção por transmissão) copia a tabela pequena inteira para cada máquina. <strong>Shuffle join</strong> (junção com redistribuição) manda as linhas dos dois lados para a máquina que cuida daquela chave.</div>
+
+<h2 id="copiar">Copiar a pequena</h2>
+<figure class="fig" aria-label="A tabela de produtos vai até as vendas">
+<div class="leque" style="--n:3"><div class="caixa ambar"><b>Produtos</b>mil linhas, copiadas inteiras</div><div class="caixa verde"><b>Máquina 1</b>suas vendas e todos os produtos</div><div class="caixa verde"><b>Máquina 2</b>suas vendas e todos os produtos</div><div class="caixa verde"><b>Máquina 3</b>suas vendas e todos os produtos</div></div>
+<figcaption>As vendas não saem do lugar. Cada máquina termina a junção sozinha.</figcaption>
+</figure>
+
+<p>Cada máquina recebe a tabela pequena, monta com ela uma tabela de hash na memória e passa pelas suas vendas procurando o par. Não há segundo estágio para a junção, nem espera.</p>
+<p>Há um ganho que aparece menos. Como as vendas não foram redistribuídas pela chave, uma chave concentrada não atrapalha. Se metade das vendas é do mesmo produto, elas continuam espalhadas como estavam no arquivo.</p>
+<p>O limite é a memória. A tabela precisa caber inteira, já descomprimida, em cada máquina e também no driver, que a junta antes de distribuir. Um arquivo Parquet de 100&nbsp;MB pode ocupar várias vezes isso depois de aberto.</p>
+<p>O Spark escolhe a cópia sozinho quando estima que um lado tem até <strong>10&nbsp;MB</strong>. É um valor cauteloso, pensado para qualquer cluster. Com máquinas de memória folgada, muita equipe o aumenta.</p>
+<h3>Quem pode ser copiado</h3>
+<p>Numa junção comum, qualquer um dos lados. Numa junção externa, só o lado que pode faltar. Em "todas as vendas, com o produto se houver", copia-se o produto. Se a pequena fosse a tabela que precisa aparecer inteira, cada máquina teria todos os produtos e veria só parte das vendas. Nenhuma saberia dizer "este produto não vendeu", porque a venda pode estar em outra.</p>
+<h2 id="redistribuir">Redistribuir as duas</h2>
+<figure class="fig quadros" aria-label="Uma junção com redistribuição">
+<div class="palco">
+<div><p class="raia">1. Cada um no seu lugar</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Clientes 7 e 12</b>espalhados</div><div class="caixa"><b>Máquina 1</b>vendas dos clientes 7 e 12</div><div class="caixa"><b>Máquina 2</b>cadastro dos clientes 7 e 12</div></div>
+
+<p>As linhas que combinam estão em máquinas diferentes.</p></div>
+<div><p class="raia">2. As duas viajam</p>
+<div class="leque junta" style="--n:2"><div class="caixa ambar"><b>Vendas</b>destino pelo código do cliente</div><div class="caixa ambar"><b>Cadastro</b>destino pela mesma função</div><div class="caixa"><b>Máquina de destino</b>recebe os dois lados</div></div>
+
+<p>A mesma função aplicada à mesma chave dá o mesmo destino, dos dois lados.</p></div>
+<div><p class="raia">3. Ordenar</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Ordenação</b>em cada máquina, sem rede</div><div class="caixa"><b>Máquina 1</b>vendas e cadastro do 7, em ordem</div><div class="caixa"><b>Máquina 2</b>vendas e cadastro do 12, em ordem</div></div>
+
+<p>Cada máquina ordena os dois lados pela chave.</p></div>
+<div><p class="raia">4. Percorrer juntas</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Intercalação</b>uma passagem</div><div class="caixa verde"><b>Máquina 1</b>pares do cliente 7</div><div class="caixa verde"><b>Máquina 2</b>pares do cliente 12</div></div>
+
+<p>Com as duas listas em ordem, basta uma passagem para achar os pares.</p></div>
+</div>
+<figcaption>Esse é o sort-merge join, o método que o Spark usa quando nenhum lado é pequeno.</figcaption>
+</figure>
+
+<p>O nome completo é <strong>sort-merge join</strong>, junção por ordenação e intercalação. A vantagem é não precisar que nada caiba na memória. O que faltar vai ao disco, e o trabalho termina. É o método que aguenta duas tabelas de bilhões de linhas.</p>
+<p>Existe um meio-termo, o <strong>shuffle hash join</strong>. As duas tabelas viajam, e em cada destino monta-se uma tabela de hash com o lado menor, sem ordenar. Economiza a ordenação e corre o risco de faltar memória se uma partição vier grande.</p>
+<h3>O que medimos</h3>
+<div class="tw"><table>
+<tr><th>Junção</th><th>Tempo e dados movidos</th></tr>
+<tr><td><strong>Mil produtos, copiados</strong></td><td>1,8 s, quase nada</td></tr>
+<tr><td><strong>Mil produtos, redistribuídos</strong></td><td>6,1 s, 204&nbsp;MB</td></tr>
+<tr><td><strong>1&nbsp;milhão de clientes, copiados</strong></td><td>2,7 s, quase nada</td></tr>
+<tr><td><strong>1&nbsp;milhão de clientes, redistribuídos</strong></td><td>5,8 s, 247&nbsp;MB</td></tr>
+</table></div>
+<p>A terceira linha é a mais interessante. A tabela de clientes tem 73&nbsp;MB em Parquet, e o Spark, por padrão, a redistribuiria. Usamos só duas colunas, código e cidade, e pedimos a cópia. Ela venceu com o dobro da velocidade.</p>
+<p>Isso não autoriza copiar tudo. Aqui havia uma máquina e uma cópia. Num cluster de 50, os clientes seriam enviados 50 vezes, e cada uma guardaria 1&nbsp;milhão de linhas na memória.</p>
+<h3>A conta de guardanapo</h3>
+<p>Compare o que viaja em cada caso. Suponha vendas com 100&nbsp;GB, clientes com 200&nbsp;MB e 50 máquinas:</p>
+<ul>
+<li>Copiar: 200&nbsp;MB vezes 50, ou <strong>10&nbsp;GB</strong>.</li>
+<li>Redistribuir: 100&nbsp;GB mais 200&nbsp;MB, ou <strong>100&nbsp;GB</strong>.</li>
+</ul>
+<p>A cópia ganha, se os 200&nbsp;MB couberem na memória de cada uma. Com clientes de 5&nbsp;GB, a cópia moveria 250&nbsp;GB e perderia, além de não caber.</p>
+<h2 id="planejador">Como o planejador escolhe, e como erra</h2>
+<p>A escolha depende de uma estimativa: quanto vai sobrar de cada lado depois dos filtros. A estimativa vem do tamanho dos arquivos e, se houver, das estatísticas da tabela.</p>
+<p>Ela falha de um jeito conhecido. Você filtra clientes por um pedaço do nome e sobram 19 de 1&nbsp;milhão. O planejador não sabe disso antes de rodar. Ele olha o tamanho da tabela, acha grande e planeja a redistribuição.</p>
+<p>Fizemos esse teste com a execução adaptativa ligada. O plano começou com <code>SortMergeJoin</code>. Depois de ler os clientes, o Spark viu que restavam 19&nbsp;linhas e trocou para <code>BroadcastHashJoin</code> no meio da execução.</p>
+<p>O conserto veio tarde para uma parte do custo. Os 20&nbsp;milhões de vendas já tinham sido gravados para a troca, 239&nbsp;MB. A documentação avisa: a troca tardia é melhor que manter o plano ruim, e pior que ter acertado desde o começo.</p>
+<h3>Dar uma dica</h3>
+<p>Quando você sabe algo que o planejador não sabe, pode dizer:</p>
+<pre class="trace">import pyspark.sql.functions as F
+
+poucos = clientes.filter(
+    "nome like '%99999%'")
+vendas.join(F.broadcast(poucos),
+            "cliente_id")</pre>
+
+<p>Em SQL, a dica vai num comentário especial, <code>/*+ BROADCAST(c) */</code>.</p>
+<p>A dica envelhece. A tabela de lojas tinha 200&nbsp;linhas quando alguém escreveu <code>broadcast</code>, e tem 8&nbsp;milhões depois que a empresa abriu um marketplace. O programa que funcionou por dois anos cai por falta de memória, e a mensagem de erro não fala da dica. Escreva ao lado o tamanho esperado, ou deixe um teste que falhe quando a tabela passar de certo limite.</p>
+<div class="nota"><b>Antes da dica, tente a estatística.</b> Em tabelas do catálogo, <code>ANALYZE TABLE</code> conta linhas e valores, e o planejador passa a estimar melhor em todas as consultas, e não só nesta.</div>
+
+<h2 id="conferir">Conferir se a junção está certa</h2>
+<p>Uma junção rápida e errada é pior que uma lenta. O erro mais comum em grande volume é <strong>multiplicar linhas</strong>.</p>
+<p>Se a chave se repete nos dois lados, cada venda encontra mais de um par. Com três cadastros para o mesmo CNPJ, cada venda vira três. O faturamento triplica para aquele cliente, e o programa termina sem erro.</p>
+<p>O tamanho piora o efeito. Uma chave com 10&nbsp;mil linhas de um lado e 10&nbsp;mil do outro produz 100&nbsp;milhões. Às vezes o sintoma aparece antes do número errado: a junção nunca termina.</p>
+<p>Três conferências baratas:</p>
+
+<div class="passo"><h3>A chave é única do lado que deveria ser?</h3>
+<p>Conte as linhas e os valores diferentes da chave na tabela de cadastro. Os dois números precisam ser iguais.</p></div>
+
+<div class="passo"><h3>Quantas linhas entraram e saíram?</h3>
+<p>Numa junção de venda com cadastro, saem tantas linhas quantas vendas. Mais que isso é repetição. Menos é venda sem cadastro.</p></div>
+
+<div class="passo"><h3>O total mudou?</h3>
+<p>Some o valor antes e depois. É a conferência que quem lê o relatório faria.</p></div>
+
+<h3>Chave vazia</h3>
+<p>Vendas sem cliente identificado têm a chave nula. Nulo não combina com nada, nem com outro nulo, e a junção comum descarta essas linhas em silêncio. Numa junção externa elas ficam, e num cluster há mais um problema: todas as nulas vão para o mesmo destino e enchem uma tarefa. A aula <a href="../dados-desbalanceados/">Dados desbalanceados</a> trata disso.</p>
+<h3>Tipos diferentes</h3>
+<p>Um lado guarda o código como número, e o outro como texto. O motor converte um deles, e "0042" pode não combinar com 42. Além do risco, a conversão impede o uso de dados já repartidos. No nosso teste, a chave era de 32 bits numa tabela e de 64 na outra, e o plano mostrou a conversão em todas as 20&nbsp;milhões de linhas.</p>
+<h2 id="lugar">Quando os dados já estão no lugar</h2>
+<p>Se duas tabelas grandes são juntadas toda noite pela mesma chave, vale gravá-las já repartidas. As vendas do cliente 1066 ficam na parte 42 de uma tabela, e o cadastro dele, na parte 42 da outra. A junção lê as duas partes 42 na mesma máquina, sem trocar nada.</p>
+<p>O nome é <em>bucketing</em> no Spark e chave de distribuição em bancos como o Redshift. O preço é escolher <strong>uma</strong> chave. Vendas repartidas por cliente ajudam a junção com clientes e não ajudam a junção com produtos.</p>
+<p>O caminho mais usado hoje evita a pergunta: juntar uma vez e gravar o resultado. É a <a href="../../modelagem/one-big-table/">tabela larga</a> da camada pronta. A junção cara acontece de madrugada, e as centenas de consultas do dia leem uma tabela só.</p>
+<h2 id="aurora">Na Aurora: a tabela que multiplica pedidos</h2>
+<p>A <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">que vende alimentos a mercados e restaurantes e só existe neste site</a>, tem um caso em que a forma da junção importa menos que a chave. <a href="../../../aurora/#cliente-repetido">Alguns clientes têm dois códigos no ERP</a>, e só o CNPJ liga um ao outro.</p>
+<p>Alguém resolve montar vendas por cliente usando o CNPJ. A consulta leva o pedido ao cadastro pelo código, descobre o CNPJ e volta ao cadastro para buscar o nome:</p>
+<pre class="trace">select count(*) as linhas,
+       sum(p.valor) as total
+from erp_pedidos p
+join erp_clientes c using (cliente_id)
+join erp_clientes k on k.cnpj = c.cnpj;</pre>
+
+<p>No banco da região Serra há 2.822 pedidos, que somam R$&nbsp;2.396.370,03. A consulta devolve 2.970&nbsp;linhas e R$&nbsp;2.504.526,36. São 148 pedidos contados duas vezes, e R$&nbsp;108.156,33 que ninguém vendeu.</p>
+<p>As duas tabelas cabem na memória de um telefone. Copiada ou redistribuída, a junção daria o mesmo número errado. Nenhum motor avisa, porque a consulta é válida.</p>
+<p><strong>A decisão:</strong> o cadastro que entra em junções tem <strong>uma linha por CNPJ</strong>, 114 no lugar de 120, e uma <a href="../../transformacao/combinar-fontes/">tabela de ligação</a> leva cada código antigo ao cliente. Um teste roda toda noite e para a carga se a chave se repetir ou se a soma dos pedidos mudar depois da junção.</p>
+<p><strong>O que custa:</strong> uma etapa a mais e uma escolha para fazer, porque quando os dois cadastros discordam no nome ou na cidade, alguém decide qual vale. Na Aurora, quem decide é Renato, gerente comercial. A carga também passa a poder parar por causa de um cadastro repetido novo, às 5h da manhã. É melhor que um faturamento inflado às 9h, desde que o aviso chegue a alguém.</p>
+<p>E a escolha entre copiar e redistribuir? Na Aurora ela não aparece. O DuckDB e o warehouse no menor tamanho colocam o cadastro na memória e pronto. Saber disso também economiza trabalho: ninguém precisa escrever dicas numa consulta que junta 2.822&nbsp;linhas com 114.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Para juntar tabelas repartidas, copie a pequena para todas as máquinas ou redistribua as duas pela chave.</li>
+<li>A cópia custa o tamanho dela vezes as máquinas, e precisa caber na memória de cada uma.</li>
+<li>O planejador decide por estimativa. A execução adaptativa corrige no meio, com parte do custo já paga.</li>
+<li>Dicas envelhecem. Anote o tamanho que as justificou.</li>
+<li>Confira se a chave é única e se as linhas e o total não mudaram. Rapidez não conserta uma chave repetida.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Vendas tem 500&nbsp;GB, lojas tem 2&nbsp;MB, e o cluster tem 40 máquinas. O que viaja em cada forma de juntar?</legend>
+<label><input type="radio" name="e1"><span>Copiar lojas move 500&nbsp;GB</span><small>As vendas não saem do lugar.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Copiar lojas move 80&nbsp;MB; redistribuir move 500&nbsp;GB</span><small>São 2&nbsp;MB vezes 40, contra as duas tabelas inteiras.</small></label>
+<label><input type="radio" name="e1"><span>As duas movem o mesmo, porque a resposta é igual</span><small>A resposta é igual, e o caminho não.</small></label>
+<label><input type="radio" name="e1"><span>Copiar lojas move 2&nbsp;MB</span><small>Cada máquina recebe a sua cópia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você quer todas as lojas, com as vendas, se houver. Vendas é enorme e lojas é minúscula. Por que copiar lojas é um problema?</legend>
+<label><input type="radio" name="e2"><span>Porque lojas não cabe na memória</span><small>Ela é minúscula.</small></label>
+<label><input type="radio" name="e2"><span>Porque junção externa não pode ser paralela</span><small>Pode, com redistribuição.</small></label>
+<label><input type="radio" name="e2"><span>Porque as vendas teriam de ser ordenadas antes</span><small>A cópia não exige ordem.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Porque nenhuma máquina, sozinha, sabe que uma loja não vendeu</span><small>Cada uma vê só parte das vendas. A loja ausente ali pode ter vendido em outra.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma consulta com <code>broadcast</code> rodou bem por um ano e hoje cai por falta de memória. O que verificar primeiro?</legend>
+<label><input type="radio" name="e3"><span>O número de partições depois da troca</span><small>Nessa junção não há troca.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O tamanho atual da tabela que está sendo copiada</span><small>A dica obriga a cópia, mesmo que a tabela tenha crescido cem vezes.</small></label>
+<label><input type="radio" name="e3"><span>A ordem das colunas no arquivo</span><small>Não afeta a memória da cópia.</small></label>
+<label><input type="radio" name="e3"><span>Se a tabela grande cresceu</span><small>Ela não é copiada, e cada máquina lê a sua parte aos poucos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Depois de juntar 1.000.000 de vendas com clientes, há 1.030.000&nbsp;linhas. O que aconteceu?</legend>
+<label><input type="radio" name="e4"><span>O Spark repetiu tarefas que falharam</span><small>Tarefas repetidas não duplicam o resultado final.</small></label>
+<label><input type="radio" name="e4"><span>Há vendas sem cliente</span><small>Isso reduziria o número, ou o manteria numa junção externa.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Algumas chaves aparecem mais de uma vez em clientes</span><small>Cada venda desses clientes virou duas ou mais. O total de vendas está inflado.</small></label>
+<label><input type="radio" name="e4"><span>A junção foi por transmissão</span><small>A forma de juntar não muda o resultado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. As duas junções, em Python.</strong> Escreva <code>por_copia</code> e <code>por_troca</code>, que juntam listas repartidas em três máquinas e devolvem os pares e quantas linhas viajaram. Use 9 vendas e 2 produtos. Depois descubra com quantos produtos a troca passa a mover menos.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def por_copia(vendas, produtos):
+    viajaram, pares = 0, []
+    for maquina in vendas:
+        viajaram += len(produtos)
+        nomes = dict(produtos)
+        for prod, qtd in maquina:
+            if prod in nomes:
+                n = nomes[prod]
+                pares.append((n, qtd))
+    return sorted(pares), viajaram
+
+def por_troca(vendas, produtos):
+    n = len(vendas)
+    viajaram, pares = 0, []
+    lado_v = [[] for _ in range(n)]
+    lado_p = [{} for _ in range(n)]
+    for maquina in vendas:
+        for item in maquina:
+            d = item[0] % n
+            lado_v[d].append(item)
+            viajaram += 1
+    for prod, nome in produtos:
+        lado_p[prod % n][prod] = nome
+        viajaram += 1
+    for v, p in zip(lado_v, lado_p):
+        for prod, qtd in v:
+            if prod in p:
+                par = (p[prod], qtd)
+                pares.append(par)
+    return sorted(pares), viajaram
+
+vendas = [[(1, 5), (2, 3), (1, 2)],
+          [(2, 8), (1, 1), (2, 2)],
+          [(1, 4), (1, 6), (2, 7)]]
+produtos = [(1, "arroz"), (2, "leite")]
+a, na = por_copia(vendas, produtos)
+b, nb = por_troca(vendas, produtos)
+print(a == b, na, nb)</pre>
+
+<p>A saída é <code>True 6 11</code>. A cópia move 2 produtos para 3 máquinas. A troca move 9 vendas e 2 produtos.</p>
+<p>Com P produtos, a cópia move 3P e a troca move 9 + P. As duas empatam em 4,5. A partir de 5 produtos, a troca move menos. O programa conta como viagem até a linha que já estava no destino certo; num caso real, uma parte delas fica no lugar.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Ache a chave que repete.</strong> No banco da Aurora, escreva a consulta que mostra os CNPJs com mais de um código e quantos pedidos de cada um seriam contados em dobro. Depois reescreva a consulta de vendas por CNPJ para que o total volte a R$&nbsp;2.396.370,03.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">select c.cnpj,
+       count(distinct c.cliente_id)
+         as codigos,
+       count(p.pedido_id) as pedidos
+from erp_clientes c
+left join erp_pedidos p
+  using (cliente_id)
+group by c.cnpj
+having count(distinct c.cliente_id) &gt; 1
+order by pedidos desc;</pre>
+
+<p>São seis CNPJs, com 148 pedidos ao todo. Para corrigir, o cadastro vai para uma linha por CNPJ antes da junção:</p>
+<pre class="trace">with cadastro as (
+  select cnpj, min(nome) as nome
+  from erp_clientes
+  group by cnpj
+)
+select count(*) as linhas,
+       sum(p.valor) as total
+from erp_pedidos p
+join erp_clientes c using (cliente_id)
+join cadastro k on k.cnpj = c.cnpj;</pre>
+
+<p>Voltam as 2.822&nbsp;linhas e o total certo. O <code>min(nome)</code> é uma escolha qualquer, feita para o exercício. Num caso real, alguém precisa dizer qual nome vale.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual é a maior tabela "pequena" que você junta com as suas vendas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Veja o tamanho dela depois dos filtros e só com as colunas usadas. Muitas vezes cabe com folga onde ninguém achava que cabia.</p></details></li>
+<li>Se uma junção sua dobrasse algumas linhas hoje, quem perceberia, e quando?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "o diretor, no fim do mês", escreva um teste que compare o total antes e depois.</p></details></li>
+<li>Existe uma junção repetida em dezenas de relatórios?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Fazê-la uma vez, de madrugada, economiza tempo e evita que cada relatório escolha uma chave diferente.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">Ajuste de desempenho do Spark SQL</a>, com o limite de 10&nbsp;MB, as dicas de junção e a troca de método durante a execução.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/sql-ref-syntax-qry-select-hints.html">Dicas em consultas</a>, do Spark.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-spark-2nd/9781492050032/ch07.html">Learning Spark</a>, 2ª edição, de Damji, Wenig, Das e Lee (O'Reilly, 2020), capítulo 7, com as duas junções mais usadas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 11.</li>
+<li><span class="tp">Artigo</span><a href="https://vldb.org/pvldb/vol17/p3947-bu.pdf">Adaptive and Robust Query Execution for Lakehouses at Scale</a>, de Maryann Xue e colegas (VLDB, 2024), sobre rever o plano durante a execução.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no Spark 4.3.0, com 20&nbsp;milhões de linhas, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento distribuído</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

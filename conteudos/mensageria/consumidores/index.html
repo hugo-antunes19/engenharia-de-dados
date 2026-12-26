@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Consumidores</title>
+<meta name="description" content="Como vários programas dividem a leitura de um tópico, como cada um sabe onde parou, o que acontece quando um deles cai e como medir se a leitura está dando conta.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#grupo">O grupo</a></li>
+    <li><a href="#quantos">Quantos leitores</a></li>
+    <li><a href="#posicao">Onde cada um parou</a></li>
+    <li><a href="#atraso">O atraso</a></li>
+    <li><a href="#queda">Quando um cai</a></li>
+    <li><a href="#escrever">Escrever um consumidor</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Mensageria · dividir a leitura</div>
+<h1>Consumidores</h1>
+<p class="lead">Um programa leva 14&nbsp;segundos para tratar 686 pedidos. Com dois, leva 7,1. Com seis, 2,5. Com oito, 2,5 de novo: dois deles passaram o tempo todo sem fazer nada. O limite estava no tópico, e nenhuma máquina a mais mudaria isso.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="grupo">O grupo divide o trabalho</h2>
+<p>Um só programa lendo um tópico movimentado fica para trás. A solução é pôr vários para dividir a leitura. Eles precisam combinar quem lê o quê, senão dois tratam o mesmo evento.</p>
+<p>No Kafka, esse combinado tem nome. Todos os programas que dividem um trabalho usam o mesmo identificador de grupo, e o servidor reparte as partições entre eles.</p>
+<div class="def"><strong>Grupo de consumidores</strong> (<em>consumer group</em>) é um conjunto de programas que lê um tópico como se fosse um só. Cada <a href="../topicos-e-particoes/">partição</a> fica com um membro do grupo por vez.</div>
+
+<figure class="fig" aria-label="Seis partições divididas entre três consumidores do mesmo grupo">
+<div class="leque" style="--n:3"><div class="caixa"><b>Tópico</b>seis partições</div><div class="caixa verde"><b>Consumidor A</b>partições 0 e 1</div><div class="caixa verde"><b>Consumidor B</b>partições 2 e 3</div><div class="caixa verde"><b>Consumidor C</b>partições 4 e 5</div></div>
+<figcaption>Cada partição tem um dono só dentro do grupo, e por isso a ordem dentro dela se mantém.</figcaption>
+</figure>
+
+<p>Outro grupo, com outro nome, recebe tudo de novo. Assim o painel e o arquivo histórico leem os mesmos eventos sem saber um do outro. É a regra que resume o assunto: <strong>mesmo grupo divide, grupos diferentes repetem.</strong></p>
+<h3>O erro do nome repetido</h3>
+<p>Dois sistemas diferentes copiam a mesma configuração e ficam com o mesmo nome de grupo. O Kafka entende que é um trabalho só e divide as partições. Cada sistema recebe uma parte, e nenhum mostra erro. Dê ao grupo o nome do trabalho que ele faz, como <code>painel-vendas</code>, e nunca <code>teste</code> ou <code>consumer</code>.</p>
+<h2 id="quantos">Quantos leitores adiantam</h2>
+<p>Publicamos os 686 pedidos da loja da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos, num tópico com seis partições. Cada consumidor gastava 20 milésimos de segundo por pedido, para imitar uma gravação em banco. O tempo até o último:</p>
+<dl class="barras"><dt>1 consumidor</dt><dd style="--p:1.000">140 décimos</dd><dt>2 consumidores</dt><dd style="--p:0.507">71 décimos</dd><dt>3 consumidores</dt><dd style="--p:0.343">48 décimos</dd><dt>6 consumidores</dt><dd style="--p:0.179">25 décimos</dd><dt>8 consumidores</dt><dd style="--p:0.179">25 décimos</dd></dl>
+
+<p>Os valores estão em décimos de segundo. De um para seis, o ganho é quase proporcional. De seis para oito, é zero, porque não há partição para os dois últimos. Eles ficam ligados e de prontidão, e assumem se alguém cair.</p>
+<p>Duas conclusões saem daqui. O <strong>número de partições é o teto</strong> de leitores úteis num grupo. E o teto se decide na criação do tópico, antes de haver problema.</p>
+<h3>Antes de pôr mais um</h3>
+<p>Se a leitura está lenta, mais consumidores nem sempre é a primeira resposta. Os 20 milésimos por pedido são quase todos de espera pelo banco. Gravar de cem em cem, num comando só, costuma render mais que triplicar os programas. Olhe primeiro o que cada evento custa.</p>
+<p>E veja se o gargalo é do destino. Seis programas gravando no mesmo banco lento só o deixam mais lento.</p>
+<h3>Quando o teto incomoda</h3>
+<p>O Kafka tem desde a versão 4.2 os <em>share groups</em>, em que vários consumidores dividem a mesma partição e confirmam evento por evento. O número de leitores pode passar o de partições. O preço é a ordem, como em qualquer fila. A aula <a href="../filas-e-logs/">Filas e logs</a> mostra os dois lado a lado.</p>
+<h2 id="posicao">Onde cada um parou</h2>
+<p>O consumidor lê o evento 24, o 25, o 26. Se ele for desligado e voltar amanhã, de onde continua?</p>
+<p>A posição fica guardada fora do programa. No Kafka, ela mora num tópico interno do próprio servidor, por grupo e por partição. O consumidor avisa de tempos em tempos: "terminei a 26, a próxima é a 27".</p>
+<div class="def"><strong>Confirmar a posição</strong> (<em>commit</em>) é gravar, fora da memória do programa, até onde o grupo já processou. Quem voltar depois começa dali.</div>
+
+<p>Para um grupo chamado <code>painel-vendas</code>, o registro tem esta cara:</p>
+<pre class="trace">partição  posição  fim   faltam
+0         117      117   0
+1         104      116   12
+2         124      124   0</pre>
+
+<p>"Posição" é o próximo evento que o grupo vai ler: quem terminou a 26 confirma 27. "Fim" é o número que o próximo evento a chegar vai receber. "Faltam" é a diferença, assunto da próxima parte.</p>
+<h3>Automático ou na mão</h3>
+<p>Por padrão, a biblioteca do Kafka confirma sozinha a cada cinco segundos. É cômodo e tem um risco: ela confirma o que foi <strong>entregue</strong> ao programa. Se ele joga os eventos numa lista para tratar depois e cai, os da lista estão confirmados e nunca foram tratados.</p>
+<p>Para gravar dados, é mais seguro desligar o automático e confirmar depois de gravar. O que cada ordem perde ou repete está em <a href="../garantias-de-entrega/">Garantias de entrega</a>, com os números de uma queda de verdade.</p>
+<h3>De quanto em quanto confirmar</h3>
+<p>Confirmar a cada evento é o mais seguro e o mais lento, porque cada confirmação é uma ida ao servidor. Confirmar a cada dez mil é rápido, e uma queda repete até dez mil. O meio-termo natural é uma confirmação por lote gravado: o banco já está sendo chamado naquele momento, e uma ida a mais quase não aparece.</p>
+<p>O tamanho do lote, portanto, decide três coisas ao mesmo tempo: a velocidade, a espera do evento mais antigo e quanto se refaz numa queda. Comece com algumas centenas e meça.</p>
+<h3>O primeiro dia do grupo</h3>
+<p>Um grupo novo não tem posição. A configuração <code>auto.offset.reset</code> decide:</p>
+<ul>
+<li><strong><code>latest</code></strong>, o padrão, começa pelo que chegar daqui em diante. Tudo o que já estava lá é ignorado.</li>
+<li><strong><code>earliest</code></strong> começa do evento mais antigo ainda guardado.</li>
+</ul>
+<p>O padrão pega muita gente. O programa sobe, não dá erro e não mostra nada, porque os eventos já tinham passado. Para plataforma de dados, <code>earliest</code> quase sempre é o que se quer. <em>(opinião deste site)</em></p>
+<h2 id="atraso">O atraso é o número a vigiar</h2>
+<div class="def"><strong>Atraso</strong> (<em>lag</em>) é quantos eventos já foram publicados e o grupo ainda não processou.</div>
+
+<p>Atraso não é defeito. Um grupo que grava a cada minuto sempre terá um minuto de eventos na espera. O que interessa é a direção.</p>
+<dl class="barras"><dt>Terça 9h</dt><dd style="--p:0.952">200 eventos</dd><dt>Terça 10h</dt><dd style="--p:1.000">210 eventos</dd><dt>Terça 11h</dt><dd style="--p:0.905">190 eventos</dd></dl>
+
+<p>Esse grupo está saudável: o atraso oscila em torno de 200. Já este não está:</p>
+<dl class="barras"><dt>Quarta 9h</dt><dd style="--p:0.125">200 eventos</dd><dt>Quarta 10h</dt><dd style="--p:0.562">900 eventos</dd><dt>Quarta 11h</dt><dd style="--p:1.000">1600 eventos</dd></dl>
+
+<p>Ele perde 700 por hora. O número ainda é pequeno, e o problema já é certo.</p>
+<h3>Traduza para tempo</h3>
+<p>"Mil e seiscentos eventos" não diz nada ao dono do painel. "O painel está 14&nbsp;minutos atrás" diz. Para converter, compare a hora do último evento processado com a do último publicado. Num tópico parado de madrugada, o tempo sem eventos novos cresce e o atraso é zero, então olhe os dois.</p>
+<p>A conta para recuperar é simples e costuma assustar. Se chegam 400 por minuto e o grupo trata 500, sobram 100 por minuto. Uma parada de uma hora deixa 24&nbsp;mil para trás, e eles levam <strong>quatro horas</strong> para sumir. Um grupo que anda no limite nunca se recupera de uma queda.</p>
+<pre class="trace">chegam = 400     <span class="c"># por minuto</span>
+trata = 500      <span class="c"># por minuto</span>
+parado = 60      <span class="c"># minutos</span>
+
+acumulado = chegam * parado
+folga = trata - chegam
+print("acumulado:", acumulado)
+print("horas:", acumulado / folga / 60)</pre>
+
+<pre class="trace">acumulado: 24000
+horas: 4.0</pre>
+
+<h3>Olhe por partição</h3>
+<p>A soma esconde o caso mais comum: cinco partições em dia e uma parada. Pode ser uma chave movimentada demais ou um evento que faz o programa errar sempre, tema de <a href="../mensagens-com-erro/">Mensagens com erro</a>.</p>
+<h2 id="queda">Quando um cai</h2>
+<p>Cada membro do grupo manda sinais de vida ao servidor. Se eles param, as partições do ausente são entregues aos outros.</p>
+<figure class="fig quadros" aria-label="Uma queda no grupo, passo a passo">
+<div class="palco">
+<div><p class="raia">1. Tudo em ordem</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Tópico</b>quatro partições</div><div class="caixa verde"><b>Consumidor A</b>0 e 1</div><div class="caixa verde"><b>Consumidor B</b>2 e 3</div></div>
+
+<p>A já confirmou até a posição 50 da partição 0 e está tratando a 53.</p></div>
+<div><p class="raia">2. A para de responder</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Tópico</b>quatro partições</div><div class="caixa ambar"><b>Consumidor A</b>sem sinal</div><div class="caixa verde"><b>Consumidor B</b>2 e 3</div></div>
+
+<p>Durante alguns segundos, as partições 0 e 1 ficam sem leitor. O atraso delas cresce.</p></div>
+<div><p class="raia">3. As partições mudam de dono</p>
+<div class="leque" style="--n:1"><div class="caixa"><b>Tópico</b>quatro partições</div><div class="caixa verde"><b>Consumidor B</b>0, 1, 2 e 3</div></div>
+
+<p>B começa a partição 0 pela 51, a primeira depois da confirmada. As de número 51 a 53 podem ter sido tratadas por A, e agora serão de novo.</p></div>
+</div>
+<figcaption>A troca não perde eventos. Ela repete os que foram tratados e não confirmados.</figcaption>
+</figure>
+
+<div class="def"><strong>Redistribuição</strong> (<em>rebalance</em>) é a nova divisão das partições quando alguém entra no grupo, sai dele ou para de responder.</div>
+
+<p>A redistribuição também acontece quando nada está errado: ao publicar uma versão nova do programa, cada um sai e volta. No modelo antigo, o grupo inteiro parava durante a troca. O protocolo novo do Kafka, chamado <code>consumer</code>, move só as partições que precisam mudar. Ele já existe na versão 4 e ainda não é o padrão na biblioteca: para usar, configure <code>group.protocol=consumer</code>.</p>
+<h3>Lento demais parece morto</h3>
+<p>Há um caso traiçoeiro. O programa está vivo, mas trata um lote tão demorado que passa cinco minutos sem pedir o próximo. O servidor o considera parado e entrega as partições a outro. O outro recebe o mesmo lote, demora o mesmo tanto e também é retirado. O grupo gira sem avançar.</p>
+<p>O sinal é um atraso que não cai, com todos os programas ocupados. O conserto é pegar menos eventos por vez (<code>max.poll.records</code>, 500 por padrão) ou aumentar o prazo (<code>max.poll.interval.ms</code>, cinco minutos por padrão).</p>
+<h2 id="escrever">Como escrever um consumidor</h2>
+<p>O laço básico tem quatro passos, e quase todo consumidor de dados é uma variação dele:</p>
+<pre class="trace">while True:
+    lote = consumidor.consume(500, 5.0)
+    if not lote:
+        continue
+    linhas = transforma(lote)
+    grava_no_banco(linhas)
+    consumidor.commit()</pre>
+
+<p>Três cuidados valem para todos:</p>
+<ol>
+<li><strong>Lote com limite duplo.</strong> Aqui, 500 eventos ou cinco segundos, o que vier primeiro. Só pelo número, um evento sozinho às 3h esperaria até de manhã.</li>
+<li><strong>Gravar antes de confirmar.</strong> Trocar as duas últimas linhas perde dados na primeira queda.</li>
+<li><strong>Sair com calma.</strong> Ao receber o pedido de desligar, termine o lote, confirme e feche. O grupo redistribui na hora, sem esperar o prazo dos sinais de vida.</li>
+</ol>
+<p>O programa também precisa aguentar receber o mesmo evento duas vezes. As técnicas estão em <a href="../../orquestracao/idempotencia/">Idempotência</a>.</p>
+<div class="nota"><b>Quem não quer escrever o laço tem opção.</b> O Kafka Connect e serviços da nuvem gravam tópicos em bancos e arquivos por configuração. Para copiar sem transformar, prefira um pronto. A comparação está em <a href="../../ingestao/conectores/">Conectores</a>.</div>
+
+<h2 id="aurora">Na Aurora: três leitores e uma tabela</h2>
+<p>A Aurora não vai ter Kafka por enquanto. O plano para <a href="../../../aurora/#loja">os pedidos da loja, hoje digitados à mão no ERP</a>, é uma tabela de eventos no banco da própria loja. Ainda assim, tudo desta aula se aplica, porque a tabela é um log e quem lê precisa de grupo, posição e atraso.</p>
+<p>Suponha três leitores: um grava os pedidos no ERP, outro copia para o warehouse, e o terceiro confere de manhã o que divergiu. São trabalhos diferentes, portanto três grupos. Cada um guarda a sua posição numa tabela como esta:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> posicoes (
+  leitor TEXT <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  ultima INTEGER <span class="k">NOT</span> <span class="k">NULL</span>,
+  confirmada_em TEXT <span class="k">NOT</span> <span class="k">NULL</span>
+);</pre>
+
+<p>A linha do leitor que grava no ERP fica no próprio ERP, para ser confirmada junto com o pedido, como explica <a href="../garantias-de-entrega/">Garantias de entrega</a>. As outras duas ficam no destino de cada leitor.</p>
+<p>A coluna <code>confirmada_em</code> é o que permite vigiar. A cada cinco minutos, uma consulta mostra o atraso de cada leitor em eventos e em minutos.</p>
+<div class="tw"><table>
+<tr><th>Leitor</th><th>Roda</th><th>Avisar quando</th></tr>
+<tr><td><strong>Grava no ERP</strong></td><td>A cada 5&nbsp;minutos</td><td>Um evento esperar mais de 30&nbsp;minutos</td></tr>
+<tr><td><strong>Copia para o warehouse</strong></td><td>Às 5h</td><td>A posição não andar até as 6h</td></tr>
+<tr><td><strong>Confere divergências</strong></td><td>Às 7h</td><td>Não terminar até as 7h30</td></tr>
+</table></div>
+<p>A decisão mais discutível é <strong>não</strong> ter dois programas gravando no ERP. Um segundo só ajudaria se o primeiro não desse conta, e o dia mais cheio de 2025 na região Serra teve 7 pedidos na loja. Dois programas exigiriam combinar quem pega o quê. Com um, basta uma trava que impeça duas execuções ao mesmo tempo.</p>
+<p>O custo é a queda. Se o servidor onde ele roda parar, os pedidos esperam. O aviso de 30&nbsp;minutos existe por isso, e a digitação à mão continua como plano B, com o cuidado de marcar o número do pedido da loja para não entrar em dobro.</p>
+<p>E o ERP dita o ritmo. Num fechamento de mês, <a href="../../../aurora/#erp-travado">ele já travou com todo mundo trabalhando</a>. O leitor grava no máximo 20 pedidos por rodada e para se o banco demorar a responder. Os eventos não se perdem por esperar, e essa é a maior vantagem de ter algo no meio.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Mesmo grupo divide os eventos. Grupos diferentes recebem todos, cada um no seu ritmo.</li>
+<li>Cada partição tem um leitor por grupo. Passar do número de partições não acelera.</li>
+<li>A posição fica fora do programa. Confirme depois de gravar.</li>
+<li>Um grupo novo começa, por padrão, só pelo que chegar daqui em diante.</li>
+<li>Atraso que oscila é normal. Atraso que cresce é problema, mesmo pequeno.</li>
+<li>Sem folga entre o que chega e o que se trata, uma queda nunca é recuperada.</li>
+<li>Quando um consumidor cai, outro assume e repete o que não foi confirmado.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um tópico tem 4 partições. O grupo passa de 4 para 10 consumidores. O que muda?</legend>
+<label><input type="radio" name="e1"><span>A leitura fica 2,5 vezes mais rápida</span><small>Só haveria ganho se houvesse partições para os novos.</small></label>
+<label><input type="radio" name="e1"><span>Os eventos passam a ser lidos em dobro</span><small>Dentro de um grupo, cada partição tem um dono só.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Seis deles ficam parados, à espera de uma vaga</span><small>O teto é o número de partições. Os extras servem de reserva.</small></label>
+<label><input type="radio" name="e1"><span>O Kafka cria mais 6 partições</span><small>Aumentar partições é uma decisão de quem administra, e muda o destino das chaves.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O painel e o arquivo histórico leem o mesmo tópico. Os dois foram configurados com o grupo <code>dados</code>. O que acontece?</legend>
+<label><input type="radio" name="e2"><span>Os dois recebem tudo</span><small>Isso exigiria nomes diferentes.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Cada um recebe uma parte dos eventos, sem erro</span><small>Para o Kafka, é um trabalho só, dividido entre dois programas.</small></label>
+<label><input type="radio" name="e2"><span>O segundo é recusado</span><small>O segundo entra no grupo normalmente.</small></label>
+<label><input type="radio" name="e2"><span>O histórico espera o painel terminar</span><small>Não há fila entre membros do grupo. Eles dividem as partições.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Chegam 1.000 eventos por minuto, e o grupo trata 1.200. Ele ficou parado por 30&nbsp;minutos. Em quanto tempo volta a ficar em dia?</legend>
+<label><input type="radio" name="e3"><span>25&nbsp;minutos</span><small>Seria assim se nada mais chegasse enquanto ele recupera.</small></label>
+<label><input type="radio" name="e3"><span>30&nbsp;minutos</span><small>Não há relação direta com o tempo parado.</small></label>
+<label><input type="radio" name="e3"><span>5&nbsp;minutos</span><small>A folga é de só 200 por minuto.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>150&nbsp;minutos</span><small>Acumularam 30.000. A folga é de 200 por minuto, e 30.000 / 200 dá 150.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Você subiu um consumidor novo num tópico cheio de eventos antigos. Ele não mostra erro nem lê nada. Qual é a causa mais provável?</legend>
+<label><input type="radio" name="e4"><span>Os eventos foram apagados quando outro grupo leu</span><small>Num log, ler não apaga.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Um grupo novo começa pelo fim, por padrão</span><small>Ele espera eventos novos. Configure para começar do mais antigo.</small></label>
+<label><input type="radio" name="e4"><span>O tópico tem partições de menos</span><small>Com uma partição, um consumidor já leria.</small></label>
+<label><input type="radio" name="e4"><span>O programa precisa confirmar a posição antes de ler</span><small>A confirmação vem depois.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A consulta do atraso.</strong> Suponha a tabela <code>eventos</code> (<code>id</code>, <code>criado_em</code>) e a tabela <code>posicoes</code> (<code>leitor</code>, <code>ultima</code>). Escreva em SQL uma consulta que mostre, por leitor, quantos eventos faltam e a hora do evento mais antigo ainda não tratado.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> eventos (
+  id INTEGER <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  criado_em TEXT
+);
+<span class="k">CREATE</span> <span class="k">TABLE</span> posicoes (
+  leitor TEXT, ultima INTEGER
+);
+<span class="k">INSERT</span> <span class="k">INTO</span> eventos <span class="k">VALUES</span>
+  (1, '09:00'), (2, '09:04'),
+  (3, '09:07'), (4, '09:20');
+<span class="k">INSERT</span> <span class="k">INTO</span> posicoes <span class="k">VALUES</span>
+  ('erp', 2), ('warehouse', 4);
+
+<span class="k">SELECT</span> p.leitor,
+  count(e.id) <span class="k">AS</span> faltam,
+  min(e.criado_em) <span class="k">AS</span> mais_antigo
+<span class="k">FROM</span> posicoes p
+<span class="k">LEFT</span> <span class="k">JOIN</span> eventos e <span class="k">ON</span> e.id &gt; p.ultima
+<span class="k">GROUP</span> <span class="k">BY</span> p.leitor;</pre>
+
+<p>Para o <code>erp</code>, faltam 2, e o mais antigo é das 09:07. Para o <code>warehouse</code>, faltam 0, e a hora vem vazia. A hora do mais antigo é o que vira alarme: "há um pedido esperando desde 09:07" é uma frase que qualquer pessoa entende.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O grupo que não avança.</strong> Um consumidor pega 500 imagens por vez e leva 2&nbsp;segundos em cada uma. O prazo entre pedidos é de 5&nbsp;minutos. O atraso não cai, e as mesmas imagens são tratadas várias vezes. Explique e proponha dois consertos.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Quinhentas imagens a 2&nbsp;segundos são 1.000&nbsp;segundos, quase 17&nbsp;minutos. Aos 5&nbsp;minutos, o servidor considera o consumidor parado e passa as partições adiante. Quando ele termina e tenta confirmar, já não é o dono. O próximo recebe o mesmo lote.</p>
+<ul>
+<li><strong>Pegar menos por vez.</strong> Com 100, são 200&nbsp;segundos, dentro do prazo. É o conserto mais simples.</li>
+<li><strong>Aumentar o prazo</strong> para 20&nbsp;minutos. Funciona, mas uma queda de verdade demora mais a ser notada em alguns casos.</li>
+</ul>
+<p>Há um terceiro caminho, de desenho: imagem demorada é uma <strong>tarefa</strong>, e talvez o lugar dela seja uma fila. O evento no tópico levaria só o endereço da imagem.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se um consumidor seu parasse agora, quem saberia, e em quanto tempo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "quem olhar o painel", falta um alarme de atraso. Comece pela hora do evento mais antigo não tratado.</p></details></li>
+<li>Quanta folga o seu processamento tem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Divida o que ele trata por minuto pelo que chega no pico. Se der menos de 1,5, calcule quanto leva para recuperar uma hora parada antes que ela aconteça.</p></details></li>
+<li>Quantos grupos leem os seus eventos hoje, e quais ainda têm dono?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Grupos esquecidos continuam existindo. Uma lista com nome, trabalho e responsável mostra também quem avisar quando o formato mudar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/kafka-the-definitive/9781492043072/">Kafka: The Definitive Guide</a>, 2ª edição, de Gwen Shapira e outros (O'Reilly, 2021), capítulo 4, sobre consumidores e grupos.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12.</li>
+<li><span class="tp">Documentação</span><a href="https://kafka.apache.org/documentation/#design">Desenho do Kafka</a>, nas partes sobre a posição do consumidor e os grupos.</li>
+<li><span class="tp">Documentação</span><a href="https://kafka.apache.org/documentation/#consumerconfigs">Configurações do consumidor do Kafka</a>, com os valores padrão citados nesta aula.</li>
+<li><span class="tp">Artigo</span><a href="https://aws.amazon.com/builders-library/avoiding-insurmountable-queue-backlogs">Avoiding insurmountable queue backlogs</a>, da Amazon Builders' Library, sobre filas que crescem mais rápido do que esvaziam.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos num Kafka 4.3.0, numa máquina só de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Mensageria</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

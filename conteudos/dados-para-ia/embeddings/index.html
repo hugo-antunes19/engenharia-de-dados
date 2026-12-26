@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Embeddings</title>
+<meta name="description" content="Transformar significado em números para comparar textos. O que é um vetor de significado, como se mede a semelhança, o que ele confunde, quando a busca por palavras ganha, como juntar as duas e o que muda ao trocar de modelo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#medir">Medir a semelhança</a></li>
+    <li><a href="#confunde">O que confundem</a></li>
+    <li><a href="#juntar">Juntar as buscas</a></li>
+    <li><a href="#modelo">Escolher e trocar</a></li>
+    <li><a href="#usos">Outros usos</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para IA · significado em números</div>
+<h1>Embeddings</h1>
+<p class="lead">O cliente diz "a caixa chegou amassada". O manual fala em "embalagem avariada". Para uma busca por palavras, as duas frases não têm nada em comum. Para uma pessoa, dizem a mesma coisa. Embeddings são uma forma de dar ao programa parte dessa percepção, em troca de alguns enganos novos.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">Um lugar no mapa</h2>
+<p>Imagine um mapa em que cada palavra ocupa um ponto. "Iogurte" fica perto de "queijo", longe de "boleto". Quem conhece o mapa responde "o que é parecido com iogurte?" olhando a vizinhança, sem saber o que é iogurte.</p>
+<div class="def"><strong>Embedding</strong> é uma lista de números, de tamanho fixo, que representa um texto de modo que textos de sentido parecido recebam listas parecidas.</div>
+
+<p>A lista também se chama <strong>vetor</strong>. Um mapa de papel usa dois números por ponto. Os modelos usam centenas: 384, 768, 1.536 são tamanhos comuns, chamados de <strong>dimensões</strong>. Nenhum dos números tem nome. Não existe a coluna "é laticínio". O sentido está espalhado pela lista toda.</p>
+<figure class="fig" aria-label="Do texto à comparação">
+<div class="leque junta" style="--n:2"><div class="caixa"><b>"caixa amassada"</b>0,12 · −0,40 · 0,33 …</div><div class="caixa"><b>"embalagem avariada"</b>0,10 · −0,31 · 0,29 …</div><div class="caixa verde"><b>Semelhança</b>um número só</div></div>
+<figcaption>Os valores são ilustrativos. O mesmo modelo precisa gerar as duas listas.</figcaption>
+</figure>
+
+<p>De onde vêm os números? Do uso das palavras. Em 2013, uma equipe do Google publicou o word2vec, que treinava uma rede com uma tarefa simples: adivinhar uma palavra pelas vizinhas. Como "iogurte" e "queijo" aparecem perto de "geladeira", "leite" e "validade", acabam com números parecidos. Ninguém ensinou o que era laticínio.</p>
+<p>Os modelos atuais vão além e olham a <strong>frase inteira</strong>. "Banco" recebe números diferentes em "sentei no banco" e em "o banco aprovou o crédito". Trabalhos como o Sentence-BERT, de 2019, treinaram redes para que a frase toda virasse um vetor que se compara com uma conta simples. No exemplo do artigo, achar o par mais parecido entre 10&nbsp;mil frases caiu de 65&nbsp;horas para cerca de 5&nbsp;segundos.</p>
+<h2 id="medir">Medir a semelhança</h2>
+<p>Cada lista pode ser vista como uma seta que sai da origem. A medida mais usada compara a <strong>direção</strong> das setas e ignora o comprimento: é a <strong>semelhança de cosseno</strong>. Setas na mesma direção dão 1. Setas em ângulo reto dão 0.</p>
+<p>Com três números inventados por palavra, a conta cabe na tela:</p>
+<pre class="trace">from math import sqrt
+
+def parecidos(a, b):
+    soma = sum(x * y
+               for x, y in zip(a, b))
+    ta = sqrt(sum(x * x for x in a))
+    tb = sqrt(sum(y * y for y in b))
+    return soma / (ta * tb)
+
+iogurte = [0.9, 0.8, 0.0]
+queijo = [0.8, 0.9, 0.1]
+boleto = [0.0, 0.1, 0.9]
+
+a = parecidos(iogurte, queijo)
+b = parecidos(iogurte, boleto)
+print(round(a, 2), round(b, 2))</pre>
+
+<pre class="trace">0.99 0.07</pre>
+
+<p>Se todas as listas forem ajustadas antes para ter comprimento 1, a divisão desaparece e sobra a soma das multiplicações, o <strong>produto escalar</strong>. É o que os bancos fazem por ser mais rápido, e nesse caso as duas medidas dão a mesma ordem.</p>
+<p>Agora com vetores de verdade. Usamos um conjunto público de vetores de palavras em português, com 300 números por palavra, e representamos cada expressão pela média das suas palavras:</p>
+<figure class="fig" aria-label="Semelhança entre expressões">
+<dl class="barras"><dt>devolução e reembolso</dt><dd style="--p:1.000">0,70</dd><dt>iogurte e queijo</dt><dd style="--p:0.943">0,66</dd><dt>caixa amassada e embalagem avariada</dt><dd style="--p:0.800">0,56</dd><dt>geladeira e refrigerado</dt><dd style="--p:0.743">0,52</dd><dt>caixa amassada e pedido mínimo</dt><dd style="--p:0.214">0,15</dd><dt>iogurte e boleto</dt><dd style="--p:0.143">0,10</dd></dl>
+<figcaption>O programa nunca recebeu uma lista de sinônimos.</figcaption>
+</figure>
+
+<p>As quatro primeiras são expressões que um atendente usaria uma pela outra, ou quase. As duas últimas não têm relação.</p>
+<div class="nota"><b>O número não é uma porcentagem.</b> Uma semelhança de 0,56 não significa "56% igual". Em alguns modelos, textos sem relação nenhuma já marcam 0,7. Só a comparação <strong>entre notas do mesmo modelo</strong> tem sentido, e um corte como "aceite acima de 0,8" precisa ser descoberto com exemplos seus.</div>
+
+<h2 id="confunde">O que os vetores confundem</h2>
+<p>Medimos no mesmo conjunto três pares que qualquer pessoa separaria:</p>
+<div class="tw"><table>
+<tr><th>Par</th><th>Semelhança</th></tr>
+<tr><td><strong>prazo de 30&nbsp;dias / prazo de 60&nbsp;dias</strong></td><td>0,96</td></tr>
+<tr><td><strong>aceita troca / não aceita troca</strong></td><td>0,90</td></tr>
+<tr><td><strong>contém glúten / não contém glúten</strong></td><td>0,86</td></tr>
+</table></div>
+<p>São as notas mais altas do teste inteiro, em pares que dizem coisas opostas ou diferentes. A explicação está na origem dos números: essas frases aparecem nos mesmos lugares e falam do mesmo assunto. O vetor registra <strong>do que se fala</strong>, e muito menos o que se afirma.</p>
+<p>Repetimos com um modelo de frases, treinado sobretudo em inglês, e as notas foram 0,92, 0,85 e 0,86. Modelos maiores separam melhor a negação, e nenhum deve ser tomado como prova de que duas frases concordam.</p>
+<p>Outros tropeços frequentes:</p>
+<ul>
+<li><strong>Códigos e nomes próprios.</strong> "Produto 118" e "produto 119" são quase iguais para o vetor. Para o estoque, são hambúrguer e pão de queijo.</li>
+<li><strong>Jargão da casa.</strong> O modelo nunca viu a sigla que só a sua empresa usa. Ele a coloca em algum lugar, sem motivo.</li>
+<li><strong>Texto longo.</strong> O vetor tem tamanho fixo. Um capítulo inteiro vira uma média sem foco, o que explica a <a href="../divisao-em-trechos/">divisão em trechos</a>. Além disso, cada modelo tem um limite, e muitos <strong>ignoram o que passa dele, sem avisar</strong>.</li>
+<li><strong>Idioma.</strong> Um modelo treinado em inglês aceita português e devolve números. A qualidade cai em silêncio.</li>
+</ul>
+<h2 id="juntar">Palavras, significado ou os dois</h2>
+<p>A <a href="../../bancos-nosql/busca-textual/">busca por palavras</a> já existia e continua boa em muita coisa. Para comparar, montamos 24 regras curtas de uma distribuidora e 30 perguntas, umas com as palavras do manual e outras com palavras de cliente. Para cada pergunta, uma única regra era a certa.</p>
+<div class="tw"><table>
+<tr><th>Busca</th><th>Certa em primeiro</th></tr>
+<tr><td><strong>Por palavras (BM25)</strong></td><td>19</td></tr>
+<tr><td><strong>Por significado</strong></td><td>15</td></tr>
+<tr><td><strong>As duas juntas</strong></td><td>20</td></tr>
+</table></div>
+<p>E contando se a regra certa apareceu <strong>entre as cinco primeiras</strong>:</p>
+<figure class="fig" aria-label="Regra certa entre as cinco primeiras, em 30 perguntas">
+<dl class="barras"><dt>Por palavras</dt><dd style="--p:0.885">23</dd><dt>Por significado</dt><dd style="--p:1.000">26</dd><dt>As duas juntas</dt><dd style="--p:1.000">26</dd></dl>
+<figcaption>Perguntas com a regra certa até a quinta posição, das 30. Os vetores eram simples, de palavras. Um modelo de frases bom em português provavelmente iria melhor.</figcaption>
+</figure>
+
+<p>O placar esconde a parte interessante, que é <strong>onde</strong> cada uma falha:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>O que houve</th></tr>
+<tr><td><strong>"o frio chegou quente, assino?"</strong></td><td>palavras: não achou; significado: 2º</td></tr>
+<tr><td><strong>"se eu pedir às cinco da tarde chega amanhã?"</strong></td><td>palavras: não achou; significado: 1º</td></tr>
+<tr><td><strong>"como pedir aumento de limite"</strong></td><td>palavras: 1º; significado: 2º</td></tr>
+<tr><td><strong>"não tinha ninguém na loja para receber"</strong></td><td>palavras: 1º; significado: 4º</td></tr>
+</table></div>
+<p>Quando o cliente fala com as próprias palavras, o significado salva. Quando a pergunta repete o termo do manual, a busca por palavras vai direto. Como os erros são diferentes, vale combinar.</p>
+<h3>Como juntar duas listas</h3>
+<p>As notas não se somam, porque estão em escalas que não conversam. A saída usual é somar <strong>posições</strong>: cada documento ganha <code>1 / (60 + posição)</code> em cada lista, e a soma decide. O método se chama <em>reciprocal rank fusion</em> e foi publicado em 2009. O número 60 saiu de um teste piloto, e os próprios autores dizem que a escolha exata pesa pouco.</p>
+<pre class="trace">def juntar(*listas):
+    pontos = {}
+    for lista in listas:
+        for lugar, doc in enumerate(
+                lista, start=1):
+            pontos[doc] = (
+                pontos.get(doc, 0)
+                + 1 / (60 + lugar))
+    return sorted(
+        pontos, key=pontos.get,
+        reverse=True)
+
+palavras = ["avaria", "prazo", "frete"]
+sentido = ["prazo", "validade",
+           "avaria"]
+print(juntar(palavras, sentido))</pre>
+
+<pre class="trace">['prazo', 'avaria', 'validade', 'frete']</pre>
+
+<p>"Prazo" ficou em segundo numa lista e em primeiro na outra, e venceu. Quem aparece bem nas duas sobe. Quem aparece em uma só continua na disputa. A combinação das duas buscas é chamada de <strong>busca híbrida</strong>.</p>
+<h2 id="modelo">Escolher e trocar de modelo</h2>
+<p>Existem dezenas de modelos, pagos por uso ou gratuitos para rodar em casa. Comparações públicas como o MTEB, e a sua versão ampliada com mais de 250 línguas, o MMTEB, dão uma lista de candidatos. Um resultado do MMTEB ajuda a manter a calma: entre os modelos abertos, o que foi melhor na média das línguas tinha 560&nbsp;milhões de parâmetros, pequeno para os padrões atuais.</p>
+<p>Quatro perguntas reduzem a lista:</p>
+<ul>
+<li><strong>Foi avaliado em português?</strong> Desconfie de resultado só em inglês.</li>
+<li><strong>Quantos tokens aceita?</strong> Precisa caber o seu maior trecho.</li>
+<li><strong>Quantos números devolve?</strong> Mais dimensões ocupam mais espaço e deixam a busca mais lenta.</li>
+<li><strong>Os textos podem sair da empresa?</strong> Se não podem, o modelo precisa rodar dentro dela.</li>
+</ul>
+<p>Depois, teste os dois ou três finalistas com as suas perguntas. O nosso teste mudou de vencedor conforme a medida, e o seu provavelmente mudará com os seus textos.</p>
+<h3>Vetores de modelos diferentes não se misturam</h3>
+<p>Cada modelo desenha o próprio mapa. O ponto "0,12 · −0,40" de um não corresponde a nada no outro, mesmo quando os dois têm o mesmo número de dimensões. Comparar os dois não dá erro. Dá uma nota qualquer.</p>
+<p>Trocar de modelo, portanto, exige recalcular <strong>todos</strong> os vetores. Guarde sempre com qual foram feitos:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> vetores (
+  trecho_id   INTEGER <span class="k">NOT</span> <span class="k">NULL</span>,
+  modelo      TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  impressao   TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  vetor       BLOB <span class="k">NOT</span> <span class="k">NULL</span>,
+  <span class="k">PRIMARY</span> <span class="k">KEY</span> (trecho_id, modelo)
+);</pre>
+
+<p>Com o modelo na chave, as duas versões convivem durante a troca. A coluna <code>impressao</code> guarda um código do texto que gerou o vetor. Se o trecho mudou e o código não bate, o vetor está velho. A carga diária calcula só o que falta, e a conta fica pequena.</p>
+<p>Um cuidado de privacidade: vetor não é anonimização. Pesquisadores mostraram em 2023 que dá para reconstruir o texto a partir do vetor e recuperaram, palavra por palavra, 92% dos textos curtos de um dos testes. Trate a tabela de vetores com a mesma <a href="../../seguranca/acesso/">permissão</a> da tabela de textos.</p>
+<h2 id="usos">Outros usos além da busca</h2>
+<p>Uma medida de semelhança serve para mais do que responder perguntas:</p>
+
+<div class="etapa"><h3>Achar repetidos</h3>
+<p>Dois cadastros com descrições parecidas viram candidatos a <a href="../../transformacao/deduplicacao/">duplicata</a>. Uma pessoa ou uma regra confirma.</p></div>
+
+<div class="etapa"><h3>Agrupar</h3>
+<p>Mil reclamações, separadas em montes por semelhança, mostram os temas antes que alguém defina categorias.</p></div>
+
+<div class="etapa"><h3>Sugerir a categoria</h3>
+<p>Um texto novo recebe a categoria dos vizinhos mais próximos já classificados. É uma linha de base honesta para comparar com um modelo maior.</p></div>
+
+<p>Nos três, o vetor <strong>sugere</strong> e outra coisa decide. Os pares da tabela anterior mostram por quê: "contém" e "não contém" cairiam no mesmo monte.</p>
+<h2 id="aurora">Na Aurora: primeiro as perguntas, depois os vetores</h2>
+<p>Usamos aqui a <a href="../../../aurora/">Aurora, distribuidora de alimentos que só existe neste site</a>. Seus representantes procuram regras em PDFs, e <a href="../../../aurora/#documentos">cada um responde de um jeito</a>. O plano já prevê uma <a href="../../bancos-nosql/busca-textual/#aurora">busca por palavras com uma lista de vinte sinônimos</a>. A dúvida agora é se vale acrescentar a busca por significado.</p>
+<p>Os argumentos dos dois lados:</p>
+<div class="tw"><table>
+<tr><th>A favor</th><th>Contra</th></tr>
+<tr><td><strong>Cliente não fala como o manual</strong></td><td>Vinte sinônimos cobrem os casos frequentes</td></tr>
+<tr><td><strong>No teste, 26 contra 23 entre as cinco primeiras</strong></td><td>O teste tem 30 perguntas inventadas</td></tr>
+<tr><td><strong>Dispensa manter sinônimos</strong></td><td>Traz um modelo para manter</td></tr>
+</table></div>
+<p><strong>A decisão é</strong> esperar com um critério marcado. A busca por palavras entra no ar e grava cada pergunta, sem o nome do cliente, junto com o resultado aberto pelo representante. Depois de um mês, alguém separa cem perguntas e conta em quantas a regra certa ficou fora das cinco primeiras.</p>
+<ul>
+<li>Até 10 em cem, a lista de sinônimos cresce e o assunto se encerra.</li>
+<li>Acima disso, entra a busca híbrida, testada nas mesmas cem perguntas.</li>
+</ul>
+<p>O valor de dez é um palpite inicial, escolhido antes de ver o resultado para não ser ajustado depois.</p>
+<p><strong>O que custa:</strong> durante um mês, algumas perguntas ficam sem resposta, e Ivone continua ligando para os colegas. Em compensação, a empresa ganha cem perguntas reais, que servirão para testar qualquer coisa que venha depois.</p>
+<p><strong>O que fica de fora:</strong> usar vetores para casar os clientes repetidos do ERP. O CNPJ resolve quase todos sem nenhuma dúvida, e "Mercado Colina" e "Mercado Colinas" são parecidíssimos sem que isso prove nada.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Embedding é uma lista de números que põe textos de sentido parecido perto uns dos outros.</li>
+<li>A nota de semelhança só serve para comparar com outras notas do mesmo modelo.</li>
+<li>Negação, números e códigos confundem os vetores. Eles registram o assunto.</li>
+<li>Busca por palavras e por significado falham em perguntas diferentes. Juntas, vão melhor.</li>
+<li>Trocar de modelo obriga a recalcular tudo. Guarde o modelo ao lado do vetor.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um sistema aprova automaticamente respostas com semelhança acima de 0,85 em relação ao gabarito. "O prazo é de 30&nbsp;dias" foi aprovada para o gabarito "O prazo é de 60&nbsp;dias". Por quê?</legend>
+<label><input type="radio" name="e1"><span>O modelo está com defeito</span><small>Ele fez o que faz: registrou que as duas falam de prazo.</small></label>
+<label><input type="radio" name="e1"><span>O corte deveria ser 0,90</span><small>No teste desta aula, um par parecido marcou 0,96.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O vetor aproxima textos do mesmo assunto, mesmo com valores diferentes</span><small>Para conferir um número, extraia o número e compare.</small></label>
+<label><input type="radio" name="e1"><span>Faltou ajustar o comprimento dos vetores</span><small>Mudaria a conta, e a nota continuaria alta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Metade dos trechos tem vetores do modelo A e metade do modelo B, ambos com 768 dimensões. O que acontece na busca?</legend>
+<label><input type="radio" name="e2"><span>O banco recusa, porque os modelos são diferentes</span><small>O banco só vê listas de 768 números.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A busca roda, e as notas de uma das metades não têm sentido</span><small>O vetor da pergunta vem de um dos modelos. A outra metade está em outro mapa.</small></label>
+<label><input type="radio" name="e2"><span>Funciona, porque o tamanho é igual</span><small>Tamanho igual evita o erro na tela. O resultado continua errado.</small></label>
+<label><input type="radio" name="e2"><span>Fica mais lenta, com os mesmos resultados</span><small>A velocidade é a mesma. O resultado é que muda.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Vendedores procuram peças pelo código, como "RX-4471". A busca por vetores devolve a RX-4417. Qual é a melhor solução?</legend>
+<label><input type="radio" name="e3"><span>Treinar um modelo próprio com os códigos</span><small>É caro para resolver algo que uma igualdade resolve.</small></label>
+<label><input type="radio" name="e3"><span>Aumentar o número de dimensões</span><small>Códigos parecidos continuariam vizinhos.</small></label>
+<label><input type="radio" name="e3"><span>Pedir que o vendedor descreva a peça</span><small>Ele já tem a informação mais precisa que existe.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Procurar o código por igualdade ou por palavra, e usar vetores para descrições</span><small>Cada tipo de pergunta vai para a busca que acerta nela.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Some as posições.</strong> A busca por palavras devolveu A, B, C, D, nesta ordem. A busca por significado devolveu E, C, A, F. Calcule a ordem final com <code>1 / (60 + posição)</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Documento</th><th>Pontos</th></tr>
+<tr><td><strong>A</strong></td><td>1/61 + 1/63 = 0,0323</td></tr>
+<tr><td><strong>C</strong></td><td>1/63 + 1/62 = 0,0320</td></tr>
+<tr><td><strong>E</strong></td><td>1/61 = 0,0164</td></tr>
+<tr><td><strong>B</strong></td><td>1/62 = 0,0161</td></tr>
+<tr><td><strong>D</strong></td><td>1/64 = 0,0156</td></tr>
+<tr><td><strong>F</strong></td><td>1/64 = 0,0156</td></tr>
+</table></div>
+<p>Ordem: A, C, E, B, com D e F empatados. Quem está nas duas listas vale quase o dobro de quem está em uma.</p>
+<p>Note que E foi o primeiro em uma das buscas e terminou em terceiro. Se a sua busca por palavras traz muito resultado fraco, ela pode empurrar para baixo o melhor resultado da outra. Por isso se mede o conjunto, com perguntas reais.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Planeje a troca.</strong> Uma empresa tem 2&nbsp;milhões de trechos com vetores do modelo antigo, e a busca fica no ar o dia todo. O modelo novo processa 500 trechos por segundo. Descreva a troca e calcule quanto tempo leva o cálculo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>O cálculo: 2.000.000 ÷ 500 = 4.000&nbsp;segundos, pouco mais de uma hora.</p>
+<p>Os passos:</p>
+<ul>
+<li>Gravar os vetores novos ao lado dos antigos, com o nome do modelo na chave. A busca segue usando os antigos.</li>
+<li>Durante o cálculo, trechos novos recebem <strong>os dois</strong> vetores.</li>
+<li>Conferir a contagem: todo trecho vigente tem vetor do modelo novo.</li>
+<li>Rodar as perguntas de teste nos dois e comparar.</li>
+<li>Mudar a busca de uma vez: a pergunta passa a ser transformada pelo modelo novo <strong>no mesmo instante</strong> em que a procura vai para os vetores novos.</li>
+<li>Manter os antigos por alguns dias, para poder voltar, e só então apagar.</li>
+</ul>
+<p>O erro clássico é trocar o modelo da pergunta antes de trocar os vetores guardados. Nada quebra, e a busca passa a devolver qualquer coisa.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que palavras os seus clientes usam que nenhum documento da empresa contém?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Leia vinte mensagens reais. Dez pares de "eles dizem" e "nós escrevemos" já formam uma lista de sinônimos e um teste.</p></details></li>
+<li>Se duas frases parecidas forem tratadas como iguais no seu sistema, qual é o pior caso?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pense em alergênico, dose, valor e data. Nesses campos, compare o dado e nunca a semelhança.</p></details></li>
+<li>Os textos que você transformaria em vetores podem ser enviados a um fornecedor?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Veja se têm <a href="../../privacidade/dados-pessoais/">dado pessoal</a> ou contrato com sigilo. A resposta decide entre um modelo de fora e um dentro de casa.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/1301.3781">Efficient Estimation of Word Representations in Vector Space</a>, de Tomas Mikolov e outros (Google, 2013), a origem do word2vec.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/1908.10084">Sentence-BERT</a>, de Nils Reimers e Iryna Gurevych (2019), sobre vetores de frases e o exemplo das 10&nbsp;mil frases.</li>
+<li><span class="tp">Artigo</span><a href="https://plg.uwaterloo.ca/~gvcormac/cormacksigir09-rrf.pdf">Reciprocal Rank Fusion</a>, de Gordon Cormack, Charles Clarke e Stefan Büttcher (SIGIR, 2009), sobre juntar listas pela posição.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2502.13595">MMTEB: Massive Multilingual Text Embedding Benchmark</a> (ICLR, 2025), com a comparação de modelos em mais de 250 línguas.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2310.06816">Text Embeddings Reveal (Almost) As Much As Text</a>, de John Morris e outros (EMNLP, 2023), sobre recuperar o texto a partir do vetor.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/ai-engineering/9781098166298/">AI Engineering</a>, de Chip Huyen (O'Reilly, 2025), capítulos 3 e 6.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As semelhanças vieram de vetores de palavras em português do projeto spaCy, e o teste usou 24 regras e 30 perguntas inventadas. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para IA generativa</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

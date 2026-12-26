@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Busca textual</title>
+<meta name="description" content="Achar palavras em muito texto e pôr o melhor resultado em cima. O índice invertido, o que acontece com acentos e plurais, como sai a nota e quando não é preciso outro banco.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#like">Por que o like não basta</a></li>
+    <li><a href="#indice">O índice invertido</a></li>
+    <li><a href="#analise">A mesma palavra</a></li>
+    <li><a href="#nota">Quem vem primeiro</a></li>
+    <li><a href="#tela">A tela de busca</a></li>
+    <li><a href="#sincronizar">Um segundo banco</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Bancos NoSQL · achar palavras</div>
+<h1>Busca textual</h1>
+<p class="lead">Procure "congelado" nos 22 produtos da Aurora com um <code>like</code>. Vêm três: frango, hambúrguer e pão de queijo. A batata pré-frita <strong>congelada</strong> ficou de fora. O banco procurou letras, e a pessoa procurava um sentido. Busca textual é o que se faz para diminuir essa distância.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="like">Por que o <code>like</code> não basta</h2>
+<p>O operador <code>like '%queijo%'</code> lê cada texto do começo ao fim, procurando a sequência de letras. Tem três defeitos.</p>
+<p>O primeiro é o tempo. Em 300&nbsp;mil textos, com 64&nbsp;MB, a busca por uma palavra levou 88 milissegundos. Com um índice próprio, meio milissegundo. E o <code>like</code> piora na mesma proporção em que os textos crescem.</p>
+<p>O segundo é a forma. Ele diferencia "feijão" de "feijao" e "congelado" de "congelada". Também acha o que não devia: <code>like '%sal%'</code> encontra "salada" e "salário".</p>
+<p>O terceiro é a ordem. Ele diz quem contém a palavra, e não quem fala mais dela. Com cem mil resultados, a ordem é a parte que importa.</p>
+<div class="def"><strong>Busca textual</strong> (<em>full-text search</em>) encontra documentos pelas palavras que eles contêm, tratando variações da mesma palavra como iguais e ordenando os resultados por relevância.</div>
+
+<p>O próprio teste mostrou o quarto defeito sem querer. Para não achar pedaços de palavras, procuramos a palavra seguida de um espaço. Vieram 114 textos. O índice achou 115. O que faltava tinha a palavra no fim, sem espaço depois.</p>
+<h2 id="indice">O índice de trás para a frente</h2>
+<p>O índice remissivo no fim de um livro lista palavras e as páginas em que aparecem. O computador faz o mesmo:</p>
+<figure class="fig" aria-label="Do texto para o índice">
+<div class="leque" style="--n:3"><div class="caixa"><b>Textos</b>101: arroz branco, 111: queijo muçarela, 119: pão de queijo</div><div class="caixa verde"><b>arroz</b>101</div><div class="caixa verde"><b>queijo</b>111 e 119</div><div class="caixa verde"><b>pão</b>119</div></div>
+<figcaption>A tabela vai do produto para as palavras. O índice invertido vai da palavra para os produtos.</figcaption>
+</figure>
+
+<p>Esse é o <strong>índice invertido</strong> (<em>inverted index</em>). Cada palavra aponta para a lista de documentos que a contêm. Para achar "queijo <strong>e</strong> congelado", o banco pega as duas listas e fica com o que há em comum. As listas estão em ordem, então basta percorrê-las juntas, sem abrir texto nenhum.</p>
+<p>O índice é um dado derivado: tudo o que há nele veio dos textos. Isso tem duas consequências. Ele pode ser refeito quando algo muda, e precisa ser atualizado a cada texto novo. No nosso teste, criar o índice de 300&nbsp;mil textos levou quase 10&nbsp;segundos no PostgreSQL e 36&nbsp;MB de disco, mais da metade do tamanho dos textos.</p>
+<h3>Dentro do banco ou ao lado</h3>
+<p>PostgreSQL, SQL Server, MySQL e SQLite têm busca textual. Elasticsearch e OpenSearch são servidores dedicados a ela, construídos sobre a biblioteca Lucene. O Tantivy, que testamos, é uma biblioteca parecida.</p>
+<div class="tw"><table>
+<tr><th>Busca em 300&nbsp;mil textos</th><th>PostgreSQL e Tantivy</th></tr>
+<tr><td><strong>Palavra rara, 115 textos</strong></td><td>0,5&nbsp;ms e 0,1&nbsp;ms</td></tr>
+<tr><td><strong>Duas palavras, 6 textos</strong></td><td>0,3&nbsp;ms e 0,1&nbsp;ms</td></tr>
+<tr><td><strong>Palavra comum, os 10 melhores de 86.952</strong></td><td>55&nbsp;ms e 1&nbsp;ms</td></tr>
+</table></div>
+<p>As duas primeiras linhas empatam para quem espera na tela. A terceira mostra para que serve o especializado. O PostgreSQL calcula a nota dos 87&nbsp;mil textos e ordena. O outro guarda no índice o que precisa para a nota e consegue desistir cedo dos textos que não têm chance.</p>
+<h2 id="analise">O que conta como a mesma palavra</h2>
+<p>Antes de entrar no índice, o texto passa por uma <strong>análise</strong> (<em>analysis</em>):</p>
+<figure class="fig" aria-label="Uma frase vira termos">
+<div class="fluxo"><div class="caixa"><b>Frase</b>As trocas de queijo vencido</div><div class="caixa"><b>Separar</b>as, trocas, de, queijo, vencido</div><div class="caixa"><b>Limpar</b>sai "as" e "de", tudo em minúsculas</div><div class="caixa verde"><b>Reduzir</b>troc, queij, venc</div></div>
+<figcaption>A frase digitada na busca passa pelas mesmas etapas. Só assim as duas se encontram.</figcaption>
+</figure>
+
+<p>A redução ao radical se chama <strong><em>stemming</em></strong>. O PostgreSQL traz a configuração para português:</p>
+<pre class="trace">select to_tsvector('portuguese',
+  'trocar troca trocas trocado');</pre>
+
+<p>As quatro palavras viram <code>troc</code>. Quem busca "trocar" acha a página que diz "trocas". É o que se quer, na maior parte das vezes.</p>
+<p>Só que o radical é um corte por regras, sem conhecer o significado. Testamos algumas palavras:</p>
+<div class="tw"><table>
+<tr><th>Palavras</th><th>O que o banco fez</th></tr>
+<tr><td><strong>pão, pães</strong></td><td>Juntou</td></tr>
+<tr><td><strong>devolução, devoluções</strong></td><td>Juntou</td></tr>
+<tr><td><strong>limão, limões</strong></td><td>Separou</td></tr>
+<tr><td><strong>pão, pao</strong></td><td>Separou</td></tr>
+<tr><td><strong>feijão, feijao</strong></td><td>Separou</td></tr>
+</table></div>
+<p>"Limão" não acha "limões". E quem digita sem acento, como quase todo mundo no celular, não acha nada com acento. O conserto para o acento é retirá-lo dos dois lados, no índice e na busca. O SQLite faz isso com uma opção, e o PostgreSQL, com a extensão <code>unaccent</code>.</p>
+
+<div class="conf"><h3>Achar tudo × achar só o certo</h3>
+<p>Juntar mais formas da palavra traz mais resultados (<strong>revocação</strong>, <em>recall</em>) e também mais enganos. Juntar menos traz resultados mais limpos (<strong>precisão</strong>, <em>precision</em>) e deixa passar alguns. Não há configuração que melhore os dois ao mesmo tempo de graça.</p></div>
+
+<h3>Sinônimos e erros de digitação</h3>
+<p>Quem procura "mussarela" quer "muçarela". Quem procura "refri" quer "refrigerante". Para isso existe a lista de <strong>sinônimos</strong>, que alguém da empresa precisa escrever e manter. É um trabalho sem glamour, e costuma melhorar a busca mais que trocar de ferramenta. <em>(opinião deste site)</em></p>
+<p>Para erros de digitação, comparam-se pedaços de três letras, os <strong>trigramas</strong>. "Reqeijao" e "requeijão" têm vários em comum. Quanto mais curta a palavra, menos confiável a comparação.</p>
+<h2 id="nota">Quem vem primeiro</h2>
+<p>A nota mais usada se chama <strong>BM25</strong>. É o padrão no Elasticsearch e no SQLite. A fórmula assusta, e as ideias são três:</p>
+
+<div class="passo"><h3>Palavra rara vale mais</h3>
+<p>Numa busca por "troca de queijo", "queijo" aparece em poucos textos e pesa mais que "troca", que está em muitos.</p></div>
+
+<div class="passo"><h3>Repetir ajuda, cada vez menos</h3>
+<p>Um texto com cinco "queijos" fala mais de queijo que um com uma menção. Com cinquenta, a diferença para cinco é pequena.</p></div>
+
+<div class="passo"><h3>Texto curto ganha</h3>
+<p>Uma menção numa frase diz mais que uma menção num contrato de 40 páginas.</p></div>
+
+<p>Nos produtos da Aurora, a busca por "queijo" põe "Queijo muçarela 4 kg" na frente de "Pão de queijo congelado 1 kg". Os dois têm a palavra uma vez. O primeiro nome é mais curto.</p>
+<p>A nota compara textos <strong>dentro de uma busca</strong>. Um 2,2 numa busca e um 2,2 em outra não querem dizer a mesma coisa. Não use um corte fixo do tipo "mostrar só acima de 2".</p>
+<p>E a nota não conhece o negócio. O documento mais relevante pode estar vencido, ser um rascunho ou ser proibido para quem buscou. Data, situação e permissão entram como filtro ou como peso à parte.</p>
+<h3>Saber se a busca é boa</h3>
+<p>Junte 30 perguntas reais, com o documento que cada uma deveria trazer. Rode todas e conte em quantas o certo aparece entre os cinco primeiros. É um teste de uma tarde. Sem ele, cada mudança na lista de sinônimos melhora a busca de quem reclamou e piora a de quem não falou nada.</p>
+<h2 id="tela">O que uma boa tela de busca precisa</h2>
+<p>O índice devolve uma lista de documentos com notas. A pessoa precisa de um pouco mais para escolher.</p>
+
+<div class="passo"><h3>Campos com pesos diferentes</h3>
+<p>Uma palavra no título diz mais que a mesma palavra no rodapé. Os bancos deixam dar um peso a cada parte. Comece com título valendo mais e ajuste com perguntas reais.</p></div>
+
+<div class="passo"><h3>Frases e proximidade</h3>
+<p>"Queijo sem lactose" e "lactose sem queijo" têm as mesmas palavras. Para distinguir, o índice guarda também a <strong>posição</strong> de cada uma. Isso aumenta o índice e permite procurar a expressão exata, entre aspas.</p></div>
+
+<div class="passo"><h3>Filtros ao lado do resultado</h3>
+<p>"Só contratos", "só de 2025". São as <strong>facetas</strong> (<em>facets</em>), com a quantidade em cada uma. O filtro responde sim ou não e não mexe na nota.</p></div>
+
+<div class="passo"><h3>O trecho em destaque</h3>
+<p>Mostrar a frase em que a palavra aparece deixa a pessoa descartar o resultado errado sem abrir o documento.</p></div>
+
+<p>Completar enquanto se digita é outro problema. A pessoa escreveu "quei", e isso não é uma palavra. A busca passa a ser por começo de palavra, que o índice atende bem porque as palavras estão em ordem alfabética. Procurar pelo meio ou pelo fim não tem esse atalho.</p>
+<h3>Quando a busca volta vazia</h3>
+<p>Uma página com "nenhum resultado" faz a pessoa concluir que o documento não existe. Muitas vezes ele existe com outro nome. Se a busca com todas as palavras não achar nada, tente com qualquer uma delas e avise que afrouxou. Registre a pergunta. A lista das buscas vazias é o melhor material para os sinônimos, e mostra também que documentos faltam: se vinte pessoas procuraram a política de férias e ela não está lá, o problema é do acervo.</p>
+<h2 id="sincronizar">Um segundo banco para sincronizar</h2>
+<p>Um servidor de busca é uma cópia. O dado oficial mora em outro lugar, e a cópia pode atrasar ou divergir.</p>
+<figure class="fig" aria-label="O caminho até a busca">
+<div class="fluxo"><div class="caixa"><b>Banco oficial</b>o cadastro muda</div><div class="caixa ambar"><b>Cópia</b>evento ou carga</div><div class="caixa"><b>Servidor de busca</b>índice atualizado</div><div class="caixa"><b>Tela</b>aparece no resultado</div></div>
+<figcaption>Cada seta acrescenta atraso e uma chance de falhar.</figcaption>
+</figure>
+
+<p>O Elasticsearch, por padrão, torna os documentos novos visíveis cerca de uma vez por segundo nos índices em uso, e a documentação avisa que deixar isso mais frequente encarece a gravação. Quem cadastra um produto e busca no mesmo instante pode não achar.</p>
+<p>O atraso de um segundo raramente incomoda. O que incomoda é a divergência: um documento apagado no banco e vivo na busca, um preço antigo no resultado. Três hábitos ajudam:</p>
+<ul>
+<li>Gravar no banco oficial primeiro e atualizar a busca a partir dele, e nunca o contrário. A aula sobre <a href="../../sistemas-distribuidos/transacoes-distribuidas/#outbox">a caixa de saída</a> mostra como não perder a segunda gravação.</li>
+<li>Comparar toda noite as quantidades dos dois lados.</li>
+<li>Saber refazer o índice do zero, e quanto tempo leva. Vai ser necessário na primeira mudança de análise, porque os textos antigos foram cortados com a regra antiga.</li>
+</ul>
+<p>Se a busca do seu banco atende, nada disso existe: o índice muda na mesma transação que o texto.</p>
+<h2 id="aurora">Na Aurora: a resposta está num PDF</h2>
+<p>Na <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">empresa fictícia de entrega de alimentos que usamos como exemplo</a>, as regras de troca, as fichas de produto e os contratos de fornecedor são <a href="../../../aurora/#documentos">PDFs numa pasta da rede</a>. A representante Ivone pergunta aos colegas, e cada um responde de um jeito.</p>
+<p>Suponha 300 documentos, com dez páginas em média. São 3&nbsp;mil páginas de texto, uns poucos megabytes. O volume não pede servidor. O que dá trabalho é o que vem antes da busca:</p>
+
+<div class="passo"><h3>Tirar o texto do PDF</h3>
+<p>Página digitalizada é uma foto e precisa de reconhecimento de letras. A aula <a href="../../dados-para-ia/dados-nao-estruturados/">Dados não estruturados</a> trata disso.</p></div>
+
+<div class="passo"><h3>Guardar uma linha por página</h3>
+<p>O resultado precisa dizer "regra de troca, página 3", e não só o nome do arquivo.</p></div>
+
+<div class="passo"><h3>Marcar o que vale</h3>
+<p>Cada documento tem tipo, data e situação. A busca mostra só o vigente, a menos que alguém peça os antigos.</p></div>
+
+<p><strong>A decisão:</strong> a busca textual do banco que a empresa já terá, sem servidor novo. O índice é refeito toda noite a partir da pasta copiada. A tela mostra o trecho, o documento, a página e a data, com link para o PDF. Uma lista de sinônimos começa com vinte linhas, tiradas das perguntas dos representantes: "avaria" e "caixa amassada", "vence logo" e "validade curta".</p>
+<p><strong>O que custa:</strong> alguém precisa ser dono dos documentos. Se a pasta tiver três versões da mesma regra, a busca vai encontrar as três. Sem uma pessoa que marque a vigente, a ferramenta entrega a regra errada mais depressa. Contratos de fornecedor ficam fora da busca dos representantes, porque trazem preços de compra.</p>
+<p>A busca responde com um trecho, e quem lê conclui. Fazer um modelo de linguagem escrever a resposta é outro passo, e a aula de <a href="../../dados-para-ia/rag/">RAG</a> mostra que ele começa por uma busca como esta.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O índice invertido leva da palavra aos documentos e dispensa ler os textos.</li>
+<li>A mesma análise vale para o texto e para a busca. Teste acentos e plurais do português antes de confiar.</li>
+<li>A nota BM25 valoriza palavra rara e texto curto. Ela não conhece validade nem permissão.</li>
+<li>Um servidor de busca é uma cópia. Ela atrasa, diverge e precisa poder ser refeita.</li>
+<li>Comece pela busca do banco que você já tem e meça com perguntas reais.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A busca por "devolucao", sem acento, não traz nada. "Devolução" traz 40 documentos. O que corrigir?</legend>
+<label><input type="radio" name="e1"><span>Aumentar a memória do servidor</span><small>O índice respondeu. Os termos é que não são iguais.</small></label>
+<label><input type="radio" name="e1"><span>Acrescentar mais documentos</span><small>Os 40 já existem.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Tirar os acentos no índice e na busca</span><small>Os dois lados precisam passar pela mesma análise. Mudar só a busca não acharia o que está gravado com acento.</small></label>
+<label><input type="radio" name="e1"><span>Trocar a nota de relevância</span><small>Ela ordena o que foi achado, e nada foi achado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A equipe acrescentou uma regra de radical à análise e reiniciou o servidor de busca. Documentos novos funcionam, e os antigos não aparecem. Por quê?</legend>
+<label><input type="radio" name="e2"><span>Os documentos antigos foram apagados</span><small>Eles existem, com os termos cortados de outro jeito.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O índice dos antigos foi feito com a regra anterior</span><small>É preciso refazê-lo a partir dos textos originais.</small></label>
+<label><input type="radio" name="e2"><span>A nota dos antigos é menor</span><small>Nota baixa os poria no fim da lista, e não fora dela.</small></label>
+<label><input type="radio" name="e2"><span>O servidor ainda está iniciando</span><small>Os novos funcionam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um contrato de 60 páginas cita "carência" uma vez. Um aviso de três linhas também. Com BM25, quem aparece primeiro?</legend>
+<label><input type="radio" name="e3"><span>O contrato, porque é mais completo</span><small>A nota não mede se o texto é completo.</small></label>
+<label><input type="radio" name="e3"><span>Os dois empatam</span><small>Empatariam se tivessem o mesmo tamanho.</small></label>
+<label><input type="radio" name="e3"><span>O mais recente</span><small>A data não entra na nota.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O aviso, porque é mais curto</span><small>Uma menção pesa mais num texto pequeno. Se o contrato deveria vencer, acrescente um peso por tipo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma loja grava o produto no servidor de busca e, em seguida, no banco oficial. O que pode acontecer?</legend>
+<label><input type="radio" name="e4"><span>O produto demora um segundo para aparecer</span><small>Esse atraso existe em qualquer ordem.</small></label>
+<label><input type="radio" name="e4"><span>A busca fica mais rápida</span><small>A ordem das gravações não muda a busca.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>A segunda gravação falha, e a busca oferece um produto que não existe</span><small>O oficial deve vir primeiro, e a busca deve ser alimentada a partir dele.</small></label>
+<label><input type="radio" name="e4"><span>O banco oficial recusa a duplicata</span><small>São dois sistemas. O banco não sabe do outro.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um buscador em trinta linhas.</strong> Com os produtos do banco da Aurora, monte um índice invertido em Python. Tire acentos, use minúsculas e responda a buscas com várias palavras. Procure "queijo congelado", "feijao" e "congelada". Explique o último resultado.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+import unicodedata
+
+def termos(texto):
+    t = unicodedata.normalize(
+        "NFD", texto.lower())
+    t = "".join(
+        c for c in t
+        if not unicodedata.combining(c))
+    return t.split()
+
+banco = sqlite3.connect("aurora.db")
+nomes = dict(banco.execute("""
+    select produto_id, nome
+    from erp_produtos"""))
+
+indice = {}
+for id_, nome in nomes.items():
+    for t in termos(nome):
+        indice.setdefault(t, set())
+        indice[t].add(id_)
+
+def buscar(pergunta):
+    listas = [indice.get(t, set())
+              for t in termos(pergunta)]
+    achados = set.intersection(*listas)
+    return [nomes[i]
+            for i in sorted(achados)]
+
+print(buscar("queijo congelado"))
+print(buscar("feijao"))
+print(buscar("congelada"))</pre>
+
+<p>A primeira traz "Pão de queijo congelado 1 kg". A segunda traz o feijão carioca, porque os acentos saíram dos dois lados. A terceira traz só a batata.</p>
+<p>Faltaram os outros três congelados. O programa não reduz ao radical, e "congelada" e "congelado" são termos diferentes. Cortar a última letra de palavras longas resolveria aqui e criaria outros enganos. É a escolha entre achar tudo e achar só o certo.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Calcule os pesos.</strong> Uma coleção tem 1.000 documentos. "Troca" aparece em 400, "queijo" em 20 e "vencido" em 50. Use o peso de raridade <code>log(1 + (N - n + 0,<wbr>5) / (n + 0,<wbr>5))</code>, em que N é o total e n é o número de documentos com a palavra. Qual palavra decide a busca "troca queijo vencido"?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from math import log
+
+N = 1000
+casos = [("troca", 400), ("queijo", 20),
+         ("vencido", 50)]
+for palavra, n in casos:
+    peso = log(1 + (N - n + 0.5)
+               / (n + 0.5))
+    print(palavra, round(peso, 2))</pre>
+
+<p>A saída é 0,92 para "troca", 3,89 para "queijo" e 2,99 para "vencido". Um documento que fala de queijo sem citar troca pode ficar à frente de outro que fala de troca e de nada mais.</p>
+<p>Se todos os documentos da coleção são regras de troca, a palavra não distingue nenhum. A fórmula percebe isso sozinha.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O que as pessoas procuram na sua empresa e não acham?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se há registro das buscas, liste as que voltaram vazias. As dez mais comuns costumam ser sinônimos, siglas ou erros de digitação, e se resolvem com uma lista curta.</p></details></li>
+<li>Se a busca trouxesse o documento certo e uma versão antiga dele, qual viria primeiro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A nota pode preferir a antiga. Marcar a versão vigente é um trabalho de cadastro, e nenhuma ferramenta o faz por você.</p></details></li>
+<li>Alguém pode achar pela busca um documento que não poderia abrir?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O trecho mostrado já revela conteúdo. A permissão precisa valer no resultado, e não só no link.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://nlp.stanford.edu/IR-book/">Introduction to Information Retrieval</a>, de Manning, Raghavan e Schütze (Cambridge, 2008), gratuito. Capítulo 1 sobre o índice invertido, 2 sobre a análise dos textos e 11 sobre a BM25.</li>
+<li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/current/textsearch-controls.html">Controlar a busca textual</a> e <a href="https://www.postgresql.org/docs/current/textsearch-indexes.html">tipos de índice</a>, do PostgreSQL.</li>
+<li><span class="tp">Documentação</span><a href="https://www.elastic.co/docs/solutions/search/full-text/how-full-text-works">Como funciona a busca textual</a> e <a href="https://www.elastic.co/docs/deploy-manage/production-guidance/optimize-performance/indexing-speed">atualização do índice</a>, do Elasticsearch.</li>
+<li><span class="tp">Artigo</span><a href="https://www.elastic.co/blog/practical-bm25-part-2-the-bm25-algorithm-and-its-variables">Practical BM25</a>, da Elastic, que explica cada parte da fórmula.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 4, sobre estruturas de armazenamento e índices.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os testes foram feitos no PostgreSQL 16, no SQLite e no Tantivy, com 300&nbsp;mil textos inventados, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Bancos NoSQL</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

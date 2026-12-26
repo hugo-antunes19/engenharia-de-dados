@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Exatamente uma vez</title>
+<meta name="description" content="O que a promessa de &quot;exatamente uma vez&quot; garante num programa de fluxo, em que ponto ela termina e as três formas de estendê-la até o destino, da tabela ao e-mail.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#promessa">O que se promete</a></li>
+    <li><a href="#dentro">Dentro do programa</a></li>
+    <li><a href="#queda">A queda, passo a passo</a></li>
+    <li><a href="#destino">Proteger o destino</a></li>
+    <li><a href="#limite">Onde ela termina</a></li>
+    <li><a href="#vale">Quando não vale</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento de fluxo · onde a promessa termina</div>
+<h1>Exatamente uma vez</h1>
+<p class="lead">O programa tinha a garantia de "exatamente uma vez" ligada. Caiu no meio de um lote e voltou sozinho. No fim, havia 700&nbsp;linhas na tabela para 600 eventos. A ferramenta não falhou. Ela garantia o que acontece dentro dela, e a tabela estava fora.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="promessa">Processar uma vez ou contar uma vez</h2>
+<p>Num programa que cai e volta, algum evento sempre é <strong>lido</strong> de novo. Não há como fugir. Se a queda ocorre depois de ler e antes de anotar, ninguém sabe se o trabalho terminou.</p>
+<div class="def"><strong>Exatamente uma vez</strong> (<em>exactly-once</em>) quer dizer que o resultado final é o mesmo que seria se cada evento tivesse sido processado uma única vez, mesmo com quedas e releituras.</div>
+
+<p>A frase fala do <strong>efeito</strong>. O código pode rodar duas, três vezes para o mesmo evento. O total no fim é que não mostra isso. Por essa razão, alguns autores preferem o termo <em>effectively once</em>, algo como "uma vez, na prática".</p>
+<p>A aula <a href="../../mensageria/garantias-de-entrega/">Garantias de entrega</a> tratou da mensagem que vai do canal ao consumidor. Lá, a conclusão foi receber ao menos uma vez e tornar a repetição inofensiva. Aqui a pergunta cresce: o programa guarda memória, junta fluxos e grava em outro lugar. Até onde vai a garantia?</p>
+<figure class="fig" aria-label="Os três trechos de um programa de fluxo">
+<div class="fluxo"><div class="caixa"><b>Origem</b>precisa saber voltar</div><div class="caixa verde"><b>Programa</b>estado e posição na mesma foto</div><div class="caixa ambar"><b>Destino</b>recebe o que já saiu</div></div>
+<figcaption>A ferramenta cuida do meio. Os dois lados dependem de quem monta o programa.</figcaption>
+</figure>
+
+<h2 id="dentro">O que a ferramenta garante</h2>
+<p>Dentro, o mecanismo é o do <a href="../estado-e-checkpoint/">checkpoint</a>: o estado e a posição da entrada são gravados juntos. Na volta, o programa recupera os dois e relê o que faltava. O contador não conta nada duas vezes, porque voltou junto com a posição.</p>
+<p>A documentação do Spark lista o que precisa existir para a garantia valer de ponta a ponta:</p>
+<ol>
+<li><strong>Uma origem que volta.</strong> Pedir "os eventos de 300 a 400" outra vez deve devolver os mesmos. Kafka e arquivos fazem isso. Uma conexão de rede aberta com um sensor, não.</li>
+<li><strong>Um registro do que foi lido.</strong> É a pasta do checkpoint, com o intervalo de cada lote anotado antes de processar.</li>
+<li><strong>Um destino idempotente.</strong> Receber o mesmo lote duas vezes deixa o mesmo resultado.</li>
+</ol>
+<p>O terceiro item é a parte que costuma ser esquecida. "Ligar o exactly-once" numa configuração resolve o segundo. O primeiro e o terceiro continuam sendo desenho seu.</p>
+<h3>Duas perguntas sobre qualquer promessa</h3>
+<p>Ao ler "exatamente uma vez" num produto, pergunte <strong>entre quais dois pontos</strong>, e <strong>com que configuração</strong>. No Flink, o checkpoint vem desligado e, quando se liga, o modo padrão é o de exatamente uma vez. O outro modo, "ao menos uma vez", espera menos e pode contar em dobro depois de uma queda. Existe porque, para algumas contas, a pressa vale mais.</p>
+<h2 id="queda">A queda, passo a passo</h2>
+<p>Fizemos o programa cair de propósito. Eram 600 eventos em seis lotes de cem, gravados numa tabela que só recebe linhas novas.</p>
+<figure class="fig quadros" aria-label="O quarto lote entra duas vezes">
+<div class="palco">
+<div><p class="raia">1. Anota o plano</p>
+<div class="fluxo"><div class="caixa verde"><b>Plano</b>lote 4: de 301 a 400</div><div class="caixa"><b>Tabela</b>300&nbsp;linhas</div><div class="caixa"><b>Terminados</b>lotes 1 a 3</div></div>
+
+<p>O programa escreve o intervalo que vai tratar.</p></div>
+<div><p class="raia">2. Grava no destino</p>
+<div class="fluxo"><div class="caixa"><b>Plano</b>lote 4: de 301 a 400</div><div class="caixa verde"><b>Tabela</b>400&nbsp;linhas</div><div class="caixa"><b>Terminados</b>lotes 1 a 3</div></div>
+
+<p>As cem linhas estão lá, confirmadas.</p></div>
+<div><p class="raia">3. Cai</p>
+<div class="fluxo"><div class="caixa"><b>Plano</b>lote 4: de 301 a 400</div><div class="caixa"><b>Tabela</b>400&nbsp;linhas</div><div class="caixa ambar"><b>Terminados</b>lotes 1 a 3</div></div>
+
+<p>Faltou anotar que o lote 4 terminou.</p></div>
+<div><p class="raia">4. Volta</p>
+<div class="fluxo"><div class="caixa"><b>Plano</b>lote 4: de 301 a 400</div><div class="caixa ambar"><b>Tabela</b>500&nbsp;linhas</div><div class="caixa verde"><b>Terminados</b>lotes 1 a 4</div></div>
+
+<p>Há um plano sem término. O programa repete o lote, e as cem linhas entram de novo.</p></div>
+</div>
+<figcaption>No fim, 700&nbsp;linhas para 600 eventos. A mesma queda, com o conserto da próxima seção, deu 600.</figcaption>
+</figure>
+
+<p>Trocar a ordem não resolve. Se o programa anotasse o término <strong>antes</strong> de gravar, a queda no meio perderia as cem linhas. Entre perder e repetir, repetir é melhor, porque dá para reconhecer o repetido.</p>
+<p>A pasta do checkpoint do teste mostrava isso: planos de 0 a 3 e términos de 0 a 2. A diferença entre as duas listas é o lote em dúvida. Nunca é mais de um.</p>
+<h2 id="destino">Três jeitos de proteger o destino</h2>
+<h3>Gravar por cima</h3>
+<p>Dê a cada linha uma chave que só depende do evento: o número do pedido, ou o caminhão com a hora da medição. Repetir o lote substitui linhas por outras iguais. É o <code>MERGE</code>, ou o <code>INSERT ... ON CONFLICT</code>.</p>
+<p>É o jeito mais simples e o primeiro a tentar. Serve também para <a href="../janelas/">janelas</a>: a chave é o começo da janela mais o caminhão, e o valor é o total.</p>
+<p>Só não serve quando o destino soma. <code>UPDATE saldo SET valor = valor + 10</code> aplicado duas vezes dá 20.</p>
+<h3>Anotar o lote junto com os dados</h3>
+<p>Quando a operação não é repetível, grave o número do lote <strong>na mesma transação</strong>. Antes de aplicar, confira se ele já está lá:</p>
+<pre class="trace">import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE saldo (valor INT);
+INSERT INTO saldo VALUES (0);
+CREATE TABLE lotes (
+  id INT PRIMARY KEY);
+""")
+
+def aplica(lote, soma):
+    with db:  <span class="c"># tudo ou nada</span>
+        novo = db.execute(
+            "INSERT INTO lotes"
+            " VALUES (?)"
+            " ON CONFLICT DO NOTHING",
+            (lote,)).rowcount
+        if novo:
+            db.execute(
+                "UPDATE saldo SET"
+                " valor = valor + ?",
+                (soma,))
+    return ("aplicou" if novo
+            else "ja tinha")
+
+print(aplica(1, 100))
+print(aplica(2, 50))
+print(aplica(2, 50))
+print(db.execute(
+    "SELECT valor FROM saldo"
+).fetchone())</pre>
+
+<pre class="trace">aplicou
+aplicou
+ja tinha
+(150,)</pre>
+
+<p>Foi esse o conserto do teste no Spark, com 600&nbsp;linhas no fim. Lá, a função <code>foreachBatch</code> entrega cada lote com um número, e a documentação avisa que, sozinha, ela só garante ao menos uma vez. O número existe para você fazer o que o programa acima faz.</p>
+<p>Há uma condição escondida: o lote 2 precisa ter <strong>sempre o mesmo conteúdo</strong>. Se o programa sorteia algo, consulta o relógio ou lê uma tabela que mudou, a segunda versão do lote é outra, e a primeira é a que vale.</p>
+<h3>Confirmar em duas etapas</h3>
+<p>Alguns destinos aceitam uma gravação que fica pendente até alguém confirmar. O programa grava tudo como rascunho, salva o checkpoint e só então confirma. Se cair antes, o rascunho é abandonado. Se cair depois, a confirmação é refeita na volta.</p>
+<p>É a <strong>confirmação em duas fases</strong>, descrita em <a href="../../sistemas-distribuidos/transacoes-distribuidas/">Transações distribuídas</a>. O Flink a usa para gravar no Kafka. Ela tem dois custos. O resultado só aparece para os outros quando o checkpoint termina, então um checkpoint por minuto quer dizer um minuto de atraso. E uma parada longa pode vencer o prazo da transação pendente, com perda de dados. Esse prazo precisa ser maior que a pior parada que você imagina.</p>
+<div class="tw"><table>
+<tr><th>Jeito</th><th>Quando usar</th><th>Custo</th></tr>
+<tr><td><strong>Gravar por cima</strong></td><td>Há uma chave natural</td><td>Um índice na chave</td></tr>
+<tr><td><strong>Anotar o lote</strong></td><td>O destino tem transação</td><td>Uma tabela de controle</td></tr>
+<tr><td><strong>Duas etapas</strong></td><td>O destino é outro canal</td><td>Atraso e configuração</td></tr>
+</table></div>
+<h2 id="limite">Onde ela sempre termina</h2>
+<p>Um e-mail enviado não volta. Uma cobrança no cartão, um SMS, uma ordem para abrir uma válvula, também não. Não há transação que junte "o e-mail saiu" com "anotei que saiu", porque o servidor de e-mail não participa dela.</p>
+<p>Restam duas escolhas, e as duas têm defeito:</p>
+
+<div class="conf"><h3>Anotar antes × Anotar depois</h3>
+<p><strong>Anotar antes de enviar.</strong> Uma queda no meio deixa o aviso anotado e não enviado. Ninguém recebe.</p>
+<p><strong>Anotar depois de enviar.</strong> Uma queda no meio envia de novo. Alguém recebe dois.</p></div>
+
+<p>Para um alarme, receba dois. Para uma cobrança, a saída é mandar um <strong>código único</strong> junto. Os serviços de pagamento costumam aceitar uma chave de idempotência: se o mesmo código chega duas vezes, o segundo pedido devolve a resposta do primeiro. O reconhecimento do repetido passou para o outro lado.</p>
+<p>Repare que a garantia foi sempre a mesma coisa vestida de formas diferentes: alguém, em algum ponto, lembra o que já viu.</p>
+<p>Um cuidado com o código único: ele precisa nascer do <strong>evento</strong>, e não da tentativa. Um código sorteado a cada envio muda na repetição, e o serviço de pagamento vê duas cobranças diferentes. O número do pedido serve. Se um pedido pode ter duas cobranças legítimas, junte o número da parcela.</p>
+<h3>Lembrar por quanto tempo</h3>
+<p>Lembrar tudo para sempre custa caro, como mostrou a aula anterior. Um limite de uma hora deixa passar o repetido que volta em duas. Escolha o prazo pelo maior atraso real do reenvio. E, quando couber, ponha a regra de unicidade no banco de destino, que já guarda todas as chaves de qualquer jeito.</p>
+<div class="nota"><b>O repetido que nasce na origem não é coberto por nada disso.</b> Se a pessoa clicou duas vezes e gerou dois pedidos com números diferentes, são dois eventos legítimos para a ferramenta. O assunto está em <a href="../../transformacao/deduplicacao/">Deduplicação</a>.</div>
+
+<h2 id="vale">Quando não vale a pena</h2>
+<p>A garantia tem preço em atraso, em código e em horas de teste. Vale perguntar o que um erro de uma em cem mil faz com o número:</p>
+<ul>
+<li><strong>Um gráfico de audiência</strong> não muda. Ao menos uma vez basta.</li>
+<li><strong>A maior temperatura do dia</strong> não muda nem com mil repetições. Máximo e mínimo são idempotentes por natureza.</li>
+<li><strong>Um total de vendas</strong> muda, e alguém confere.</li>
+<li><strong>Um saldo</strong> muda, e alguém reclama.</li>
+</ul>
+<p>Uma alternativa barata serve à maioria dos casos intermediários: aceite repetições no fluxo e refaça o dia à noite, a partir dos eventos brutos sem repetidos. O número da tela pode ter uma diferença pequena até lá. O do relatório não. <em>(opinião deste site)</em></p>
+<p>Escolhida a garantia, <strong>teste a queda</strong>. Mate o programa no meio de um lote, cinco vezes, e compare a contagem do destino com a da origem. É um teste de dez minutos que poucas equipes fazem, e foi ele que mostrou as 700&nbsp;linhas.</p>
+<h2 id="aurora">Na Aurora: o aviso que pode sair duas vezes</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, que vende alimentos a mercados e restaurantes e só existe neste site, dois desenhos já planejados passam por essa pergunta.</p>
+<p><strong>O pedido da loja que entra no ERP.</strong> Hoje <a href="../../../aurora/#loja">cada pedido é redigitado, e alguns entram em dobro</a>. No plano, um programa lê os eventos da loja a cada cinco minutos e cria o pedido no ERP. A posição de leitura e o pedido ficam em bancos diferentes, então não há transação que junte os dois. A proteção é a chave: o ERP recusa um segundo pedido com o mesmo <code>pedido_loja</code>. Se o programa cair depois de criar e antes de anotar, a volta tenta de novo, recebe a recusa e segue.</p>
+<p><strong>O aviso do caminhão quente.</strong> Um <a href="../../../aurora/#caminhao">episódio acima de 8 graus</a> deve gerar uma mensagem para Tânia, da logística. Aqui não há como garantir uma só. A decisão tomou o lado seguro:</p>
+<div class="tw"><table>
+<tr><th>O que o programa faz</th><th>Se cair logo depois</th></tr>
+<tr><td><strong>1. Grava o episódio com <code>avisado_em</code> vazio</strong></td><td>A próxima rodada continua daqui</td></tr>
+<tr><td><strong>2. Envia a mensagem</strong></td><td>O aviso sai de novo em dez minutos</td></tr>
+<tr><td><strong>3. Preenche <code>avisado_em</code></strong></td><td>Nada a fazer</td></tr>
+</table></div>
+<p>A mensagem leva o caminhão e a hora do início: "C2, acima de 8 graus desde 14:12". Se chegar duas vezes, Tânia vê que é o mesmo caso. O custo é uma repetição rara. A ordem inversa custaria um silêncio raro, com a carga estragando.</p>
+<p>Nenhum dos dois casos pediu uma ferramenta com "exactly-once" no nome. O primeiro usou uma regra de unicidade, e o segundo usou uma coluna e um texto bem escrito.</p>
+<p>O que fica em aberto é o prazo. A regra do ERP lembra todos os pedidos para sempre, e isso custa pouco: a região Serra, no banco para baixar, teve 686 pedidos da loja em 2025.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>"Exatamente uma vez" fala do efeito. O processamento pode se repetir.</li>
+<li>A ferramenta garante o que está dentro dela, com estado e posição na mesma foto.</li>
+<li>A origem precisa saber voltar, e o destino precisa aguentar repetição.</li>
+<li>Grave por cima com uma chave, anote o lote na mesma transação ou confirme em duas etapas.</li>
+<li>E-mails e cobranças ficam de fora. Escolha entre perder e repetir, ou mande um código único.</li>
+<li>Máximo e mínimo não se importam com repetidos. Somas sim.</li>
+<li>Mate o programa de propósito e compare as contagens.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa com checkpoint grava num banco com <code>INSERT</code> simples. O fornecedor da ferramenta garante exatamente uma vez. O que esperar depois de uma queda?</legend>
+<label><input type="radio" name="e1"><span>Nenhuma linha repetida, porque a garantia vale para tudo</span><small>Ela vale para o estado do programa. O banco está fora.</small></label>
+<label><input type="radio" name="e1"><span>Linhas perdidas</span><small>O padrão é repetir, e não perder.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Talvez um lote de linhas repetidas</span><small>O lote que estava no ar é refeito, e o <code>INSERT</code> aceita de novo.</small></label>
+<label><input type="radio" name="e1"><span>Todas as linhas repetidas</span><small>Só o lote em dúvida volta. Os outros estão anotados como terminados.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas operações dá o mesmo resultado se o lote for aplicado duas vezes?</legend>
+<label><input type="radio" name="e2"><span><code>UPDATE estoque SET qtd = qtd - 5</code></span><small>Baixaria dez.</small></label>
+<label><input type="radio" name="e2"><span><code>INSERT INTO vendas VALUES (...)</code> sem chave</span><small>Cria linhas novas a cada vez.</small></label>
+<label><input type="radio" name="e2"><span>Enviar um SMS por linha</span><small>O cliente recebe dois.</small></label>
+<label class="certa"><input type="radio" name="e2"><span><code>MERGE</code> pela chave, gravando o valor final</span><small>A segunda vez troca o valor por ele mesmo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O programa anota o número do lote na mesma transação dos dados. Mesmo assim, depois de uma queda, um valor ficou errado. O lote consultava a cotação do dólar no momento do cálculo. Por quê?</legend>
+<label><input type="radio" name="e3"><span>O número do lote mudou</span><small>O número é o mesmo na repetição.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A segunda versão do lote tinha outro conteúdo</span><small>Se outra parte do programa usou a cotação nova, as duas não combinam. O lote precisa ser repetível.</small></label>
+<label><input type="radio" name="e3"><span>A transação não funciona com números decimais</span><small>Funciona.</small></label>
+<label><input type="radio" name="e3"><span>O checkpoint não guarda cotações</span><small>Até poderia guardar, e aí o problema sumiria. A causa é o cálculo que muda.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma confirmação em duas etapas está ligada, com checkpoint a cada cinco minutos. Quem lê o destino reclama do atraso. O que explica?</legend>
+<label><input type="radio" name="e4"><span>O destino está lento</span><small>Pode estar, mas o desenho já explica o número.</small></label>
+<label><input type="radio" name="e4"><span>Os eventos estão chegando atrasados</span><small>O atraso aparece mesmo com eventos em dia.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Os dados só ficam visíveis quando o checkpoint termina</span><small>Até lá, são rascunho. Checkpoints mais frequentes diminuem a espera.</small></label>
+<label><input type="radio" name="e4"><span>A segunda etapa foi desligada</span><small>Sem ela, nada apareceria.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quebre e conserte.</strong> Usando o programa desta aula, escreva uma versão que aplique o valor e anote o lote em <strong>duas transações separadas</strong>. Simule uma queda entre as duas e mostre o saldo errado. Depois diga o que muda se a anotação vier primeiro.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+db = sqlite3.connect(":memory:")
+db.executescript("""
+CREATE TABLE saldo (valor INT);
+INSERT INTO saldo VALUES (0);
+CREATE TABLE lotes (
+  id INT PRIMARY KEY);
+""")
+
+def visto(lote):
+    return db.execute(
+        "SELECT 1 FROM lotes"
+        " WHERE id = ?",
+        (lote,)).fetchone()
+
+def aplica(lote, soma, cai=False):
+    if visto(lote):
+        return
+    with db:
+        db.execute("UPDATE saldo SET"
+                   " valor = valor + ?",
+                   (soma,))
+    if cai:
+        return  <span class="c"># caiu aqui</span>
+    with db:
+        db.execute("INSERT INTO lotes"
+                   " VALUES (?)",
+                   (lote,))
+
+aplica(1, 100, cai=True)
+aplica(1, 100)
+print(db.execute(
+    "SELECT valor FROM saldo"
+).fetchone())</pre>
+
+<p>O saldo sai <code>(200,)</code>, e o certo era 100. O lote foi aplicado, a anotação se perdeu e a volta aplicou de novo.</p>
+<p>Com a anotação primeiro, a mesma queda deixaria o lote marcado e o valor de fora: saldo zero, para sempre. As duas ordens erram. Só a transação única resolve.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Desenhe a proteção.</strong> Uma empresa de delivery tem um programa que, a cada entrega concluída: (a) soma pontos no saldo do cliente, num PostgreSQL; (b) atualiza uma tabela com o total de entregas por bairro e hora; (c) manda uma notificação ao celular; (d) paga o entregador por um serviço externo. Para cada um, diga como evitar o efeito dobrado e o que sobra de risco.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>(a) Pontos:</strong> uma tabela de lançamentos com o número da entrega como chave, e o saldo como soma deles. Uma repetição bate na chave. Ainda dá ao cliente um extrato, que o saldo sozinho não dá.</li>
+<li><strong>(b) Total por bairro e hora:</strong> grave o total inteiro da janela por cima, com bairro e hora como chave. Não some no destino.</li>
+<li><strong>(c) Notificação:</strong> anote depois de enviar e aceite uma repetição rara. Muitos serviços de notificação aceitam um código para trocar a mensagem anterior pela nova.</li>
+<li><strong>(d) Pagamento:</strong> mande o número da entrega como chave de idempotência e guarde a resposta. Confira no contrato por quanto tempo o serviço lembra a chave. Uma conciliação diária entre entregas e pagamentos pega o que escapar.</li>
+</ul>
+<p>O item (d) é o único em que vale o trabalho de conferir todos os dias, com um relatório de diferenças. Nos outros, o erro se corrige sozinho ou incomoda pouco.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se um dos seus programas for morto agora, no meio do trabalho, o que acontece quando ele voltar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "acho que nada", teste. Escolha um ambiente sem risco, mate o processo e compare as contagens dos dois lados.</p></details></li>
+<li>Que ação do seu sistema não tem volta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>E-mails, pagamentos, ordens para máquinas. Para cada uma, decida se é pior faltar ou repetir, e escreva a decisão ao lado do código.</p></details></li>
+<li>Que parte dos seus números aguenta uma repetição sem mudar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Máximos, mínimos, "último valor" e listas sem repetidos. Trocar uma soma por um deles, quando a pergunta permite, elimina o problema inteiro.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html">Fluxos no Spark</a>, com as condições da garantia e o aviso sobre o <code>foreachBatch</code>.</li>
+<li><span class="tp">Artigo</span><a href="https://flink.apache.org/2018/02/28/an-overview-of-end-to-end-exactly-once-processing-in-apache-flink-with-apache-kafka-too/">End-to-End Exactly-Once Processing in Apache Flink</a>, de Piotr Nowojski e Mike Winters (2018), sobre a confirmação em duas etapas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12, sobre tolerância a falhas em fluxos.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch04.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 4, com padrões de idempotência.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/streaming-systems/9781491983867/ch05.html">Streaming Systems</a>, de Tyler Akidau, Slava Chernyak e Reuven Lax (O'Reilly, 2018), capítulo 5, sobre a garantia e os efeitos fora do programa.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As quedas foram provocadas no Spark 4.3.0 e em Python com SQLite. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento de fluxo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

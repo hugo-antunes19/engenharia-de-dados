@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Esquemas de eventos</title>
+<meta name="description" content="Como mudar o formato de um evento sem quebrar quem já o lê. As mudanças seguras, as que quebram, quem deve ser atualizado primeiro e o serviço que recusa versões incompatíveis.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ninguem">Ninguém avisou</a></li>
+    <li><a href="#mudancas">Seguras e perigosas</a></li>
+    <li><a href="#direcao">Quem muda primeiro</a></li>
+    <li><a href="#registro">O registro de esquemas</a></li>
+    <li><a href="#sem-ferramenta">Sem ferramenta</a></li>
+    <li><a href="#quebrar">Quando é preciso quebrar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Mensageria · mudar sem quebrar</div>
+<h1>Esquemas de eventos</h1>
+<p class="lead">Em setembro de 2025, os pedidos de uma loja online trocaram o campo <code>dispositivo</code> por <code>aparelho</code>. O conteúdo é o mesmo, "celular" ou "computador". Uma conta de pedidos por dispositivo passa a dar zero dali em diante, sem nenhum erro na tela. São 229 pedidos em quatro meses.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ninguem">Ninguém avisou os leitores</h2>
+<p>Num canal de mensagens, quem publica não sabe quem lê. É essa a graça do arranjo e também o perigo dele. Quem trocou <code>dispositivo</code> por <code>aparelho</code> pode ter olhado só o próprio código, onde nada quebrou.</p>
+<p>O texto que passa pelo canal não ajuda. Ele chega como uma sequência de bytes, e o Kafka não olha o que há dentro. Aceita JSON, texto e lixo com a mesma boa vontade.</p>
+<div class="def">O <strong>esquema</strong> de um evento é a lista dos campos, com nome, tipo e se são obrigatórios. Ele existe mesmo quando ninguém o escreveu: está espalhado no código de quem publica e de quem lê.</div>
+
+<p>A aula de <a href="../../ingestao/mudanca-de-esquema/">Mudança de esquema</a> trata do que fazer quando uma origem muda e você carrega os dados em lote. Aqui há duas diferenças. O canal guarda eventos <strong>antigos e novos ao mesmo tempo</strong>, e os leitores são vários, cada um atualizado num dia.</p>
+<figure class="fig" aria-label="No mesmo tópico convivem três versões, e os leitores também">
+<div class="fluxo em-pe"><div class="caixa"><b>Eventos de junho</b>versão 1, com dispositivo</div><div class="caixa" data-passo="depois"><b>Eventos de setembro</b>versão 2, com aparelho</div><div class="caixa ambar" data-passo="lê"><b>Leitor que não mudou</b>lê os dois e só entende um</div></div>
+<figcaption>Atualizar o leitor hoje não resolve os eventos de junho. Se ele voltar a posição para o começo, encontra o formato antigo de novo.</figcaption>
+</figure>
+
+<p>Conferir se o formato está certo já não basta. É preciso saber se a versão nova convive com as que já estão lá.</p>
+<h2 id="mudancas">Mudanças seguras e perigosas</h2>
+<p>Testamos seis mudanças num evento com dois campos, <code>numero</code> e <code>total</code>. O formato foi o Avro, que usa o esquema para ler e reclama quando não consegue. Para cada mudança, um leitor com o esquema novo tentou ler um evento antigo:</p>
+<div class="tw"><table>
+<tr><th>Mudança</th><th>O leitor novo lê o evento antigo?</th></tr>
+<tr><td><strong>Campo novo com valor padrão</strong></td><td>Sim, com o valor padrão</td></tr>
+<tr><td><strong>Campo novo sem valor padrão</strong></td><td>Não: falta valor para o campo</td></tr>
+<tr><td><strong>Tirar um campo</strong></td><td>Sim, e o campo é ignorado</td></tr>
+<tr><td><strong>Renomear um campo</strong></td><td>Não: falta valor para o campo</td></tr>
+<tr><td><strong>Renomear e declarar o nome antigo</strong></td><td>Sim</td></tr>
+<tr><td><strong>Trocar número por texto</strong></td><td>Não: os tipos não combinam</td></tr>
+</table></div>
+<p>Renomear é o caso que mais engana. Para uma pessoa, <code>total</code> virou <code>valor</code>. Para o programa, um campo sumiu e outro apareceu. São duas mudanças, e uma delas quebra.</p>
+<p>O JSON não reclama de nada disso. Um campo que falta vira vazio, e o cálculo segue. É o que acontece com <code>dispositivo</code>. O silêncio parece bom até alguém confiar no número.</p>
+<h3>Mudar o sentido</h3>
+<p>Nenhuma ferramenta percebe a pior mudança: o campo mantém o nome e o tipo e passa a significar outra coisa. O <code>total</code> que incluía o frete deixa de incluir. O preço que estava em reais passa a vir em centavos. Para isso, a única defesa é tratar como campo novo: <code>total_sem_frete</code> ao lado de <code>total</code>, e cada um com um sentido só.</p>
+<h2 id="direcao">Quem muda primeiro</h2>
+<p>Produtor e consumidores não são atualizados no mesmo segundo. Durante horas ou meses, um lado está na versão nova e o outro na velha. Há duas direções a considerar, e os nomes confundem todo mundo na primeira vez.</p>
+<figure class="fig quadros" aria-label="Duas direções de compatibilidade">
+<div class="palco">
+<div><p class="raia">1. Para trás (backward)</p>
+<div class="fluxo"><div class="caixa"><b>Evento antigo</b>versão 1</div><div class="caixa verde" data-passo="lê"><b>Leitor novo</b>esquema 2</div></div>
+
+<p>O leitor novo entende os eventos velhos. Atualize primeiro <strong>quem lê</strong>. Depois, o produtor.</p></div>
+<div><p class="raia">2. Para a frente (forward)</p>
+<div class="fluxo"><div class="caixa"><b>Evento novo</b>versão 2</div><div class="caixa verde" data-passo="lê"><b>Leitor antigo</b>esquema 1</div></div>
+
+<p>O leitor velho entende os eventos novos. Atualize primeiro <strong>quem publica</strong>. Os leitores mudam quando puderem.</p></div>
+<div><p class="raia">3. Nas duas (full)</p>
+<div class="fluxo"><div class="caixa"><b>Qualquer versão</b>1 ou 2</div><div class="caixa verde" data-passo="lê"><b>Qualquer leitor</b>1 ou 2</div></div>
+
+<p>A ordem deixa de importar. Só servem mudanças em campos que têm valor padrão.</p></div>
+</div>
+<figcaption>O nome fala do que o leitor consegue ler: para trás são os eventos do passado, para a frente são os do futuro.</figcaption>
+</figure>
+
+<div class="def"><strong>Compatibilidade para trás</strong> (<em>backward compatibility</em>) é quando quem tem o esquema novo lê dados escritos com o antigo. <strong>Para a frente</strong> (<em>forward</em>) é o contrário.</div>
+
+<p>Num canal com histórico, a direção "para trás" tem um valor a mais. Ela permite voltar a posição e reler o passado com o programa de hoje. A documentação da Confluent dá essa razão para usá-la como padrão no registro de esquemas.</p>
+<p>Já a direção "para a frente" protege os leitores que você não controla. Se a loja mudar amanhã, os programas de ontem continuam lendo.</p>
+<div class="tw"><table>
+<tr><th>Mudança</th><th>Para trás</th><th>Para a frente</th></tr>
+<tr><td><strong>Acrescentar campo com padrão</strong></td><td>Sim</td><td>Sim</td></tr>
+<tr><td><strong>Acrescentar campo obrigatório</strong></td><td>Não</td><td>Sim</td></tr>
+<tr><td><strong>Tirar campo com padrão</strong></td><td>Sim</td><td>Sim</td></tr>
+<tr><td><strong>Tirar campo obrigatório</strong></td><td>Sim</td><td>Não</td></tr>
+</table></div>
+<p>A tabela cabe numa regra de bolso: <strong>só acrescente e só tire campos que têm valor padrão.</strong> Quem segue isso não precisa decorar as direções. <em>(opinião deste site)</em></p>
+<h3>Olhar uma versão ou todas</h3>
+<p>A versão 3 pode combinar com a 2 e não com a 1. Se o tópico ainda guarda eventos da 1, comparar só com a última não basta. As ferramentas chamam de "transitiva" a comparação com todas as anteriores. Prefira essa quando for reler o histórico.</p>
+<h3>O leitor que ignora</h3>
+<p>As duas direções supõem um leitor bem-educado, que ignora o campo que não conhece. Nem todo programa é assim. Um que lista as colunas na ordem em que chegam, ou que recusa qualquer campo a mais, quebra com um acréscimo inofensivo. Ao escrever um leitor, busque os campos <strong>pelo nome</strong>, pegue só os que usa e deixe o resto passar. Guarde também o evento original, porque amanhã você pode querer o campo que hoje ignorou.</p>
+<h2 id="registro">O registro de esquemas</h2>
+<p>Regra escrita numa página é esquecida na sexta-feira à tarde. O jeito de fazer valer é um programa no caminho.</p>
+<div class="def"><strong>Registro de esquemas</strong> (<em>schema registry</em>) é um serviço que guarda as versões do esquema de cada tópico, dá um número a cada uma e recusa a que não combina com as anteriores.</div>
+
+<figure class="fig" aria-label="Como o registro entra no caminho">
+<div class="fluxo em-pe"><div class="caixa"><b>Produtor</b>quer publicar na versão 3</div><div class="caixa verde" data-passo="pergunta"><b>Registro</b>compara com a 2 e devolve o número 87</div><div class="caixa" data-passo="publica"><b>Tópico</b>evento com o número 87 na frente</div><div class="caixa verde" data-passo="lê"><b>Leitor</b>busca o esquema 87 uma vez</div></div>
+<figcaption>O evento carrega só o número. O esquema completo é buscado uma vez e fica na memória do leitor.</figcaption>
+</figure>
+
+<p>O ganho vem antes da primeira mensagem. Se a versão 3 é incompatível, o registro a recusa, e o programa não consegue publicar. O problema aparece na mesa de quem mudou, e não no painel de quem lê.</p>
+<p>Com o esquema fora do evento, o texto encolhe. O mesmo pedido de dois campos ocupa 35 bytes em JSON e 14 em Avro, porque os nomes não se repetem. Em troca, o evento não se explica sozinho: sem o esquema certo, ele não abre. Tentamos ler um evento sem o campo <code>total</code> usando o esquema errado, e o programa parou com um erro de fim de arquivo.</p>
+<h3>O formato</h3>
+<p>Três formatos são comuns com registro:</p>
+<ul>
+<li><strong>Avro</strong> é compacto e tem regras de evolução na própria especificação. Está em <a href="../../armazenamento/formatos-de-arquivo/">Formatos de arquivo</a>.</li>
+<li><strong>Protobuf</strong>, do Google, identifica cada campo por um número. Renomear não quebra o formato binário, mas quebra a versão em JSON. Reaproveitar um número antigo quebra em silêncio.</li>
+<li><strong>JSON Schema</strong> descreve um JSON comum. O evento continua legível e maior, e as regras de evolução são mais difíceis de acertar.</li>
+</ul>
+<h2 id="sem-ferramenta">Sem ferramenta, com regra</h2>
+<p>Um registro é mais um serviço para manter de pé. Com dois ou três tópicos, dá para ter quase todo o ganho com um arquivo e um teste. A função abaixo compara duas versões e lista o que quebra na direção "para trás":</p>
+<pre class="trace">def problemas(antigo, novo):
+    erros = []
+    for nome, c in novo.items():
+        a = antigo.get(nome)
+        if a is None:
+            if "padrao" not in c:
+                erros.append(nome +
+                  ": novo, sem padrão")
+        elif a["tipo"] != c["tipo"]:
+            erros.append(nome +
+              ": mudou de tipo")
+    return erros
+
+v1 = {"numero": {"tipo": "texto"},
+      "dispositivo": {"tipo": "texto"}}
+v2 = {"numero": {"tipo": "texto"},
+      "aparelho": {"tipo": "texto"}}
+v3 = {"numero": {"tipo": "texto"},
+      "dispositivo": {"tipo": "texto"},
+      "aparelho": {"tipo": "texto",
+                   "padrao": None}}
+
+print("v2:", problemas(v1, v2))
+print("v3:", problemas(v1, v3))</pre>
+
+<pre class="trace">v2: ['aparelho: novo, sem padrão']
+v3: []</pre>
+
+<p>O teste roda quando alguém propõe a mudança, e o arquivo do esquema vive no mesmo repositório do código. É a ideia de <a href="../../qualidade/contratos-de-dados/">Contratos de dados</a> aplicada a eventos. Lá estão também as partes que um esquema não cobre: dono, prazo e significado.</p>
+<div class="nota"><b>O que o teste não pega.</b> Tirar um campo passa aqui, porque o leitor novo ignora o que sobra. Os leitores antigos é que quebram. Para protegê-los, rode a mesma função com os argumentos trocados.</div>
+
+<h2 id="quebrar">Quando é preciso quebrar</h2>
+<p>Às vezes o formato está errado, e acrescentar campo em cima de campo só adia. Há um caminho em etapas, sem parar ninguém:</p>
+
+<div class="passo"><h3>Publicar os dois</h3>
+<p>O produtor manda o campo velho e o novo no mesmo evento. Ninguém precisa mudar hoje.</p></div>
+
+<div class="passo"><h3>Mover os leitores</h3>
+<p>Cada leitor passa a usar o novo, no seu tempo. É preciso saber quem são: sem essa lista, a etapa nunca termina.</p></div>
+
+<div class="passo"><h3>Marcar uma data</h3>
+<p>Depois de um aviso com data, o campo velho deixa de ser enviado. Os eventos antigos continuam com ele, e o leitor que relê o passado precisa entender os dois.</p></div>
+
+<p>Se a mudança for grande, como trocar o que um evento representa, crie outro tópico: <code>pedidos-v2</code>. O produtor escreve nos dois por um tempo, e os leitores migram um a um. Custa espaço e exige que alguém desligue o velho de verdade. A ideia de manter dois formatos durante a troca é a mesma das <a href="../../arquitetura/migracoes/">Migrações</a>.</p>
+<h3>Um tradutor na entrada</h3>
+<p>Quem lê também pode se defender. Uma função pequena, logo na entrada, transforma qualquer versão na mais nova. O resto do programa conhece um formato só:</p>
+<pre class="trace">def atualiza(dados):
+    if "aparelho" in dados:
+        dados = dict(dados)
+        dados["dispositivo"] = (
+            dados.pop("aparelho"))
+    return dados
+
+v1 = {"dispositivo": "celular"}
+v2 = {"aparelho": "celular"}
+print(atualiza(v1))
+print(atualiza(v2))</pre>
+
+<p>As duas linhas saem iguais: <code>{'dispositivo': 'celular'}</code>. Quando os eventos antigos forem relidos daqui a um ano, a função ainda estará lá.</p>
+<h2 id="aurora">Na Aurora: o campo que mudou de nome</h2>
+<p>O caso da abertura é da loja online da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora fictícia deste site. Uma agência cuida da loja, e <a href="../../../aurora/#loja">os pedidos ainda são digitados de novo no ERP</a>. No banco para baixar, com a região Serra em 2025, os 457 pedidos até 31 de agosto trazem <code>dispositivo</code>. Os 229 a partir de 2 de setembro trazem <code>aparelho</code>.</p>
+<p>O campo é pouco importante, e o estrago cabe numa consulta. O próximo a mudar pode ser <code>total</code>. Com a tabela de eventos da loja ainda em projeto, a hora de combinar é agora.</p>
+<p>A decisão é não ter registro de esquemas. São três tipos de evento e um produtor. Ficam no lugar quatro combinados com a agência:</p>
+<ol>
+<li><strong>O esquema mora num arquivo</strong>, no repositório <code>aurora-dados</code>, com um exemplo de cada evento.</li>
+<li><strong>Só se acrescenta campo</strong>, sempre com valor padrão. Tirar ou trocar exige aviso de 30&nbsp;dias.</li>
+<li><strong>Todo evento leva <code>versao</code>.</strong> O número sobe a cada mudança no arquivo.</li>
+<li><strong>A agência roda o teste</strong> antes de publicar a loja. Se ele falhar, a versão não sobe.</li>
+</ol>
+<p>O quarto item é o mais difícil. A agência é outra empresa, com outro cliente e outra pressa. Suponha que ela não aceite. O plano alternativo é o teste rodar do lado da Aurora, todo dia às 6h, com os eventos da véspera. O aviso chega um dia depois, e ainda assim chega antes do fim do mês.</p>
+<p>O leitor também se protege: a função que traduz <code>aparelho</code> para <code>dispositivo</code> fica na entrada, com um teste para cada versão. Evento com <code>versao</code> desconhecida vai para a lista de <a href="../mensagens-com-erro/">mensagens com erro</a>, e ninguém adivinha o conteúdo.</p>
+<p>O custo da escolha é a disciplina. Um registro recusa sozinho, e um combinado depende de alguém ler o aviso. Se a loja passar a ter mais de um produtor, como um aplicativo de outra empresa, o registro volta à mesa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O canal guarda versões antigas e novas ao mesmo tempo, para leitores atualizados em dias diferentes.</li>
+<li>Acrescentar campo com valor padrão é seguro nas duas direções.</li>
+<li>Renomear é tirar um campo e pôr outro. Quebra quem lê.</li>
+<li>Para trás: o leitor novo lê o evento antigo, e os leitores mudam primeiro.</li>
+<li>Para a frente: o leitor antigo lê o evento novo, e o produtor muda primeiro.</li>
+<li>O registro de esquemas recusa a versão incompatível antes da primeira mensagem.</li>
+<li>Mudança de sentido nenhuma ferramenta percebe. Use um campo novo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um evento de cadastro ganha o campo obrigatório <code>cpf</code>, sem valor padrão. Um programa novo relê os eventos do ano passado. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>Ele lê, com <code>cpf</code> vazio</span><small>Só com um valor padrão declarado. Sem ele, um formato com esquema reclama.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Ele falha, porque os eventos antigos não têm o campo</span><small>A mudança não é compatível para trás. Com um valor padrão vazio, seria.</small></label>
+<label><input type="radio" name="e1"><span>Ele pula os antigos</span><small>Pular em silêncio seria pior. Formatos com esquema dão erro.</small></label>
+<label><input type="radio" name="e1"><span>O canal completa o campo</span><small>O canal não olha o conteúdo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você publica eventos lidos por dez equipes que não controla. Qual direção protege essas equipes quando você muda o formato?</legend>
+<label><input type="radio" name="e2"><span>Para trás, porque elas leem o passado</span><small>Essa protege o leitor que já atualizou. As dez ainda não atualizaram.</small></label>
+<label><input type="radio" name="e2"><span>Nenhuma, elas precisam mudar junto</span><small>Dez equipes não mudam no mesmo dia.</small></label>
+<label><input type="radio" name="e2"><span>Depende do formato do arquivo</span><small>O formato muda as regras de detalhe. A direção é a mesma.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Para a frente: o leitor antigo entende o evento novo</span><small>Você muda primeiro, e cada equipe se atualiza no próprio tempo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A loja troca <code>preco</code> de reais para centavos, com o mesmo nome e o mesmo tipo inteiro. O que o registro de esquemas faz?</legend>
+<label><input type="radio" name="e3"><span>Recusa a versão</span><small>Ele compara nomes, tipos e padrões. Nenhum mudou.</small></label>
+<label><input type="radio" name="e3"><span>Converte os valores antigos</span><small>O registro guarda esquemas, sem tocar nos dados.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Aceita, e os números ficam cem vezes maiores</span><small>O sentido mudou sem mudar o esquema. O certo era um campo novo, <code>preco_centavos</code>.</small></label>
+<label><input type="radio" name="e3"><span>Avisa os leitores</span><small>O registro não sabe quem lê, nem percebe a mudança.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. É preciso renomear <code>total</code> para <code>valor_bruto</code> sem parar ninguém. Qual é o primeiro passo?</legend>
+<label><input type="radio" name="e4"><span>Trocar o nome e avisar por e-mail</span><small>Quem não ler o e-mail quebra.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Publicar os dois campos no mesmo evento</span><small>Os leitores antigos seguem com <code>total</code>, e os novos usam <code>valor_bruto</code>. O antigo sai depois, com data marcada.</small></label>
+<label><input type="radio" name="e4"><span>Apagar os eventos antigos</span><small>Perde-se o histórico, e os leitores quebram do mesmo jeito.</small></label>
+<label><input type="radio" name="e4"><span>Atualizar todos os leitores para o nome novo</span><small>O campo novo ainda não existe. Eles não achariam nada.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Junte as duas versões.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte os pedidos da loja por dispositivo no ano inteiro, considerando os dois nomes do campo. A coluna <code>metadata</code> é um JSON.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  coalesce(
+    metadata -&gt;&gt; '$.dispositivo',
+    metadata -&gt;&gt; '$.aparelho'
+  ) <span class="k">AS</span> dispositivo,
+  count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> loja_pedidos
+<span class="k">GROUP</span> <span class="k">BY</span> 1
+<span class="k">ORDER</span> <span class="k">BY</span> pedidos <span class="k">DESC</span>;</pre>
+
+<p>São 478 pedidos pelo celular e 208 pelo computador, 686 no total.</p>
+<p>O <code>coalesce</code> faz o papel do tradutor na entrada. Se só <code>dispositivo</code> fosse lido, 229 pedidos cairiam numa linha sem nome. Essa linha vazia é a melhor pista de que o formato mudou, e vale um teste: "todo pedido tem dispositivo".</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Classifique as mudanças.</strong> O evento <code>consulta.marcada</code> tem <code>id</code>, <code>paciente</code>, <code>medico</code> e <code>hora</code>. Diga se cada mudança é compatível para trás, para a frente, nas duas ou em nenhuma: (a) acrescentar <code>sala</code>, com padrão vazio; (b) tirar <code>medico</code>, que é obrigatório; (c) trocar <code>hora</code> de texto para número; (d) acrescentar <code>convenio</code>, obrigatório.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ul>
+<li><strong>(a) Nas duas.</strong> O leitor novo usa o padrão, e o antigo ignora o campo.</li>
+<li><strong>(b) Para trás.</strong> O leitor novo não procura <code>medico</code>. O antigo procura e não acha.</li>
+<li><strong>(c) Nenhuma.</strong> Os dois lados tropeçam no tipo. O caminho é um campo novo, <code>hora_marcada</code>, ao lado do antigo.</li>
+<li><strong>(d) Para a frente.</strong> O leitor antigo ignora <code>convenio</code>. O novo falha com os eventos velhos.</li>
+</ul>
+<p>Com um valor padrão, (d) viraria compatível nas duas direções. É a regra de bolso da aula.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quem lê os eventos ou arquivos que você publica?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se você não sabe fazer a lista, qualquer mudança é uma aposta. Comece por quem tem permissão de leitura e pergunte.</p></details></li>
+<li>Que campo, se mudasse de sentido amanhã, causaria o maior estrago?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Em geral é um valor em dinheiro ou uma data. Escreva o significado dele ao lado do nome, no arquivo do esquema.</p></details></li>
+<li>Seu programa daria erro ou ficaria quieto se um campo sumisse?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Teste com um evento sem o campo. Se ele seguir em silêncio, acrescente uma conferência que conte os vazios.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch05.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 5, sobre codificação e evolução.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/kafka-the-definitive/9781492043072/">Kafka: The Definitive Guide</a>, 2ª edição, de Gwen Shapira e outros (O'Reilly, 2021), capítulo 3, na parte sobre serialização e esquemas.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.confluent.io/platform/current/schema-registry/fundamentals/schema-evolution.html">Evolução e compatibilidade de esquemas</a>, da Confluent, com a tabela completa de mudanças e a ordem de atualização.</li>
+<li><span class="tp">Documentação</span><a href="https://avro.apache.org/docs/1.12.0/specification/">Especificação do Avro</a>, na parte sobre leitura com esquemas diferentes.</li>
+<li><span class="tp">Livro</span><a href="https://www.packtpub.com/en-us/product/driving-data-quality-with-data-contracts-9781837635009">Driving Data Quality with Data Contracts</a>, de Andrew Jones (Packt, 2023), sobre combinar o formato entre equipes.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As leituras entre versões foram testadas com Avro em Python. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Mensageria</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

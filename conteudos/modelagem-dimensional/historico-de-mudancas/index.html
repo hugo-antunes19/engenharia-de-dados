@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Histórico de mudanças (SCD)</title>
+<meta name="description" content="O cliente mudou de cidade ou de representante. Sobrescrever, criar uma versão nova ou guardar os dois valores? O que cada escolha faz com os relatórios antigos e as armadilhas das datas.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#reescreve">O passado se reescreve</a></li>
+    <li><a href="#tipos">As respostas básicas</a></li>
+    <li><a href="#tipo-2">Uma linha por versão</a></li>
+    <li><a href="#juntar">Achar a versão certa</a></li>
+    <li><a href="#datas">Que data usar</a></li>
+    <li><a href="#foto">Foto diária</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem dimensional · quando o contexto muda</div>
+<h1>Histórico de mudanças (SCD)</h1>
+<p class="lead">Um vendedor sai da empresa, e os clientes dele passam para uma colega. No dia seguinte, o relatório do ano mostra a colega com um desempenho brilhante em meses nos quais ela nem conhecia aqueles clientes. Nenhuma venda mudou. Mudou uma coluna no cadastro, e o passado mudou com ela. Decidir o que fazer quando a dimensão muda é uma das escolhas mais discutidas da modelagem, e costuma ser feita sem querer.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="reescreve">O passado que se reescreve</h2>
+<p>A tabela fato guarda o que aconteceu, e isso não muda. A <a href="../dimensoes/">dimensão</a> descreve coisas, e coisas mudam: clientes se mudam, produtos trocam de categoria, vendedores saem.</p>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia deste site, o representante Jonas saiu em agosto de 2025. Dos clientes dele na região Serra, 34 cadastros foram para Ivone e Lúcia. O ERP trocou o nome no cadastro e seguiu em frente. O mesmo faturamento do ano, visto de dois jeitos:</p>
+<div class="tw"><table>
+<tr><th>Representante</th><th>Por quem vendeu</th><th>Pelo cadastro de hoje</th></tr>
+<tr><td><strong>Ivone</strong></td><td>R$&nbsp;586.932,83</td><td>R$&nbsp;807.474,37</td></tr>
+<tr><td><strong>Cícero</strong></td><td>R$&nbsp;518.789,65</td><td>R$&nbsp;518.789,65</td></tr>
+<tr><td><strong>Jonas</strong></td><td>R$&nbsp;316.718,35</td><td>não aparece</td></tr>
+<tr><td><strong>Lúcia</strong></td><td>R$&nbsp;308.631,31</td><td>R$&nbsp;404.808,12</td></tr>
+</table></div>
+<p>As duas colunas somam o mesmo. A segunda responde "quanto compraram os clientes que hoje são de Ivone". A primeira, "quanto Ivone vendeu". Quem calcula comissão precisa da primeira. Quem planeja as visitas do próximo mês precisa da segunda.</p>
+<div class="def"><strong>Dimensão de mudança lenta</strong> (<em>slowly changing dimension</em>, ou SCD) é uma dimensão cujos atributos mudam de vez em quando. A sigla também dá nome às técnicas para tratar essas mudanças.</div>
+
+<p>A pergunta que organiza tudo é: <strong>quando este atributo muda, os fatos antigos devem mostrar o valor velho ou o novo?</strong> Ela se faz por atributo, e a resposta é do negócio.</p>
+<h2 id="tipos">As respostas básicas</h2>
+<p>Kimball numerou as técnicas. Os números viraram vocabulário comum, e quatro deles resolvem quase tudo:</p>
+
+<div class="etapa"><h3>Tipo 0: nunca muda</h3>
+<p>O valor original fica para sempre. Serve para o que é histórico por natureza: data do primeiro cadastro, canal pelo qual o cliente chegou.</p></div>
+
+<div class="etapa"><h3>Tipo 1: sobrescrever</h3>
+<p>O valor novo entra no lugar do velho. Todo o passado passa a mostrar o novo. Serve para correções: o nome estava com erro de digitação, e ninguém quer ver a grafia errada em março.</p></div>
+
+<div class="etapa"><h3>Tipo 2: criar outra linha</h3>
+<p>A linha antiga é encerrada com uma data, e nasce uma nova. Fatos antigos continuam ligados à versão antiga. Serve quando o valor da época importa.</p></div>
+
+<div class="etapa"><h3>Tipo 3: guardar os dois</h3>
+<p>Uma coluna para o valor atual e outra para o anterior, na mesma linha. Serve para comparar antes e depois de uma mudança única, como uma reorganização de regiões.</p></div>
+
+<p>O tipo 1 é o que acontece quando ninguém decide. A dimensão é refeita toda noite a partir do cadastro, e o passado muda em silêncio.</p>
+<p>Do 4 em diante, são combinações. O 4 separa numa tabela pequena os atributos que mudam depressa. O 6 junta versões com uma coluna de valor atual, que é reescrita em todas elas. O 7 guarda duas chaves no fato, para escolher na consulta entre a versão da época e a de hoje. Saber que existem basta para começar.</p>
+<div class="nota"><b>O número não é nota.</b> Tipo 2 não é melhor que tipo 1. Versionar a correção de um erro de digitação guarda o erro para sempre. <em>(opinião deste site)</em></div>
+
+<h2 id="tipo-2">Uma linha por versão</h2>
+<p>O tipo 2 é o que dá trabalho. Cada versão tem um período de validade e uma <a href="../chaves-substitutas/">chave própria</a>:</p>
+<pre class="trace">chave repres. desde      ate
+12    Jonas   1900-01-01 2025-08-15
+131   Ivone   2025-08-15 9999-12-31</pre>
+
+<p>As duas linhas são do mesmo cliente, o 1003.</p>
+<p>Três colunas de apoio aparecem em quase todo projeto: início, fim e, às vezes, uma marca de "atual". A data distante no fim da versão atual evita um vazio e simplifica a comparação.</p>
+<p>A carga, todo dia, compara o cadastro que chegou com a versão atual:</p>
+<ol>
+<li>O cliente é novo? Cria a primeira versão.</li>
+<li>Algum atributo versionado mudou? Encerra a atual e cria outra.</li>
+<li>Só mudou um atributo de tipo 1? Altera, em todas as versões.</li>
+<li>Nada mudou? Não faz nada.</li>
+</ol>
+<p>A mistura do item 3 é normal. Na mesma tabela, o representante pode ser tipo 2, e o nome, tipo 1. O que não pode é ninguém saber qual é qual, então a escolha vai escrita na descrição de cada coluna.</p>
+<p>Na região Serra, os 120 cadastros viram 154&nbsp;linhas: 34 clientes com duas versões e 86 com uma. A dimensão cresce pouco porque as mudanças são poucas. Se um atributo muda toda semana, como o limite de crédito, ele infla a tabela e merece outro lugar.</p>
+<h3>Quem escreve isso</h3>
+<p>Dá para fazer com um <code>MERGE</code>, e o código fica longo. Ferramentas trazem a lógica pronta. No dbt, ela se chama <em>snapshot</em>: compara por uma data de alteração ou por uma lista de colunas, e cria as colunas de início e fim. Por padrão, ela não percebe linhas <strong>apagadas</strong> na origem. Existe uma opção para isso, e é preciso ligá-la.</p>
+<h2 id="juntar">Achar a versão certa</h2>
+<p>O fato pode já trazer a chave da versão, escolhida na carga. Aí a junção é simples, como em qualquer estrela. Se ele só tem o código do cliente, a versão é escolhida pela data:</p>
+<pre class="trace"><span class="k">SELECT</span> d.repres, sum(p.valor)
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> dim_cliente d
+  <span class="k">ON</span> d.cliente_id = p.cliente_id
+ <span class="k">AND</span> p.feito_em &gt;= d.desde
+ <span class="k">AND</span> p.feito_em &lt;  d.ate
+<span class="k">GROUP</span> <span class="k">BY</span> d.repres;</pre>
+
+<p>Dois erros aparecem com frequência, e nenhum gera mensagem.</p>
+<p><strong>Esquecer a data.</strong> Cada pedido de um cliente com duas versões encontra as duas. No banco da Aurora, os 2.822 pedidos viram 3.608, e o faturamento sobe de R$&nbsp;2.315.636,98 para R$&nbsp;2.991.852,33. É 29% a mais, bem dentro do que alguém aceitaria como um bom ano.</p>
+<p><strong>Usar BETWEEN.</strong> O fim de uma versão é o início da outra: 15 de agosto está nas duas linhas do exemplo. <code>BETWEEN</code> inclui as duas pontas, então os pedidos daquele dia contam duas vezes. São 2.824 em vez de 2.822. Dois pedidos a mais é o tipo de diferença que ninguém encontra.</p>
+<figure class="fig" aria-label="O período fechado no começo e aberto no fim cobre cada dia uma vez só">
+<div class="fluxo"><div class="caixa"><b>Versão Jonas</b>até 14/08, inclusive</div><div class="caixa verde"><b>15/08</b>pertence só à versão nova</div><div class="caixa"><b>Versão Ivone</b>de 15/08 em diante</div></div>
+<figcaption>O começo entra e o fim fica de fora. Assim, os períodos se encostam sem se sobrepor.</figcaption>
+</figure>
+
+<p>A regra "começo entra, fim não entra" vale para qualquer intervalo de datas. Para conferir uma dimensão versionada, faça dois testes: nenhum cliente tem duas versões no mesmo dia, e nenhum tem um buraco entre elas.</p>
+<h2 id="datas">Que data usar</h2>
+<p>"Desde" parece óbvio e tem dois sentidos. Suponha que o cliente mudou de endereço no dia 3, avisou no dia 20, e a carga leu no dia 21.</p>
+<ul>
+<li><strong>Quando valeu no mundo:</strong> dia 3.</li>
+<li><strong>Quando o warehouse soube:</strong> dia 21.</li>
+</ul>
+<p>Uma entrega do dia 10 foi para o endereço novo. Com a data do mundo, ela se liga à versão nova, o que é certo. Mas o relatório tirado no dia 15 mostrava o endereço velho, e agora mostra outro.</p>
+<p>Quase sempre o que se tem é a segunda data, porque o sistema de origem guarda só o valor atual e ninguém registra quando a mudança valeu. Nesse caso, o "desde" é uma aproximação, e a descrição da coluna deve dizer isso. Quando as duas são conhecidas e importam, como em contratos e folha de pagamento, guardam-se as duas. O nome da técnica é <strong>modelo bitemporal</strong>, e ela é trabalhosa o bastante para ser exceção.</p>
+<h3>A mudança que chega atrasada</h3>
+<p>Às vezes a carga descobre em novembro que a troca valia desde setembro. Na dimensão, a versão atual precisa ser encerrada em setembro, e a nova começa lá. No fato, as vendas de setembro e outubro já apontam para a versão antiga e têm de ser corrigidas. É um dos motivos para a carga saber refazer um período inteiro, em vez de só acrescentar o dia de ontem. Um relatório publicado em outubro vai mudar, e quem o usou merece saber.</p>
+<h3>A primeira versão</h3>
+<p>Se o warehouse começa em janeiro de 2026, ninguém sabe quem atendia o cliente em 2023. A primeira linha recebe uma data antiga, como 1900, para que todo fato encontre uma versão. É uma ficção útil, e uma nota deve avisar: antes de tal dia, a história é uma suposição.</p>
+<h2 id="foto">Guardar tudo, todo dia</h2>
+<p>O tipo 2 nasceu quando o disco era caro. Maxime Beauchemin, criador do Airflow, defendeu em 2018 um caminho mais simples: copiar a dimensão inteira a cada dia, com a data na partição. O argumento resumido é que armazenamento ficou barato, e o tempo de quem mantém o código, não.</p>
+
+<div class="duo">
+<div><b>Versões (tipo 2)</b>Uma linha por mudança. Tabela pequena. A carga compara, encerra e cria. Um erro na lógica estraga a história e é difícil de consertar.</div>
+<div><b>Foto diária</b>Uma cópia por dia. Tabela grande e repetitiva. A carga só copia. Para consertar um dia, copia-se de novo. A junção usa o código e o dia.</div>
+</div>
+
+<p>Para os 5&nbsp;mil clientes da Aurora, a foto diária dá 1,8&nbsp;milhão de linhas por ano, um volume pequeno para qualquer banco analítico. Para 80&nbsp;milhões de usuários de um aplicativo, seriam 29&nbsp;bilhões, e a conta muda.</p>
+<p>A foto tem outra vantagem: não exige saber, hoje, quais atributos vão importar. Quem fez tipo 2 só do representante não consegue responder sobre a cidade. Quem tem as fotos consegue, e pode montar o tipo 2 a partir delas quando precisar.</p>
+<h2 id="aurora">Na Aurora: a quem pertence a venda</h2>
+<p><a href="../../../aurora/#sem-historico">As vendas de Jonas aparecem no nome de quem herdou os clientes</a>, e a conta chega a Ivone. Suponha que a meta dela para 2026 seja calculada sobre o ano anterior: seriam R$&nbsp;807&nbsp;mil, dos quais R$&nbsp;220&nbsp;mil foram vendidos por Jonas.</p>
+<p>A decisão se faz atributo por atributo, em uma reunião curta com Renato, o gerente comercial, e Sônia, do financeiro:</p>
+<div class="tw"><table>
+<tr><th>Atributo</th><th>Tipo</th><th>Por quê</th></tr>
+<tr><td><strong>Representante</strong></td><td>2</td><td>Meta e comissão dependem da época</td></tr>
+<tr><td><strong>Nome do cliente</strong></td><td>1</td><td>Mudança costuma ser correção</td></tr>
+<tr><td><strong>Cidade</strong></td><td>1, com foto diária</td><td>Muda pouco, e a foto cobre a dúvida</td></tr>
+<tr><td><strong>Data do cadastro</strong></td><td>0</td><td>É um fato histórico</td></tr>
+</table></div>
+<p>Há um detalhe que simplifica o caso. O pedido já guarda o representante que vendeu, então a comissão nem depende da dimensão. A venda de cada um sai direto do fato. O tipo 2 serve às perguntas que o fato não responde: quantos clientes cada um <strong>atendia</strong> em julho, contando os que não compraram.</p>
+<p>Com o banco de 2025, as versões podem ser reconstruídas. Os pedidos mostram Jonas até 14 de agosto e as colegas a partir do dia 15. Juntando pela data, o representante da versão bate com o do pedido em todos os 2.134 pedidos do canal. É uma boa prova de que a reconstrução está certa, e só foi possível porque o ERP copiou o nome para o pedido. A cidade não tem essa sorte: as mudanças de 2025, se houve, estão perdidas.</p>
+<p>Por isso a primeira providência é a mais barata: guardar uma cópia do cadastro por noite, com a data no nome. O custo do tipo 2 é uma junção mais delicada, que ninguém além da pessoa de dados deve escrever. O fato sai pronto, com a chave da versão. Quem usa o painel vê "representante na venda" e "representante atual", com esses nomes.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Quando a dimensão muda, os fatos antigos podem mostrar o valor velho ou o novo. A escolha é por atributo.</li>
+<li>Tipo 1 sobrescreve e serve para correções. Tipo 2 cria uma versão e preserva a época. Se ninguém decide, acontece o tipo 1.</li>
+<li>Na junção por data, o começo entra e o fim fica de fora. Sem a data, as linhas se multiplicam.</li>
+<li>"Desde quando vale" e "desde quando sabemos" são datas diferentes. Diga qual está guardada.</li>
+<li>Uma foto diária da dimensão é mais simples e cobre os atributos que ninguém previu.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O nome de um produto estava "Quejo prato" e foi corrigido para "Queijo prato". Que tipo de mudança faz sentido?</legend>
+<label><input type="radio" name="e1"><span>Tipo 2, para preservar a história</span><small>Os relatórios antigos mostrariam o erro para sempre, em uma barra separada.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Tipo 1, porque é uma correção</span><small>O valor antigo nunca foi verdade. Sobrescrever junta as vendas no nome certo.</small></label>
+<label><input type="radio" name="e1"><span>Tipo 0, porque nomes não mudam</span><small>O nome errado ficaria para sempre.</small></label>
+<label><input type="radio" name="e1"><span>Tipo 3, para comparar os dois nomes</span><small>Não há comparação útil entre um nome e o seu erro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Depois de criar versões na dimensão de clientes, o total de vendas subiu 29%. Qual é a causa mais provável?</legend>
+<label><input type="radio" name="e2"><span>Clientes antigos voltaram a comprar</span><small>A quantidade de vendas não mudou de um dia para o outro.</small></label>
+<label><input type="radio" name="e2"><span>As versões antigas têm preços maiores</span><small>O preço está no fato, que não foi alterado.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A junção usa só o código do cliente, e cada venda encontra todas as versões</span><small>Falta a condição de data, ou a chave da versão no fato.</small></label>
+<label><input type="radio" name="e2"><span>O tipo 2 soma os dois representantes</span><small>Ele não soma nada. A multiplicação vem da junção.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. As versões vão de 1º de março a 10 de junho e de 10 de junho em diante. Como comparar a data da venda?</legend>
+<label><input type="radio" name="e3"><span><code>BETWEEN desde AND ate</code></span><small>Uma venda de 10 de junho pertenceria às duas versões.</small></label>
+<label><input type="radio" name="e3"><span><code>&gt; desde AND &lt; ate</code></span><small>A venda de 10 de junho não pertenceria a nenhuma.</small></label>
+<label><input type="radio" name="e3"><span><code>&gt; desde AND &lt;= ate</code></span><small>Funcionaria sem repetir, e o dia 10 ficaria na versão velha.</small></label>
+<label class="certa"><input type="radio" name="e3"><span><code>&gt;= desde AND &lt; ate</code></span><small>O começo entra e o fim não. O dia 10 fica só com a versão nova.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um time guarda uma cópia diária da dimensão inteira. Que vantagem isso tem sobre o tipo 2?</legend>
+<label><input type="radio" name="e4"><span>Ocupa menos espaço</span><small>Ocupa muito mais. É o preço da simplicidade.</small></label>
+<label><input type="radio" name="e4"><span>Dispensa a data na junção</span><small>A data continua necessária, para escolher a cópia do dia.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Guarda também a história dos atributos que ninguém pensou em versionar</span><small>Dá até para montar um tipo 2 depois, a partir das cópias.</small></label>
+<label><input type="radio" name="e4"><span>Mostra a hora exata de cada mudança</span><small>Mostra apenas o dia em que a cópia ficou diferente.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Reconstrua as versões.</strong> Em uma cópia do <a href="../../../aurora/#banco">banco da Aurora</a>, crie <code>dim_cliente</code> com duas versões para os clientes que já compraram de Jonas (representante 23): Jonas até 15 de agosto de 2025, sem incluir o dia, e o representante atual a partir dele. Os outros têm uma versão. Conte as linhas e confira se o representante da versão bate com o do pedido.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> dim_cliente <span class="k">AS</span>
+<span class="k">WITH</span> jonas <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span> cliente_id
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> representante_id = 23
+)
+<span class="k">SELECT</span> cliente_id, 23 <span class="k">AS</span> repres,
+  '1900-01-01' <span class="k">AS</span> desde,
+  '2025-08-15' <span class="k">AS</span> ate
+<span class="k">FROM</span> jonas
+<span class="k">UNION</span> <span class="k">ALL</span>
+<span class="k">SELECT</span> cliente_id, representante_id,
+  <span class="k">CASE</span> <span class="k">WHEN</span> cliente_id <span class="k">IN</span>
+      (<span class="k">SELECT</span> cliente_id <span class="k">FROM</span> jonas)
+    <span class="k">THEN</span> '2025-08-15'
+    <span class="k">ELSE</span> '1900-01-01' <span class="k">END</span>,
+  '9999-12-31'
+<span class="k">FROM</span> erp_clientes;
+
+<span class="k">SELECT</span> count(*) <span class="k">AS</span> pedidos,
+  sum(d.repres = p.representante_id)
+    <span class="k">AS</span> iguais
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> dim_cliente d
+  <span class="k">ON</span> d.cliente_id = p.cliente_id
+ <span class="k">AND</span> p.feito_em &gt;= d.desde
+ <span class="k">AND</span> p.feito_em &lt;  d.ate
+<span class="k">WHERE</span> p.canal = 'representante';</pre>
+
+<p>A dimensão tem 154&nbsp;linhas. A segunda consulta devolve 2.134 pedidos e 2.134 iguais.</p>
+<p>Troque as duas últimas comparações por <code>BETWEEN</code> e rode sem o filtro de canal: o total passa de 2.822 para 2.824. Depois, tire a condição de data: são 3.608.</p>
+<p>O método só achou os clientes de Jonas que compraram em 2025. Um cliente dele que não comprou nada ficaria com uma versão só, e ninguém perceberia.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Decida atributo por atributo.</strong> Uma operadora de internet tem uma dimensão de assinantes com: nome, endereço de instalação, plano contratado, forma de pagamento, data da primeira assinatura e nota de satisfação da última pesquisa. Escolha o tratamento de cada um e explique. Aponte um que não deveria estar ali.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Atributo</th><th>Tratamento</th></tr>
+<tr><td><strong>Nome</strong></td><td>Tipo 1</td></tr>
+<tr><td><strong>Endereço</strong></td><td>Tipo 2</td></tr>
+<tr><td><strong>Plano</strong></td><td>Tipo 2</td></tr>
+<tr><td><strong>Forma de pagamento</strong></td><td>Tipo 1 ou 2</td></tr>
+<tr><td><strong>Primeira assinatura</strong></td><td>Tipo 0</td></tr>
+<tr><td><strong>Nota de satisfação</strong></td><td>Sai da dimensão</td></tr>
+</table></div>
+<p><strong>Endereço e plano</strong> explicam os fatos da época. Uma queda de sinal em maio aconteceu no endereço de maio, e a receita de maio veio do plano de maio.</p>
+<p><strong>Forma de pagamento</strong> depende da pergunta. Se alguém estuda atraso por forma de pagamento, precisa da época. Melhor ainda é ela estar no fato de cobranças, onde é sempre a daquela cobrança.</p>
+<p><strong>A nota de satisfação</strong> é uma medida com data. Cada pesquisa respondida é uma linha de um fato. Na dimensão, só a última sobreviveria, ou cada pesquisa criaria uma versão do assinante.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que relatório do seu trabalho mudaria se o cadastro de hoje fosse aplicado ao ano passado? Já é assim?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O de vendas por região. As regiões foram redesenhadas em julho, e o comparativo mostra o Sul encolhendo 20%. Perdeu duas cidades para o Sudeste, e nada mais.</p></details></li>
+<li>Quem é prejudicado quando a história é reescrita?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quem saiu. O trabalho da pessoa passa para o nome de quem ficou, e a avaliação de quem herdou fica distorcida para os dois lados.</p></details></li>
+<li>Se você pudesse começar a copiar uma tabela por dia, hoje, qual seria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A de preços. É pequena, muda toda semana, e ninguém consegue dizer quanto custava um plano há seis meses.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Ralph Kimball, <a href="https://www.kimballgroup.com/2008/08/slowly-changing-dimensions/"><em>Slowly Changing Dimensions</em></a> e <a href="https://www.kimballgroup.com/2008/09/slowly-changing-dimensions-part-2/"><em>Part 2</em></a> (2008). Os três tipos originais e as colunas de validade.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2013/02/design-tip-152-slowly-changing-dimension-types-0-4-5-6-7/"><em>Slowly Changing Dimension Types 0, 4, 5, 6 and 7</em></a> (2013). As combinações.</li>
+<li><span class="tp">Artigo</span>Holistics, <a href="https://www.holistics.io/blog/scd-cloud-data-warehouse/"><em>Slowly Changing Dimensions in the Age of the Cloud Data Warehouse</em></a>. Resume a proposta de Maxime Beauchemin de guardar fotos diárias.</li>
+<li><span class="tp">Documentação</span>dbt, <a href="https://docs.getdbt.com/docs/build/snapshots"><em>Snapshots</em></a>. O tipo 2 pronto, com as duas estratégias de comparação e a opção para linhas apagadas.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). A referência dos tipos de mudança.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas foram executadas no banco da Aurora (região Serra, 2025). Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem dimensional</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

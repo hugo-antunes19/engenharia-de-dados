@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custo na nuvem</title>
+<meta name="description" content="Saber quem gasta o quê e decidir o que vale o preço (FinOps). Como ler a fatura, dar dono a cada linha, dividir pelo que a empresa produz, comprar com desconto sem se prender e perceber o susto antes do fim do mês.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#escapa">Por que a conta escapa</a></li>
+    <li><a href="#fatura">Ler a fatura</a></li>
+    <li><a href="#dono">Dar dono a cada linha</a></li>
+    <li><a href="#unidade">Custo por unidade</a></li>
+    <li><a href="#preco">Pagar menos pelo mesmo</a></li>
+    <li><a href="#vigiar">Não descobrir pela fatura</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Desempenho e custo · a conta tem dono</div>
+<h1>Custo na nuvem</h1>
+<p class="lead">A fatura da nuvem subiu 40% e chegou no dia 3, para uma pessoa que não criou nenhum daqueles recursos. Quem criou não recebe a fatura. Enquanto as duas não se encontrarem, a conta continua subindo, e cada lado tem um bom motivo para achar que o problema é do outro.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="escapa">Por que a conta escapa</h2>
+<p>Num servidor comprado, alguém assina antes de gastar. Na nuvem, o gasto acontece quando um engenheiro aperta um botão ou publica uma linha de código, e o financeiro descobre semanas depois. A decisão de compra se espalhou por dezenas de pessoas, em pedaços pequenos demais para uma reunião.</p>
+<div class="def"><strong>FinOps</strong> é a prática de juntar engenharia, finanças e negócio para que cada um saiba quanto custa o que usa e decida com esse número na mão.</div>
+
+<p>A palavra mistura finanças com DevOps. J.R. Storment e Mike Fuller, que escreveram o livro de referência, insistem num ponto: o objetivo é gastar <strong>bem</strong>, o que às vezes significa gastar mais. Uma fatura que dobrou porque as vendas triplicaram é uma boa notícia.</p>
+<p>A fundação que cuida do assunto organiza o trabalho em três fases que se repetem:</p>
+<figure class="fig" aria-label="O ciclo do FinOps">
+<div class="fluxo"><div class="caixa"><b>Informar</b>quem gasta, em quê</div><div class="caixa ambar" data-passo="achados"><b>Otimizar</b>o que dá para mudar</div><div class="caixa verde" data-passo="escolhas"><b>Operar</b>fazer e acompanhar</div></div>
+<figcaption>Depois da terceira, volta à primeira: a mudança aparece ou não na conta.</figcaption>
+</figure>
+
+<p>A maioria das empresas quer começar pela segunda e trava, porque não sabe quem é o dono do que está sobrando. Esta aula segue a ordem.</p>
+<p>Quanto se desperdiça? A pesquisa anual da Flexera, com 753 pessoas que decidem sobre nuvem, estimou 29% em 2026. O número é a opinião de quem respondeu, e a empresa vende ferramentas para reduzir esse gasto. Use como um motivo para olhar a sua conta, e não como meta.</p>
+<h2 id="fatura">Ler a fatura</h2>
+<p>Uma fatura de nuvem tem milhares de linhas. Ordene por valor e some: quase sempre, meia dúzia responde pela maior parte. Em plataformas de dados, elas costumam ser estas:</p>
+
+<div class="etapa"><h3>Computação ligada</h3>
+<p>Máquinas, conjuntos do warehouse, bancos gerenciados. Paga-se por hora, com uso ou sem.</p></div>
+
+<div class="etapa"><h3>Volume percorrido</h3>
+<p>Bytes lidos por consulta, em serviços que cobram assim. Sobe com o descuido de quem escreve SQL.</p></div>
+
+<div class="etapa"><h3>Armazenamento</h3>
+<p>Cresce devagar e nunca diminui sozinho. Inclui versões antigas, cópias de segurança e discos sem máquina.</p></div>
+
+<div class="etapa"><h3>Saída de dados</h3>
+<p>Transferir para fora da nuvem, para outra região ou por um intermediário de rede. A aula <a href="../../infraestrutura/redes/#preco">Redes</a> mostra os caminhos caros.</p></div>
+
+<div class="etapa"><h3>Requisições</h3>
+<p>Pedidos ao armazenamento. Numa plataforma saudável é troco. Quando aparece no topo, procure <a href="../arquivos-pequenos/">arquivos pequenos</a>.</p></div>
+
+<p>Toda linha é uma multiplicação: <strong>quantidade usada × preço da unidade</strong>. As duas metades têm donos e consertos diferentes. A quantidade é de quem constrói. O preço é de quem negocia. Uma empresa que só negocia paga barato por coisas de que não precisa. <em>(opinião deste site)</em></p>
+<p>Comece pela quantidade, porque o desconto que vem depois incide sobre ela. Quem se compromete por três anos com a máquina errada garantiu três anos de máquina errada.</p>
+<h2 id="dono">Dar dono a cada linha</h2>
+<p>A fatura diz "banco de dados, US$ 340". Falta dizer de qual projeto. O meio mais usado são as <strong>etiquetas</strong> (<em>tags</em>), pares de nome e valor que você cola em cada recurso:</p>
+<pre class="trace">dono  = "dados"
+custo = "painel-vendas"
+fim   = "2026-03-31"</pre>
+
+<p>Três cuidados separam as etiquetas que funcionam das que viram enfeite:</p>
+<ol>
+<li><strong>Poucas e obrigatórias.</strong> Duas ou três, com valores de uma lista. Se cada pessoa inventa, aparecem <code>Dados</code>, <code>dados</code> e <code>time-dados</code>, e a soma não fecha.</li>
+<li><strong>Postas pelo código.</strong> Na <a href="../../infraestrutura/infraestrutura-como-codigo/">infraestrutura como código</a>, a etiqueta entra em tudo de uma vez, e o que não tem é recusado na revisão.</li>
+<li><strong>Desde o primeiro dia.</strong> Na AWS, a etiqueta precisa ser ativada para aparecer nos relatórios, leva até 24&nbsp;horas e, por padrão, conta dali em diante. Existe um pedido para trás de até doze meses, e ele só alcança recursos que já tinham a etiqueta.</li>
+</ol>
+<p>A data de fim é a menos conhecida e a que mais economiza. Um recurso de teste com "31 de março" escrito nele pode ser cobrado do dono no dia 1º de abril.</p>
+<h3>O que é de todo mundo</h3>
+<p>Nem tudo tem um dono só. A rede, o warehouse compartilhado e o contrato de suporte servem a todos. Há três jeitos de tratar essa parte:</p>
+<div class="tw"><table>
+<tr><th>Jeito</th><th>Quando serve</th></tr>
+<tr><td><strong>Deixar num centro comum</strong></td><td>Valor pequeno, ou empresa pequena</td></tr>
+<tr><td><strong>Dividir por igual</strong></td><td>Uso parecido entre as equipes</td></tr>
+<tr><td><strong>Dividir pelo uso</strong></td><td>Quando alguém usa muito mais do que os outros</td></tr>
+</table></div>
+<p>O terceiro é o mais justo e dá mais trabalho: precisa de uma medida, como segundos de computação por equipe, que o histórico de consultas fornece. Não persiga os 100%. Se 85% da conta tem dono, já dá para agir. <em>(o corte é escolha deste site)</em></p>
+<h3>Mostrar ou cobrar</h3>
+<p>Com os donos conhecidos, há dois usos:</p>
+
+<div class="duo">
+<div><b>Mostrar (showback)</b>Cada equipe recebe a própria conta, por informação. O dinheiro continua saindo de um lugar só.</div>
+<div><b>Cobrar (chargeback)</b>O valor sai do orçamento da equipe. Muda o comportamento mais depressa e exige que o número seja incontestável.</div>
+</div>
+
+<p>Comece mostrando. Uma lista mensal, com nome e variação, resolve boa parte sozinha, porque quase ninguém deixa 200 dólares por mês ligados sabendo que são seus. Cobrar com uma divisão malfeita produz reuniões sobre a divisão, e nenhuma sobre o gasto.</p>
+<h2 id="unidade">Dividir pelo que a empresa produz</h2>
+<p>"Gastamos 8&nbsp;mil dólares em março, contra 6&nbsp;mil em fevereiro" não diz se algo está errado. Falta o denominador. O <strong>custo por unidade</strong> divide a conta por algo que o negócio reconhece: pedido, cliente, relatório entregue.</p>
+<figure class="fig" aria-label="A conta sobe, e o custo por pedido cai">
+<dl class="barras"><dt>Janeiro</dt><dd style="--p:1.000">6 centavos</dd><dt>Fevereiro</dt><dd style="--p:0.833">5 centavos</dd><dt>Março</dt><dd style="--p:0.667">4 centavos</dd></dl>
+<figcaption>Exemplo inventado, em centavos de dólar por pedido. A conta foi de 5&nbsp;mil para 6&nbsp;mil e 8&nbsp;mil dólares, e os pedidos, de 83&nbsp;mil para 120&nbsp;mil e 200&nbsp;mil.</figcaption>
+</figure>
+
+<p>A mesma fatura que assustava virou uma melhora de um terço em dois meses. Com o denominador, também dá para fazer o caminho inverso e perguntar quanto a plataforma custará se os pedidos dobrarem.</p>
+<p>Escolher a unidade é uma decisão de negócio. Uma boa unidade cresce junto com o uso da plataforma e é entendida por quem paga. "Custo por terabyte processado" passa no primeiro teste e falha no segundo, e ainda tem um defeito: processar terabytes à toa <strong>melhora</strong> o número.</p>
+<h2 id="preco">Pagar menos pela mesma coisa</h2>
+<p>Depois que a quantidade está certa e estável, vale negociar o preço. Os provedores vendem desconto em troca de promessa:</p>
+<div class="tw"><table>
+<tr><th>Jeito de comprar</th><th>Preço por hora</th></tr>
+<tr><td><strong>Sob demanda</strong></td><td>US$ 0,306</td></tr>
+<tr><td><strong>Compromisso de 1&nbsp;ano, sem entrada</strong></td><td>US$ 0,190</td></tr>
+<tr><td><strong>Compromisso de 3&nbsp;anos, sem entrada</strong></td><td>US$ 0,138</td></tr>
+</table></div>
+<p>São os valores de uma máquina de 4 processadores (m6i.xlarge). O desconto é de 38% no primeiro caso e de 55% no segundo. O detalhe decisivo é que o compromisso cobra <strong>todas</strong> as horas, com a máquina ligada ou não.</p>
+<p>O ponto de equilíbrio sai de uma divisão: 0,190 ÷ 0,306 = 62%. Se a máquina fica ligada mais de 62% do tempo, o compromisso de um ano ganha. Com o de três, 45%. Compare as opções para um mês:</p>
+<figure class="fig" aria-label="Desligar fora do horário vence qualquer desconto">
+<dl class="barras"><dt>Sob demanda, sempre ligada</dt><dd style="--p:1.000">223 US$/mês</dd><dt>1&nbsp;ano, sempre ligada</dt><dd style="--p:0.619">138 US$/mês</dd><dt>3&nbsp;anos, sempre ligada</dt><dd style="--p:0.453">101 US$/mês</dd><dt>Sob demanda, 220&nbsp;horas</dt><dd style="--p:0.300">67 US$/mês</dd></dl>
+<figcaption>As 220&nbsp;horas são um mês de dias úteis, com dez horas por dia.</figcaption>
+</figure>
+
+<p>Um hábito prudente é cobrir com compromisso só a parte que fica ligada sempre, como o banco de produção, e deixar o que varia sob demanda. Três anos é muito tempo para um tipo de máquina: nesse prazo costumam surgir modelos melhores, e a sua arquitetura pode mudar. Os provedores têm versões mais flexíveis do compromisso, com desconto um pouco menor.</p>
+<p>Existe ainda a sobra de capacidade, vendida com descontos grandes e que pode ser tomada de volta com poucos minutos de aviso (<em>spot</em>). Serve para trabalho que se pode refazer, como um reprocessamento em pedaços. Não ponha ali o banco nem a carga com hora marcada.</p>
+<h3>O que vale o trabalho</h3>
+<p>A fatura mostra só uma parte do custo. O resto é gente:</p>
+
+<div class="conf"><h3>Fazer em casa para não pagar o serviço</h3>
+<p>Economiza 150 dólares por mês e consome oito horas de alguém. A 120 reais a hora, são 960 reais.</p></div>
+
+<div class="conf"><h3>Otimizar uma consulta de 9 dólares</h3>
+<p>Uma tarde de trabalho se paga em anos. Deixe.</p></div>
+
+<div class="conf"><h3>Cortar as cópias de segurança</h3>
+<p>A linha some da conta, e o custo volta inteiro no pior dia.</p></div>
+
+<p>Reis e Housley, em <em>Fundamentals of Data Engineering</em>, acrescentam o custo do que se <strong>deixou de fazer</strong> por ter escolhido um caminho. Uma equipe que passa o trimestre economizando mil dólares por mês não entregou o relatório que a diretoria usaria para comprar melhor.</p>
+<p>Três perguntas decidem se um item da lista merece trabalho. Quanto economiza em um ano? Quantas horas custa, contando a manutenção? O que piora para quem usa? Se a economia de um ano não cobre as horas, siga em frente sem culpa.</p>
+<h2 id="vigiar">Não descobrir pela fatura</h2>
+<p>Um laço infinito publicado na sexta-feira pode gastar o orçamento do mês até segunda. As defesas agem em tempos diferentes:</p>
+<figure class="fig quadros" aria-label="O mesmo erro, visto por três defesas">
+<div class="palco">
+<div><p class="raia">1. Sexta, 18h: uma tarefa entra em repetição</p>
+<div class="fluxo"><div class="caixa"><b>Tarefa</b>repete sem parar</div><div class="caixa ambar" data-passo="consulta"><b>Warehouse</b>não desliga mais</div><div class="caixa ambar" data-passo="cobra"><b>Conta</b>cresce por hora</div></div>
+
+<p>Nada falhou. Todas as execuções terminam com sucesso.</p></div>
+<div><p class="raia">2. Sábado: o aviso de orçamento</p>
+<div class="fluxo"><div class="caixa"><b>Uso</b>de sexta à noite</div><div class="caixa ambar" data-passo="horas depois"><b>Cobrança</b>processa com atraso</div><div class="caixa" data-passo="e-mail"><b>Aviso</b>80% do mês</div></div>
+
+<p>A AWS atualiza os dados de orçamento algumas vezes por dia, em geral com 8 a 12&nbsp;horas entre uma e outra. O aviso chega, com metade do estrago feito, para um e-mail que ninguém lê no sábado.</p></div>
+<div><p class="raia">3. Sexta, 22h: o teto</p>
+<div class="fluxo"><div class="caixa"><b>Uso</b>créditos do mês</div><div class="caixa verde" data-passo="compara"><b>Limite</b>atingiu a cota</div><div class="caixa ambar"><b>Warehouse</b>suspenso</div></div>
+
+<p>O limite do próprio serviço conta mais depressa e <strong>age</strong>. O prejuízo para na cota. Em troca, o painel de segunda não abre até alguém liberar.</p></div>
+</div>
+<figcaption>Avisar é barato e lento. Limitar é rápido e derruba. Use os dois, com o limite acima do aviso.</figcaption>
+</figure>
+
+<p>Alguns cuidados evitam falsa segurança. O monitor de recursos do Snowflake, por exemplo, controla os conjuntos de máquinas e não alcança os serviços automáticos, como a manutenção de visões. Para esses, existe outro recurso, o orçamento, que avisa. A própria documentação recomenda pôr o limite em 90%, porque a parada não é instantânea.</p>
+<p>Além do total, acompanhe a <strong>variação por dono</strong>. Uma equipe que foi de 50 para 400 dólares desaparece numa conta de 20&nbsp;mil, e o aviso geral nunca toca. É a mesma lógica dos <a href="../../dataops/alertas/">alertas</a> de dados: o limite precisa estar perto de onde a mudança acontece.</p>
+<h2 id="aurora">Na Aurora: o hoje, o plano e um teto</h2>
+<p>Otávio dirige as finanças da <strong>Distribuidora Aurora</strong> (<a href="../../../aurora/">a empresa fictícia dos exemplos do site, que distribui alimentos</a>). O problema dele está na lista da empresa: <a href="../../../aurora/#custo">licenças, servidor e horas gastas em planilha nunca foram somados</a>. Toda proposta parece cara porque é comparada com zero.</p>
+<p>O trabalho começa por preencher o "hoje". Suponha 16&nbsp;horas por mês de planilha entre o financeiro e o comercial, e uma hora de Nelson para cada carga que falhou. Foram 54 em 2025. A hora vale 120 reais em todas as contas do site.</p>
+<div class="tw"><table>
+<tr><th>Por ano</th><th>Valor</th></tr>
+<tr><td><strong>Hoje: planilhas, 192 h</strong></td><td>R$&nbsp;23.040</td></tr>
+<tr><td><strong>Hoje: cargas refeitas, 54 h</strong></td><td>R$&nbsp;6.480</td></tr>
+<tr><td><strong>Plano: serviço, no teto de R$&nbsp;300 por mês</strong></td><td>R$&nbsp;3.600</td></tr>
+<tr><td><strong>Plano: manutenção, 72 h</strong></td><td>R$&nbsp;8.640</td></tr>
+</table></div>
+<p>O hoje soma R$&nbsp;29.520, e o plano, R$&nbsp;12.240 a partir do segundo ano. O primeiro leva mais R$&nbsp;12.000, das 100&nbsp;horas para construir. O servidor e as licenças do ERP ficam de fora dos dois lados, porque continuam existindo.</p>
+<p>A conta tem um ponto fraco, e convém dizê-lo antes que Otávio encontre: as horas são suposições, e parte da planilha não vai sumir. Se o plano poupar só metade das 246&nbsp;horas, a economia fica em R$&nbsp;14.760, ainda acima do custo anual, com folga pequena. Por isso o primeiro pedido é <strong>anotar as horas por um mês</strong>, antes de assinar qualquer coisa.</p>
+<p><strong>A decisão</strong> cabe em quatro linhas:</p>
+<ul>
+<li>Duas etiquetas, <code>dono</code> e <code>custo</code>, postas pela pasta <code>infra/</code> em tudo o que for criado.</li>
+<li>Aviso em 80% do teto para você e para Otávio. Em 100%, o warehouse suspende.</li>
+<li>Um número por mês na reunião da diretoria: <strong>custo por nota emitida</strong>. No plano, R$&nbsp;1.020 divididos por 40&nbsp;mil notas, cerca de 2,6 centavos.</li>
+<li>Nenhum compromisso de um ano antes de seis meses de uso medido.</li>
+</ul>
+<p><strong>O que custa:</strong> o warehouse pode parar no fim de um mês agitado, e o painel ficaria fora do ar até alguém autorizar mais. Otávio precisa concordar com isso por escrito, porque é ele quem escolhe entre susto na fatura e susto na reunião. Para uma empresa que nunca teve uma conta variável, começar com o teto rígido é a opção mais fácil de explicar. <em>(opinião deste site)</em></p>
+<p><strong>O sinal para rever:</strong> o custo por nota subir por três meses seguidos. O total pode subir junto com as vendas, e isso não preocupa ninguém.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Na nuvem, quem gasta e quem paga são pessoas diferentes. FinOps é fazer as duas olharem o mesmo número.</li>
+<li>Toda linha é quantidade vezes preço. Acerte a quantidade antes de negociar o preço.</li>
+<li>Duas ou três etiquetas obrigatórias, postas por código, dão dono à maior parte da conta.</li>
+<li>Divida o total por algo que o negócio reconhece. A conta pode subir e estar melhor.</li>
+<li>Compromisso só para o que fica sempre ligado. Desligar costuma render mais do que o desconto.</li>
+<li>Aviso e teto fazem trabalhos diferentes. Tenha os dois e combine o que acontece quando o teto chega.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A fatura subiu 30%, e o custo por pedido caiu 10%. O que isso indica?</legend>
+<label><input type="radio" name="e1"><span>Um erro no cálculo, porque os dois deveriam andar juntos</span><small>Eles se separam quando a quantidade de pedidos muda.</small></label>
+<label><input type="radio" name="e1"><span>Desperdício crescente</span><small>Aí o custo por pedido subiria.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os pedidos cresceram mais do que a conta</span><small>1,30 ÷ 0,90 = 1,44. Foram uns 44% de pedidos a mais.</small></label>
+<label><input type="radio" name="e1"><span>O provedor baixou os preços</span><small>Poderia baixar o custo por unidade, e não explica a conta maior.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma máquina de testes fica ligada o mês inteiro e é usada das 9h às 18h, em dias úteis. O que economiza mais?</legend>
+<label><input type="radio" name="e2"><span>Compromisso de três anos</span><small>Corta 55% e obriga a pagar as horas vazias.</small></label>
+<label><input type="radio" name="e2"><span>Compromisso de um ano</span><small>Corta 38%, com a mesma obrigação.</small></label>
+<label><input type="radio" name="e2"><span>Trocar pela metade do tamanho</span><small>Corta 50% e pode atrapalhar quem testa.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Desligar fora do horário</span><small>São umas 200 das 730&nbsp;horas. Corta mais de 70%, sem promessa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O aviso de orçamento está configurado em 100% do valor do mês, por e-mail. Qual a principal fraqueza?</legend>
+<label><input type="radio" name="e3"><span>O e-mail não é seguro</span><small>Pode ser, e não é o que faz o gasto escapar.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Quando chega, o dinheiro já foi gasto, e nada para sozinho</span><small>Avise antes, em 50% e 80%, e tenha um limite que age.</small></label>
+<label><input type="radio" name="e3"><span>Deveria ser calculado por semana</span><small>Ajuda, e o aviso continuaria sem agir.</small></label>
+<label><input type="radio" name="e3"><span>A cobrança em dólar atrapalha a conta</span><small>É um cuidado à parte.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma equipe adota "custo por terabyte processado" como meta e o número melhora todo mês, enquanto a fatura cresce. O que está acontecendo?</legend>
+<label><input type="radio" name="e4"><span>A plataforma está mais eficiente</span><small>Talvez em parte, e o indicador não consegue dizer.</small></label>
+<label><input type="radio" name="e4"><span>O preço da computação caiu</span><small>Não explicaria a fatura maior.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O denominador cresce com o desperdício: ler mais do que precisa melhora o indicador</span><small>Use uma unidade do negócio, como pedidos ou clientes.</small></label>
+<label><input type="radio" name="e4"><span>Falta arredondar para gigabytes</span><small>Muda a escala e nada mais.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Calcule o ponto de equilíbrio.</strong> Escreva <code>melhor(horas, demanda, compromisso)</code>, que recebe as horas de uso no mês e os dois preços por hora e devolve a opção mais barata com o valor. O compromisso paga 730&nbsp;horas sempre. Teste com 220, 450, 460 e 730&nbsp;horas, a 0,306 e 0,190.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">MES = 730
+
+def melhor(horas, demanda, comp):
+    a = round(horas * demanda, 2)
+    b = round(MES * comp, 2)
+    if a &lt;= b:
+        return "demanda", a
+    return "compromisso", b
+
+for h in (220, 450, 460, 730):
+    print(h, melhor(h, 0.306, 0.190))
+
+print(round(MES * 0.190 / 0.306))</pre>
+
+<p>A virada acontece em 453&nbsp;horas, ou 62% do mês. Com 220&nbsp;horas, a demanda custa US$ 67,32, e o compromisso, US$ 138,70, qualquer que seja o uso.</p>
+<p>O programa supõe que o uso deste mês se repete por um ano inteiro. É a suposição mais frágil. Uma máquina usada 500&nbsp;horas hoje, de um projeto que acaba em seis meses, deveria ficar sob demanda: o compromisso continua cobrando depois que ela for desligada.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Divida a conta comum.</strong> O warehouse custou US$ 900 no mês. Vendas usou 200&nbsp;mil segundos de computação, Logística, 50&nbsp;mil, e Finanças, 50&nbsp;mil. Sobraram 100&nbsp;mil segundos de máquina ligada sem consulta. Divida por igual e pelo uso. Depois decida o que fazer com a ociosidade.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Equipe</th><th>Por igual e pelo uso</th></tr>
+<tr><td><strong>Vendas</strong></td><td>US$ 300 · US$ 600</td></tr>
+<tr><td><strong>Logística</strong></td><td>US$ 300 · US$ 150</td></tr>
+<tr><td><strong>Finanças</strong></td><td>US$ 300 · US$ 150</td></tr>
+</table></div>
+<p>A divisão pelo uso considera só os 300&nbsp;mil segundos com dono. Ela embute a ociosidade no preço de cada um: Vendas paga dois terços da espera, inclusive a que não causou.</p>
+<p>A alternativa é mostrar a sobra como uma linha própria: US$ 225, que são 100&nbsp;mil dos 400&nbsp;mil segundos. Ela fica com quem administra o warehouse, a única pessoa capaz de mudar o tempo de desligamento. Os outros US$ 675 se dividem pelo uso: 450, 112,50 e 112,50.</p>
+<p>A segunda forma dá mais trabalho para explicar e coloca cada custo na mão de quem pode reduzi-lo. Se a empresa tem três equipes e uma pessoa cuidando de tudo, a divisão simples basta.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual é a linha mais cara da nuvem na sua empresa, e quem responde por ela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a primeira parte exige pedir para alguém, comece pelo acesso. Quem constrói precisa ver o custo do que construiu.</p></details></li>
+<li>Que recurso você criou para um teste e não sabe se ainda existe?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure agora. Se achar, ponha uma data de fim nos próximos.</p></details></li>
+<li>Se a conta dobrasse, em que situação isso seria uma boa notícia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A resposta é o seu custo por unidade. Se ninguém souber responder, falta escolhê-lo.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/cloud-finops-2nd/9781492098348/">Cloud FinOps</a>, de J.R. Storment e Mike Fuller (O'Reilly, 2ª edição, 2023): capítulo 1 para a definição, 11 e 12 para donos e etiquetas, 15 e 16 para usar menos e pagar menos, 26 para o custo por unidade.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch04.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 4, com o custo total e o custo do que se deixou de fazer.</li>
+<li><span class="tp">Referência</span><a href="https://www.finops.org/framework/phases/">FinOps Phases</a> e <a href="https://www.finops.org/assets/terminology/">Terminology</a>, da FinOps Foundation, com as três fases, <em>showback</em> e <em>chargeback</em>.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/cost-alloc-tags.html">Cost allocation tags</a> e <a href="https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html">Managing your costs with AWS Budgets</a>, da AWS, sobre etiquetas e o atraso dos avisos.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/user-guide/resource-monitors">Working with resource monitors</a>, do Snowflake, sobre limites que suspendem e o que eles não cobrem.</li>
+<li><span class="tp">Pesquisa</span><a href="https://info.flexera.com/CM-REPORT-State-of-the-Cloud">State of the Cloud 2026</a>, da Flexera, com a estimativa de desperdício feita pelos próprios entrevistados.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os preços são da AWS em São Paulo, dezembro de 2026. As contas da Aurora partem de suposições, ditas no texto. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Desempenho e custo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

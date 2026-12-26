@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Kubernetes</title>
+<meta name="description" content="O que muda quando há muitos contêineres. Você declara o que quer no ar, e o sistema corrige a diferença. Como ele trata memória, versões e cargas agendadas, e quando é complexidade demais.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#muitos">Um servidor não basta</a></li>
+    <li><a href="#desejado">Declarar em vez de mandar</a></li>
+    <li><a href="#recursos">Quanto pedir</a></li>
+    <li><a href="#trocar">Trocar a versão</a></li>
+    <li><a href="#carga">Uma carga noturna</a></li>
+    <li><a href="#preco">O preço do cluster</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Nuvem e infraestrutura · quem mantém tudo no ar</div>
+<h1>Kubernetes</h1>
+<p class="lead">Pedimos ao Kubernetes três cópias de um programa e matamos uma delas de propósito. Em um segundo e meio havia três de novo, sem ninguém tocar em nada. Depois medimos o próprio Kubernetes em repouso: ele ocupava 445&nbsp;MB de memória para vigiar programas que não faziam nada.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="muitos">Quando um servidor não basta</h2>
+<p>Rodar um <a href="../conteineres/">contêiner</a> numa máquina é um comando. Rodar oitenta em dez máquinas traz perguntas que um comando não responde:</p>
+<ul>
+<li>Em qual máquina cabe o próximo?</li>
+<li>Se uma máquina cai às duas da manhã, quem leva os programas dela para outra?</li>
+<li>Como um programa encontra o outro, se eles mudam de lugar?</li>
+<li>Como trocar a versão de um serviço sem tirá-lo do ar?</li>
+</ul>
+<div class="def"><strong>Kubernetes</strong> é um sistema que distribui contêineres por um grupo de máquinas e os mantém rodando conforme uma descrição. A categoria se chama <strong>orquestração de contêineres</strong>.</div>
+
+<p>O nome confunde quem trabalha com dados. <a href="../../orquestracao/">Orquestração</a> de pipelines decide <em>quando</em> cada tarefa roda e em que ordem. Orquestração de contêineres decide <em>em que máquina</em> cada programa roda e o mantém no ar. As duas se combinam: o Airflow pode pedir ao Kubernetes que rode cada tarefa.</p>
+<p>O Google rodava os próprios serviços assim havia mais de dez anos, num sistema interno chamado Borg. Em 2014 abriu o Kubernetes, com lições dele. A origem explica qualidades e defeitos. Ele aguenta muito e supõe alguém para cuidar.</p>
+<h3>As peças que aparecem primeiro</h3>
+<figure class="fig" aria-label="O que você declara e o que ele cria">
+<div class="leque" style="--n:5"><div class="caixa"><b>Kubernetes</b>recebe as descrições</div><div class="caixa verde"><b>Pod</b>um contêiner rodando, com um endereço</div><div class="caixa verde"><b>Deployment</b>N cópias iguais, sempre no ar</div><div class="caixa verde"><b>Service</b>um nome fixo na frente das cópias</div><div class="caixa verde"><b>Job</b>roda até terminar, uma vez</div><div class="caixa verde"><b>CronJob</b>cria um Job em cada horário</div></div>
+<figcaption>Um pod pode ter mais de um contêiner, quando dois programas precisam viver juntos. O mais comum é um só.</figcaption>
+</figure>
+
+<p>Uma API ou um painel usa Deployment e Service. Uma carga de dados usa Job e CronJob. O conjunto de máquinas é o <strong>cluster</strong>, e cada máquina é um <strong>nó</strong> (<em>node</em>).</p>
+<h2 id="desejado">Declarar em vez de mandar</h2>
+<p>Num servidor comum, você dá ordens: ligue, pare, copie. No Kubernetes, você escreve como as coisas devem estar:</p>
+<pre class="trace">apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 3
+  selector:
+    matchLabels: {app: api}
+  template:
+    metadata:
+      labels: {app: api}
+    spec:
+      containers:
+      - name: api
+        image: aurora/api:1.4</pre>
+
+<p>O arquivo diz "três cópias desta imagem". Ele não diz como chegar lá. Um programa do Kubernetes, o <strong>controlador</strong> (<em>controller</em>), compara o que foi pedido com o que existe e corrige a diferença, sem parar. A documentação compara com o termostato de um aparelho de ar: você marca 22 graus, e ele liga e desliga até chegar.</p>
+<figure class="fig quadros" aria-label="Uma cópia morre">
+<div class="palco">
+<div><p class="raia">1. Tudo certo</p>
+<div class="leque junta" style="--n:3"><div class="caixa verde"><b>Cópia 1</b>no ar</div><div class="caixa verde"><b>Cópia 2</b>no ar</div><div class="caixa verde"><b>Cópia 3</b>no ar</div><div class="caixa"><b>Controlador</b>pediram 3, há 3</div></div>
+
+<p>Ele olha e não faz nada.</p></div>
+<div><p class="raia">2. Uma cai</p>
+<div class="leque junta" style="--n:3"><div class="caixa verde"><b>Cópia 1</b>no ar</div><div class="caixa verde"><b>Cópia 2</b>no ar</div><div class="caixa ambar"><b>Cópia 3</b>morreu</div><div class="caixa"><b>Controlador</b>pediram 3, há 2</div></div>
+
+<p>Pode ter sido uma falha do programa, da máquina, ou alguém que apagou por engano. O motivo não importa para ele.</p></div>
+<div><p class="raia">3. Outra nasce</p>
+<div class="leque junta" style="--n:3"><div class="caixa verde"><b>Cópia 1</b>no ar</div><div class="caixa verde"><b>Cópia 2</b>no ar</div><div class="caixa verde"><b>Cópia 4</b>nova</div><div class="caixa"><b>Controlador</b>pediram 3, há 3</div></div>
+
+<p>No teste, foram 1,5&nbsp;segundo, com a imagem já baixada na máquina.</p></div>
+</div>
+<figcaption>A cópia nova não é a antiga ressuscitada. Tem outro nome, outro endereço e nenhum arquivo da anterior.</figcaption>
+</figure>
+
+<p>O <a href="../../../glossario/#estado-desejado">estado desejado</a> traz um ganho que se percebe meses depois: a descrição do que está no ar é um arquivo, e arquivo vai para o Git. Alguém mudou o número de cópias para 5 à mão, no meio de um aperto. Pedimos ao Kubernetes a diferença entre o arquivo e a realidade, e ele mostrou:</p>
+<pre class="trace">-  replicas: 5
++  replicas: 3</pre>
+
+<p>A mesma ideia, aplicada a bancos, redes e permissões, é o assunto de <a href="../infraestrutura-como-codigo/">Infraestrutura como código</a>.</p>
+<h2 id="recursos">Quanto pedir de memória</h2>
+<p>Cada contêiner declara dois números. O <strong>pedido</strong> (<em>request</em>) é quanto ele precisa reservado. O <strong>limite</strong> (<em>limit</em>) é o máximo que pode usar.</p>
+<p>O pedido decide <em>onde</em> ele roda. O Kubernetes soma os pedidos de cada máquina e escolhe uma com espaço. Pedimos 64&nbsp;GB para um contêiner, num cluster cuja única máquina tem 16. Ele ficou em <code>Pending</code> (esperando), com a explicação <code>Insufficient memory</code>, e ficaria assim para sempre.</p>
+<p>O limite decide <em>o que acontece</em> quando ele exagera, e o tratamento depende do recurso:</p>
+
+<div class="conf"><h3>Processador × memória</h3>
+<p>Quem passa do limite de processador é freado: fica mais lento e termina. Quem passa do limite de memória é morto. Não há como frear memória.</p></div>
+
+<p>Pusemos um limite de 200&nbsp;MB num programa que aloca 10&nbsp;MB por vez, sem parar. Ele morreu, foi reiniciado, morreu de novo. O Kubernetes registrou o motivo, <code>OOMKilled</code> (morto por falta de memória), com o código 137, e passou a esperar cada vez mais antes de religar. Esse estado aparece na lista como <code>CrashLoopBackOff</code>: ele cai em série, e o sistema está dando um intervalo.</p>
+<p>Os dois erros de quem começa são opostos:</p>
+<ul>
+<li><strong>Não declarar nada.</strong> O sistema põe gente demais na mesma máquina, e a falta de memória de um derruba o vizinho.</li>
+<li><strong>Declarar com folga enorme.</strong> O programa usa 300&nbsp;MB e pede 4&nbsp;GB. As máquinas parecem cheias e trabalham vazias, e a conta vem pelas máquinas.</li>
+</ul>
+<p>O caminho é medir por alguns dias e pedir um pouco acima do uso normal. Para cargas de dados, que têm um pico na junção, o pico decide.</p>
+<h3>Crescer com o movimento</h3>
+<p>O número de cópias pode variar sozinho. Um recurso do Kubernetes observa o uso de processador ou outra medida e muda o número entre um mínimo e um máximo. Para uma API com pico às 9h, isso poupa máquinas à noite. O ganho só vira dinheiro se o número de <strong>máquinas</strong> também diminuir, o que é outra configuração. E a mesma cautela de <a href="../serverless/">Serverless</a> vale aqui: dez vezes mais cópias abrem dez vezes mais conexões no banco.</p>
+<h2 id="trocar">Trocar a versão sem parar</h2>
+<p>Mudar a imagem no arquivo de um Deployment dispara uma troca aos poucos (<em>rolling update</em>): sobe uma cópia nova, espera ela ficar pronta, derruba uma antiga, e segue.</p>
+<p>Erramos de propósito. Pedimos uma imagem com o nome digitado errado. Dez segundos depois, a lista mostrava:</p>
+<div class="tw"><table>
+<tr><th>Cópias</th><th>Estado</th></tr>
+<tr><td><strong>3 antigas</strong></td><td><code>Running</code>, atendendo</td></tr>
+<tr><td><strong>1 nova</strong></td><td><code>ErrImagePull</code>, sem conseguir baixar</td></tr>
+</table></div>
+<p>A troca parou na primeira cópia, porque ela nunca ficou pronta. Quem usava o serviço não percebeu. Um comando, <code>rollout undo</code>, voltou ao arquivo anterior.</p>
+<p>A proteção tem um limite importante. Por padrão, "pronta" quer dizer que o contêiner ligou. Uma versão que liga e responde erro em tudo é considerada pronta, e a troca vai até o fim. Para evitar isso, declara-se uma <strong>verificação de prontidão</strong> (<em>readiness probe</em>): um endereço que o programa só responde bem quando consegue trabalhar, por exemplo depois de conectar ao banco.</p>
+<p>Se o que muda são os dados, e não o programa, a técnica é outra, e está em <a href="../../dataops/publicacao-segura/">Publicação segura</a>.</p>
+<h2 id="carga">Uma carga noturna no Kubernetes</h2>
+<p>Cargas de dados são programas que terminam. Para elas existem o Job e o CronJob:</p>
+<pre class="trace">apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: carga
+spec:
+  schedule: "0 2 * * *"
+  timeZone: America/Sao_Paulo
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+          - name: carga
+            image: aurora/carga:1.4</pre>
+
+<p>Cada linha responde a uma pergunta que você já viu em <a href="../../orquestracao/agendamento/">Agendamento</a>.</p>
+<p><strong><code>timeZone</code></strong> diz de que lugar é o relógio. Sem ela, vale o relógio do sistema que controla o cluster, que costuma ser o UTC, e a carga das 2h roda às 23h da véspera.</p>
+<p><strong><code>concurrencyPolicy: Forbid</code></strong> proíbe duas ao mesmo tempo. Testamos uma tarefa agendada a cada minuto que demora dois e meio. No segundo minuto, o Kubernetes registrou: <code>Not starting job because prior execution is running</code>. O padrão é <code>Allow</code>, que deixa as duas rodarem juntas.</p>
+<p><strong><code>backoffLimit: 2</code></strong> permite duas tentativas além da primeira. Uma tarefa feita para falhar rodou três vezes, com intervalos crescentes, e foi marcada como <code>Failed</code>.</p>
+<p>A documentação avisa que, em casos raros, um CronJob pode criar duas execuções ou nenhuma. A recomendação dela é a que este site repete: a tarefa precisa ser <a href="../../orquestracao/idempotencia/">idempotente</a>.</p>
+<h3>O que um CronJob não faz</h3>
+<p>Ele não conhece dependências entre tarefas, não refaz o mês passado, não mostra o histórico numa tela para a área de negócio e não manda aviso quando falha. Quem precisa disso usa um <a href="../../orquestracao/dags/">orquestrador de pipelines</a> por cima. Também não sabe se o dado chegou certo: para o Kubernetes, uma carga que termina com zero linhas é um sucesso.</p>
+<h2 id="preco">O preço do cluster</h2>
+<p>O programa é gratuito, e o que ele exige em volta custa. São quatro contas, e só as duas primeiras aparecem numa tabela de preços.</p>
+<p><strong>O cérebro.</strong> Na AWS, o controle do cluster gerenciado custa 10 centavos de dólar por hora, 73 dólares por mês, antes da primeira máquina. No nosso teste, numa máquina só, o k3s, uma versão enxuta, parado, usou 445&nbsp;MB de memória e 4% de um processador.</p>
+<p><strong>As atualizações.</strong> O projeto lança cerca de três versões por ano, e cada uma recebe correções por cerca de um ano. Quem não acompanha paga. Na AWS, uma versão com mais de 14 meses custa 50 centavos a mais por hora. Os 73 dólares viram 438.</p>
+<p><strong>O que vem em volta.</strong> Um cluster útil precisa ainda de coleta de registros, métricas, controle de acesso, certificados, guarda de segredos e um jeito de publicar. Cada item é mais um programa para escolher e atualizar.</p>
+<p><strong>As pessoas.</strong> É o maior custo. Alguém precisa entender por que o pod está em <code>Pending</code> às três da manhã. Um serviço gerenciado cuida do controle, e a rede, as permissões e os seus arquivos continuam com você.</p>
+<h3>Quando compensa</h3>
+
+<div class="sinais">
+<div class="bom"><b>Sinais a favor</b>Dezenas de serviços; várias equipes publicando; carga que varia muito; já existe gente que opera o cluster; uma ferramenta de dados que você precisa só roda bem nele.</div>
+<div class="ruim"><b>Sinais contra</b>Três programas agendados; uma pessoa cuidando de tudo; ninguém sabe dizer qual problema atual ele resolve; o motivo é o currículo.</div>
+</div>
+
+<p>Entre um servidor e um cluster há degraus. Um agendador num servidor atende muita empresa. Um <a href="../serverless/">serviço que roda contêineres por demanda</a> dá isolamento e novas tentativas sem cluster nenhum. E existe o melhor caso para quem trabalha com dados: outra equipe já opera um cluster, e você só entrega o arquivo.</p>
+<div class="nota">Muito time de dados adota o Kubernetes por causa de uma ferramenta, e a ferramenta quase sempre tem versão gerenciada. Compare o preço dela com o salário de quem vai cuidar do cluster, e não com zero. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: 54 falhas e uma pergunta</h2>
+<p><a href="../../../aurora/#madrugada">A carga da madrugada falhou 54 vezes no ano</a> na <strong>Distribuidora Aurora</strong>. (<a href="../../../aurora/">Ela é a empresa fictícia deste site</a>: distribui alimentos, tem 300 funcionários e uma pessoa, Nelson, cuidando dos sistemas.) Suponha que um consultor proponha um cluster: se a carga cai, o Kubernetes sobe outra. Parece feito sob medida.</p>
+<p>Vale separar o que ele resolveria. O banco para baixar registra as 365 cargas do ano: 311 deram certo e 54 falharam, uma em cada sete noites. Uma nova tentativa automática trataria as falhas passageiras. O plano da Aurora já tem isso: tentativas às 2h, às 3h30 e às 5h, com limite de 65&nbsp;minutos cada, num <a href="../../orquestracao/falhas-e-tentativas/">programa de poucas linhas</a>.</p>
+<p>O outro ganho do cluster é mudar de máquina quando uma quebra. A Aurora tem uma carga, que roda minutos por noite, em uma máquina. Para levar a carga a outra, precisaria de duas ligadas o tempo todo.</p>
+<p>A conta, em três anos:</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Cluster gerenciado</th></tr>
+<tr><td><strong>Controle, a 73 dólares por mês</strong></td><td>2.628 dólares</td></tr>
+<tr><td><strong>Duas máquinas pequenas, a 39 cada</strong></td><td>2.817 dólares</td></tr>
+<tr><td><strong>Horas para aprender e atualizar</strong></td><td>a estimar, e são de Nelson</td></tr>
+</table></div>
+<p>São mais de 5.400 dólares antes da primeira hora de trabalho, para rodar um programa que hoje cabe no agendador do servidor.</p>
+<p><strong>A decisão:</strong> nada de Kubernetes. A carga continua como um programa em sequência, com três horários de tentativa e um aviso às 6h que sai de outra máquina. O aviso é a parte que mais importa: das 54 falhas, 43 foram percebidas por alguém que abriu o painel.</p>
+<p><strong>O que custa:</strong> se o servidor quebrar às 2h, ninguém leva a carga para outro lugar. O painel das 9h mostra os dados da véspera, com a data no alto, e alguém reinstala à mão. A empresa aceita esse risco por escrito. A pergunta volta se a Aurora tiver vários programas em mais de uma máquina e uma segunda pessoa na área.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O Kubernetes distribui contêineres por várias máquinas e mantém no ar o que foi declarado.</li>
+<li>Um controlador compara o pedido com a realidade o tempo todo. Uma cópia morta foi reposta em 1,5&nbsp;segundo.</li>
+<li>O pedido de memória decide onde o programa cabe. O limite decide quando ele é morto.</li>
+<li>Para cargas, declare o fuso, proíba execuções simultâneas e limite as tentativas. Ele não confere os dados.</li>
+<li>O custo está em operar: atualizações, peças em volta e gente. Com poucos programas, um agendador ou um serviço por demanda atendem.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um pod está em <code>Pending</code> há uma hora. A mensagem diz <code>Insufficient memory</code>. O que aconteceu?</legend>
+<label><input type="radio" name="e1"><span>O programa usou memória demais e foi morto</span><small>Ele apareceria como <code>OOMKilled</code>. Este nem começou.</small></label>
+<label><input type="radio" name="e1"><span>A imagem não pôde ser baixada</span><small>O estado seria <code>ErrImagePull</code>.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Nenhuma máquina tem livre a memória que ele pediu</span><small>O pedido decide onde ele cabe. Reduza o pedido, se estiver folgado, ou acrescente máquina.</small></label>
+<label><input type="radio" name="e1"><span>O limite está menor do que o pedido</span><small>Essa descrição seria recusada ao ser enviada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você apaga à mão um pod que pertence a um Deployment de três cópias. O que esperar?</legend>
+<label><input type="radio" name="e2"><span>Ficam duas cópias até alguém criar outra</span><small>O controlador existe para evitar isso.</small></label>
+<label><input type="radio" name="e2"><span>O Deployment é apagado junto</span><small>Apagar a parte não apaga a descrição do todo.</small></label>
+<label><input type="radio" name="e2"><span>O mesmo pod volta, com os arquivos que tinha</span><small>O novo nasce da imagem, sem nada do anterior.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Outro pod é criado em seguida</span><small>O pedido continua sendo três. Para ficar com duas, mude o número no arquivo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um CronJob de hora em hora às vezes leva 80&nbsp;minutos. Ele apaga e regrava a mesma tabela. Qual configuração evita o desastre?</legend>
+<label><input type="radio" name="e3"><span><code>backoffLimit: 0</code></span><small>Isso controla novas tentativas depois de uma falha.</small></label>
+<label class="certa"><input type="radio" name="e3"><span><code>concurrencyPolicy: Forbid</code></span><small>A segunda execução não começa enquanto a primeira roda. No padrão, as duas mexeriam na mesma tabela.</small></label>
+<label><input type="radio" name="e3"><span>Um limite maior de memória</span><small>Pode até acelerar, sem impedir o encontro.</small></label>
+<label><input type="radio" name="e3"><span><code>replicas: 1</code></span><small>Esse campo é do Deployment. O CronJob cria uma execução nova em cada horário.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma versão nova do serviço liga normalmente e responde erro em todos os pedidos. Não há verificação de prontidão. O que a troca aos poucos faz?</legend>
+<label><input type="radio" name="e4"><span>Para na primeira cópia</span><small>Ela pararia se a cópia não ligasse.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Substitui todas as cópias pela versão com defeito</span><small>Para o Kubernetes, ligar já é estar pronta. A verificação é que daria a ele o critério certo.</small></label>
+<label><input type="radio" name="e4"><span>Volta sozinha à versão anterior</span><small>A volta depende de alguém pedir.</small></label>
+<label><input type="radio" name="e4"><span>Divide os pedidos meio a meio para sempre</span><small>A mistura dura só durante a troca.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um controlador em vinte linhas.</strong> Escreva em Python uma função <code>corrigir(desejado, atual)</code> que receba quantas cópias se quer e a lista das que existem, e devolva as ações necessárias. Rode-a para o caso de uma cópia morta, o de cópias demais e o de tudo certo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from itertools import count
+
+novo = count(4)
+
+def corrigir(desejado, atual):
+    acoes = []
+    falta = desejado - len(atual)
+    for _ in range(falta):
+        nome = f"copia-{next(novo)}"
+        acoes.append(("criar", nome))
+    if falta &lt; 0:
+        for nome in atual[falta:]:
+            acao = ("parar", nome)
+            acoes.append(acao)
+    return acoes
+
+print(corrigir(3, ["copia-1",
+                   "copia-2"]))
+print(corrigir(1, ["copia-1",
+                   "copia-2"]))
+print(corrigir(2, ["copia-1",
+                   "copia-2"]))</pre>
+
+<p>As saídas são <code>[('criar', 'copia-4')]</code>, <code>[('parar', 'copia-2')]</code> e <code>[]</code>. A função não pergunta por que falta uma cópia. Ela só olha o pedido e a realidade, e por isso serve igualmente depois de uma queda, de um engano ou de um reinício do próprio controlador. Rodá-la duas vezes com tudo certo não faz nada, o que é a definição de idempotência.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O preço do Pending.</strong> Um cluster tem três máquinas de 16&nbsp;GB. Cada carga pede 4&nbsp;GB e usa, de verdade, no máximo 1,2&nbsp;GB. Quantas cargas rodam ao mesmo tempo? Quantas rodariam com um pedido de 1,5&nbsp;GB? Que risco você assume ao reduzir?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Com 4&nbsp;GB, cabem 4 por máquina, ou <strong>12</strong> no cluster. Elas usariam no máximo 14,4&nbsp;GB dos 48, 30%.</p>
+<p>Com 1,5&nbsp;GB, cabem 10 por máquina (15&nbsp;GB), ou <strong>30</strong> no cluster. Na prática são menos nos dois casos, porque o sistema de cada máquina também reserva memória. Com 4&nbsp;GB, a quarta carga de cada máquina provavelmente não caberia.</p>
+<p>O risco está no "de verdade, no máximo". Se a medida foi feita numa semana comum e o fechamento do mês dobra o volume, várias cargas passam de 1,5&nbsp;GB na mesma noite. Com limite igual ao pedido, elas são mortas. Com limite maior, a máquina pode ficar sem memória e matar qualquer uma. Meça incluindo um fechamento, e ponha o limite acima do pico medido.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantos programas a sua equipe de dados mantém no ar, e em quantas máquinas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte antes de discutir ferramenta. Até uma dezena de cargas em uma ou duas máquinas, um agendador com aviso costuma bastar.</p></details></li>
+<li>Se o seu programa for morto agora e religado em outra máquina, o que quebra?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Arquivos locais, endereços fixos e memória entre execuções são os suspeitos. Consertar isso ajuda mesmo que você nunca use um cluster.</p></details></li>
+<li>Quem na empresa atenderia um cluster parado de madrugada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se o nome é o mesmo que atende todo o resto, o cluster acrescenta um motivo para acordar essa pessoa. Se há uma equipe, pergunte o que ela oferece pronto.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://queue.acm.org/detail.cfm?ID=2898444">Borg, Omega, and Kubernetes</a>, de Brendan Burns e colegas (ACM Queue, 2016), com as lições de dez anos de contêineres no Google.</li>
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/production-environment/">Site Reliability Engineering</a>, do Google (O'Reilly, 2016), capítulo 2, sobre como as tarefas são distribuídas e reiniciadas.</li>
+<li><span class="tp">Documentação</span><a href="https://kubernetes.io/docs/concepts/architecture/controller/">Controladores</a>, do Kubernetes, com a comparação com o termostato.</li>
+<li><span class="tp">Documentação</span><a href="https://kubernetes.io/docs/concepts/configuration/manage-resources-containers/">Recursos de pods e contêineres</a>, do Kubernetes, sobre pedidos e limites.</li>
+<li><span class="tp">Documentação</span><a href="https://kubernetes.io/docs/concepts/workloads/controllers/cron-jobs/">CronJob</a>, do Kubernetes, com a política de simultaneidade e o aviso sobre execuções repetidas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch04.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 4, com a comparação entre servidores e serverless.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Medições num Kubernetes 1.33 (distribuição k3s) com uma máquina só. Preços da lista pública da AWS de dezembro de 2026. Links conferidos no mesmo mês.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Nuvem e infraestrutura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

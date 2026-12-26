@@ -98,7 +98,7 @@ CALL cat.system.rollback_to_snapshot(
 
 <p>É rápido, e por isso perigoso. Restaurar volta a tabela <strong>inteira</strong>. Suponha que a carga ruim tenha rodado às 2h e uma carga boa, de outra origem, às 3h. Voltar para antes das 2h descarta as duas. Antes de restaurar, olhe a lista de versões e veja o que entrou depois do erro.</p>
 <p>Quando houve coisa boa depois, conserte só o pedaço. Leia a versão antiga e junte de volta as linhas afetadas, com um <code>MERGE</code> ou com a troca de um período. Dá mais trabalho e não joga fora o que estava certo.</p>
-<p>Existe também o que o <code>RESTORE</code> não alcança. Os relatórios que leram o número errado, o e-mail que já saiu, a tabela seguinte que foi calculada a partir desta. A tabela volta no tempo, e o resto da empresa não. Refaça o que vem depois dela, na ordem, como descreve <a href="../../orquestracao/#reprocessamento">Reprocessamento</a>.</p>
+<p>Existe também o que o <code>RESTORE</code> não alcança. Os relatórios que leram o número errado, o e-mail que já saiu, a tabela seguinte que foi calculada a partir desta. A tabela volta no tempo, e o resto da empresa não. Refaça o que vem depois dela, na ordem, como descreve <a href="../../orquestracao/reprocessamento/">Reprocessamento</a>.</p>
 <h2 id="prazo">O prazo de validade</h2>
 <p>Versões antigas ocupam espaço. Medimos: uma tabela de 37&nbsp;KB, trocada por inteiro 30 noites seguidas, terminou com 1,1&nbsp;MB na pasta. São 30 cópias quase iguais para uma que vale. Numa tabela de 2&nbsp;TB trocada toda noite, a conta seria de 60&nbsp;TB por mês.</p>
 <p>Por isso todo formato tem uma limpeza que apaga versões velhas, e ela traz um prazo padrão bem mais curto do que as pessoas imaginam:</p>
@@ -110,7 +110,7 @@ CALL cat.system.rollback_to_snapshot(
 </table></div>
 <p>O Delta tem dois relógios, e o que vale é o mais curto. O diário diz que a versão 11 existiu e quais eram os seus arquivos. Se o <code>VACUUM</code> já os apagou, a consulta falha. Testamos: depois da limpeza, pedir a versão 11 devolveu <code>Object ... not found</code>. O registro lembra do nome, mas o conteúdo se foi.</p>
 <p>Nada disso roda sozinho em todos os lugares. Numa tabela que você mesmo cuida, se ninguém executar a limpeza, as versões ficam para sempre e a conta cresce. Em serviços gerenciados, a limpeza costuma ser automática, com prazos do fornecedor. A aula <a href="../manutencao/">Manutenção de tabelas</a> trata disso.</p>
-<div class="nota"><b>Volta no tempo não é backup.</b> Os arquivos antigos estão na mesma pasta, sob as mesmas permissões. Quem apagar a pasta apaga todas as versões. Uma cópia de segurança fica em outro lugar, com outro dono, como mostra <a href="../../seguranca/#copias-de-seguranca">Cópias de segurança</a>.</div>
+<div class="nota"><b>Volta no tempo não é backup.</b> Os arquivos antigos estão na mesma pasta, sob as mesmas permissões. Quem apagar a pasta apaga todas as versões. Uma cópia de segurança fica em outro lugar, com outro dono, como mostra <a href="../../seguranca/copias-de-seguranca/">Cópias de segurança</a>.</div>
 
 <h2 id="etiquetas">Marcar uma versão, testar em outra</h2>
 <p>No Iceberg, dá para dar nome a uma versão. Uma <strong>etiqueta</strong> (<em>tag</em>) é um nome fixo com prazo próprio. Se a limpeza geral guarda 5&nbsp;dias, a versão etiquetada fica pelo tempo que a etiqueta mandar:</p>
@@ -125,7 +125,7 @@ RETAIN 365 DAYS;</pre>
 <figcaption>Se a conferência reprovar, o ramo é descartado. Ninguém chegou a ver o dado ruim.</figcaption>
 </figure>
 
-<p>Compare com o caminho usual, em que a carga publica primeiro e alguém confere depois. O desfazer é um conserto. O ramo evita que haja o que consertar. Sem Iceberg, consegue-se quase o mesmo efeito gravando numa tabela provisória e trocando os nomes no fim. A ideia volta em <a href="../../dataops/#publicacao-segura">Publicação segura</a>.</p>
+<p>Compare com o caminho usual, em que a carga publica primeiro e alguém confere depois. O desfazer é um conserto. O ramo evita que haja o que consertar. Sem Iceberg, consegue-se quase o mesmo efeito gravando numa tabela provisória e trocando os nomes no fim. A ideia volta em <a href="../../dataops/publicacao-segura/">Publicação segura</a>.</p>
 <p>Um cuidado: nem todo serviço convive bem com esses nomes. A documentação da AWS avisa que a limpeza automática das S3 Tables falha em tabelas com ramos ou etiquetas criados pelo usuário.</p>
 <h2 id="dois-tempos">Versão da tabela não é história do negócio</h2>
 <p>Aqui mora o engano mais caro. A volta no tempo responde a "<strong>o que a tabela dizia</strong> no dia 10?". Muita gente a usa para responder "<strong>como o cliente era</strong> no dia 10?". São perguntas diferentes.</p>
@@ -135,7 +135,7 @@ RETAIN 365 DAYS;</pre>
 <tr><td><strong>Onde ele estava em 5 de março?</strong></td><td>A data do fato, guardada numa coluna</td></tr>
 <tr><td><strong>O que o relatório do dia 5 mostrou?</strong></td><td>A versão da tabela naquele dia</td></tr>
 </table></div>
-<p>A versão do dia 5 diz a cidade antiga. Está certo como registro do que se sabia e errado como fato. Se a sua análise precisa do fato, a tabela tem de guardar o período de validade em colunas próprias, assunto de <a href="../../modelagem-dimensional/#historico-de-mudancas">Histórico de mudanças</a>.</p>
+<p>A versão do dia 5 diz a cidade antiga. Está certo como registro do que se sabia e errado como fato. Se a sua análise precisa do fato, a tabela tem de guardar o período de validade em colunas próprias, assunto de <a href="../../modelagem-dimensional/historico-de-mudancas/">Histórico de mudanças</a>.</p>
 <p>Há outras três razões para não confiar a história às versões:</p>
 <ul>
 <li><strong>O prazo.</strong> Cinco ou sete dias não chegam ao fim do mês.</li>

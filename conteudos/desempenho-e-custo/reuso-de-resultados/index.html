@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reuso de resultados</title>
+<meta name="description" content="Cache, tabelas prontas e o risco de mostrar número velho. Onde os resultados ficam guardados, o que faz uma cópia deixar de valer, como escolher o prazo e como não mostrar a resposta de uma pessoa para outra.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#repete">Quanto se repete</a></li>
+    <li><a href="#camadas">Onde ficam guardados</a></li>
+    <li><a href="#chave">Quando a cópia serve</a></li>
+    <li><a href="#vencer">O que faz vencer</a></li>
+    <li><a href="#juntos">Quando todos chegam juntos</a></li>
+    <li><a href="#nao">Quando não reaproveitar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Desempenho e custo · não calcular de novo</div>
+<h1>Reuso de resultados</h1>
+<p class="lead">Quarenta pessoas abrem o mesmo painel de manhã, e o dado só mudou às 5h. Trinta e nove das quarenta contas chegam a uma resposta que já existia. Guardar a primeira é a otimização mais barata que há, e a que mais produz a frase "por que o meu número é diferente do seu?".</p>
+
+<!-- prerequisitos -->
+
+<h2 id="repete">Quanto se repete</h2>
+<p>Um grupo da Amazon estudou o uso de centenas de instalações do Redshift, o warehouse da empresa, e publicou o resultado em 2024. As consultas se repetem muito: na instalação típica, perto de <strong>80% das consultas de um mês já tinham sido feitas antes</strong>, iguais. São painéis que atualizam sozinhos, tarefas agendadas e ferramentas que perguntam a mesma coisa para cada pessoa.</p>
+<p>Uma repetição do estudo com os dados abertos calculou o que um guardador perfeito de resultados responderia, e comparou com o que o Redshift conseguiu de fato:</p>
+<figure class="fig" aria-label="O que se repete, o que poderia ser reaproveitado e o que foi">
+<dl class="barras"><dt>Consultas repetidas no mês</dt><dd style="--p:1.000">79 %</dd><dt>Respostas que um cache ideal daria</dt><dd style="--p:0.797">63 %</dd><dt>Respostas que o cache deu</dt><dd style="--p:0.430">34 %</dd></dl>
+<figcaption>Instalação mediana na primeira barra, conjunto das consultas de leitura nas outras duas.</figcaption>
+</figure>
+
+<p>A distância entre a segunda e a terceira barra é o assunto desta aula. Parte dela é técnica, como duas consultas iguais escritas de jeitos diferentes. Parte é prudência: o dado mudou no meio, e a cópia não valia mais.</p>
+<p>E um detalhe esfria o entusiasmo. Esse cache ideal pouparia 63% das <strong>consultas</strong> e só 25% do <strong>tempo</strong> de processamento. O que mais se repete costuma ser leve.</p>
+<div class="def"><strong>Cache</strong> é uma cópia guardada de um resultado, posta mais perto de quem pede, que pode ser jogada fora sem perda porque dá para calcular de novo.</div>
+
+<h2 id="camadas">Onde os resultados ficam</h2>
+<p>Entre a tabela e a tela existem várias cópias possíveis, e muitas já estão ligadas sem que você saiba:</p>
+<figure class="fig" aria-label="O caminho de um número até a tela">
+<div class="fluxo em-pe"><div class="caixa"><b>Tabela</b>o dado original</div><div class="caixa" data-passo="lê"><b>Memória do motor</b>blocos lidos há pouco</div><div class="caixa" data-passo="calcula"><b>Cache de resultado</b>a resposta do mesmo SQL</div><div class="caixa" data-passo="entrega"><b>Cache da ferramenta</b>o que o painel guardou</div><div class="caixa verde" data-passo="mostra"><b>Navegador</b>a página aberta desde ontem</div></div>
+<figcaption>A idade do que se vê é a soma das idades. A última costuma ser esquecida.</figcaption>
+</figure>
+
+<p><strong>A memória do motor</strong> guarda pedaços da tabela, e não respostas. Ela acelera a leitura sem risco de número velho, porque o motor sabe quando o bloco mudou. A aula <a href="../../motores-analiticos/computacao-separada/#cache">Computação separada</a> trata dela.</p>
+<p><strong>O cache de resultado</strong> mora no warehouse. O Snowflake guarda cada resposta por 24&nbsp;horas, e o prazo recomeça a cada uso, até 31&nbsp;dias. O BigQuery guarda por cerca de 24&nbsp;horas, por pessoa. Nos dois, a cópia deixa de valer quando a tabela muda, então o número não envelhece.</p>
+<p><strong>O cache da ferramenta de painel</strong> funciona de outro jeito: ela guarda por um prazo e não sabe se a tabela mudou. É daqui que sai a maior parte das divergências entre duas pessoas.</p>
+<p><strong>A tabela pronta</strong> é a versão planejada disso tudo: alguém escolheu o que calcular e quando. As diferenças entre tabela de resumo e visão materializada estão em <a href="../../motores-analiticos/visoes-materializadas/">Visões materializadas</a>.</p>
+<p>Quem investiga um número estranho percorre o desenho de baixo para cima: recarregar a página, forçar a atualização da ferramenta, rodar o SQL direto. O passo em que o número muda mostra qual cópia estava velha.</p>
+<h2 id="chave">Quando a cópia serve</h2>
+<p>Reaproveitar uma resposta exige saber que a pergunta é <strong>a mesma</strong>. A identificação se chama chave, e errar nela é o defeito mais grave desta aula.</p>
+<p>O warehouse usa o texto da consulta. A documentação do Snowflake lista o que impede o reuso: mudar maiúscula por minúscula, usar um apelido de tabela, chamar uma função que dá um valor por execução, ter qualquer mudança nos dados. Isso produz uma surpresa comum:</p>
+
+<div class="conf"><h3>Data escrita na consulta</h3>
+<p><code>WHERE dia = '2025-12-01'</code> é igual para todos. A segunda pessoa recebe a resposta pronta.</p></div>
+
+<div class="conf"><h3>Hora do momento</h3>
+<p><code>WHERE dia &gt; CURRENT_<wbr>TIMESTAMP</code> dá um resultado por instante. O BigQuery nem guarda. Troque pela data do último dado carregado, calculada uma vez.</p></div>
+
+<div class="conf"><h3>Texto montado pela ferramenta</h3>
+<p>Se cada painel acrescenta um comentário com o nome do usuário, nenhuma consulta é igual à outra, e o cache nunca acerta.</p></div>
+
+<h3>A chave que esquece quem perguntou</h3>
+<p>Num cache escrito por você, a chave é escolha sua. Veja um que guarda o faturamento do mês para cada representante:</p>
+<pre class="trace">cache = {}
+
+def vendas(mes, usuario):
+    chave = mes
+    if chave not in cache:
+        cache[chave] = consulta(
+            mes, usuario)
+    return cache[chave]
+
+print(vendas("2025-12", 21))
+print(vendas("2025-12", 22))</pre>
+
+<p>A primeira chamada calcula as vendas da representante 21. A segunda, do 22, recebe <strong>as mesmas</strong>. A chave só tem o mês, e o programa acha que as perguntas são iguais. Além de errado, é vazamento: uma pessoa viu o dado de outra.</p>
+<p>A chave precisa conter tudo o que muda a resposta: filtros, permissões, versão da regra de negócio, idioma do formato. O BigQuery resolve a parte da permissão guardando por pessoa e não guarda nada quando a tabela tem filtro por linha. Quando o cache fica <strong>depois</strong> da permissão, como o de muitas ferramentas, essa responsabilidade é de quem configura. O tema volta em <a href="../../seguranca/linhas-e-colunas/">Linhas e colunas</a>.</p>
+<h2 id="vencer">O que faz uma cópia vencer</h2>
+<p>Há três jeitos de decidir que a cópia não vale mais:</p>
+
+<div class="etapa"><h3>Por prazo</h3>
+<p>"Vale por uma hora." É o mais simples. O número pode estar até uma hora atrasado, mesmo que a tabela tenha acabado de mudar, e é recalculado mesmo que nada tenha mudado.</p></div>
+
+<div class="etapa"><h3>Por aviso</h3>
+<p>Quem muda o dado apaga a cópia. Fica certo, desde que <strong>todos</strong> os que mudam se lembrem de avisar. Uma correção feita à mão na tabela costuma ser o caso esquecido.</p></div>
+
+<div class="etapa"><h3>Por versão</h3>
+<p>A chave inclui o número da última carga. Quando a carga termina, o número muda, a chave fica diferente e a cópia antiga deixa de ser encontrada. Ninguém precisa apagar nada.</p></div>
+
+<p>Para dados que chegam em carga, o terceiro é quase sempre o melhor. O dado muda num momento conhecido, então a cópia vale exatamente até a próxima carga:</p>
+<figure class="fig quadros" aria-label="Um dia com a versão da carga na chave">
+<div class="palco">
+<div><p class="raia">1. 7h50: a primeira pessoa abre</p>
+<div class="fluxo"><div class="caixa"><b>Pergunta</b>dezembro, carga 412</div><div class="caixa ambar" data-passo="procura"><b>Cache</b>não tem</div><div class="caixa" data-passo="consulta"><b>Banco</b>calcula e guarda</div></div>
+
+<p>A chave é <code>dezembro + 412</code>. Ainda não existe, então o banco trabalha uma vez.</p></div>
+<div><p class="raia">2. 8h às 18h: as outras trinta e nove</p>
+<div class="fluxo"><div class="caixa"><b>Pergunta</b>dezembro, carga 412</div><div class="caixa verde" data-passo="procura"><b>Cache</b>resposta pronta</div></div>
+
+<p>Mesma chave, mesma resposta. O banco não é chamado.</p></div>
+<div><p class="raia">3. 5h do dia seguinte: a carga termina</p>
+<div class="fluxo"><div class="caixa"><b>Carga</b>número 413</div><div class="caixa verde" data-passo="grava"><b>Tabela</b>dados novos</div></div>
+
+<p>Ninguém mexeu no cache. Ele ainda guarda a resposta da 412, que ninguém mais vai pedir.</p></div>
+<div><p class="raia">4. 7h50: a primeira pessoa abre</p>
+<div class="fluxo"><div class="caixa"><b>Pergunta</b>dezembro, carga 413</div><div class="caixa ambar" data-passo="procura"><b>Cache</b>não tem</div><div class="caixa" data-passo="consulta"><b>Banco</b>calcula e guarda</div></div>
+
+<p>A chave mudou sozinha. O número novo aparece sem espera por prazo nenhum.</p></div>
+</div>
+<figcaption>O número da carga vem de uma tabela pequena, que é consultada a cada abertura.</figcaption>
+</figure>
+
+<h3>Escolher um prazo, quando é preciso prazo</h3>
+<p>Se a ferramenta só aceita prazo, ele sai de duas perguntas: de quanto em quanto tempo o dado muda, e quanto atraso a decisão aguenta. Com carga às 5h e prazo de 24&nbsp;horas contado da primeira abertura, quem abriu às 9h de ontem vê, às 8h de hoje, o número de ontem. A reunião das 8h30 usa o dado errado. Prazo de uma hora resolve, ao custo de umas dez consultas por dia no lugar de uma. Para uma consulta de 2&nbsp;segundos, não há o que discutir.</p>
+<h2 id="juntos">Quando todos chegam juntos</h2>
+<p>Um cache esconde o custo da consulta enquanto acerta. Quando a cópia vence, ele reaparece de uma vez. Se 200 pessoas abrem o painel às 9h, a cópia venceu às 8h59 e a consulta leva 20&nbsp;segundos, todas as 200 encontram o lugar vazio e mandam o banco calcular a mesma coisa. O apelido em inglês é <em>thundering herd</em>, a manada.</p>
+<p>Três defesas, da mais simples para a mais trabalhosa:</p>
+<ol>
+<li><strong>Aquecer.</strong> A própria carga, ao terminar, faz as consultas do painel. A primeira pessoa já encontra pronto.</li>
+<li><strong>Um calcula, os outros esperam.</strong> O primeiro que não acha marca "estou calculando", e os demais aguardam a resposta dele.</li>
+<li><strong>Servir a velha enquanto calcula a nova.</strong> Ninguém espera, e por alguns segundos algumas pessoas veem o número anterior, com a data dele à mostra.</li>
+</ol>
+<p>O artigo sobre cache da Amazon Builders' Library acrescenta um cuidado: o sistema passa a ter <strong>dois modos</strong>, com cache e sem, e uma mudança repentina de um para o outro pode derrubá-lo. Um banco dimensionado para 2 consultas por minuto pode não aguentar as 200 do dia em que o cache reiniciar. Antes de comemorar a queda no uso, pergunte se a empresa sobrevive a uma manhã sem ele.</p>
+<h3>O acerto que não aparece na conta</h3>
+<p>A taxa de acerto (quantas perguntas foram respondidas pela cópia) é a medida óbvia e engana sozinha. Suponha mil consultas por dia. Novecentas são leves, de 0,1&nbsp;segundo, e todas acertam. Cem são pesadas, de 60&nbsp;segundos, e nenhuma acerta. A taxa é de 90%, e o banco continua gastando 6.000 dos 6.090&nbsp;segundos. Acompanhe também o <strong>tempo poupado</strong>.</p>
+<h2 id="nao">Quando não reaproveitar</h2>
+<p>Guardar resultado acrescenta uma coisa que pode estar errada. Em alguns casos o ganho não paga:</p>
+<ul>
+<li><strong>A consulta já é rápida.</strong> Se leva 200 milissegundos, a cópia economiza algo que ninguém sente.</li>
+<li><strong>Cada pergunta é diferente.</strong> Exploração, com filtros livres, quase nunca repete. O cache fica cheio de respostas usadas uma vez.</li>
+<li><strong>O dado muda mais do que é lido.</strong> O mesmo grupo da Amazon observou que instalações quase sem atualização respondem mais de 80% das consultas pelo cache, e que o acerto cai conforme as gravações aumentam.</li>
+<li><strong>O número vai para um lugar sem volta.</strong> Pagamento, nota fiscal e fechamento contábil pedem o dado do momento, ou um valor gravado de propósito, com data e responsável.</li>
+<li><strong>A consulta é ruim.</strong> Guardar o resultado de uma consulta que lê a tabela inteira sem precisar deixa o defeito escondido até a manhã em que a cópia vence. <a href="../ler-menos-dados/">Leia menos</a> primeiro.</li>
+</ul>
+<div class="nota"><b>O cache resolve repetição.</b> Lentidão, defeito de modelo e máquina pequena continuam lá embaixo. Se você está guardando a resposta porque a pergunta é cara demais para ser feita uma vez, o próximo problema já tem data. <em>(opinião deste site)</em></div>
+
+<h3>Mostre a idade</h3>
+<p>A defesa mais barata contra a discussão sobre quem tem o número certo é escrever ao lado dele até quando ele vale: "vendas até 12/11, carregadas às 5h31". A data tem de vir <strong>junto com o resultado guardado</strong>. Se a tela calcular a data na hora e buscar o número no cache, ela vai anunciar como novo um dado velho, que é pior do que não dizer nada. A aula <a href="../../disponibilizacao/paineis/#idade">Painéis</a> mostra onde colocar.</p>
+<h2 id="aurora">Na Aurora: tempo real é a última carga</h2>
+<p>Renato, gerente comercial da <strong>Distribuidora Aurora</strong> (<a href="../../../aurora/">a distribuidora fictícia que serve de exemplo neste site</a>), pediu um painel <a href="../../../aurora/#tempo-real">atualizado a cada segundo</a>. O que falta para ele é ver as vendas de ontem na reunião das 9h. Recalcular a cada segundo um número que muda uma vez por noite seria a versão mais cara possível de "igual ao de antes".</p>
+<p><strong>A decisão</strong> é guardar o resultado do painel por versão da carga:</p>
+<ul>
+<li>A carga das 5h grava um número novo na tabela <code>execucoes</code>, que já existe no plano.</li>
+<li>Depois das conferências das 6h, a rotina abre as páginas do painel uma vez, para que a reunião já as encontre prontas.</li>
+<li>A chave tem a página, os filtros, o número da carga e o <strong>representante</strong>, porque cada um deve ver só as próprias vendas. Na Aurora de hoje, <a href="../../../aurora/#acesso">todos veem tudo</a>, e um cache descuidado traria de volta o problema que o novo desenho resolve.</li>
+<li>A frase "dados até" fica guardada junto com o número.</li>
+</ul>
+<p>Renato vai abrir o painel dez vezes por dia e ver o mesmo valor. Isso precisa ser dito a ele antes, com a explicação de que o dado é da noite, e não de que "o sistema ainda não atualizou".</p>
+<p><strong>O que custa:</strong> quase nada em computação e algum trabalho em clareza. Uma correção feita às 11h, como uma devolução lançada com atraso, só aparece no dia seguinte. Se Sônia, que cuida do financeiro, precisar do ajuste na hora, ela roda a carga do dia de novo, e o número de versão muda para todo mundo.</p>
+<p><strong>O que não fazer:</strong> um servidor de cache separado. O volume da Aurora é pequeno, a consulta leva menos de um segundo no warehouse previsto, e o cache de resultado que vem com o serviço provavelmente basta. O trabalho desta decisão está em escolher a chave e escrever a data, e as duas coisas continuam valendo se a ferramenta mudar.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Boa parte das consultas de um warehouse se repete. As repetidas costumam ser as mais leves.</li>
+<li>Há várias cópias entre a tabela e a tela. A da ferramenta e a do navegador são as que mais envelhecem.</li>
+<li>A chave precisa conter tudo o que muda a resposta, incluindo quem perguntou.</li>
+<li>Para dados que chegam em carga, use o número da carga na chave. Ele substitui o prazo.</li>
+<li>Prepare a hora em que a cópia vence: aqueça, faça um calcular por todos e saiba viver sem cache.</li>
+<li>Guarde a data do dado junto com o número e mostre as duas coisas.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Duas pessoas abrem o mesmo painel com os mesmos filtros e veem totais diferentes. O SQL, rodado direto no warehouse, dá o total da segunda. O que é mais provável?</legend>
+<label><input type="radio" name="e1"><span>O warehouse está servindo um resultado velho para a primeira</span><small>Ele descarta a cópia quando a tabela muda.</small></label>
+<label><input type="radio" name="e1"><span>A consulta tem um erro de junção</span><small>O erro apareceria para as duas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A primeira está vendo uma cópia da ferramenta ou do navegador, com prazo</span><small>São as camadas que não sabem se a tabela mudou. Recarregar e forçar a atualização confirma.</small></label>
+<label><input type="radio" name="e1"><span>A carga gravou duas versões da tabela</span><small>Quem consulta o mesmo nome recebe a mesma versão.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O dado chega às 5h, uma vez por dia. Qual forma de vencer a cópia dá o número certo com menos trabalho do banco?</legend>
+<label><input type="radio" name="e2"><span>Prazo de 24&nbsp;horas a partir da primeira abertura</span><small>Pode atravessar a carga seguinte e mostrar o dia anterior.</small></label>
+<label><input type="radio" name="e2"><span>Prazo de 1&nbsp;minuto</span><small>Fica quase certo e recalcula centenas de vezes a mesma coisa.</small></label>
+<label><input type="radio" name="e2"><span>Nunca guardar</span><small>Certo, e com o máximo de trabalho.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Número da carga na chave</span><small>Vale exatamente até a próxima carga, e cada página é calculada uma vez.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A taxa de acerto do cache é de 90%, e a fatura do warehouse não caiu. O que explica?</legend>
+<label><input type="radio" name="e3"><span>O cache está configurado errado</span><small>Ele acerta em nove de dez, então funciona.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>As consultas que acertam são leves, e as pesadas continuam sendo calculadas</span><small>Meça o tempo poupado, e não só a quantidade.</small></label>
+<label><input type="radio" name="e3"><span>Resultados guardados custam o mesmo que calculados</span><small>Em geral custam muito menos, ou nada.</small></label>
+<label><input type="radio" name="e3"><span>Falta aumentar o prazo de todas as cópias</span><small>Mudaria pouco, porque as leves já acertam.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Conserte a chave.</strong> Escreva o programa completo com o banco da Aurora: uma função que devolve o total de pedidos não cancelados de um mês para um representante, com cache. A chave deve incluir o mês, o representante e a versão da carga. Conte quantas vezes o banco foi chamado em cinco perguntas, com uma carga nova no meio.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+banco = sqlite3.connect("aurora.db")
+cache, chamadas = {}, 0
+
+def consulta(mes, rep):
+    global chamadas
+    chamadas += 1
+    return banco.execute("""
+      SELECT round(sum(valor), 2)
+      FROM erp_pedidos
+      WHERE representante_id = ?
+        AND substr(feito_em, 1, 7) = ?
+        AND situacao &lt;&gt; 'cancelado'
+    """, (rep, mes)).fetchone()[0]
+
+def vendas(mes, rep, carga):
+    chave = (mes, rep, carga)
+    if chave not in cache:
+        total = consulta(mes, rep)
+        cache[chave] = total
+    return cache[chave]
+
+print(vendas("2025-03", 21, 412))
+print(vendas("2025-03", 22, 412))
+print(vendas("2025-03", 21, 412))
+print(vendas("2025-03", 21, 413))
+print(vendas("2025-03", 22, 413))
+print(chamadas)</pre>
+
+<p>Os totais são R$&nbsp;34.061,73 para a representante 21 e R$&nbsp;47.029,08 para o 22, e o banco foi chamado 4 vezes. A terceira pergunta foi a única que reaproveitou. As duas últimas vieram depois da carga 413 e foram recalculadas, mesmo que março não tenha mudado.</p>
+<p>Esse desperdício é o preço da simplicidade. Uma versão por mês (a última carga que mexeu em março) acertaria também nesses casos. Só vale se meses fechados forem muito consultados.</p>
+<p>Falta uma coisa para usar isso de verdade: o <code>cache</code> cresce para sempre. Guardar só as duas últimas cargas resolve.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Conte a manada.</strong> Um painel tem 6 gráficos, cada um com uma consulta de 5&nbsp;segundos. O banco roda 4 consultas por vez. Às 9h, 50 pessoas abrem a página, e a cópia acabou de vencer. Quanto tempo a última espera sem nenhuma defesa? E se só a primeira calcular?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Sem defesa, são 300 consultas (50 × 6). Com 4 por vez, 75 rodadas de 5&nbsp;segundos: 375&nbsp;segundos, mais de 6&nbsp;minutos para a última pessoa.</p>
+<p>Com uma pessoa calculando por todas, são 6 consultas: 2 rodadas, 10&nbsp;segundos. As 50 esperam o mesmo tempo. Se a carga aqueceu a página antes das 9h, ninguém espera.</p>
+<p>O primeiro caso tem um agravante. As pessoas impacientes recarregam a página, e cada recarga põe mais 6 consultas na fila. A aula <a href="../filas-e-prioridades/">Filas e prioridades</a> trata do que fazer com esse acúmulo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No seu painel mais usado, quantas cópias existem entre a tabela e a tela?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tente listar com o prazo de cada uma. Some os prazos: é o pior atraso possível, e quase ninguém conhece esse número.</p></details></li>
+<li>Se o cache da sua ferramenta sumir às 9h de segunda, o que acontece?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ninguém sabe, dá para testar num horário calmo. É melhor descobrir assim.</p></details></li>
+<li>Alguma permissão da sua empresa é aplicada antes de um cache compartilhado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Peça a dois usuários com acessos diferentes que abram a mesma página, em seguida. O segundo não pode ver o que é do primeiro.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://mail.vldb.org/pvldb/volumes/17/paper/Why%20TPC%20Is%20Not%20Enough%3A%20An%20Analysis%20of%20the%20Amazon%20Redshift%20Fleet">Why TPC Is Not Enough</a>, de Alexander van Renen e outros (VLDB, 2024), sobre o que se repete no uso real do Redshift. Os percentuais do cache ideal vêm da <a href="https://github.com/sasukeaizen7/redset-replication">repetição do estudo</a> com os dados abertos, que não passou por revisão.</li>
+<li><span class="tp">Artigo</span><a href="https://cdn.amazon.science/11/0e/3a9288554485b616fa0c99fe4067/predicate-caching-query-driven-secondary-indexing-for-cloud-data-warehouses.pdf">Predicate Caching</a>, da Amazon (SIGMOD, 2024), sobre como as atualizações derrubam o acerto do cache de resultado.</li>
+<li><span class="tp">Artigo</span><a href="https://aws.amazon.com/builders-library/caching-challenges-and-strategies/">Caching challenges and strategies</a>, da Amazon Builders' Library, sobre os riscos de um serviço passar a depender do cache.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/user-guide/querying-persisted-results">Using Persisted Query Results</a>, do Snowflake, e <a href="https://docs.cloud.google.com/bigquery/docs/cached-results">Use cached query results</a>, do BigQuery, com prazos e condições.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, sobre aproveitar resultados guardados.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas dos exemplos rodam no banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Desempenho e custo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

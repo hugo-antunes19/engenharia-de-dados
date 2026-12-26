@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chaves substitutas</title>
+<meta name="description" content="Por que a dimensão ganha um número próprio em vez de usar o código do sistema. Os problemas do código de origem, número ou hash, a chave que dura e quando nada disso é necessário.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#problema">O código dos outros</a></li>
+    <li><a href="#traducao">A tradução</a></li>
+    <li><a href="#versoes">Várias versões</a></li>
+    <li><a href="#como">Número ou hash</a></li>
+    <li><a href="#carga">A carga</a></li>
+    <li><a href="#quando-nao">Quando não vale</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Modelagem dimensional · um código só seu</div>
+<h1>Chaves substitutas</h1>
+<p class="lead">O funcionário 482 saiu em março. Em agosto, o sistema deu o número 482 a outra pessoa. No relatório de produtividade, os dois viraram um só, com férias de cinco meses. O código fazia sentido dentro do sistema que o criou, e foi usado fora dele. A chave substituta é um número criado pelo próprio warehouse, sem significado nenhum, e é por não significar nada que ela resolve esse e outros problemas.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="problema">O código que você não controla</h2>
+<p>Toda tabela de origem tem uma chave. É tentador levá-la para a dimensão: já existe, é única, todos conhecem. Ela se chama <strong>chave natural</strong> ou chave de origem. O defeito é que outra equipe manda nela, com as razões dela. Cinco coisas costumam acontecer:</p>
+<ul>
+<li><strong>Reaproveitamento.</strong> O código de quem saiu é dado a quem entrou.</li>
+<li><strong>Troca de sistema.</strong> O ERP novo renumera tudo. Os três anos de vendas antigas apontam para códigos que não existem mais.</li>
+<li><strong>Dois sistemas, dois códigos.</strong> O cliente é 1077 no ERP e C1077 no CRM. Qual deles entra no fato?</li>
+<li><strong>Colisão.</strong> A empresa compra outra, e as duas têm um cliente 1001.</li>
+<li><strong>Ausência.</strong> A venda no balcão não tem cliente, e não há código para "ninguém".</li>
+</ul>
+<p>Nenhuma é rara em dez anos de vida de um warehouse. E todas quebram do mesmo jeito: o fato tem milhões de linhas apontando para o código, e corrigir significa reescrever todas.</p>
+<div class="def"><strong>Chave substituta</strong> (<em>surrogate key</em>) é um identificador criado pelo warehouse para cada linha de uma dimensão, sem relação com os códigos dos sistemas de origem.</div>
+
+<p>O fato guarda a chave substituta. A dimensão guarda as duas: a substituta, que liga as tabelas, e a de origem, que permite voltar ao sistema e perguntar.</p>
+<h2 id="traducao">Uma tradução em um lugar só</h2>
+<p>A chave substituta isola o warehouse. Quando a origem muda, só a tradução muda. Veja o que acontece quando o ERP é trocado:</p>
+<figure class="fig quadros" aria-label="A troca do ERP com chave substituta">
+<div class="palco">
+<div><p class="raia">1. Antes da troca</p>
+<div class="fluxo"><div class="caixa"><b>ERP antigo</b>cliente 1077</div><div class="caixa verde" data-passo="traduz"><b>dim_cliente</b>chave 58, código 1077</div><div class="caixa"><b>fato_vendas</b>aponta para 58</div></div>
+
+<p>O fato não conhece o código 1077. Só a dimensão conhece.</p></div>
+<div><p class="raia">2. O sistema novo</p>
+<div class="fluxo"><div class="caixa ambar"><b>ERP novo</b>cliente A-20391</div><div class="caixa verde" data-passo="traduz"><b>dim_cliente</b>chave 58, código A-20391</div><div class="caixa"><b>fato_vendas</b>aponta para 58</div></div>
+
+<p>Alguém faz a lista de códigos antigos e novos. A dimensão é atualizada, uma linha por cliente.</p></div>
+<div><p class="raia">3. Depois</p>
+<div class="fluxo"><div class="caixa"><b>Vendas antigas</b>chave 58</div><div class="caixa verde"><b>dim_cliente</b>uma linha</div><div class="caixa"><b>Vendas novas</b>chave 58</div></div>
+
+<p>As vendas dos dois sistemas somam no mesmo cliente. Nenhuma linha do fato foi alterada.</p></div>
+</div>
+<figcaption>A lista de códigos antigos e novos ainda precisa ser feita por alguém. A chave evita que o trabalho se espalhe.</figcaption>
+</figure>
+
+<p>O nome diz pouco, então vale repetir: a chave <strong>não tem significado</strong>. Ninguém deve ler 58 e concluir algo. Por isso ela nunca aparece em relatório nem em conversa com o cliente. No dia em que alguém decorar que "abaixo de 100 são os clientes antigos", ela virou um código como os outros.</p>
+<h3>A linha de "ninguém"</h3>
+<p>Com chaves próprias, criar uma linha para o caso sem valor é trivial: -1 para "não se aplica", -2 para "não informado". O código da origem não permitiria. A técnica está em <a href="../dimensoes/">Dimensões</a>.</p>
+<h2 id="versoes">Duas linhas para o mesmo cliente</h2>
+<p>O motivo mais forte aparece quando a dimensão precisa guardar o passado. Um cliente muda de representante, e queremos as duas situações:</p>
+<pre class="trace">chave codigo nome      representante
+58    1003   Recanto   Jonas
+131   1003   Recanto   Ivone</pre>
+
+<p>O código 1003 aparece duas vezes, então deixou de identificar uma linha. A chave substituta continua única. As vendas de março apontam para 58, e as de setembro, para 131. O assunto é da aula <a href="../historico-de-mudancas/">Histórico de mudanças</a>, que depende desta.</p>
+<p>Surge uma pergunta nova. Se cada versão tem uma chave, como contar <strong>clientes</strong>? Contar chaves daria dois. É preciso um segundo identificador, igual em todas as versões.</p>
+<p>Pode ser o código de origem, enquanto ele for confiável. Se não for, o warehouse cria outro, que o Kimball Group chama de <strong>chave durável</strong>: um número dado à pessoa ou empresa uma vez, para sempre, que não muda com a versão nem com o sistema.</p>
+<div class="tw"><table>
+<tr><th>Chave</th><th>Identifica</th><th>Exemplo</th></tr>
+<tr><td><strong>Substituta</strong></td><td>Uma versão do cliente</td><td>58, 131</td></tr>
+<tr><td><strong>De origem</strong></td><td>O cadastro num sistema</td><td>1003</td></tr>
+<tr><td><strong>Durável</strong></td><td>O cliente, para sempre</td><td>17</td></tr>
+</table></div>
+<p>Muitos projetos vivem bem com as duas primeiras. A durável se paga quando há fusão de cadastros, troca de sistema ou código reaproveitado.</p>
+<h2 id="como">Número em sequência ou hash</h2>
+<p>Existem duas maneiras de criar a chave. A escolha depende de como a carga funciona e de quanto o código de origem é confiável.</p>
+
+<div class="duo">
+<div><b>Número em sequência</b>A dimensão dá 1, 2, 3 a cada linha nova. É curto, rápido de comparar e impossível de confundir com um código real. Exige que a dimensão seja carregada antes do fato, e que os números já dados nunca se percam.</div>
+<div><b>Hash do código de origem</b>Um cálculo transforma origem e código num texto fixo. Qualquer carga chega ao mesmo resultado, em qualquer ordem. Ocupa mais espaço e deixa de funcionar se o código de origem mudar.</div>
+</div>
+
+<p>A diferença prática está em <strong>refazer do zero</strong>. Imagine que a dimensão foi apagada por engano e recriada. Com hash, as chaves voltam iguais. Com sequência, o cliente 58 pode virar 61, e o fato inteiro passa a apontar para os clientes errados, sem erro nenhum na tela.</p>
+<p>Por isso, quem usa sequência trata a tabela de chaves como um dado precioso, com cópia de segurança. Quem reconstrói tudo a cada noite costuma preferir o hash. Ferramentas como o dbt trazem uma função pronta para ele.</p>
+<p>O hash tem um limite que passa despercebido. Ele é calculado <strong>a partir</strong> do código de origem. Se o ERP renumera, o hash muda também, e perde-se a proteção contra troca de sistema. Ele resolve a ordem de carga e as várias versões, desde que a data de início entre no cálculo. Não resolve o reaproveitamento.</p>
+<div class="nota"><b>Inclua a origem no cálculo.</b> <code>erp|1001</code> e <code>loja|1001</code> são clientes diferentes. Sem o nome do sistema, o hash dos dois é o mesmo. <em>(o detalhe do cálculo está em <a href="../../modelagem/data-vault/#hash">Data Vault</a>)</em></div>
+
+<h3>Uma conta sobre colisões</h3>
+<p>Um hash pode, em teoria, dar o mesmo resultado para dois códigos diferentes. Com 128 bits ou mais, como nos cálculos usuais, a chance é desprezível para qualquer dimensão real. Com um hash cortado para caber em um número de 32 bits, ela deixa de ser: com cerca de 77&nbsp;mil valores, a chance de haver ao menos uma repetição chega a 50%. Quem encurta o hash para economizar espaço precisa fazer essa conta antes.</p>
+<h2 id="carga">A carga ganha um passo</h2>
+<p>Com chave substituta, o fato não pode ser copiado direto. Cada linha precisa trocar o código de origem pela chave:</p>
+<pre class="trace"><span class="k">INSERT</span> <span class="k">INTO</span> fato_vendas
+<span class="k">SELECT</span> coalesce(d.chave, -2),
+  n.emitida_em, n.valor
+<span class="k">FROM</span> notas_novas n
+<span class="k">LEFT</span> <span class="k">JOIN</span> dim_cliente d
+  <span class="k">ON</span> d.codigo = n.cliente_id;</pre>
+
+<p>Duas coisas neste comando evitam desastres. O <code>LEFT JOIN</code> garante que nenhuma nota se perca se o cliente ainda não estiver na dimensão. O <code>coalesce</code> manda esses casos para a linha -2, "ainda não informado".</p>
+<p>A ordem importa: dimensões primeiro, fato depois. Mesmo assim, chegam fatos sem dimensão. Um cliente foi cadastrado às 23h, e a nota entrou na carga antes do cadastro. Há duas saídas:</p>
+<ul>
+<li><strong>Usar a linha -2</strong> e corrigir na carga seguinte. É simples, e obriga a alterar o fato depois.</li>
+<li><strong>Criar uma linha provisória</strong> na dimensão, só com o código, e o nome "a preencher". O fato já nasce com a chave certa. Quando o cadastro chega, completa-se a dimensão.</li>
+</ul>
+<p>A segunda costuma ser melhor, com um cuidado que o Kimball Group aponta: se o código vier errado, cria-se um cliente fantasma para cada erro de digitação. Conte as linhas provisórias toda noite. Se o número não cair em dois dias, há algo a investigar.</p>
+<h3>E o desempenho?</h3>
+<p>O argumento clássico era a velocidade: comparar números pequenos é mais rápido do que comparar textos. Em 1998, o próprio Kimball defendeu o ganho e admitiu que nunca o tinha provado. Em bancos colunares, que comprimem textos repetidos, a diferença ficou menor. O controle sobre a chave é o motivo que continua de pé.</p>
+<h2 id="quando-nao">Quando não vale a pena</h2>
+<p>A chave substituta acrescenta uma tradução em cada carga e um passo em cada investigação. Quem abre o fato vê 58 e precisa consultar a dimensão para saber quem é. Há casos em que o código de origem serve:</p>
+<ul>
+<li><strong>Datas.</strong> O dia já é único, estável e legível. Use a própria data, ou <code>20250417</code>.</li>
+<li><strong>Códigos públicos e estáveis</strong>, como a sigla do estado ou o código do município no IBGE.</li>
+<li><strong>Uma origem só, sem histórico e com vida curta.</strong> Um projeto de três meses não vai ver o ERP ser trocado.</li>
+<li><strong>Tabelas largas</strong>, em que o nome já está ao lado do número.</li>
+</ul>
+<p>Há quem vá além e questione a técnica em geral. Se as dimensões são guardadas como fotos diárias completas, a data e o código de origem bastam para achar a versão certa, sem chave nova. É uma escolha coerente para quem processa tudo por partição de data. O reaproveitamento e a troca de sistema continuam sem solução nela.</p>
+<p>Uma pergunta ajuda a decidir: se o código de origem mudasse amanhã, quantas linhas seria preciso reescrever? Se a resposta assusta, crie a chave.</p>
+<h2 id="aurora">Na Aurora: qual número para o cliente</h2>
+<p>A dimensão de clientes da Aurora tem três candidatas a chave. O problema de fundo é <a href="../../../aurora/#cliente-repetido">o cliente com vários cadastros</a>:</p>
+<div class="tw"><table>
+<tr><th>Candidata</th><th>A favor</th><th>Contra</th></tr>
+<tr><td><strong>Código do ERP</strong></td><td>Está em todos os pedidos</td><td>120 códigos para 114 clientes</td></tr>
+<tr><td><strong>CNPJ</strong></td><td>Um por cliente, igual nos sistemas</td><td>Muda na troca de dono; 12 contatos do CRM não têm</td></tr>
+<tr><td><strong>Chave própria</strong></td><td>Aceita versões e casos sem código</td><td>Uma tradução a mais</td></tr>
+</table></div>
+<p>O CNPJ é tentador, e foi ele que definiu <a href="../../modelagem/niveis/#aurora">o que é um cliente</a>. Como chave do fato, traria dois inconvenientes. O primeiro é a história: Jonas, o representante, saiu em agosto de 2025, e 34 cadastros mudaram de mãos. Com o CNPJ como chave, só cabe uma linha por cliente, a de hoje. O segundo é a privacidade. O CNPJ de um microempreendedor identifica uma pessoa, e ele se espalharia por todas as tabelas e exportações.</p>
+<p>A decisão é a chave própria, em sequência, com uma tabela à parte que registra de onde cada uma veio:</p>
+<pre class="trace">cliente_chaves
+  chave_duravel  17
+  origem         erp
+  codigo         1077
+cliente_chaves
+  chave_duravel  17
+  origem         erp
+  codigo         1111</pre>
+
+<p>Os dois cadastros da Cantina Dona Cida levam ao mesmo número durável. Se amanhã Renato, o gerente comercial, descobrir outro par repetido, basta mudar uma linha dessa tabela e refazer a dimensão.</p>
+<p>O custo é cuidar dela. É a única tabela do warehouse que não pode ser refeita a partir das origens, porque contém decisões. Ela entra na cópia de segurança e no repositório, como um arquivo pequeno que alguém revisa. Produto fica sem chave própria por enquanto: são 22 códigos na região Serra, e a condição para dispensá-la é Nelson, que cuida do ERP, confirmar que códigos de produto não são reaproveitados. Se um dia forem, o nome do produto vai mudar no passado, e um teste que compare o nome de hoje com o de ontem avisa.</p>
+<p>A escolha também precisa sobreviver a quem vier depois. Um arquivo curto no repositório responde a três perguntas: como a chave é criada, onde fica a tabela que não pode ser perdida e o que fazer quando dois cadastros forem o mesmo cliente. Sem ele, a próxima pessoa vai "limpar" a dimensão e recriar os números do zero.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O código de origem pertence a outra equipe. Ele pode ser reaproveitado, renumerado ou repetido em outro sistema.</li>
+<li>A chave substituta é criada pelo warehouse e não significa nada. O fato aponta para ela, e só a dimensão conhece o código original.</li>
+<li>Quando a dimensão guarda versões, cada versão tem uma chave, e uma chave durável diz que é o mesmo cliente.</li>
+<li>Sequência é curta e precisa ser preservada. Hash pode ser refeito e depende do código de origem.</li>
+<li>Datas, códigos públicos e projetos curtos dispensam a técnica.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma escola reaproveita o número de matrícula de ex-alunos. O warehouse usa a matrícula como chave. Qual é o efeito?</legend>
+<label><input type="radio" name="e1"><span>A carga falha por chave repetida</span><small>O sistema de origem tem só um aluno com o número. Nada se repete lá.</small></label>
+<label><input type="radio" name="e1"><span>Os dados do ex-aluno são apagados</span><small>As notas dele continuam no fato.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>As notas antigas passam a aparecer no nome do aluno novo</span><small>O fato aponta para o número, e a dimensão agora diz outro nome. Nenhum erro aparece.</small></label>
+<label><input type="radio" name="e1"><span>O aluno novo fica sem notas</span><small>Ele fica com as dele e com as do outro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A dimensão com chaves em sequência foi apagada e recriada a partir do ERP. O fato foi mantido. O que conferir primeiro?</legend>
+<label><input type="radio" name="e2"><span>Se a quantidade de linhas é a mesma</span><small>É provável que seja, e os números podem estar trocados mesmo assim.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Se cada código de origem recebeu o mesmo número de antes</span><small>Se a ordem mudou, o fato aponta para clientes trocados, sem nenhum aviso.</small></label>
+<label><input type="radio" name="e2"><span>Se as consultas continuam rápidas</span><small>Estarão rápidas, com nomes errados.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque o banco garante a ligação</span><small>Ele só garante que o número existe.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual problema o hash do código de origem não resolve?</legend>
+<label><input type="radio" name="e3"><span>Carregar fato e dimensão ao mesmo tempo</span><small>Resolve, porque cada carga calcula sozinha.</small></label>
+<label><input type="radio" name="e3"><span>Recriar a dimensão com as mesmas chaves</span><small>Resolve, porque o cálculo dá sempre o mesmo resultado.</small></label>
+<label><input type="radio" name="e3"><span>Distinguir o cliente 1001 de dois sistemas</span><small>Resolve, se o nome do sistema entrar no cálculo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A renumeração dos clientes na troca do ERP</span><small>Código novo, hash novo. A ligação com o passado se perde.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que a dimensão deve guardar também o código de origem?</legend>
+<label><input type="radio" name="e4"><span>Para usá-lo na junção com o fato</span><small>O fato usa a substituta. É esse o ponto.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Para traduzir as cargas novas e voltar ao sistema quando houver dúvida</span><small>Sem ele, ninguém sabe a que cadastro o 58 corresponde.</small></label>
+<label><input type="radio" name="e4"><span>Porque os bancos exigem duas chaves</span><small>Não exigem nenhuma.</small></label>
+<label><input type="radio" name="e4"><span>Para mostrá-lo no lugar do nome</span><small>Quem lê o relatório precisa do nome.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Troque o código pela chave.</strong> Em uma cópia do <a href="../../../aurora/#banco">banco da Aurora</a>, crie <code>dim_cliente</code> com uma linha por CNPJ e uma chave em sequência, mais a linha -2. Crie a tabela que liga cada código do ERP à chave. Monte o fato por nota e confira o total. Depois, veja quantas notas tem a chave da Cantina Dona Cida, de CNPJ 03741875000133.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> dim_cliente (
+  chave INTEGER <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  cnpj TEXT, nome TEXT);
+
+<span class="k">INSERT</span> <span class="k">INTO</span> dim_cliente
+<span class="k">VALUES</span> (-2, <span class="k">NULL</span>, 'Não informado');
+
+<span class="k">INSERT</span> <span class="k">INTO</span> dim_cliente (cnpj, nome)
+<span class="k">SELECT</span> cnpj, min(nome)
+<span class="k">FROM</span> erp_clientes
+<span class="k">GROUP</span> <span class="k">BY</span> cnpj;
+
+<span class="k">CREATE</span> <span class="k">TABLE</span> cliente_chaves <span class="k">AS</span>
+<span class="k">SELECT</span> d.chave, 'erp' <span class="k">AS</span> origem,
+  c.cliente_id <span class="k">AS</span> codigo
+<span class="k">FROM</span> erp_clientes c
+<span class="k">JOIN</span> dim_cliente d <span class="k">USING</span> (cnpj);
+
+<span class="k">CREATE</span> <span class="k">TABLE</span> fato_notas <span class="k">AS</span>
+<span class="k">SELECT</span> coalesce(k.chave, -2) <span class="k">AS</span> chave,
+  n.emitida_em, n.valor
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">JOIN</span> erp_pedidos p <span class="k">USING</span> (pedido_id)
+<span class="k">LEFT</span> <span class="k">JOIN</span> cliente_chaves k
+  <span class="k">ON</span> k.codigo = p.cliente_id
+<span class="k">WHERE</span> n.situacao = 'emitida';</pre>
+
+<p>A dimensão fica com 115&nbsp;linhas, e a tabela de ligação, com 120. O fato tem 2.862 notas e soma R$&nbsp;2.315.636,98.</p>
+<pre class="trace"><span class="k">SELECT</span> d.nome, count(*) <span class="k">AS</span> notas
+<span class="k">FROM</span> fato_notas f
+<span class="k">JOIN</span> dim_cliente d <span class="k">USING</span> (chave)
+<span class="k">WHERE</span> d.cnpj = '03741875000133'
+<span class="k">GROUP</span> <span class="k">BY</span> d.nome;</pre>
+
+<p>Volta uma linha só, com 27 notas dos dois cadastros. O filtro é pelo CNPJ porque a região tem outros clientes com "Dona Cida" no nome. Repare no nome escolhido: <code>min(nome)</code> pega o primeiro em ordem alfabética, uma regra que ninguém do negócio aprovou. Vale combinar outra, como o nome do cadastro mais recente.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Precisa de chave?</strong> Para cada dimensão, diga se você criaria uma chave substituta e por quê: (a) estados brasileiros; (b) funcionários de uma empresa com muita rotatividade; (c) minutos do dia; (d) produtos vindos de três lojas virtuais diferentes; (e) moedas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a) Não.</strong> A sigla é pública, curta e estável.</p>
+<p><strong>(b) Sim.</strong> Há recontratação, reaproveitamento de número e mudança de cargo, que pede versões. Aqui a chave durável também ajuda, para juntar as duas passagens da mesma pessoa.</p>
+<p><strong>(c) Não.</strong> De 0 a 1.439, ou <code>14:35</code>. O valor já é a identidade.</p>
+<p><strong>(d) Sim.</strong> Os três sistemas têm códigos próprios, que podem coincidir. A chave é o lugar onde se declara que dois códigos são o mesmo produto.</p>
+<p><strong>(e) Não, em geral.</strong> Os códigos de três letras são padrão internacional. Um caso merece atenção: quando um país troca de moeda, o código também troca, e isso ajuda, porque são coisas diferentes mesmo.</p>
+<p>O critério comum: quem controla o código, e o que acontece se ele mudar.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Algum código do seu trabalho já foi reaproveitado ou renumerado? O que aconteceu com os relatórios?
+<details class="resposta"><summary>Uma resposta possível</summary><p>As filiais foram renumeradas em 2022. Os gráficos começam em 2022 desde então, porque ninguém quis refazer a ligação.</p></details></li>
+<li>Existe uma tabela, na sua empresa, que contém decisões e não pode ser refeita? Ela tem cópia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A que diz quais empresas são do mesmo grupo. Foi montada à mão por uma pessoa do financeiro e mora numa planilha pessoal.</p></details></li>
+<li>Em quantos lugares o CPF ou o CNPJ é usado como chave por comodidade?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Em pelo menos seis tabelas, incluindo a que exportamos para a agência de marketing. Um número sem significado bastaria para ela.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Ralph Kimball, <a href="https://www.kimballgroup.com/1998/05/surrogate-keys/"><em>Surrogate Keys</em></a> (1998). A defesa original, com a ressalva sobre desempenho.</li>
+<li><span class="tp">Documentação</span>Kimball Group, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/dimensional-modeling-techniques/natural-durable-supernatural-key/"><em>Natural, Durable, and Supernatural Keys</em></a>. A diferença entre os três tipos.</li>
+<li><span class="tp">Artigo</span>Kimball Group, <a href="https://www.kimballgroup.com/2015/01/design-tip-171-unclogging-fact-table-surrogate-key-pipeline/"><em>Unclogging the Fact Table Surrogate Key Pipeline</em></a> (2015). O que fazer quando o fato chega antes da dimensão.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/books/data-warehouse-dw-toolkit/"><em>The Data Warehouse Toolkit</em></a> (Wiley, 3ª edição, 2013). O caso de varejo discute as chaves.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025), e o código foi executado. A decisão final é deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Modelagem dimensional</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

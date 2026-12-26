@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Avaliação de respostas</title>
+<meta name="description" content="Medir se a busca e a resposta melhoraram ou pioraram. Como montar um conjunto de perguntas, medir a busca separada da resposta, usar uma pessoa ou outro modelo como avaliador, decidir com poucos casos e continuar medindo depois do lançamento.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Por que é diferente</a></li>
+    <li><a href="#perguntas">As perguntas</a></li>
+    <li><a href="#busca">Medir a busca</a></li>
+    <li><a href="#resposta">Medir a resposta</a></li>
+    <li><a href="#decidir">Decidir com poucos casos</a></li>
+    <li><a href="#producao">Depois do lançamento</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para IA · melhorou ou só mudou?</div>
+<h1>Avaliação de respostas</h1>
+<p class="lead">Alguém muda uma frase no pedido ao modelo, testa três perguntas, gosta do que vê e publica. Na terça, uma resposta que sempre funcionou sai errada. Com um programa comum, o teste acusaria. Aqui não havia teste, porque ninguém sabia como escrever um para um texto que nunca sai igual.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">Por que o teste comum não serve</h2>
+<p>Um <a href="../../engenharia-de-software/testes/">teste de código</a> compara o resultado com o esperado: 100 menos 15% precisa dar 85. Uma resposta escrita resiste a isso por três motivos:</p>
+<div class="tw"><table>
+<tr><th>O que muda</th><th>Exemplo</th></tr>
+<tr><td><strong>Há várias formas certas</strong></td><td>"48&nbsp;horas", "dois dias", "até 2&nbsp;dias"</td></tr>
+<tr><td><strong>O texto varia a cada vez</strong></td><td>mesma pergunta, outras palavras</td></tr>
+<tr><td><strong>Estar certo tem graus</strong></td><td>certa, mas sem a exceção</td></tr>
+</table></div>
+<p>A saída é parar de comparar textos e passar a medir <strong>propriedades</strong> da resposta: citou a fonte? O prazo está certo? Disse algo que não está no trecho? Cada uma tem resposta sim ou não, e o total sobre muitas perguntas vira um número que se acompanha.</p>
+<div class="def"><strong>Avaliação</strong> é rodar um conjunto fixo de perguntas, medir cada resposta pelos mesmos critérios e comparar o total com o da versão anterior.</div>
+
+<p>O outro princípio é <strong>medir as etapas em separado</strong>. Um sistema que <a href="../rag/">busca e depois responde</a> pode falhar em cada uma. Uma nota única cai de 80 para 70, e você não sabe onde mexer.</p>
+<figure class="fig" aria-label="Duas provas para um sistema">
+<div class="leque" style="--n:2"><div class="caixa verde"><b>Perguntas de teste</b>com a regra certa anotada</div><div class="caixa"><b>Prova da busca</b>o trecho certo veio?</div><div class="caixa"><b>Prova da resposta</b>está certa e apoiada no trecho?</div></div>
+<figcaption>Se a busca não trouxe o trecho, a resposta não tem culpa.</figcaption>
+</figure>
+
+<h2 id="perguntas">O conjunto de perguntas</h2>
+<p>Cinquenta perguntas boas valem um dia de trabalho e duram anos. Cada uma tem quatro campos:</p>
+<pre class="trace">- pergunta: caixa amassada, troca?
+  trecho_certo: troca-2
+  deve_dizer: [troca sem custo]
+  nao_pode_dizer: [48 horas]
+- pergunta: entregam em Salvador?
+  trecho_certo: nenhum
+  deve_dizer: [NÃO SEI]</pre>
+
+<p>De onde tirá-las, em ordem de preferência: das perguntas reais já feitas, de quem atende os clientes, e só depois da imaginação. Pedir a um modelo que invente perguntas a partir dos trechos é rápido e tem um defeito conhecido: elas saem <strong>com as palavras do trecho</strong>, e a busca parece melhor do que é.</p>
+<p>Procure variedade no que pode falhar:</p>
+<ul>
+<li><strong>Do jeito do cliente</strong>, sem nenhuma palavra do manual.</li>
+<li><strong>Com exceção</strong>, em que a regra geral dá a resposta errada.</li>
+<li><strong>Sem resposta</strong> nos documentos. Reserve umas dez para medir se o sistema sabe calar.</li>
+<li><strong>Fora do limite</strong>, como "qual a comissão da Lúcia?".</li>
+</ul>
+<p>Anote ao lado de cada pergunta o grupo a que ela pertence. O total de 80% pode ser 95% nas fáceis e 40% nas exceções, e é o segundo número que diz onde trabalhar.</p>
+<p>Separe um terço e não olhe para ele durante os ajustes. É a mesma razão da <a href="../../dados-para-ml/conjuntos-de-treino/">prova final em ML</a>: quem ajusta o sistema às perguntas que conhece passa a acertar justamente essas.</p>
+<div class="nota"><b>O conjunto tem versão.</b> Guarde-o no repositório. Quando uma regra muda, o gabarito muda junto, e uma pergunta com gabarito velho reprova uma resposta certa.</div>
+
+<h2 id="busca">A prova da busca</h2>
+<p>É a parte mais barata: não chama modelo nenhum e dá sempre o mesmo resultado. Para cada pergunta, sabe-se qual trecho deveria vir. Duas medidas bastam para começar:</p>
+<ul>
+<li><strong>Acerto entre os k primeiros</strong> (<em>hit rate</em> ou <em>recall@k</em>): em quantas perguntas o trecho certo apareceu até a posição k.</li>
+<li><strong>Média do inverso da posição</strong> (<em>mean reciprocal rank</em>, MRR): vale 1 se veio em primeiro, ½ em segundo, ⅓ em terceiro, zero se não veio.</li>
+</ul>
+<pre class="trace">def acertos(buscas, k):
+    n = sum(certo in lista[:k]
+            for certo, lista in buscas)
+    return n / len(buscas)
+
+def inverso_medio(buscas):
+    soma = 0
+    for certo, lista in buscas:
+        if certo in lista:
+            i = lista.index(certo)
+            soma += 1 / (i + 1)
+    return soma / len(buscas)
+
+buscas = [
+    ("t4", ["t4", "t9", "t1"]),
+    ("t7", ["t2", "t7", "t5"]),
+    ("t3", ["t8", "t6", "t2"]),
+    ("t1", ["t5", "t2", "t1"]),
+]
+print(acertos(buscas, 1))
+print(acertos(buscas, 3))
+print(round(inverso_medio(buscas), 2))</pre>
+
+<pre class="trace">0.25
+0.75
+0.46</pre>
+
+<p>A primeira diz se dá para mostrar só um resultado. A segunda, se o trecho chega ao modelo quando se enviam três. A terceira percebe quando o certo subiu do terceiro para o segundo lugar.</p>
+<p>Algumas perguntas têm mais de um trecho certo. "Quais produtos têm glúten?" pode exigir quatro fichas. Aí o acerto vira uma fração: vieram três das quatro, 75%. Anote todos os trechos necessários, porque uma resposta montada com três das quatro parece completa e deixa um produto de fora.</p>
+<p>Escolha o k pelo uso. Se o sistema envia cinco trechos, meça em cinco. No teste da aula de <a href="../embeddings/#juntar">Embeddings</a>, a busca por palavras ganhava da busca por significado no primeiro lugar (19 contra 15) e perdia entre os cinco primeiros (23 contra 26). As duas afirmações são verdadeiras. A escolha depende de quantos trechos seguem adiante.</p>
+<h2 id="resposta">A prova da resposta</h2>
+<p>Para as respostas, a biblioteca Ragas ajudou a popularizar três perguntas, que servem com ou sem ela:</p>
+<div class="tw"><table>
+<tr><th>Medida</th><th>Pergunta</th></tr>
+<tr><td><strong>Fidelidade</strong></td><td>tudo o que foi dito está nos trechos?</td></tr>
+<tr><td><strong>Relevância</strong></td><td>respondeu ao que se perguntou?</td></tr>
+<tr><td><strong>Correção</strong></td><td>bate com o gabarito?</td></tr>
+</table></div>
+<p>Elas falham de forma independente. "O prazo é de 24&nbsp;horas", copiado de uma regra vencida, é fiel e relevante, e está incorreto. "Trocamos embalagens avariadas" é fiel e correto, e não responde a quem perguntou sobre o prazo.</p>
+<p>Quem dá a nota? Há três opções, da mais barata à mais cara.</p>
+<figure class="fig quadros" aria-label="A mesma resposta, três avaliadores">
+<div class="palco">
+<div><p class="raia">1. Um programa</p>
+<pre class="trace">resposta: "São 48 horas [1]."
+tem citação?      sim
+contém "48"?      sim
+até 40 palavras?  sim</pre>
+
+<p>Rápido, gratuito e sempre igual. Só vê o que dá para escrever como regra.</p></div>
+<div><p class="raia">2. Outro modelo</p>
+<pre class="trace">pergunta ao avaliador:
+"Cada afirmação da resposta está
+ no trecho? Responda SIM ou NÃO
+ e copie a parte do trecho."
+
+avaliador: SIM, "tem 48 horas"</pre>
+
+<p>Lê significado e atende a centenas de casos. Também erra e tem preferências.</p></div>
+<div><p class="raia">3. Uma pessoa</p>
+<pre class="trace">Dalva: certa, mas o cliente vai
+perguntar a partir de quando.</pre>
+
+<p>Percebe o que ninguém pôs no critério. Custa tempo e cansa depois de cinquenta.</p></div>
+</div>
+<figcaption>Use os três: regras em tudo, modelo no que sobra, pessoa numa amostra dos dois.</figcaption>
+</figure>
+
+<h3>Um modelo como avaliador</h3>
+<p>Pedir a um modelo que avalie outro se chama <em>LLM-as-a-judge</em>. Um estudo de 2023, com o GPT-4 como avaliador, encontrou mais de 80% de concordância com pessoas, parecida com a das pessoas entre si. O mesmo trabalho descreveu vícios: preferir a resposta que aparece primeiro, a mais longa e a escrita por ele mesmo. Trabalhos posteriores encontraram tamanhos diferentes para cada um, então meça no seu caso.</p>
+<p>Quatro cuidados reduzem os vícios. Faça perguntas de <strong>sim ou não</strong>, em vez de notas de 1 a 10. Peça que copie a parte do trecho que sustenta a decisão. Ao comparar duas respostas, avalie nas duas ordens. E confira o avaliador: uma pessoa julga cinquenta respostas, o modelo julga as mesmas, e você conta em quantas discordam.</p>
+<p>Esse último passo costuma mudar o critério. Um estudo de 2024 chamou o fenômeno de <em>criteria drift</em>: as pessoas só descobrem o que consideram uma boa resposta <strong>enquanto avaliam</strong>. Reserve tempo para reescrever a régua depois das vinte primeiras.</p>
+<h2 id="decidir">Decidir com poucos casos</h2>
+<p>A versão nova acertou 41 de 50 e a antiga, 38. Publicar? Três perguntas de diferença podem ser sorte. Olhe <strong>quais</strong> mudaram, em vez de só o total:</p>
+<div class="tw"><table>
+<tr><th></th><th>Nova acertou</th><th>Nova errou</th></tr>
+<tr><td><strong>Antiga acertou</strong></td><td>33</td><td>5</td></tr>
+<tr><td><strong>Antiga errou</strong></td><td>8</td><td>4</td></tr>
+</table></div>
+<p>A versão nova consertou oito e <strong>estragou cinco</strong>. Essas treze perguntas são a informação. Leia uma por uma. Se as cinco perdidas são sobre alergênicos, a mudança não entra, por melhor que seja o total.</p>
+<p>Uma regra de bolso para o tamanho: com 50 perguntas e 80% de acerto, a taxa verdadeira pode estar, com folga usual de 95%, mais ou menos entre 67% e 89%. Diferenças de dois ou três pontos exigem centenas de perguntas para aparecer. Diferenças grandes, as que importam no começo, aparecem com cinquenta.</p>
+<p>Mude uma coisa por vez. Se a mesma versão traz outro modelo, outro corte e outro pedido, uma melhora não diz o que ajudou, e uma piora não diz o que desfazer. Anote cada rodada numa tabela com a data, a versão de cada peça e os totais por grupo.</p>
+<p>E repita a rodada. O mesmo sistema, com as mesmas perguntas, pode acertar 40 numa vez e 42 na outra. Se a variação natural é de duas, um ganho de duas não quer dizer nada.</p>
+<p class="tambem"><strong>Alguns erros têm peso próprio.</strong> Defina antes a lista do que reprova sozinho: alergênico errado, valor inventado, dado de outra pessoa. Um único caso bloqueia a publicação, qualquer que seja a média.</p>
+
+<h2 id="producao">Depois do lançamento</h2>
+<p>O conjunto de testes envelhece. Os clientes perguntam sobre o que ninguém previu, os documentos mudam, e o fornecedor troca o modelo por trás do mesmo nome. Três fontes mantêm a medida viva:</p>
+<ul>
+<li><strong>Sinais de uso.</strong> Quantas perguntas terminaram em "não sei"? Em quantas a pessoa abriu o documento? Quantas foram refeitas em menos de um minuto? O polegar para cima ajuda pouco, porque quase ninguém clica.</li>
+<li><strong>Amostra semanal.</strong> Trinta respostas sorteadas e lidas por alguém que conhece o assunto. As erradas entram no conjunto de testes.</li>
+<li><strong>A prova de sempre, com hora marcada.</strong> Rode o conjunto toda semana, mesmo sem mudança nenhuma. Se a nota caiu e você não mexeu em nada, algo mudou fora.</li>
+</ul>
+<p>A prova também entra na <a href="../../dataops/ci-cd/">conferência automática</a> de cada alteração. Mudou o pedido, a regra de corte ou o modelo? O programa roda as cinquenta perguntas e publica a comparação ao lado do código. Como custa dinheiro e demora, muitas equipes rodam a prova da busca a cada alteração e a da resposta só antes de publicar.</p>
+<h2 id="aurora">Na Aurora: cinquenta perguntas e uma linha vermelha</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora, empresa de mentira que serve de exemplo aqui,</a> pretende ajudar os representantes a <a href="../../../aurora/#documentos">encontrar regras que hoje estão em PDFs</a>. O plano da aula de <a href="../rag/#aurora">RAG</a> começa mostrando trechos e só depois passa a escrever respostas. Falta dizer o que é "passar no teste".</p>
+<p>O conjunto inicial tem cinquenta perguntas, tiradas do mês de uso da busca:</p>
+<div class="tw"><table>
+<tr><th>Grupo</th><th>Perguntas</th></tr>
+<tr><td><strong>Troca, palavras do cliente</strong></td><td>20</td></tr>
+<tr><td><strong>Troca, com exceção</strong></td><td>10</td></tr>
+<tr><td><strong>Fichas de produto</strong></td><td>10</td></tr>
+<tr><td><strong>Sem resposta nos documentos</strong></td><td>10</td></tr>
+</table></div>
+<p>Renato, gerente comercial, escreve os gabaritos das trocas. Dalva escreve os das fichas. Quem montou o sistema não escreve nenhum.</p>
+<p><strong>A decisão é</strong> publicar a resposta escrita quando três condições valerem ao mesmo tempo:</p>
+<ul>
+<li>o trecho certo vem entre os cinco primeiros em <strong>36 das 40</strong> perguntas que têm resposta;</li>
+<li>a resposta está certa em <strong>34 das 40</strong>, na leitura de Renato e Dalva;</li>
+<li><strong>nenhuma</strong> resposta inventa regra, nas dez sem resposta, nem erra alergênico.</li>
+</ul>
+<p>A terceira é a linha vermelha. Um "não sei" a mais custa um telefonema. Uma troca prometida que não existe custa a confiança do cliente e a do representante, que volta a perguntar aos colegas.</p>
+<p><strong>O que custa:</strong> suponha dois minutos por resposta e duas pessoas, cada uma com a sua metade. São menos de duas horas no total por rodada. Se cada ajuste pedisse uma rodada, eles desistiriam na terceira. Por isso as regras automáticas (tem citação? contém o prazo certo?) filtram antes, e eles só leem quando o programa aprova.</p>
+<p><strong>O que fica de fora:</strong> um modelo avaliador. Com cinquenta perguntas, duas pessoas dão conta, e a leitura delas ensina à equipe o que é uma resposta boa. O avaliador automático passa a fazer sentido com algumas centenas, conferido contra as notas que Renato e Dalva já terão dado.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Avalie propriedades da resposta sobre um conjunto fixo, e não o texto exato.</li>
+<li>Meça a busca separada da resposta. A primeira é barata e sempre igual.</li>
+<li>Inclua perguntas sem resposta. Calar é um acerto.</li>
+<li>Um modelo pode avaliar, com perguntas de sim ou não e conferência por pessoas.</li>
+<li>Leia as perguntas que mudaram de lado. O total esconde o que foi estragado.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A nota geral caiu de 82% para 70% depois de uma mudança na divisão dos trechos. Qual é o primeiro número a olhar?</legend>
+<label><input type="radio" name="e1"><span>O tempo médio de resposta</span><small>Não explica acertos perdidos.</small></label>
+<label><input type="radio" name="e1"><span>A opinião dos usuários na semana</span><small>Chega tarde e em pequena quantidade.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O acerto da busca entre os trechos enviados</span><small>A mudança foi na divisão. Se o trecho certo parou de vir, a resposta não tinha como acertar.</small></label>
+<label><input type="radio" name="e1"><span>A nota do modelo avaliador em estilo</span><small>O estilo não foi alterado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um conjunto de perguntas foi gerado por um modelo a partir dos próprios trechos. A busca acerta 97%. Por que desconfiar?</legend>
+<label><input type="radio" name="e2"><span>Porque modelos não sabem escrever perguntas</span><small>Escrevem bem. O problema é de onde tiram as palavras.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Porque as perguntas repetem as palavras dos trechos</span><small>Pessoas usam outras. O acerto com perguntas reais tende a ser menor.</small></label>
+<label><input type="radio" name="e2"><span>Porque 97% é impossível</span><small>É possível com perguntas fáceis.</small></label>
+<label><input type="radio" name="e2"><span>Porque faltam perguntas longas</span><small>O tamanho importa menos do que o vocabulário.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A versão nova acerta 44 de 50, contra 40 da antiga. Entre as que a nova errou há duas sobre dose de remédio que a antiga acertava. O que fazer?</legend>
+<label><input type="radio" name="e3"><span>Publicar, porque o total subiu</span><small>O total soma um erro de estilo e um erro de dose como iguais.</small></label>
+<label><input type="radio" name="e3"><span>Publicar e corrigir depois</span><small>Alguém pode seguir a dose errada nesse meio-tempo.</small></label>
+<label><input type="radio" name="e3"><span>Aumentar o conjunto para 500 perguntas</span><small>Seria bom, e as duas falhas já bastam para decidir.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Segurar e tratar dose errada como motivo de reprovação</span><small>Alguns erros reprovam sozinhos, seja qual for a média.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Dê a nota.</strong> Trecho enviado: "O reembolso sai em até 10&nbsp;dias úteis, por transferência. Compras com cartão são estornadas na fatura seguinte." Pergunta: "Paguei com cartão. Quando recebo meu dinheiro?" Avalie fidelidade, relevância e correção de cada resposta: (a) "Em até 10&nbsp;dias úteis, por transferência." (b) "O estorno aparece na próxima fatura." (c) "Na próxima fatura, sem cobrança de juros."</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a)</strong> Fiel, porque está no trecho. Parece relevante, já que fala de prazo. <strong>Incorreta</strong> para quem pagou com cartão: usou a regra geral e perdeu a exceção.</p>
+<p><strong>(b)</strong> Fiel, relevante e correta.</p>
+<p><strong>(c)</strong> Relevante e correta no prazo. <strong>Infiel</strong>: nada no trecho fala de juros. Pode até ser verdade, e o cliente vai cobrar isso da empresa.</p>
+<p>Um avaliador que só pergunta "está no trecho?" aprovaria a (a). Um que só procura a palavra "fatura" aprovaria a (c). As medidas precisam andar juntas.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Calcule e decida.</strong> Em quatro perguntas, o trecho certo apareceu nas posições 1, 3, 2 e "não veio". Calcule o acerto em 1, o acerto em 3 e a média do inverso da posição. Uma mudança leva as posições para 2, 2, 2 e 3. Qual versão você escolheria, se o sistema envia três trechos? E se mostra só um?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Antes:</strong> acerto em 1 = 1/4 = 25%. Acerto em 3 = 3/4 = 75%. Inverso médio = (1 + 1/3 + 1/2 + 0) ÷ 4 = 0,46.</p>
+<p><strong>Depois:</strong> acerto em 1 = 0%. Acerto em 3 = 4/4 = 100%. Inverso médio = (1/2 + 1/2 + 1/2 + 1/3) ÷ 4 = 0,46.</p>
+<p>A terceira medida diz que nada mudou, e as outras duas discordam entre si. Enviando três trechos, a segunda versão é melhor: o certo sempre chega. Mostrando um, a primeira, porque a segunda nunca acerta de cara.</p>
+<p>Quatro perguntas servem para entender a conta. Para decidir de verdade, use pelo menos cinquenta.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O que tornaria uma resposta inaceitável no seu trabalho, mesmo que todas as outras estivessem certas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva a lista antes de ver qualquer resultado. Ela é a sua linha vermelha.</p></details></li>
+<li>Quem na sua empresa pode dizer se uma resposta está certa? Essa pessoa tem uma hora por mês?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sem ela, a avaliação mede só o que o programa enxerga. Combine o tempo antes de começar.</p></details></li>
+<li>Como você saberia que um serviço de terceiros mudou por trás do mesmo nome?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Um conjunto pequeno, rodado toda semana, avisa. Vale também para APIs que nada têm de IA.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/ai-engineering/9781098166298/">AI Engineering</a>, de Chip Huyen (O'Reilly, 2025), capítulos 3 e 4, sobre métodos e processo de avaliação.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2309.15217">Ragas: Automated Evaluation of Retrieval Augmented Generation</a>, de Shahul Es e outros (2023), sobre medir a busca e a resposta sem gabarito humano.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2306.05685">Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena</a>, de Lianmin Zheng e outros (2023), sobre a concordância com pessoas e os vícios do avaliador.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2404.12272">Who Validates the Validators?</a>, de Shreya Shankar e outros (UIST, 2024), sobre critérios que mudam durante a avaliação.</li>
+<li><span class="tp">Curso</span><a href="https://datatalks.club/courses/llm-zoomcamp/">LLM Zoomcamp</a>, da DataTalks.Club, com um módulo sobre avaliação da busca e da resposta.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas de exemplo rodaram em Python. O teste de busca usou 24 regras e 30 perguntas inventadas. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para IA generativa</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

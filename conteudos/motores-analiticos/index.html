@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Motores analíticos</title>
+<meta name="description" content="Como uma consulta sobre bilhões de linhas responde em segundos. As técnicas que tornam isso possível, os tipos de motor que existem e como escolher sem cair em gráfico de fornecedor.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#motor">O que é o motor</a></li>
+    <li><a href="#formas">Quatro formas</a></li>
+    <li><a href="#aulas">As seis aulas</a></li>
+    <li><a href="#tipos">Os tipos de motor</a></li>
+    <li><a href="#comparar">Como comparar</a></li>
+    <li><a href="#sintomas">Sintomas</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · quem faz as contas</div>
+<h1>Motores analíticos</h1>
+<p class="lead">Você escreve quatro linhas de SQL e aperta Enter. Entre isso e a resposta, um programa decide o que ler, reparte o trabalho, faz as contas em lotes e junta os pedaços. Esse programa é o motor. Este tema mostra o que ele faz por dentro, porque é daí que saem as respostas para "por que esta consulta demora?" e "por que esta fatura veio tão alta?".</p>
+
+<!-- prerequisitos -->
+
+<h2 id="motor">O que é o motor</h2>
+<p>Por muito tempo, "banco de dados" foi uma peça só: guardava os arquivos, organizava as tabelas e fazia as contas. Nos sistemas de análise atuais, as partes se separaram, e cada uma pode vir de um fornecedor diferente.</p>
+<figure class="fig" aria-label="As camadas entre a sua pergunta e os bytes no disco">
+<div class="fluxo em-pe"><div class="caixa"><b>SQL</b>a pergunta</div><div class="caixa verde" data-passo="recebe"><b>Motor</b>planeja, lê e calcula</div><div class="caixa" data-passo="consulta"><b>Catálogo e tabela</b>que arquivos formam a tabela</div><div class="caixa" data-passo="abre"><b>Formato</b>como os valores ficam no arquivo</div><div class="caixa" data-passo="busca"><b>Armazenamento</b>onde os bytes moram</div></div>
+<figcaption>As três camadas de baixo têm temas próprios. Este trata da segunda caixa.</figcaption>
+</figure>
+
+<div class="def"><strong>Motor analítico</strong> é o programa que recebe uma consulta sobre muitos dados, monta um plano, lê o necessário e calcula o resultado.</div>
+
+<p>As camadas de baixo limitam o que ele pode fazer. Um motor excelente sobre arquivos CSV mal divididos continua lento. Por isso o tema pede <a href="../armazenamento/">Armazenamento</a> antes. Os <a href="../formatos-de-tabela/">formatos de tabela</a> ficam entre os dois.</p>
+<p>O tema <a href="../internos-de-bancos/">Internos de bancos</a> é um parente próximo. Ele estuda o motor que encontra e altera poucas linhas com segurança, como o de um sistema de pedidos. Aqui o trabalho é o oposto: ler muito, alterar pouco, responder a poucas pessoas por vez.</p>
+<h2 id="formas">Quatro formas de responder mais rápido</h2>
+<p>Todo motor rápido combina quatro ideias. Elas atacam partes diferentes do tempo, e por isso se somam:</p>
+<div class="tw"><table>
+<tr><th>Ideia</th><th>O que ela corta</th><th>Onde está</th></tr>
+<tr><td><strong>Ler menos</strong></td><td>bytes que não interessam à pergunta</td><td><a href="../armazenamento/linha-e-coluna/">Linha e coluna</a> e <a href="../armazenamento/particoes-e-ordenacao/">Partições</a></td></tr>
+<tr><td><strong>Calcular em lotes</strong></td><td>tempo gasto decidindo, linha por linha</td><td><a href="execucao-vetorizada/">Execução vetorizada</a></td></tr>
+<tr><td><strong>Dividir</strong></td><td>espera, com muitas mãos ao mesmo tempo</td><td><a href="consulta-em-paralelo/">Consulta em paralelo</a></td></tr>
+<tr><td><strong>Não repetir</strong></td><td>contas que já foram feitas</td><td><a href="visoes-materializadas/">Visões materializadas</a></td></tr>
+</table></div>
+<p>A ordem da tabela é também a ordem em que vale mexer. Ler menos reduz o trabalho de todas as etapas seguintes. Dividir não reduz trabalho nenhum: só o espalha, e em geral acrescenta um pouco.</p>
+<h3>Quanto cada uma rende</h3>
+<p>Alguns números medidos para as aulas deste tema, sempre com a mesma máquina:</p>
+<ul>
+<li>Cinco anos de itens de pedido da empresa fictícia do site, 8,7&nbsp;milhões de linhas: 2&nbsp;segundos num banco por linha, 0,02 num motor por coluna que trabalha em lotes.</li>
+<li>A mesma regra de desconto sobre 2,1&nbsp;milhões de linhas: 0,8&nbsp;segundo num laço em Python, 0,004 em SQL dentro do motor.</li>
+<li>Um total por mês sobre 2,9&nbsp;milhões de notas: 294 milissegundos recalculando, 0,1 lendo o resultado pronto.</li>
+<li>Uma soma em outro banco: 12 milissegundos quando a origem recebe o filtro, 368 quando a tabela inteira viaja.</li>
+</ul>
+<p>Em nenhum dos quatro casos foi preciso trocar de máquina. As diferenças vieram de como o trabalho foi feito.</p>
+<div class="nota"><b>Desconfie do primeiro impulso.</b> Diante de uma consulta lenta, a reação comum é pedir mais máquina. Ela funciona, custa todo mês e deixa a causa no lugar. Comece perguntando quantas linhas foram lidas e quantas foram usadas. <em>(opinião deste site)</em></div>
+
+<h2 id="aulas">As seis aulas</h2>
+
+<div class="passo"><h3><a href="consulta-em-paralelo/">Consulta em paralelo</a></h3>
+<p>Como uma consulta vira tarefas em muitas máquinas, o que viaja entre elas e por que a média das médias está errada. Traz um roteiro para ler planos.</p></div>
+
+<div class="passo"><h3><a href="execucao-vetorizada/">Execução vetorizada</a></h3>
+<p>Por que lotes de valores vencem a linha por linha, e como uma função sua desfaz esse ganho sem avisar.</p></div>
+
+<div class="passo"><h3><a href="computacao-separada/">Computação separada</a></h3>
+<p>Dados num lugar e máquinas em outro. Explica o liga e desliga dos warehouses na nuvem, o cache e a forma da fatura.</p></div>
+
+<div class="passo"><h3><a href="visoes-materializadas/">Visões materializadas</a></h3>
+<p>Guardar a resposta pronta, mantê-la em dia e reconhecer quando a cópia dá mais trabalho que a consulta.</p></div>
+
+<div class="passo"><h3><a href="consulta-federada/">Consulta federada</a></h3>
+<p>Um SQL que lê sistemas diferentes sem copiá-los. Onde ajuda, onde pesa na origem e como conferir o que foi enviado.</p></div>
+
+<div class="passo"><h3><a href="motores-locais/">Motores locais</a></h3>
+<p>Análise séria numa máquina só, direto sobre arquivos, e os limites que aparecem quando chega a segunda pessoa.</p></div>
+
+<p>As duas primeiras explicam o funcionamento, e as outras quatro são escolhas de uso. Se você já trabalha com um warehouse na nuvem, comece pela terceira e volte às duas primeiras quando um plano de consulta parecer grego. Se está estudando por conta própria, comece pela última: dá para repetir tudo em casa, de graça.</p>
+<h2 id="tipos">Os tipos de motor</h2>
+<p>Os produtos são muitos, e os nomes de categoria se misturam. Pelo trabalho para o qual foram pensados, cabem em cinco grupos:</p>
+
+<div class="etapa"><h3>Warehouse como serviço</h3>
+<p>Snowflake, BigQuery, Redshift e outros. Você manda SQL, e o fornecedor cuida das máquinas, das permissões e das cópias. Bom para muitas pessoas e números oficiais. O preço é a mensalidade variável e a dependência de um fornecedor.</p></div>
+
+<div class="etapa"><h3>Motor sobre arquivos</h3>
+<p>Trino e Athena, por exemplo. Consultam tabelas que já estão num armazenamento de objetos, em formato aberto. Bons quando vários programas dividem os mesmos dados. Deixam para você a organização dos arquivos.</p></div>
+
+<div class="etapa"><h3>Processamento de grandes cargas</h3>
+<p>Spark é o mais usado. Foi pensado para transformações longas, com tolerância a falhas no meio do caminho. Responde a perguntas interativas também, com partida mais lenta. Tem um <a href="../processamento-distribuido/">tema só dele</a>.</p></div>
+
+<div class="etapa"><h3>Motor de respostas imediatas</h3>
+<p>ClickHouse, Druid e Pinot. Recebem eventos o tempo todo e atendem painéis abertos por milhares de pessoas, em frações de segundo. Pedem que as tabelas sejam desenhadas para as perguntas conhecidas.</p></div>
+
+<div class="etapa"><h3>Motor embutido</h3>
+<p>DuckDB e, com outra interface, Polars. Rodam dentro do seu programa, numa máquina só. Bons para explorar, testar e transformar arquivos.</p></div>
+
+<p>As fronteiras são porosas. Warehouses leem arquivos externos, motores de arquivos guardam resultados, e bancos comuns ganham extensões com armazenamento por coluna. Use os grupos para começar a conversa, e a documentação para terminá-la.</p>
+<h3>O que nenhum deles faz bem</h3>
+<p>Um motor analítico é ruim no que um banco de aplicação faz o dia inteiro. Buscar um pedido pelo número pode custar a leitura de um bloco com milhares. Alterar uma linha pode reescrever um arquivo. Garantir que dois caixas não vendam a última unidade não é trabalho dele. Quem usa um warehouse como banco de um aplicativo descobre isso na lentidão e na conta. A aula <a href="../ciclo-de-vida/oltp-e-olap/">OLTP e OLAP</a> explica a divisão.</p>
+<p>Alguns produtos prometem os dois mundos na mesma caixa, com o nome <a href="../../glossario/#htap">HTAP</a>. Eles costumam guardar duas cópias por dentro, uma por linha e outra por coluna, e mantê-las iguais.</p>
+<h2 id="comparar">Como comparar dois motores</h2>
+<p>Todo fornecedor tem um gráfico em que vence. Alguns cuidados transformam a comparação em informação.</p>
+
+<div class="etapa"><h3>Use as suas consultas</h3>
+<p>Pegue as dez mais usadas e as três mais lentas. Os testes padronizados, como TPC-H e TPC-DS, têm consultas e dados inventados. Um estudo de 2024 sobre as máquinas do Redshift mostrou o quanto o uso real difere deles: mais gravação, muita repetição e tamanhos muito desiguais.</p></div>
+
+<div class="etapa"><h3>Separe a primeira vez das outras</h3>
+<p>Na segunda execução, o cache já tem os dados, ou o próprio resultado. Anote os dois tempos e diga qual está mostrando.</p></div>
+
+<div class="etapa"><h3>Meça com gente junto</h3>
+<p>Uma consulta sozinha diz pouco sobre as 9h da manhã. Rode dez ao mesmo tempo, com a carga de dados no meio.</p></div>
+
+<div class="etapa"><h3>Some a conta inteira</h3>
+<p>Preço da consulta, do armazenamento, da máquina parada e das horas de quem vai cuidar. A aula <a href="../arquitetura/escolha-de-tecnologias/">Escolha de tecnologias</a> mostra como montar o cálculo.</p></div>
+
+<div class="etapa"><h3>Escreva o que faria você desistir</h3>
+<p>Defina antes o que é "bom o bastante". Se as treze consultas respondem em menos de três segundos nos dois, a velocidade sai da disputa, e outros critérios decidem.</p></div>
+
+<p>O último passo evita o erro mais caro, que é pagar por uma diferença que ninguém percebe. Um painel que abre em 0,8&nbsp;segundo e outro que abre em 0,3 são iguais para quem olha.</p>
+<h3>Perguntas que o gráfico não responde</h3>
+<p>Vale levar uma segunda lista à conversa com o fornecedor. Como tiro os meus dados daqui, e em que formato? Quem vê o quê, e como isso é registrado? O que acontece com a consulta se uma máquina cair no meio? Qual é o limite de gasto que o serviço respeita sozinho? As respostas costumam separar melhor os candidatos do que o tempo de uma soma.</p>
+<h2 id="sintomas">Sintomas e onde procurar</h2>
+<p>Quando algo incomoda no dia a dia, a causa quase sempre está em uma das aulas:</p>
+<div class="tw"><table>
+<tr><th>Sintoma</th><th>Suspeita</th><th>Onde ler</th></tr>
+<tr><td><strong>Lenta só na primeira vez do dia</strong></td><td>cache vazio depois do desligamento</td><td><a href="computacao-separada/#cache">Computação separada</a></td></tr>
+<tr><td><strong>Lenta depois que alguém pôs uma função</strong></td><td>cálculo linha por linha</td><td><a href="execucao-vetorizada/#seu-codigo">Execução vetorizada</a></td></tr>
+<tr><td><strong>Mais máquinas não mudaram nada</strong></td><td>uma parte com dados demais</td><td><a href="consulta-em-paralelo/#plano">Consulta em paralelo</a></td></tr>
+<tr><td><strong>Dois relatórios com totais diferentes</strong></td><td>resultado guardado e vencido</td><td><a href="visoes-materializadas/#envelhece">Visões materializadas</a></td></tr>
+<tr><td><strong>O sistema de pedidos fica lento às 10h</strong></td><td>consulta direta na origem</td><td><a href="consulta-federada/#custo">Consulta federada</a></td></tr>
+<tr><td><strong>Erro de trava no arquivo</strong></td><td>dois processos gravando</td><td><a href="motores-locais/#limites">Motores locais</a></td></tr>
+</table></div>
+<p>O passo seguinte, que é deixar tudo mais rápido e barato de forma contínua, tem tema próprio: <a href="../desempenho-e-custo/">Desempenho e custo</a>.</p>
+<h2 id="aurora">Na Aurora: pouco dado, muita gente esperando</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. Ela emite 40&nbsp;mil notas por mês, o que dá uns 145&nbsp;mil itens. Para um motor analítico, é um volume pequeno. Os problemas dela com consulta vêm de outros lugares: o relatório roda <a href="../../aurora/#erp-travado">no banco que grava os pedidos</a>, e a tabela pronta falha de madrugada sem avisar.</p>
+<p>As decisões que as aulas foram tomando, reunidas:</p>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>Decisão</th><th>O que faria mudar</th></tr>
+<tr><td><strong>Motor principal</strong></td><td>warehouse gerenciado, menor tamanho</td><td>dados cem vezes maiores ou preço acima do teto</td></tr>
+<tr><td><strong>Quantos conjuntos de máquinas</strong></td><td>um, com desligamento em 5&nbsp;minutos</td><td>fila nos registros por mais de uma semana</td></tr>
+<tr><td><strong>Resultados guardados</strong></td><td>nenhum no começo</td><td>testes na carga noturna, ou painel acima de 5&nbsp;segundos na maioria das manhãs</td></tr>
+<tr><td><strong>Fechamento</strong></td><td>tabela gravada uma vez, com data</td><td>nada: o número assinado não muda</td></tr>
+<tr><td><strong>Consulta federada</strong></td><td>só para explorar e conferir, na réplica</td><td>a agência da loja não autorizar</td></tr>
+<tr><td><strong>Motor local</strong></td><td>frete, testes e perguntas novas</td><td>dados pessoais aparecerem na pasta</td></tr>
+</table></div>
+<p>O fio comum é simples. Com esse volume, qualquer motor atual responde rápido, e a velocidade deixa de ser critério. Sobram permissão, suporte, custo previsível e quantas pessoas sabem cuidar daquilo. O preço de decidir assim é admitir que a escolha mais interessante tecnicamente ficou de fora. A última coluna existe para que a decisão possa ser reaberta com um fato, e não com uma opinião.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O motor planeja, lê e calcula. O formato e a organização dos arquivos, abaixo dele, limitam o que consegue fazer.</li>
+<li>Quatro ideias se somam: ler menos, calcular em lotes, dividir e não repetir. Comece pela primeira.</li>
+<li>Há motores para números oficiais, para arquivos abertos, para grandes cargas, para respostas imediatas e para uma máquina só.</li>
+<li>Nenhum deles substitui o banco de uma aplicação.</li>
+<li>Compare com as suas consultas, com cache frio e quente, com gente junto e com a conta inteira.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma consulta lê cinco anos de vendas para mostrar o mês passado e demora 40&nbsp;segundos. Qual é a primeira medida?</legend>
+<label><input type="radio" name="e1"><span>Trocar por um conjunto de máquinas quatro vezes maior</span><small>Leria os mesmos cinco anos, um pouco mais depressa e pagando mais.</small></label>
+<label><input type="radio" name="e1"><span>Criar uma visão materializada do mês</span><small>Pode ser útil depois. Antes disso, a leitura desnecessária tem conserto direto.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Fazer o filtro de data alcançar a partição, para ler só o mês</span><small>O trabalho cai umas sessenta vezes. As outras ideias agem sobre o que sobrar.</small></label>
+<label><input type="radio" name="e1"><span>Copiar os dados para um motor local</span><small>Mudaria o lugar do problema. A consulta continuaria lendo o que não precisa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma equipe quer usar o warehouse da empresa como banco do aplicativo de pedidos, "já que ele é o mais rápido". O que dizer?</legend>
+<label><input type="radio" name="e2"><span>Pode, desde que o conjunto de máquinas nunca desligue</span><small>O custo seria alto, e o problema principal continuaria, que é gravar e buscar linha por linha.</small></label>
+<label><input type="radio" name="e2"><span>Pode, com uma visão materializada por cliente</span><small>Milhares de visões para manter, e a gravação de pedidos seguiria lenta.</small></label>
+<label><input type="radio" name="e2"><span>Não, porque warehouses não aceitam gravação</span><small>Aceitam. Eles são feitos para gravar muito de uma vez, e não uma linha por clique.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Não. Ele é rápido para somar milhões de linhas e lento para buscar ou alterar uma</span><small>São trabalhos opostos. O aplicativo pede um banco transacional, e o warehouse recebe uma cópia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O fornecedor mostra um teste em que o produto dele é três vezes mais rápido que o seu. Qual pergunta ajuda mais?</legend>
+<label><input type="radio" name="e3"><span>"O teste usou o TPC-DS?"</span><small>Saber o nome do teste ajuda pouco. O uso real das empresas difere bastante dele.</small></label>
+<label><input type="radio" name="e3"><span>"Qual linguagem foi usada para escrever o motor?"</span><small>Não diz nada sobre as suas consultas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>"Podemos rodar as nossas dez consultas mais usadas, com cache frio e quente?"</span><small>Troca a escolha dele pela sua realidade, e separa o motor do que já estava guardado.</small></label>
+<label><input type="radio" name="e3"><span>"Existe versão ainda mais rápida?"</span><small>Aceita a premissa de que a velocidade é o critério, antes de saber se ela falta.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Diagnostique antes de comprar.</strong> Uma rede de farmácias reclama do painel de vendas. O registro da consulta mostra: 1,2&nbsp;bilhão de linhas lidas, 40&nbsp;milhões após o filtro, uma função em Python que classifica o produto, resultado com 300&nbsp;linhas, 95&nbsp;segundos. O painel é aberto 200 vezes por dia, e os dados mudam uma vez por noite. Liste as medidas, na ordem em que você faria, e o que cada uma ataca.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ol>
+<li><strong>Ler menos.</strong> Só 1 em cada 30&nbsp;linhas lidas passa no filtro. Ver se a tabela está dividida ou ordenada pela coluna filtrada. É a medida com maior efeito, e reduz tudo o que vem depois.</li>
+<li><strong>Tirar a função em Python.</strong> Classificar produto cabe numa tabela de apoio com uma junção. O cálculo volta a ser em lotes, e 40&nbsp;milhões de linhas deixam de passar pelo Python.</li>
+<li><strong>Não repetir.</strong> São 200 leituras para uma mudança por dia, e o resultado tem 300&nbsp;linhas. É o caso ideal para guardar pronto, atualizado no fim da carga, com a hora exibida no painel.</li>
+<li><strong>Dividir mais, só se faltar.</strong> Depois dos três passos, o painel lê 300&nbsp;linhas. A máquina maior perdeu o sentido.</li>
+</ol>
+<p>Fazer o terceiro passo sozinho deixaria o painel rápido e esconderia os outros dois. A carga da noite continuaria lendo 1,2&nbsp;bilhão de linhas, e a próxima pergunta diferente voltaria aos 95&nbsp;segundos.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual motor a sua empresa usa, e quem escolheu por quê?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ninguém lembra, registre o que se sabe hoje e o que faria mudar. A aula <a href="../arquitetura/registro-de-decisoes/">Registro de decisões</a> traz um modelo de uma página.</p></details></li>
+<li>De todas as consultas lentas que você já viu, quantas eram falta de máquina?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Leituras sem filtro, junções que multiplicam linhas e funções próprias costumam responder pela maioria. Vale olhar o plano das cinco piores antes da próxima compra.</p></details></li>
+<li>Que velocidade as pessoas de fato percebem no seu trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte a quem usa. Para um painel, abaixo de dois ou três segundos a conversa some. Para uma carga noturna, o que conta é estar pronta antes da primeira reunião.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulos 6 e 8, sobre armazenamento e consultas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026), capítulo 4, sobre armazenamento e leitura.</li>
+<li><span class="tp">Curso</span><a href="https://15721.courses.cs.cmu.edu/spring2024/">CMU 15-721, Advanced Database Systems</a>, da Carnegie Mellon, com um artigo por aula e o estudo de motores reais.</li>
+<li><span class="tp">Artigo</span><a href="https://vldb.org/pvldb/vol17/p3694-saxena.pdf"><em>Why TPC Is Not Enough</em></a>, de Alexander van Renen e colegas (VLDB, 2024), sobre a distância entre testes e uso real.</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol13/p3461-melnik.pdf"><em>Dremel: A Decade of Interactive SQL Analysis at Web Scale</em></a>, de Sergey Melnik e colegas (VLDB, 2020), uma boa história de como essas ideias se juntaram.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos por este site com dados da Aurora, em uma máquina de quatro núcleos. A lista de tipos de motor e o roteiro de comparação são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

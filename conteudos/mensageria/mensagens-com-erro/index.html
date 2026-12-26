@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mensagens com erro</title>
+<meta name="description" content="O que fazer com a mensagem que não dá para processar. Por que ela trava as seguintes, quando insistir e quando separar, o que guardar junto dela e como cuidar da lista para não virar um depósito.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#trava">Uma segura as outras</a></li>
+    <li><a href="#tipos">Dois tipos de erro</a></li>
+    <li><a href="#insistir">Insistir sem parar</a></li>
+    <li><a href="#lista">O que guardar junto</a></li>
+    <li><a href="#ordem">As que vinham depois</a></li>
+    <li><a href="#cuidar">Cuidar da lista</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Mensageria · uma ruim, cinquenta e oito paradas</div>
+<h1>Mensagens com erro</h1>
+<p class="lead">De 686 mensagens, uma chegou cortada no meio. O programa tentou abri-la, falhou, tentou de novo e ficou nisso. Depois de 28 tentativas, 628 estavam prontas e 58 continuavam paradas: a ruim e as 57 boas que vinham atrás dela.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="trava">Uma mensagem segura as outras</h2>
+<p>O consumidor de um <a href="../filas-e-logs/">log</a> anota uma posição: "terminei até a 28". Para anotar 30, ele precisa ter resolvido a 29. Se ela não se resolve nunca, a posição não anda.</p>
+<figure class="fig quadros" aria-label="O que uma mensagem impossível faz com a partição">
+<div class="palco">
+<div><p class="raia">1. Ela chega</p>
+<div class="fluxo"><div class="caixa verde"><b>28</b>pronta</div><div class="caixa ambar"><b>29</b>texto cortado</div><div class="caixa"><b>30</b>boa</div><div class="caixa"><b>31</b>boa</div></div>
+
+<p>O programa lê a 29 e dá erro ao abrir. A posição confirmada é a 28.</p></div>
+<div><p class="raia">2. Ele insiste</p>
+<div class="fluxo"><div class="caixa verde"><b>28</b>pronta</div><div class="caixa ambar"><b>29</b>tentativa 28</div><div class="caixa"><b>30</b>esperando</div><div class="caixa"><b>31</b>esperando</div></div>
+
+<p>Reiniciar não ajuda. O programa volta à posição confirmada, que leva direto para a 29.</p></div>
+<div><p class="raia">3. Ela é separada</p>
+<div class="fluxo"><div class="caixa verde"><b>28</b>pronta</div><div class="caixa"><b>29</b>foi para a lista de erros</div><div class="caixa verde"><b>30</b>pronta</div><div class="caixa verde"><b>31</b>pronta</div></div>
+
+<p>O programa guarda a 29 em outro lugar, com o motivo, e confirma que passou por ela.</p></div>
+</div>
+<figcaption>A mensagem ruim tem um nome no ramo: poison message, a mensagem envenenada. Ela derruba quem a toca.</figcaption>
+</figure>
+
+<p>No nosso teste, o tópico tinha seis partições, e só a da mensagem cortada parou. As outras cinco seguiram. Isso torna o defeito mais difícil de ver: o painel continua recebendo vendas, e faltam as de alguns clientes. O sinal é o <a href="../consumidores/#atraso">atraso</a> de <strong>uma</strong> partição crescendo enquanto o das outras é zero.</p>
+<p>Repetimos com a separação ligada. O programa tratou 685, separou uma, e o atraso terminou em zero nas seis.</p>
+<h3>Numa fila é diferente, e parecido</h3>
+<p>Numa fila, as outras mensagens passam, porque cada uma é confirmada sozinha. A ruim volta, é entregue de novo, falha de novo. Poucas não fazem falta. Mil delas ocupam todos os consumidores com trabalho que nunca termina.</p>
+<h2 id="tipos">O erro é da mensagem ou do caminho?</h2>
+<p>Antes de separar, é preciso saber de quem é a culpa. Confundir os dois casos é o erro mais caro deste assunto.</p>
+
+<div class="etapa"><h3>Erro da mensagem</h3>
+<p>Texto cortado, campo obrigatório ausente, data impossível, produto que não existe. Tentar de novo dá o mesmo resultado, hoje e amanhã. <strong>Separe na primeira vez.</strong></p></div>
+
+<div class="etapa"><h3>Erro do caminho</h3>
+<p>Banco fora do ar, senha vencida, rede lenta, limite de chamadas atingido. A mensagem está boa. Todas as próximas vão falhar também. <strong>Pare e insista</strong>, com esperas cada vez maiores.</p></div>
+
+<p>Imagine o banco parado por uma hora e um programa que separa tudo o que falha. Ele despeja o fluxo inteiro na lista de erros, em ordem, com motivo e tudo. Quando o banco volta, há 40&nbsp;mil mensagens boas no lugar das ruins, e alguém terá de devolvê-las.</p>
+<p>A decisão cabe numa função pequena:</p>
+<pre class="trace">class ErroDaMensagem(Exception):
+    pass
+
+def trata(texto, grava, separa):
+    try:
+        grava(texto)
+        return "ok"
+    except ErroDaMensagem as e:
+        separa(texto, str(e))
+        return "separada"
+    <span class="c"># outros erros sobem e param o laço</span>
+
+def grava(texto):
+    if not texto.endswith("}"):
+        raise ErroDaMensagem(
+            "texto cortado")
+    if "fora" in texto:
+        raise ConnectionError(
+            "banco parado")
+
+lista = []
+sep = lambda t, m: lista.append((t, m))
+
+print(trata('{"n": "W9"}', grava, sep))
+print(trata('{"n": "W90', grava, sep))
+try:
+    trata('{"n": "fora"}', grava, sep)
+except ConnectionError as e:
+    print("parar e insistir:", e)
+print(lista)</pre>
+
+<pre class="trace">ok
+separada
+parar e insistir: banco parado
+[('{"n": "W90', 'texto cortado')]</pre>
+
+<p>Repare no que fica de fora: só o erro que você <strong>reconhece</strong> como sendo da mensagem vai para a lista. Um erro desconhecido para o programa. É o contrário do costume de capturar tudo com um <code>except</code> geral, e evita que um defeito no seu código mande mensagens boas embora.</p>
+<h3>O caso do meio</h3>
+<p>Alguns erros não se deixam classificar. "O cliente 9001 não existe" pode ser uma mensagem errada ou um cadastro que chega daqui a dois minutos por outro canal. Para esses, tente algumas vezes, com espera, e separe depois. As tentativas de uma tarefa inteira estão em <a href="../../orquestracao/falhas-e-tentativas/">Falhas e novas tentativas</a>, com a conta das esperas.</p>
+<h2 id="insistir">Insistir sem parar os outros</h2>
+<p>Esperar dois minutos por um cadastro, com a partição parada, atrasa todo mundo. Se o volume permite, tudo bem. Se não, a mensagem vai esperar em outro lugar.</p>
+<p>A Uber descreveu em 2018 um desenho com vários canais de espera, que muita gente copiou:</p>
+<figure class="fig" aria-label="A mensagem desce um degrau a cada falha">
+<div class="fluxo em-pe"><div class="caixa"><b>Tópico principal</b>falhou aqui</div><div class="caixa ambar" data-passo="separa"><b>Espera de 1&nbsp;minuto</b>tenta de novo</div><div class="caixa ambar" data-passo="falhou"><b>Espera de 10&nbsp;minutos</b>tenta de novo</div><div class="caixa" data-passo="falhou"><b>Lista de erros</b>alguém olha</div></div>
+<figcaption>O tópico principal nunca espera. Cada degrau tem um leitor próprio, que aguarda o tempo combinado antes de tentar.</figcaption>
+</figure>
+
+<p>O desenho resolve a espera e custa mais canais, mais leitores e a ordem. Uma mensagem que espera dez minutos é tratada depois de outras que chegaram mais tarde.</p>
+<p>Nas filas, isso costuma vir pronto. No SQS, você diz quantas vezes uma mensagem pode ser entregue, e depois disso ela vai para outra fila. No RabbitMQ, a fila manda para um destino de erro a mensagem recusada, a vencida, a que não coube e a que passou do limite de entregas.</p>
+<p>No Kafka, a separação é trabalho do seu programa. O Kafka Connect faz isso por configuração quando a mensagem não abre. O modo de fila do próprio Kafka conta as entregas e desiste depois de cinco, por padrão. Até a versão 4.3, ele não guarda a desistida numa lista de erros. A 4.4, de outubro de 2026, trouxe essa opção.</p>
+<div class="nota"><b>Comece sem degraus.</b> Separar na hora o erro da mensagem e parar no erro do caminho resolve a maioria dos casos com um canal a mais. Acrescente a espera quando medir que ela faz falta. <em>(opinião deste site)</em></div>
+
+<h2 id="lista">O que guardar junto</h2>
+<div class="def">A <strong>fila de mensagens com erro</strong> (<em>dead-letter queue</em>, ou DLQ) é o canal ou a tabela para onde vão as mensagens que não puderam ser processadas, com o motivo, à espera de alguém.</div>
+
+<p>O nome em inglês vem dos correios, das cartas que não podiam ser entregues nem devolvidas. A mensagem separada precisa responder a cinco perguntas:</p>
+<ul>
+<li><strong>O que era?</strong> O conteúdo original, byte por byte. Não a versão que o seu programa conseguiu entender.</li>
+<li><strong>De onde veio?</strong> Tópico, partição e posição, para achar as vizinhas.</li>
+<li><strong>Por que falhou?</strong> O texto do erro.</li>
+<li><strong>Quando, e em que versão do programa?</strong> Se o defeito era do programa, a versão diz quais devolver.</li>
+<li><strong>Quantas vezes já tentou?</strong> Sem isso, uma mensagem pode girar para sempre entre a lista e o canal.</li>
+</ul>
+<p>No teste, o original foi no corpo e o resto no cabeçalho. O registro ficou assim:</p>
+<pre class="trace">corpo     {"numero": "W2321", "tot
+motivo    Unterminated string
+topico    pedidos
+particao  1
+posicao   29</pre>
+
+<p>Dá para consertar um pedido com essas cinco linhas. O número está ali, a posição leva ao vizinho, e o motivo diz que o texto foi cortado no caminho.</p>
+<h3>Um canal ou uma tabela?</h3>
+<p>Se a ferramenta já manda para um canal, use o canal. Se a escolha é sua, uma tabela costuma ser melhor: dá para filtrar por motivo, marcar o que foi resolvido e mostrar numa tela. É a <a href="../../qualidade/quarentena/">Quarentena</a> de Qualidade, com a mesma forma. A diferença está na pressa: lá uma linha separada espera até a semana que vem, e aqui um pedido parado é um cliente esperando.</p>
+<p class="tambem">A lista de erros guarda o original inteiro, inclusive nome, e-mail e o que mais houver nele. Ela precisa das mesmas permissões e do mesmo prazo de guarda que o canal de onde a mensagem saiu.</p>
+
+<h2 id="ordem">As que vinham depois</h2>
+<p>Separar uma mensagem quebra a ordem de propósito. Às vezes isso não tem importância. Às vezes estraga o resto.</p>
+<p>Imagine três eventos do pedido W9001: criado, alterado e cancelado. O "criado" veio cortado e foi separado. O "alterado" chega, e o programa não acha o pedido. Vai para a lista também, com um motivo que confunde: "pedido não existe". Depois alguém conserta o "criado", devolve, e o pedido entra vivo no sistema. O cancelamento ficou para trás.</p>
+<p>Há três jeitos de lidar:</p>
+<div class="tw"><table>
+<tr><th>Jeito</th><th>Como funciona</th><th>Quando serve</th></tr>
+<tr><td><strong>Ignorar a ordem</strong></td><td>Cada mensagem traz o estado completo e uma versão</td><td>O mais simples, se o evento permite</td></tr>
+<tr><td><strong>Segurar a chave</strong></td><td>Depois de um erro, todas da mesma chave vão para a lista</td><td>Quando a ordem importa por pedido ou conta</td></tr>
+<tr><td><strong>Parar tudo</strong></td><td>O programa espera uma pessoa</td><td>Contabilidade, estoque, saldo</td></tr>
+</table></div>
+<p>O primeiro merece preferência. Se "alterado" traz o pedido inteiro e o número da versão, o programa grava o mais recente e recusa o mais velho. A perda do "criado" deixa de importar.</p>
+<p>O segundo exige uma tabela com as chaves suspensas, consultada a cada mensagem. E o terceiro é legítimo. Quando pular uma mensagem deixa o saldo errado, parar é a resposta correta, desde que alguém seja chamado na hora.</p>
+<h2 id="cuidar">Cuidar da lista</h2>
+<p>Toda lista de erros começa como solução e tende a virar depósito. Um ano depois, há 30&nbsp;mil mensagens, ninguém sabe quais importam, e a primeira pessoa que perguntar vai ouvir "sempre foi assim".</p>
+<p>O que evita isso é rotina, com quatro peças:</p>
+<ol>
+<li><strong>Alarme na primeira.</strong> Uma mensagem na lista já é um defeito a olhar. Se o normal for zero, avise a partir de uma. Se o normal for cinco por dia, avise em vinte.</li>
+<li><strong>Contagem por motivo.</strong> Trinta mil mensagens com três motivos são três problemas. Agrupe antes de abrir uma por uma.</li>
+<li><strong>Um jeito de devolver.</strong> Corrigido o programa, as mensagens voltam ao começo do canal ou a um canal de volta. Teste antes com uma. O destino precisa aguentar repetição, como em <a href="../garantias-de-entrega/">Garantias de entrega</a>.</li>
+<li><strong>Um prazo.</strong> Decida o que acontece com as que ninguém resolveu. Descartar depois de 90&nbsp;dias, com registro da contagem, é melhor que guardar sem intenção.</li>
+</ol>
+<p>O prazo da lista deve ser maior que o do canal. No SQS há uma pegadinha: na fila padrão, a mensagem separada mantém a data de entrada original, e o tempo que passou na primeira fila já conta. A documentação da AWS recomenda um prazo mais longo na fila de erros.</p>
+<h3>Um limite para parar</h3>
+<p>Duas mensagens ruins em dez mil são acaso. Duas mil em dez mil indicam que a origem mudou o formato, e separar uma a uma só esconde o tamanho do problema. Ponha um teto: acima de 5% de erros em dez minutos, o programa para e chama alguém. As mensagens esperam no canal, seguras e na ordem.</p>
+<h2 id="aurora">Na Aurora: o cliente com dois códigos</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos. O plano dela é que um programa leia os pedidos da loja online e grave no ERP, no lugar de <a href="../../../aurora/#loja">quem hoje digita um por um</a>. Que mensagens vão falhar?</p>
+<p>A lista de suspeitos sai do banco. A loja identifica o cliente pelo CNPJ, e o ERP, por um código. Na região Serra, todos os 686 pedidos de 2025 têm um CNPJ que existe no ERP. Mas <a href="../../../aurora/#cliente-repetido">seis clientes têm dois códigos</a>, e <strong>113 pedidos</strong> são deles. O programa não sabe em qual gravar.</p>
+<p>Seriam 16% dos pedidos na lista de erros, toda semana, para sempre. A lista morreria no primeiro mês. Essa conta muda a decisão: a um caso tão frequente falta uma regra, e a lista de erros não é lugar para ele.</p>
+<div class="tw"><table>
+<tr><th>Caso</th><th>Destino</th></tr>
+<tr><td><strong>CNPJ com dois códigos</strong></td><td>Usa o código principal, de uma tabela com seis linhas, conferida por Renato</td></tr>
+<tr><td><strong>CNPJ que não existe no ERP</strong></td><td>Lista de erros, com aviso na hora</td></tr>
+<tr><td><strong>Produto que não existe</strong></td><td>Lista de erros, com aviso na hora</td></tr>
+<tr><td><strong>Texto cortado ou versão desconhecida</strong></td><td>Lista de erros, e aviso à agência que cuida da loja</td></tr>
+<tr><td><strong>ERP fora do ar</strong></td><td>Para e insiste. Nada vai para a lista</td></tr>
+</table></div>
+<p>A lista é uma tabela no banco do warehouse. O aviso vai para Renato, do comercial, com número do pedido, cliente e motivo em português. Ele resolve o que é de cadastro, e a agência resolve o que é de formato. Enquanto o pedido espera, ele pode ser digitado à mão, e a tabela marca "digitado" para o programa não gravar outro.</p>
+<p>A ordem é tratada pelo jeito mais simples. Cada evento da loja traz o pedido inteiro e um número de versão, e o programa grava sempre o mais recente.</p>
+<p>O teto fica em 5 erros no mesmo dia. O dia mais cheio de 2025 teve 7 pedidos, então 5 já significa que algo mudou do outro lado.</p>
+<p>O custo é a tabela de códigos principais. Ela resolve seis clientes hoje e precisa de alguém que a atualize quando surgir o sétimo. Um teste diário procura CNPJ com dois códigos e sem principal definido. Sem o teste, a regra envelhece em silêncio, e o pedido cai no cadastro errado sem passar por lista nenhuma.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Num log, uma mensagem impossível para tudo o que vem depois dela na partição.</li>
+<li>Erro da mensagem: separe na primeira vez. Erro do caminho: pare e insista.</li>
+<li>Só separe o erro que você reconhece. O desconhecido para o programa.</li>
+<li>Guarde o original, a posição, o motivo, a versão do programa e as tentativas.</li>
+<li>Separar quebra a ordem. Eventos com o estado completo e uma versão aguentam isso.</li>
+<li>A lista precisa de alarme, contagem por motivo, caminho de volta e prazo.</li>
+<li>Erro frequente demais é regra que falta.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O banco de destino ficou fora do ar por 40&nbsp;minutos. O que o consumidor deve fazer com as mensagens desse período?</legend>
+<label><input type="radio" name="e1"><span>Mandar todas para a lista de erros</span><small>Elas estão boas. Alguém teria de devolver milhares.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Parar, esperar e tentar de novo, sem avançar a posição</span><small>O canal guarda as mensagens. Quando o banco voltar, a leitura continua do mesmo ponto.</small></label>
+<label><input type="radio" name="e1"><span>Pular e buscar depois na origem</span><small>Pular avança a posição e deixa um buraco.</small></label>
+<label><input type="radio" name="e1"><span>Confirmar e gravar em memória</span><small>Se o programa cair, a memória vai junto.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um tópico com oito partições tem uma mensagem que sempre falha, e o programa insiste sem fim. O que se vê no painel?</legend>
+<label><input type="radio" name="e2"><span>Nada chega mais</span><small>As outras sete partições continuam.</small></label>
+<label><input type="radio" name="e2"><span>Tudo chega, com um evento a menos</span><small>Os que vêm depois dela na mesma partição também não chegam.</small></label>
+<label><input type="radio" name="e2"><span>As vendas chegam em dobro</span><small>Nada foi repetido.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Faltam as vendas das chaves que caem naquela partição</span><small>O sintoma parcial engana. O atraso por partição mostra o que houve.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que guardar o conteúdo original, e não a versão já interpretada?</legend>
+<label><input type="radio" name="e3"><span>Porque ocupa menos espaço</span><small>O tamanho é parecido, e não é o motivo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque o defeito pode estar na interpretação</span><small>Se o programa leu errado, só o original permite tratar de novo depois do conserto.</small></label>
+<label><input type="radio" name="e3"><span>Porque o canal exige</span><small>O canal aceita qualquer conteúdo.</small></label>
+<label><input type="radio" name="e3"><span>Porque a versão interpretada tem dado pessoal</span><small>O original também tem, e por isso a lista precisa de permissões.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Toda semana, 15% das mensagens vão para a lista pelo mesmo motivo. O que isso indica?</legend>
+<label><input type="radio" name="e4"><span>O alarme está sensível demais</span><small>O problema é real e frequente.</small></label>
+<label><input type="radio" name="e4"><span>A lista precisa de mais espaço</span><small>Guardar mais adia a conversa.</small></label>
+<label><input type="radio" name="e4"><span>O canal está perdendo dados</span><small>Elas chegaram e foram separadas.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Falta uma regra para um caso comum</span><small>Descubra com o dono do dado o que fazer e trate no programa. A lista fica para o inesperado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quem cairia na lista?</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte os pedidos da loja em três grupos: CNPJ que não existe no ERP, CNPJ com um código e CNPJ com mais de um.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> codigos <span class="k">AS</span> (
+  <span class="k">SELECT</span> cnpj, count(*) <span class="k">AS</span> n
+  <span class="k">FROM</span> erp_clientes
+  <span class="k">GROUP</span> <span class="k">BY</span> cnpj
+)
+<span class="k">SELECT</span>
+  <span class="k">CASE</span>
+    <span class="k">WHEN</span> c.n <span class="k">IS</span> <span class="k">NULL</span> <span class="k">THEN</span> 'não existe'
+    <span class="k">WHEN</span> c.n = 1 <span class="k">THEN</span> 'um código'
+    <span class="k">ELSE</span> 'mais de um'
+  <span class="k">END</span> <span class="k">AS</span> caso,
+  count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> loja_pedidos l
+<span class="k">LEFT</span> <span class="k">JOIN</span> codigos c <span class="k">ON</span> c.cnpj = l.cnpj
+<span class="k">GROUP</span> <span class="k">BY</span> caso;</pre>
+
+<p>São 573 com um código e 113 com mais de um. O grupo "não existe" nem aparece, porque não há nenhum. Fazer essa conta <strong>antes</strong> de escrever o programa é o que permite decidir a regra com o comercial, com calma, e não às 8h com pedidos parados.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A notificação que falha.</strong> Um aplicativo de delivery consome eventos e manda notificações ao celular. Os erros são: aparelho desinstalou o aplicativo; serviço de notificações fora do ar; texto acima do limite; limite de envios por segundo atingido. Diga o que fazer em cada caso.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ul>
+<li><strong>Desinstalou:</strong> é da mensagem, e nada a conserta. Descarte, conte e marque o aparelho como inativo. Uma lista de erros aqui só acumularia.</li>
+<li><strong>Serviço fora do ar:</strong> é do caminho. Pare e insista. Mas uma notificação de "seu pedido chegou" com duas horas de atraso atrapalha, então dê um prazo de validade e descarte as vencidas.</li>
+<li><strong>Texto acima do limite:</strong> é da mensagem e revela um defeito em quem a escreveu. Lista de erros, com aviso à equipe.</li>
+<li><strong>Limite por segundo:</strong> é do caminho. Diminua o ritmo, em vez de separar.</li>
+</ul>
+<p>O caso mostra um quarto destino, além de tratar, separar e insistir: <strong>descartar</strong>, contando quantas foram.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O que o seu programa faz hoje quando não consegue ler uma linha?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure por <code>except</code> vazio ou por um registro de log que ninguém lê. Descartar em silêncio é uma escolha que alguém fez sem perceber.</p></details></li>
+<li>Quem receberia o aviso da primeira mensagem com erro, e essa pessoa saberia o que fazer?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva o aviso como se fosse para alguém de outra equipe: qual pedido, o que falta e a quem pedir. Se só você entende, você virou o plantão.</p></details></li>
+<li>Há uma lista de erros abandonada no seu trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Agrupe por motivo e veja a data da mais antiga. Em geral, dois ou três motivos explicam quase tudo, e um deles já deveria ser regra.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://www.uber.com/en-IN/blog/reliable-reprocessing/">Building Reliable Reprocessing and Dead Letter Queues with Apache Kafka</a>, de Ning Xia, da Uber (2018), com os degraus de espera.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch03.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 3, sobre gestão de erros.</li>
+<li><span class="tp">Documentação</span><a href="https://www.rabbitmq.com/docs/dlx">Dead letter exchanges do RabbitMQ</a>, com os quatro motivos que mandam uma mensagem para o destino de erro.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/AWSSimpleQueueService/latest/SQSDeveloperGuide/sqs-dead-letter-queues.html">Filas de mensagens com erro no SQS</a>, com o limite de entregas e o prazo de guarda.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O travamento foi reproduzido num Kafka 4.3.0, numa máquina só. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Mensageria</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

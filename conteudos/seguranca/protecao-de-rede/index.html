@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Proteção de rede</title>
+<meta name="description" content="Manter o banco fora da internet pública. Quem procura portas abertas, como funciona um firewall, as formas de entrar sem abrir a porta, o caminho privado entre serviços, a saída que ninguém olha e o que muda com a confiança zero.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#olhando">Alguém está olhando</a></li>
+    <li><a href="#firewall">O porteiro</a></li>
+    <li><a href="#entrar">Entrar sem abrir</a></li>
+    <li><a href="#gerenciado">Warehouse gerenciado</a></li>
+    <li><a href="#saida">A saída</a></li>
+    <li><a href="#confianca">Confiança zero</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Segurança · quem chega até a porta</div>
+<h1>Proteção de rede</h1>
+<p class="lead">Para mostrar os dados a um consultor, alguém abriu o banco de testes para a internet numa tarde de quinta. A porta ficou aberta depois da reunião. Ninguém publicou o endereço em lugar nenhum, e mesmo assim, no fim de semana, já havia tentativas de senha vindas de quatro países.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="olhando">Alguém está olhando</h2>
+<p>A internet tem pouco mais de quatro bilhões de endereços do tipo antigo, o IPv4. Parece muito, e um programa comum percorre todos em horas. Há serviços, como o Shodan, que fazem isso sem parar e vendem o resultado: uma busca por "bancos abertos" devolve uma lista.</p>
+<p>Endereço que ninguém divulgou é encontrado do mesmo jeito. Contar com o esquecimento dos outros não funciona aqui.</p>
+<p>No meio de 2020, uma série de ataques mostrou a escala. Um programa procurava bancos sem senha na internet, apagava o conteúdo e deixava no lugar a palavra <em>meow</em>. Em poucos dias, eram quase quatro mil bancos. Um mês depois, as buscas no Shodan apontavam mais de 25&nbsp;mil serviços marcados, a maioria Elasticsearch e MongoDB. Ninguém pediu resgate, e o motivo nunca foi esclarecido.</p>
+<p>Os números vêm de contagem de marcas, e são aproximados. O que não deixa dúvida é o método: nenhum alvo foi escolhido. O programa pegava o que respondia.</p>
+<div class="def"><strong>Superfície de ataque</strong> é o conjunto de pontos em que alguém de fora consegue tentar alguma coisa: portas abertas, páginas de login, APIs, arquivos públicos.</div>
+
+<p>Proteger a rede é reduzir essa superfície. Quem não consegue chegar à porta não tenta a senha, não explora a falha descoberta ontem e não aproveita a configuração que alguém esqueceu.</p>
+<p>Esta aula supõe que você sabe o que são endereço, porta e rede privada. Se não souber, comece por <a href="../../infraestrutura/redes/">Redes</a>.</p>
+<h2 id="firewall">O porteiro</h2>
+<div class="def"><strong>Firewall</strong> é um filtro que decide, por regras, quais conexões passam. As regras olham de onde vem, para onde vai e em qual porta.</div>
+
+<p>Na nuvem, ele costuma vir com cada máquina. A AWS o chama de <em>security group</em>. Uma regra diz: "aceite, na porta 5432, conexões vindas desta faixa". O que não estiver escrito é recusado.</p>
+<p>A regra fica clara num programa pequeno. Os endereços abaixo pertencem a faixas reservadas para exemplos:</p>
+<pre class="trace">from ipaddress import ip_address
+from ipaddress import ip_network
+
+REGRAS = [
+    (5432, "10.20.1.0/24", "cargas"),
+    (5432, "203.0.113.8/32", "escritorio"),
+    (443, "0.0.0.0/0", "painel"),
+]
+
+def passa(origem, porta):
+    for p, faixa, motivo in REGRAS:
+        dentro = (ip_address(origem)
+                  in ip_network(faixa))
+        if p == porta and dentro:
+            return motivo
+    return "recusada"
+
+print(passa("10.20.1.15", 5432))
+print(passa("203.0.113.8", 5432))
+print(passa("198.51.100.7", 5432))
+print(passa("198.51.100.7", 443))</pre>
+
+<p>A saída é <code>cargas</code>, <code>escritorio</code>, <code>recusada</code> e <code>painel</code>. A faixa <code>0.0.0.0/0</code> significa "qualquer endereço do mundo". Num site público, é o esperado. Na porta de um banco, é o erro do começo da aula.</p>
+<p>Repare no terceiro campo. O motivo ao lado de cada regra é o que permite apagá-la daqui a dois anos.</p>
+<h3>Ida e volta</h3>
+<p>O <em>security group</em> lembra das conversas: se a entrada foi aceita, a resposta sai sem outra regra. Existe um segundo filtro na AWS, por sub-rede (<em>network ACL</em>), que não lembra, e nele a resposta precisa de uma regra própria. A documentação recomenda o primeiro como principal. Quando uma conexão é aceita e a resposta some, suspeite do segundo.</p>
+<h3>A regra que cresce</h3>
+<p>Listas de endereços envelhecem mal. O escritório troca de provedor, a consultora trabalha de casa, e alguém acrescenta "só mais um". Um ano depois, há trinta faixas e ninguém sabe de quem são.</p>
+<p>Duas ajudas: apontar para um <strong>grupo</strong> em vez de um endereço ("aceite do grupo das cargas") e guardar as regras <a href="../../infraestrutura/infraestrutura-como-codigo/">como código</a>, com autor e data.</p>
+<h2 id="entrar">Entrar sem abrir a porta</h2>
+<p>O banco fica numa rede privada, sem endereço público. As pessoas ainda precisam consultá-lo. Há quatro jeitos:</p>
+
+<div class="etapa"><h3>Rede virtual privada (VPN)</h3>
+<p>Um túnel cifrado entre o computador da pessoa e a rede. Depois de entrar, o computador age como se estivesse lá dentro. É simples de usar e abre a rede inteira, inclusive para o que o computador tiver de infectado.</p></div>
+
+<div class="etapa"><h3>Máquina de passagem</h3>
+<p>Também chamada de <em>bastion</em>. Uma única máquina aceita conexões de fora, e dela se chega ao banco. Concentra o risco e o registro num ponto. Precisa ser a mais bem cuidada de todas.</p></div>
+
+<div class="etapa"><h3>Passagem por serviço</h3>
+<p>Um serviço do provedor confere a identidade da pessoa e abre um caminho até um recurso só, sem dar acesso à rede. Não há porta aberta nem máquina para cuidar.</p></div>
+
+<div class="etapa"><h3>Uma aplicação na frente</h3>
+<p>A maioria das pessoas não precisa do banco. Precisa do painel, que fica num endereço público, com login e segundo fator, e fala com o banco por dentro.</p></div>
+
+<figure class="fig" aria-label="Uma porta pública, o resto por dentro">
+<div class="fluxo em-pe"><div class="caixa"><b>Pessoa</b>em qualquer lugar</div><div class="caixa verde" data-passo="HTTPS"><b>Painel</b>endereço público, com login</div><div class="caixa" data-passo="por dentro"><b>Rede privada</b>só o painel e as cargas entram</div><div class="caixa destaque" data-passo="porta do banco"><b>Banco</b>sem endereço público</div></div>
+<figcaption>A internet enxerga o painel. Do banco, nem o endereço.</figcaption>
+</figure>
+
+<p>A quarta opção atende quase todo mundo. As outras três ficam para meia dúzia de pessoas técnicas.</p>
+<p>E quando o banco <strong>precisa</strong> aceitar alguém de fora, como o servidor de um parceiro? Libere o endereço exato, com <code>/32</code> no fim, exija conexão cifrada e dê uma conta própria com data de revisão.</p>
+<h2 id="gerenciado">Warehouse gerenciado</h2>
+<p>Um serviço como Snowflake, BigQuery ou Databricks não mora na sua rede. Ele nasce com um endereço na internet, protegido por login. É o preço de não cuidar das máquinas, e muda a natureza do problema: a porta está aberta para o mundo por definição, e a senha é a primeira barreira.</p>
+<p>Foi o que apareceu no caso das 165 empresas avisadas em 2024, contado em <a href="../identidade-e-segredos/">Identidades e segredos</a>. As contas invadidas não tinham segundo fator <strong>nem</strong> lista de endereços permitidos. O invasor usou senhas verdadeiras, de um lugar em que a empresa não trabalhava, e nada estranhou.</p>
+<p>A <strong>lista de endereços permitidos</strong> resolve bem para programas, que rodam sempre no mesmo lugar. Para pessoas que viajam, atrapalha. Separe:</p>
+<div class="tw"><table>
+<tr><th>Quem entra</th><th>Barreira de rede</th></tr>
+<tr><td><strong>Programas de carga</strong></td><td>só dos endereços deles</td></tr>
+<tr><td><strong>Painel</strong></td><td>só dos endereços da ferramenta</td></tr>
+<tr><td><strong>Equipe de dados</strong></td><td>escritório e VPN</td></tr>
+<tr><td><strong>Quem está na rua</strong></td><td>não entra no warehouse, usa o painel</td></tr>
+</table></div>
+<p>O segundo item tem um porém. A ferramenta de painel na nuvem usa endereços compartilhados com outros clientes dela. Liberar esses endereços aceita também o painel dos outros. Continua valendo a pena, e não substitui a senha.</p>
+<h3>O caminho por dentro</h3>
+<p>Quando a sua rede e o serviço estão no mesmo provedor, existe um atalho: um ponto de acesso <strong>privado</strong> para ele dentro da sua rede. A AWS chama de <em>VPC endpoint</em>. Uma leitura no S3 deixa de sair pela internet, e dá para escrever na permissão da pasta: "só aceite quem vier por este caminho". Uma chave roubada, usada de fora, para de funcionar.</p>
+<p>Há dois tipos na AWS. O de passagem (<em>gateway</em>), para S3 e DynamoDB, é um desvio na tabela de rotas. O de interface, para os demais serviços, cria um endereço privado na sua sub-rede e é cobrado por hora. Para o S3, comece pelo primeiro.</p>
+<h2 id="saida">A saída também conta</h2>
+<p>As regras de entrada recebem toda a atenção. A saída costuma ficar em "libera tudo", e é por ela que os dados vão embora.</p>
+<p>Pense num programa de carga comprometido, por uma biblioteca adulterada, por exemplo. Ele já está dentro. Para causar dano, precisa <strong>mandar</strong> o que leu a algum endereço. Se o servidor só puder falar com o banco, o armazenamento e o repositório de pacotes, o envio falha, e a tentativa fica registrada.</p>
+<figure class="fig quadros" aria-label="A mesma invasão, com e sem regra de saída">
+<div class="palco">
+<div><p class="raia">1. O programa foi adulterado</p>
+<div class="fluxo"><div class="caixa"><b>Banco</b>contatos de clientes</div><div class="caixa ambar" data-passo="lê"><b>Carga</b>com código estranho</div></div>
+
+<p>A leitura parece normal, porque a carga lê essa tabela toda noite.</p></div>
+<div><p class="raia">2. Saída livre</p>
+<div class="fluxo"><div class="caixa ambar"><b>Carga</b>com código estranho</div><div class="caixa ambar" data-passo="envia"><b>Endereço qualquer</b>na internet</div></div>
+
+<p>Nada impede. A cópia leva dois minutos, e ninguém recebe aviso.</p></div>
+<div><p class="raia">3. Saída com lista</p>
+<div class="fluxo"><div class="caixa ambar"><b>Carga</b>com código estranho</div><div class="caixa verde" data-passo="tenta"><b>Firewall</b>não está na lista</div><div class="caixa" data-passo="registra"><b>Aviso</b>endereço desconhecido</div></div>
+
+<p>O envio é recusado, e a tentativa vira a pista que faltava.</p></div>
+</div>
+<figcaption>A regra de entrada não teria visto nada, porque o invasor não entrou por ali.</figcaption>
+</figure>
+
+<p>Manter a lista de saída dá trabalho. Cada API nova exige uma linha, e os endereços dos serviços mudam. Comece pelos servidores que leem dado pessoal. Para os outros, registrar os destinos já ajuda.</p>
+<h2 id="confianca">Confiança zero</h2>
+<p>O modelo antigo é o do castelo: muralha forte por fora, confiança por dentro. Ele quebra quando alguém entra. Um notebook infectado na rede do escritório tem, por dentro, o caminho livre para tudo.</p>
+<div class="def"><strong>Confiança zero</strong> (<em>zero trust</em>) é o princípio de não conceder confiança pela posição na rede. Cada acesso confere a identidade e a permissão, venha de dentro ou de fora.</div>
+
+<p>A formulação do NIST, na publicação 800-207, de 2020, diz que nenhuma conta ou equipamento ganha confiança só por causa do lugar em que está ou de quem é o dono.</p>
+<p>A expressão virou nome de produto, e o princípio se aplica sem comprar nenhum:</p>
+<ul>
+<li>o banco exige senha e conexão cifrada <strong>também</strong> na rede interna;</li>
+<li>cada programa tem a própria conta, mesmo que rode na máquina ao lado;</li>
+<li>um serviço novo não é aceito "porque é nosso".</li>
+</ul>
+<p>Isso aposenta a rede privada? Não. Quem lê o princípio com pressa conclui que a rede não importa mais e deixa o banco na internet com uma boa senha. As duas defesas falham de jeitos diferentes, e por isso se somam: a rede cobre a falha do programa que ninguém corrigiu, e a identidade cobre o invasor que já está dentro. <em>(opinião deste site)</em></p>
+<h3>Conferir de fora</h3>
+<p>Uma regra escrita não prova nada. A prova é tentar, de um lugar que não deveria conseguir. De um celular fora da rede da empresa, ou de uma máquina qualquer:</p>
+<pre class="trace">import socket
+
+def aberta(endereco, porta, espera=3):
+    try:
+        with socket.create_connection(
+                (endereco, porta), espera):
+            return True
+    except OSError:
+        return False
+
+for porta in (5432, 1433, 3306, 27017):
+    estado = aberta("127.0.0.1", porta)
+    print(porta, "ABERTA" if estado
+          else "fechada")</pre>
+
+<p>O exemplo olha a própria máquina, e as quatro portas são as habituais de PostgreSQL, SQL Server, MySQL e MongoDB. Troque o endereço pelo da <strong>sua</strong> empresa, com autorização de quem cuida da rede. Varrer endereços alheios pode ser crime, e no mínimo rende uma ligação desagradável do provedor.</p>
+<p>Rode isso uma vez por semana, de fora, num agendador. A porta aberta numa quinta-feira aparece na segunda.</p>
+<h2 id="aurora">Na Aurora: nenhuma porta de entrada</h2>
+<p>O servidor do ERP da <a href="../../../aurora/">Aurora, a distribuidora de alimentos que este site inventou,</a> fica no prédio da empresa. É o mesmo que <a href="../../../aurora/#erp-travado">travou num fechamento</a> por causa de consultas pesadas. A <a href="../../infraestrutura/redes/">aula de redes</a> já decidiu o desenho: a empresa <strong>envia</strong> arquivos para a nuvem, e nada de fora entra.</p>
+<p>A decisão foi tomada por simplicidade, e a segurança ganha junto. O SQL Server continua invisível na internet. Uma falha nova nesse produto não vira uma corrida de madrugada para atualizar o servidor.</p>
+<p>Faltam as outras portas:</p>
+<div class="tw"><table>
+<tr><th>Porta</th><th>Regra</th></tr>
+<tr><td><strong>Warehouse, contas de programa</strong></td><td>só do endereço da empresa e do painel</td></tr>
+<tr><td><strong>Warehouse, pessoas</strong></td><td>só do escritório ou da VPN</td></tr>
+<tr><td><strong>Banco da agência</strong></td><td>a agência libera só o endereço da Aurora</td></tr>
+<tr><td><strong>Painel</strong></td><td>aberto à internet, com login e segundo fator</td></tr>
+<tr><td><strong>Saída do servidor de carga</strong></td><td>nuvem, agência, frete, sensores e nada mais</td></tr>
+</table></div>
+<p>O painel fica aberto porque 110 representantes o usam na rua, no celular. Nenhuma lista de endereços os atenderia.</p>
+<p><strong>A decisão:</strong> aplicar as cinco linhas antes de carregar o primeiro dado, e guardar as da nuvem na pasta <code>infra/</code>, com o motivo ao lado de cada uma. O aviso das 6h, que já roda em outra máquina, ganha uma tarefa a mais às segundas: tentar as portas do servidor da empresa pelo lado de fora.</p>
+<p><strong>O que custa:</strong> a Aurora precisa de um endereço fixo na internet, que o provedor cobra à parte. Se ele mudar, a carga e o painel param no mesmo dia. O endereço vai para a lista de coisas a avisar antes de qualquer troca de provedor, com o nome de Nelson ao lado.</p>
+<p><strong>O que fica de fora:</strong> o caminho privado até o armazenamento. Ele serve a quem roda programas dentro da nuvem, e a carga da Aurora roda na empresa. Também fica de fora a VPN para os representantes. Seriam 110 celulares para configurar, por um acesso que o painel já dá.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Portas abertas são achadas por programas em horas, sem que ninguém escolha o alvo.</li>
+<li><code>0.0.0.0/0</code> na porta de um banco é o erro a procurar primeiro.</li>
+<li>As pessoas usam o painel. O banco fica sem endereço público.</li>
+<li>Warehouse gerenciado nasce na internet: segundo fator e lista de endereços.</li>
+<li>Regra de saída segura o dado quando o invasor já entrou.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A regra de um banco aceita a porta 5432 de <code>0.0.0.0/0</code>, "mas a senha é forte". Qual é o problema?</legend>
+<label><input type="radio" name="e1"><span>Nenhum, se a senha tiver mais de 15 caracteres</span><small>Uma falha no próprio banco dispensa a senha, e a senha pode vazar por outro lado.</small></label>
+<label><input type="radio" name="e1"><span>A porta 5432 é insegura, e a troca por outra resolve</span><small>Os programas de busca testam todas as portas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Qualquer um no mundo pode tentar, inclusive explorar falhas que não dependem de senha</span><small>A regra expõe o programa inteiro, e a senha é só uma parte dele.</small></label>
+<label><input type="radio" name="e1"><span>O banco fica lento por causa da faixa larga</span><small>O tamanho da faixa não muda o desempenho.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Para que serve limitar a saída de um servidor que já está numa rede privada?</legend>
+<label><input type="radio" name="e2"><span>Para que ninguém de fora consiga chegar até ele</span><small>Isso é função das regras de entrada.</small></label>
+<label><input type="radio" name="e2"><span>Para baratear o envio para a nuvem</span><small>O preço depende do volume. A regra decide o destino.</small></label>
+<label><input type="radio" name="e2"><span>Para acelerar as cargas</span><small>Não muda a velocidade.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Para que um programa comprometido não consiga enviar o que leu</span><small>O estrago depende de o dado sair, e a regra corta esse passo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A empresa adotou "confiança zero". O que isso muda no banco que está na rede interna?</legend>
+<label><input type="radio" name="e3"><span>Ele pode ir para a internet, porque a rede deixou de importar</span><small>O princípio não pede para abrir mão da rede. As duas defesas se somam.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Ele passa a exigir identidade e conexão cifrada também de quem está dentro</span><small>Estar na rede deixa de valer como prova.</small></label>
+<label><input type="radio" name="e3"><span>Ele só aceita a equipe de dados</span><small>Quem pode é decisão de permissão, com qualquer modelo.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque é o nome de um produto</span><small>Há produtos com esse nome, e o princípio se aplica sem eles.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Revise as regras.</strong> Um banco de produção tem estas regras de entrada. Diga o que fazer com cada uma e o que falta saber.</p>
+<pre class="trace">5432  10.0.0.0/8      "interno"
+5432  198.51.100.0/24 "consultoria"
+22    0.0.0.0/0       "acesso remoto"
+5432  203.0.113.8/32  ""</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Linha 1.</strong> A faixa tem mais de 16&nbsp;milhões de endereços internos. "Interno" inclui a recepção e o Wi-Fi de visitas, se dividirem a rede. Trocar pelas sub-redes das cargas e do painel.</p>
+<p><strong>Linha 2.</strong> São 256 endereços de uma consultoria. O contrato ainda existe? Se sim, pedir o endereço exato e pôr data de fim. Se não, apagar.</p>
+<p><strong>Linha 3.</strong> É a mais urgente. A porta 22 dá acesso ao computador inteiro, aberta para o mundo. Fechar e entrar por uma passagem com identidade.</p>
+<p><strong>Linha 4.</strong> Um endereço só, sem motivo escrito. Não apague às cegas. Olhe no registro quem se conecta por ele, pergunte e só então decida. Pode ser a carga mais importante da empresa.</p>
+<p>Faltam três informações: quem criou cada regra, quando, e qual foi a última conexão que passou por ela. As duas primeiras vêm das regras escritas como código. A terceira, do registro de conexões.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Estenda o porteiro.</strong> Acrescente ao programa da aula um prazo para cada regra e faça-o recusar as vencidas. Teste com uma regra de consultoria que acabou ontem.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from datetime import date
+from ipaddress import ip_address
+from ipaddress import ip_network
+
+HOJE = date(2025, 12, 31)
+REGRAS = [
+    (5432, "10.20.1.0/24", None),
+    (5432, "198.51.100.7/32",
+     date(2025, 12, 30)),
+]
+
+def passa(origem, porta):
+    for p, faixa, fim in REGRAS:
+        dentro = (ip_address(origem)
+                  in ip_network(faixa))
+        if p != porta or not dentro:
+            continue
+        if fim and fim &lt; HOJE:
+            return "recusada: vencida"
+        return "aceita"
+    return "recusada: sem regra"
+
+print(passa("10.20.1.15", 5432))
+print(passa("198.51.100.7", 5432))
+print(passa("192.0.2.1", 5432))</pre>
+
+<p>A saída é <code>aceita</code>, <code>recusada: vencida</code> e <code>recusada: sem regra</code>. Separar os dois motivos de recusa ajuda no atendimento: o consultor com regra vencida precisa de uma renovação, e o desconhecido precisa de uma pergunta.</p>
+<p>Poucos firewalls têm prazo embutido. Com as regras num arquivo, um teste diário pode ler a data e acusar as vencidas.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se alguém tentasse, de casa, a porta do seu banco, o que aconteceria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Peça autorização e teste. A resposta esperada é silêncio, e não um pedido de senha.</p></details></li>
+<li>Quais regras de acesso à rede existem na sua empresa sem um motivo escrito?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Comece pelas mais largas. Para cada uma, ache uma conexão recente ou uma pessoa que a defenda.</p></details></li>
+<li>O servidor que lê os dados mais delicados pode falar com qualquer endereço do mundo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quase sempre pode. Registrar os destinos por uma semana mostra como a lista real é curta.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.cl.cam.ac.uk/archive/rja14/book.html">Security Engineering</a>, de Ross Anderson (Wiley, 3ª edição, 2020), sobre ataques e defesas de rede.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch10.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 10, sobre segurança e privacidade.</li>
+<li><span class="tp">Norma</span><a href="https://nvlpubs.nist.gov/nistpubs/specialpublications/NIST.SP.800-207.pdf">Zero Trust Architecture</a>, publicação 800-207 do NIST, de 2020.</li>
+<li><span class="tp">Notícia</span><a href="https://www.bleepingcomputer.com/news/security/new-meow-attack-has-deleted-almost-4-000-unsecured-databases/">Os ataques "meow"</a>, da BleepingComputer, e <a href="https://www.techtarget.com/cybersecurity/news/252488104/Meow-attacks-top-25000-exposed-databases-services">a contagem um mês depois</a>, da TechTarget, de 2020.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/ec2-security-groups.html">Security groups</a> e <a href="https://docs.aws.amazon.com/vpc/latest/privatelink/vpc-endpoints-s3.html">Gateway endpoints para o S3</a>, da AWS.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas desta página foram executados. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Segurança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mensageria</title>
+<meta name="description" content="Como sistemas trocam eventos sem depender um do outro. O que é uma fila e o que é um log, até onde vai a ordem, o que se perde ou se repete numa queda e quando vale a pena ter um canal desses.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+<script src="../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#aulas">As sete aulas</a></li>
+    <li><a href="#caminho">Um pedido, do começo ao fim</a></li>
+    <li><a href="#limites">O que ele não resolve</a></li>
+    <li><a href="#quando">Quando vale a pena</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · eventos entre sistemas</div>
+<h1>Mensageria</h1>
+<p class="lead">Um site vende, o estoque baixa, o financeiro cobra e o painel conta. Se cada um chamar o outro diretamente, a queda de um derruba todos. A mensageria põe um canal no meio: quem sabe de um fato o publica uma vez, e quem precisa dele lê quando puder.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é mensageria</h2>
+<div class="def"><strong>Mensageria</strong> (<em>messaging</em>) é a troca de mensagens entre sistemas por um intermediário, que recebe, guarda e entrega. Quem publica e quem lê não precisam estar de pé ao mesmo tempo.</div>
+
+<p>Compare os dois desenhos com três destinos:</p>
+<figure class="fig quadros" aria-label="Do telefonema ao mural">
+<div class="palco">
+<div><p class="raia">1. Cada um chama os outros</p>
+<div class="leque" style="--n:3"><div class="caixa"><b>Site</b>espera três respostas</div><div class="caixa"><b>Estoque</b>precisa estar de pé</div><div class="caixa"><b>Financeiro</b>precisa estar de pé</div><div class="caixa ambar"><b>Painel</b>fora do ar</div></div>
+
+<p>O site conhece os três endereços. Se o painel não responde, ele decide na hora: esperar, desistir ou guardar para depois.</p></div>
+<div><p class="raia">2. Um canal no meio</p>
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Canal</b>guarda o pedido</div><div class="caixa"><b>Estoque</b>já leu</div><div class="caixa"><b>Financeiro</b>já leu</div><div class="caixa ambar"><b>Painel</b>lê quando voltar</div></div>
+
+<p>O site publicou uma vez e seguiu. O painel, ao voltar, continua de onde parou.</p></div>
+<div><p class="raia">3. Chega um quarto</p>
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Canal</b>guarda o pedido</div><div class="caixa"><b>Estoque</b>já leu</div><div class="caixa"><b>Painel</b>em dia</div><div class="caixa verde"><b>Previsão</b>começa a ler hoje</div></div>
+
+<p>Ninguém mexeu no site. O programa novo só passou a ler.</p></div>
+</div>
+<figcaption>O terceiro quadro é o que mais interessa a uma plataforma de dados: ela costuma ser o quarto a chegar.</figcaption>
+</figure>
+
+<p>Para quem trabalha com dados, o canal tem um segundo papel. Ele é uma <strong>origem</strong>, que entrega os fatos um a um, na hora em que acontecem, com o histórico recente junto. Uma tabela só mostra como as coisas estão.</p>
+<h3>O vocabulário mínimo</h3>
+<ul>
+<li><strong>Evento</strong> ou <strong>mensagem</strong>: o fato, com identificador e hora.</li>
+<li><strong>Produtor</strong>: quem publica.</li>
+<li><strong>Consumidor</strong>: quem lê.</li>
+<li><strong>Tópico</strong>: o canal de um assunto.</li>
+<li><strong>Broker</strong>: o servidor que guarda e entrega.</li>
+</ul>
+<p>O Kafka é a ferramenta mais citada deste tema, e as medições das aulas foram feitas nele. As ideias valem para as outras: RabbitMQ, Pulsar, Kinesis, Pub/Sub, SQS. Quando o comportamento muda, a aula avisa.</p>
+<h2 id="aulas">As sete aulas</h2>
+<p>As três primeiras mostram como o canal funciona. As quatro seguintes, o que dá errado.</p>
+
+<div class="areas">
+<div><b><a href="filas-e-logs/">Filas e logs</a></b>A mensagem some ao ser lida ou fica para outros? A resposta muda tudo o que vem depois.</div>
+<div><b><a href="topicos-e-particoes/">Tópicos e partições</a></b>Para crescer, o canal se divide. A ordem só vale dentro de cada pedaço, e a chave decide quem fica junto.</div>
+<div><b><a href="consumidores/">Consumidores</a></b>Vários programas dividem a leitura. Cada um anota onde parou, e o atraso mostra se dão conta.</div>
+<div><b><a href="garantias-de-entrega/">Garantias de entrega</a></b>Numa queda, algo se perde ou se repete. A ordem de duas linhas do código decide qual.</div>
+<div><b><a href="esquemas-de-eventos/">Esquemas de eventos</a></b>O formato vai mudar, com eventos antigos e novos no mesmo canal. Algumas mudanças são seguras.</div>
+<div><b><a href="retencao-e-releitura/">Retenção e releitura</a></b>Quanto tempo guardar, e como voltar para refazer uma conta errada.</div>
+<div><b><a href="mensagens-com-erro/">Mensagens com erro</a></b>Uma mensagem que não abre pode parar todas as seguintes. Quando insistir e quando separar.</div>
+</div>
+
+<p>Se você tem pouco tempo, leia a primeira e a quarta. Elas cobrem os dois enganos que mais custam: dividir uma fila entre dois sistemas que precisavam de tudo, e supor que nada se repete.</p>
+<h2 id="caminho">Um pedido, do começo ao fim</h2>
+<p>As sete aulas cabem na viagem de um único evento. Um cliente fecha um pedido numa loja qualquer, às 10h03.</p>
+
+<div class="passo"><h3>A loja publica</h3>
+<p>Ela monta o evento com identificador, hora, versão e o pedido inteiro. Publica no tópico <code>pedidos</code>, com o número do pedido como chave, e espera o "recebi" do canal. Se ele não vier, publica de novo. Daqui já pode sair uma cópia.</p></div>
+
+<div class="passo"><h3>O canal guarda</h3>
+<p>A chave leva o evento à partição 4, onde ele recebe a posição 1.207. Fica gravado em três máquinas por sete dias, lido ou não.</p></div>
+
+<div class="passo"><h3>O estoque lê</h3>
+<p>O grupo do estoque tem três programas, e um deles cuida da partição 4. Ele baixa o estoque no banco e só depois confirma a posição. Se cair no meio, outro assume e pode tratar o evento de novo. O banco recusa a segunda baixa, porque já viu o identificador.</p></div>
+
+<div class="passo"><h3>O financeiro tropeça</h3>
+<p>O programa dele não reconhece a forma de pagamento, que é nova. Separa o evento numa lista de erros, com o motivo, avisa alguém e segue para o 1.208.</p></div>
+
+<div class="passo"><h3>A plataforma de dados grava</h3>
+<p>Ela junta alguns milhares de eventos por lote e escreve um arquivo. Um mês depois, alguém descobre que o frete estava sendo somado errado. Os arquivos ainda estão lá, e a conta é refeita.</p></div>
+
+<p>Nenhum desses sistemas esperou pelos outros. E em nenhum passo alguém teve certeza do que os demais fizeram. As duas frases descrevem o mesmo desenho: a primeira é o que se ganha, e a segunda é o que se paga.</p>
+<h2 id="limites">O que o canal não resolve</h2>
+<p>A mensageria troca problemas. Alguns somem e outros aparecem, e os novos são menos visíveis.</p>
+<div class="tw"><table>
+<tr><th>Antes, com chamadas diretas</th><th>Depois, com um canal</th></tr>
+<tr><td><strong>O destino cai, e a origem dá erro na hora</strong></td><td>O destino cai, e o atraso cresce em silêncio</td></tr>
+<tr><td><strong>A resposta diz se deu certo</strong></td><td>Quem publica não sabe o que aconteceu</td></tr>
+<tr><td><strong>Os dois lados mudam juntos</strong></td><td>O formato antigo continua no canal</td></tr>
+<tr><td><strong>Uma chamada, uma execução</strong></td><td>A mesma mensagem pode chegar duas vezes</td></tr>
+</table></div>
+<p>A primeira linha explica por que a vigilância é parte do desenho. Um sistema de chamadas quebra fazendo barulho. Um sistema de mensagens quebra em silêncio, e o primeiro aviso costuma ser uma pessoa perguntando por que o número não mudou.</p>
+<h3>Pergunta não é evento</h3>
+<p>"Qual é o saldo desta conta?" precisa de resposta agora. Mandar a pergunta por um canal e esperar a resposta por outro é possível e quase sempre um erro. Para isso existem <a href="../geracao/apis/">APIs</a>. O canal serve para contar o que aconteceu a quem não está esperando na linha.</p>
+<p>O desenho de sistemas inteiros em torno de eventos tem uma aula própria, em <a href="../padroes-de-arquitetura/orientada-a-eventos/">Orientada a eventos</a>. Receber um fluxo de eventos e gravá-lo em arquivos está em <a href="../ingestao/ingestao-de-eventos/">Ingestão de eventos</a>.</p>
+<h2 id="quando">Quando vale ter um</h2>
+<p>Um servidor de mensagens é mais um sistema para instalar, atualizar, vigiar e explicar a quem chega. Ele deve pagar esse custo. Há degraus antes:</p>
+
+<div class="etapa"><h3>Uma cópia por dia</h3>
+<p>Se ninguém age sobre o dado durante o dia, uma carga noturna resolve. A maior parte dos relatórios está aqui.</p></div>
+
+<div class="etapa"><h3>Uma tabela de eventos</h3>
+<p>Um registro com número crescente, no banco que já existe, lido a cada poucos minutos. Dá histórico, folga entre os sistemas e vários leitores.</p></div>
+
+<div class="etapa"><h3>Um serviço gerenciado</h3>
+<p>A nuvem cuida do servidor, e você paga pelo uso. É o começo natural quando o volume ou o número de leitores passa do que o banco aguenta.</p></div>
+
+<div class="etapa"><h3>Um servidor próprio</h3>
+<p>Kafka ou outro, operado pela equipe. Exige gente que entenda dele às 3h da manhã.</p></div>
+
+<p>Suba um degrau quando o de baixo falhar por um motivo que você consiga medir. Três sinais ajudam: vários sistemas pedindo o mesmo fato, eventos demais para o banco e gente que age sobre o dado em segundos.</p>
+<dl class="barras"><dt>Num dia, com uma por segundo</dt><dd style="--p:0.010">86&nbsp;mil</dd><dt>Num dia, com cem por segundo</dt><dd style="--p:1.000">8.640&nbsp;mil</dd></dl>
+
+<p>A primeira barra é o que uma tabela trata sem esforço. A segunda já pede medição. Muitas empresas que instalam um Kafka ficam perto da primeira. <em>(opinião deste site)</em></p>
+<p>O livro <em>Fundamentals of Data Engineering</em> trata filas e plataformas de eventos como uma das origens mais comuns de uma plataforma moderna. É verdade em empresas de tecnologia. Numa distribuidora ou numa clínica, a primeira origem ainda é um banco comum, e a segunda é uma planilha.</p>
+<h3>Quanto custa operar</h3>
+<p>O preço do servidor é a parte fácil de enxergar. O resto aparece depois: atualizar a versão sem parar, acompanhar o disco, dar e tirar permissões, explicar a cada equipe nova o que é um grupo e responder quando o atraso cresce num domingo. Um serviço gerenciado tira os dois primeiros itens. Os outros continuam com você, porque dependem dos seus dados e da sua gente.</p>
+<p>Por isso a pergunta "aguentamos o volume?" costuma vir na ordem errada. Quase qualquer canal aguenta o volume da maioria das empresas. Pergunte antes quem vai cuidar dele nas férias de quem o instalou.</p>
+<h3>Ligar as duas pontas</h3>
+<p>Um erro frequente é instalar o canal e continuar gravando no destino uma vez por dia. O canal vira um depósito caro. Antes de começar, siga o fato até a pessoa: quem vai ver, em quanto tempo e o que vai fazer. O tempo que ela leva para agir define o resto. A conversa está em <a href="../ciclo-de-vida/batch-e-streaming/">Batch e streaming</a>.</p>
+<h2 id="aurora">Na Aurora: duas tabelas no lugar de um Kafka</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site: 300 funcionários, uma loja online, caminhões refrigerados e uma pessoa, Nelson, cuidando de todos os sistemas. Dois casos dela pedem eventos.</p>
+<p><strong><a href="../../aurora/#loja">Os pedidos da loja</a></strong> são digitados de novo no ERP. Alguns somem e outros entram em dobro. <strong><a href="../../aurora/#caminhao">Os caminhões</a></strong> medem a temperatura a cada dois minutos, e a leitura só aparece no site do fornecedor.</p>
+<p>Os dois cabem no segundo degrau, com uma tabela de eventos para cada um. As decisões tomadas nas sete aulas, juntas:</p>
+<div class="tw"><table>
+<tr><th>Decisão</th><th>Loja</th><th>Caminhões</th></tr>
+<tr><td><strong>Onde fica a tabela</strong></td><td>No banco da loja</td><td>No warehouse</td></tr>
+<tr><td><strong>Quem lê</strong></td><td>ERP, warehouse e conferência</td><td>Painel e arquivo</td></tr>
+<tr><td><strong>Chave</strong></td><td>Número do pedido</td><td>Caminhão</td></tr>
+<tr><td><strong>Repetidos</strong></td><td>O ERP recusa pelo número</td><td>Caminhão e hora da medição</td></tr>
+<tr><td><strong>Quanto guarda</strong></td><td>Tudo</td><td>30&nbsp;dias, e arquivos por dia</td></tr>
+<tr><td><strong>Mensagem ruim</strong></td><td>Lista de erros, com aviso a Renato</td><td>Descarta e conta</td></tr>
+</table></div>
+<p>A última célula é uma escolha consciente. Uma leitura de temperatura cortada não vale uma investigação, porque a próxima chega em dois minutos. Um pedido cortado é um cliente sem comida.</p>
+<p>O que a Aurora abre mão de ter é a entrega em segundos e a facilidade de ligar um sistema novo sem mexer em banco. Em troca, não há servidor novo, e quem sabe SQL entende o arranjo inteiro.</p>
+<p>Três fatos fariam reabrir a decisão: um segundo sistema de fora da empresa precisando dos pedidos, mais de uma centena de eventos por segundo ou uma equipe com gente para o plantão. Nenhum deles está à vista. O registro da decisão, com esses três fatos, fica no repositório, para que daqui a dois anos ninguém precise adivinhar por que não há um Kafka.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um canal no meio permite que um sistema publique sem saber quem lê nem se está de pé.</li>
+<li>Fila entrega a um só e apaga. Log guarda para todos.</li>
+<li>A ordem tem limite, a entrega pode se repetir e o formato vai mudar.</li>
+<li>Falhas ficam silenciosas. Vigiar o atraso faz parte do desenho.</li>
+<li>Pergunta com resposta imediata pede uma chamada, e não um canal.</li>
+<li>Uma tabela de eventos resolve muito antes de ser preciso um servidor próprio.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tela precisa mostrar o preço de um produto no instante em que o cliente abre a página. O que usar?</legend>
+<label><input type="radio" name="e1"><span>Um tópico com os preços, lido a cada abertura</span><small>Publicar e ler ali acrescenta espera, sem ganho nenhum.</small></label>
+<label><input type="radio" name="e1"><span>Uma fila de perguntas e outra de respostas</span><small>Funciona, com o dobro das peças e um cliente esperando.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Uma chamada direta, a uma API ou ao banco</span><small>Há alguém esperando a resposta. O canal serve para contar o que mudou, como o preço novo.</small></label>
+<label><input type="radio" name="e1"><span>Uma cópia diária</span><small>O preço de ontem pode estar errado hoje.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O programa que lê o canal parou às 9h. Quem costuma perceber primeiro, se ninguém vigia o atraso?</legend>
+<label><input type="radio" name="e2"><span>O sistema que publica, que recebe um erro</span><small>Ele não sabe quem lê e continua publicando.</small></label>
+<label><input type="radio" name="e2"><span>O canal, que recusa mensagens novas</span><small>Ele segue guardando até o prazo.</small></label>
+<label><input type="radio" name="e2"><span>O próprio programa, que reinicia</span><small>Só se alguém tiver preparado isso.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A pessoa que olha o número e estranha</span><small>A falha é silenciosa. Por isso o alarme de atraso nasce junto com o leitor.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma clínica registra 300 consultas por dia. O financeiro e o painel precisam de cada uma. Qual é o primeiro degrau que atende?</legend>
+<label><input type="radio" name="e3"><span>Um Kafka próprio, para já nascer grande</span><small>São 300 eventos por dia. O custo de operar viria muito antes da necessidade.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Uma tabela de eventos no banco da clínica, com a posição de cada leitor</span><small>Guarda o histórico, serve os dois e não acrescenta servidor.</small></label>
+<label><input type="radio" name="e3"><span>Uma fila que os dois dividem</span><small>Cada um receberia só uma parte das consultas.</small></label>
+<label><input type="radio" name="e3"><span>O sistema da clínica chamando os dois</span><small>Se um cair, a consulta trava ou o aviso se perde.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Desenhe o caminho.</strong> Uma rede de academias quer avisar o professor quando um aluno sumido volta, atualizar o painel de frequência e guardar tudo para um estudo anual. A catraca registra cada entrada. Diga o que é evento, qual é a chave, quem lê e o que cada leitor faz se receber a mesma entrada duas vezes.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Evento:</strong> <code>entrada.registrada</code>, com identificador criado pela catraca, aluno, unidade e hora. Vai para um log, porque três leitores precisam de tudo.</li>
+<li><strong>Chave:</strong> o aluno. O aviso depende da ordem das entradas de cada um, e não da ordem entre alunos.</li>
+<li><strong>Aviso ao professor:</strong> anota o identificador do que já avisou. Sem isso, a repetição manda duas mensagens.</li>
+<li><strong>Painel:</strong> grava cada entrada com o identificador como chave e conta as linhas. A repetição não muda o total.</li>
+<li><strong>Estudo anual:</strong> copia para um arquivo por dia. Pode guardar a repetição e descartá-la na leitura.</li>
+</ul>
+<p>O professor age em minutos, e o painel pode atualizar a cada hora. Só o primeiro leitor justifica ler o dia todo. Numa rede pequena, uma tabela de eventos dá conta dos três.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantos sistemas, no seu trabalho, chamam diretamente o mesmo sistema central?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Desenhe as setas. Um centro com oito setas chegando é o candidato mais claro a publicar eventos, porque cada mudança nele hoje exige avisar oito equipes.</p></details></li>
+<li>Se um aviso entre sistemas falhasse hoje, em quanto tempo alguém notaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "quando um cliente ligar", o primeiro passo é uma conferência diária entre os dois lados. Ela serve com ou sem canal.</p></details></li>
+<li>Que decisão da sua empresa mudaria se o dado chegasse em um minuto, e não no dia seguinte?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure uma pessoa que age. Se ninguém age, o dado mais rápido só muda a hora em que o gráfico atualiza.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulos 5, sobre as origens, e 7, sobre ingestão.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/kafka-the-definitive/9781492043072/">Kafka: The Definitive Guide</a>, 2ª edição, de Gwen Shapira e outros (O'Reilly, 2021).</li>
+<li><span class="tp">Artigo</span><a href="https://engineering.linkedin.com/distributed-systems/log-what-every-software-engineer-should-know-about-real-time-datas-unifying">The Log</a>, de Jay Kreps (2013).</li>
+<li><span class="tp">Documentação</span><a href="https://kafka.apache.org/documentation/">Kafka</a>, em especial a parte de desenho, que explica as escolhas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Visão geral do tema, com sete aulas. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

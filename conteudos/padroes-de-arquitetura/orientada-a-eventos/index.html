@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquitetura orientada a eventos</title>
+<meta name="description" content="Sistemas que avisam em vez de mandar. O que muda quando a ligação é um fato publicado, os três jeitos de escrever o aviso, quem coordena o processo, as contas novas que aparecem e quando uma chamada simples resolve.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ideia">Mandar ou avisar</a></li>
+    <li><a href="#ganhos">O que se ganha</a></li>
+    <li><a href="#tipos">Três jeitos de avisar</a></li>
+    <li><a href="#coordenacao">Quem coordena</a></li>
+    <li><a href="#custos">As contas novas</a></li>
+    <li><a href="#quando">Quando não usar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Padrões de arquitetura · avisar em vez de mandar</div>
+<h1>Arquitetura orientada a eventos</h1>
+<p class="lead">Um cliente fecha a compra no site. O estoque precisa saber, o ERP precisa saber, o marketing quer saber, e daqui a seis meses mais alguém vai querer. O site pode ligar para cada um, na ordem, e esperar. Ou pode anunciar "pedido criado" num lugar comum, e cada interessado que se vire. A segunda saída tem nome, arquitetura orientada a eventos. Ela solta os sistemas uns dos outros e espalha por eles uma pergunta incômoda: afinal, em que pé está aquele pedido?</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ideia">Mandar ou avisar</h2>
+<p>Quando um sistema chama outro, ele dá uma ordem e espera a resposta. Quem chama precisa conhecer o endereço, o formato e a disponibilidade de quem atende:</p>
+<pre class="trace">site → ERP:      crie o pedido
+site → estoque:  reserve os itens
+site → e-mail:   mande a confirmação</pre>
+
+<p>Se o e-mail estiver fora do ar, o site decide o que fazer. Se um quarto sistema entrar, o site muda.</p>
+<p>No desenho orientado a eventos, o site publica um fato e segue em frente:</p>
+<figure class="fig" aria-label="O site publica o evento num canal. ERP, estoque e e-mail leem do canal, cada um no seu ritmo">
+<div class="leque" style="--n:3"><div class="caixa"><b>Canal</b>pedido.criado, publicado pelo site</div><div class="caixa"><b>ERP</b>grava o pedido</div><div class="caixa"><b>Estoque</b>reserva os itens</div><div class="caixa"><b>E-mail</b>manda a confirmação</div></div>
+<figcaption>O site conhece o canal e mais ninguém. Um quarto leitor entra sem que ele saiba.</figcaption>
+</figure>
+
+<div class="def"><strong>Arquitetura orientada a eventos</strong> (<em>event-driven architecture</em>) é o desenho em que os sistemas se comunicam publicando fatos que já aconteceram, e quem se interessa reage a eles, sem que o autor precise saber quem são.</div>
+
+<p>A palavra importante é <strong>fato</strong>. "Pedido criado" está no passado e não se discute. "Crie o pedido" é um comando, dirigido a alguém, e pode ser recusado. Um teste rápido: se o autor fica aflito quando ninguém reage, aquilo era um comando com nome de evento.</p>
+<p>O canal costuma ser uma ferramenta de mensagens, como Kafka, RabbitMQ ou um serviço da nuvem. Como cada uma funciona é assunto de <a href="../../mensageria/">Mensageria</a>. Os campos de um bom evento estão em <a href="../../geracao/eventos-e-logs/">Eventos e logs</a>. Esta aula trata do desenho.</p>
+<h2 id="ganhos">O que se ganha</h2>
+<p><strong>Folga no tempo.</strong> O ERP pode parar por uma hora para manutenção. Os eventos esperam no canal, e a venda continua. Na chamada direta, a parada do ERP viraria parada do site. É a folga descrita em <a href="../../arquitetura/acoplamento/#afrouxar">Acoplamento</a>.</p>
+<p><strong>Leitores novos sem mudar o autor.</strong> Se o canal guarda os eventos, uma equipe pode chegar meses depois e ler desde o começo.</p>
+<p><strong>Dado bom para análise.</strong> O banco do site guarda o estado atual: o pedido vale R$&nbsp;380. Os eventos contam o caminho: foi criado com R$&nbsp;450, alterado, e cancelado em parte. Para quem trabalha com dados, essa é a maior vantagem. O histórico que o banco apagaria chega pronto.</p>
+<p><strong>Reação em segundos.</strong> O estoque age quando o fato acontece, e não na carga da madrugada.</p>
+<p>O último item costuma vender o projeto e costuma ser o menos importante. A maioria das empresas ganha mais com a folga e com o histórico do que com os segundos.</p>
+<h3>Onde isso toca a plataforma de dados</h3>
+<p>A plataforma analítica entra como mais um leitor do canal. Ela não precisa pedir acesso ao banco do site nem descobrir o que mudou, trabalho descrito em <a href="../../ingestao/cdc/">CDC</a>. O evento foi feito para ser lido por outros, com nome de negócio e formato combinado. O caminho do canal até a tabela está em <a href="../../ingestao/ingestao-de-eventos/">Ingestão de eventos</a>.</p>
+<h2 id="tipos">Três jeitos de escrever o aviso</h2>
+<p>Martin Fowler observou que "orientado a eventos" é usado para coisas diferentes, e que a confusão causa projetos ruins. Três delas interessam aqui. A diferença está no que vai dentro do evento e em quem guarda a verdade.</p>
+
+<div class="conf"><h3>Só o aviso × <em>event notification</em></h3>
+<p>O evento traz pouco: "pedido W9001 criado". Quem precisar do resto pergunta ao site. É simples, e o evento não envelhece. Em troca, os leitores voltam a depender do site no ar, e mil leitores fazem mil perguntas.</p></div>
+
+<div class="conf"><h3>O aviso com o conteúdo × <em>event-carried state transfer</em></h3>
+<p>O evento traz tudo: itens, preços, cliente. O leitor guarda a sua cópia e não pergunta mais nada. Aguenta a queda do site. Em troca, o dado se espalha, e cada cópia pode ficar para trás. Se há nome e telefone no evento, eles agora moram em cinco lugares.</p></div>
+
+<div class="conf"><h3>O evento como a própria verdade × <em>event sourcing</em></h3>
+<p>O site nem guarda "o pedido". Guarda a lista de eventos, e o estado é calculado a partir deles. Dá auditoria completa e permite voltar no tempo. Em troca, a leitura simples fica mais trabalhosa, e mudar o formato de eventos antigos é difícil.</p></div>
+
+<p>O terceiro é uma decisão sobre como um sistema guarda os próprios dados, e pode existir sem canal nenhum. Muita gente o adota junto com os outros por achar que vêm no mesmo pacote. Não vêm.</p>
+<p>Para análise, o segundo costuma ser o mais útil. O evento completo conta como era o pedido <strong>naquele momento</strong>. Perguntar ao site depois devolve o pedido de agora, e a diferença entre os dois é justamente o que se quer saber.</p>
+<div class="nota"><b>Mande o que é seu.</b> O site pode incluir o preço que cobrou. Não deve incluir o limite de crédito do cliente, que pertence ao financeiro e muda sem ele saber. <em>(opinião deste site)</em></div>
+
+<h2 id="coordenacao">Quem coordena</h2>
+<p>Um pedido passa por várias etapas: pagar, separar, emitir nota, entregar. Com eventos, há dois jeitos de encadeá-las.</p>
+
+<div class="duo">
+<div><b>Coreografia</b>Cada sistema conhece a sua deixa. O pagamento ouve "pedido criado" e publica "pagamento aprovado". O estoque ouve isso e publica "itens separados". Ninguém manda. Com três passos, é leve. Com dez, descobrir o caminho exige ler o código de todos.</div>
+<div><b>Orquestração</b>Uma peça central conhece as etapas, chama cada uma e anota o andamento. O processo está escrito num lugar, e dá para perguntar onde um pedido parou. A peça central precisa estar no ar, e ela conhece todo mundo.</div>
+</div>
+
+<p>A documentação de arquitetura da Microsoft dá um critério razoável. A coreografia combina com fluxos simples e poucos participantes. A orquestração combina com fluxos longos, em que é preciso desfazer etapas quando algo falha. Desfazer tem nome e técnica, as <a href="../../sistemas-distribuidos/transacoes-distribuidas/">sagas</a>.</p>
+<p>O teste prático é uma pergunta do atendimento: "o cliente ligou, o pedido W9001 sumiu, onde ele está?". Na orquestração, uma consulta responde. Na coreografia, alguém precisa juntar os registros de quatro sistemas, e isso só funciona se todos anotarem o mesmo código de rastreio. Resolva esse código antes do segundo participante.</p>
+<p>A palavra "orquestração" volta em outro tema, com um sentido próximo. Os <a href="../../orquestracao/">orquestradores de dados</a>, como o Airflow, coordenam as etapas de uma carga.</p>
+<h2 id="custos">As contas novas</h2>
+<p>A folga entre os sistemas tem preço, e ele é cobrado em quatro situações conhecidas.</p>
+<p><strong>O evento chega duas vezes.</strong> Quase todo canal promete entregar ao menos uma vez. Se o leitor cair depois de gravar e antes de confirmar, recebe de novo. O leitor precisa ser <a href="../../orquestracao/idempotencia/">idempotente</a>: processar o mesmo evento duas vezes e chegar ao mesmo resultado. Este programa mostra os dois casos:</p>
+<pre class="trace">eventos = [
+  {"id": "e1", "pedido": "W9001"},
+  {"id": "e2", "pedido": "W9002"},
+  {"id": "e1", "pedido": "W9001"},
+]
+
+ingenuo, cuidadoso = [], []
+vistos = set()
+
+for e in eventos:
+    ingenuo.append(e["pedido"])
+    if e["id"] not in vistos:
+        vistos.add(e["id"])
+        cuidadoso.append(e["pedido"])
+
+print(ingenuo)
+print(cuidadoso)</pre>
+
+<p>O primeiro grava <code>W9001</code> duas vezes. Num sistema real, os códigos já vistos ficam no banco, e a gravação do código e a do pedido acontecem na mesma transação.</p>
+<p><strong>Os eventos chegam fora de ordem.</strong> "Pedido cancelado" pode chegar antes de "pedido criado". Os canais garantem a ordem dentro de um trecho, e a <a href="../../mensageria/topicos-e-particoes/">chave escolhida</a> define o que fica junto. Usar o número do pedido como chave resolve a maioria dos casos.</p>
+<p><strong>O fato é gravado e não é publicado.</strong> O site salva o pedido no banco e cai antes de avisar. O pedido existe, e ninguém soube. A saída é gravar o evento no mesmo banco, na mesma transação, e publicá-lo depois. É a <a href="../../sistemas-distribuidos/transacoes-distribuidas/">caixa de saída</a>.</p>
+<p><strong>As telas discordam por um tempo.</strong> O cliente vê "pedido confirmado", e o vendedor ainda não o vê no ERP. Isso é esperado, chama-se <a href="../../sistemas-distribuidos/consistencia/">consistência eventual</a>, e alguém precisa explicar às pessoas antes que elas liguem.</p>
+<p>Há um quinto custo, menos técnico. O autor não sabe quem lê, e essa era a vantagem. Ao mudar um campo, também não sabe quem vai quebrar. O formato do evento vira um contrato público, assunto de <a href="../../mensageria/esquemas-de-eventos/">Esquemas de eventos</a>. Uma lista de leitores, atualizada à mão, já evita sustos.</p>
+<h2 id="quando">Quando uma chamada resolve</h2>
+
+<div class="sinais">
+<div class="bom"><b>Eventos combinam quando</b><ul>
+<li>Dois ou mais sistemas se interessam pelo mesmo fato.</li>
+<li>O autor não precisa da resposta para continuar.</li>
+<li>O leitor pode ficar parado sem que o autor pare.</li>
+<li>A história dos fatos tem valor para análise.</li>
+</ul></div>
+<div class="ruim"><b>A chamada direta basta quando</b><ul>
+<li>Só existe um destino, e não se prevê outro.</li>
+<li>A resposta é necessária na hora: "tem saldo?".</li>
+<li>A equipe não tem quem cuide de um canal de mensagens.</li>
+<li>O processo é curto e cabe em uma transação.</li>
+</ul></div>
+</div>
+
+<p>Entre os dois há degraus. Um <a href="../../geracao/apis/">webhook</a> é um evento entregue por uma chamada simples, sem canal. Uma tabela de eventos no próprio banco, lida a cada cinco minutos, dá o histórico e a folga sem nenhum servidor novo. Muitas arquiteturas orientadas a eventos poderiam começar por essa tabela, e algumas nunca precisariam sair dela.</p>
+<p>Existe também um formato aberto para o envelope do evento, o CloudEvents, mantido pela Cloud Native Computing Foundation. Ele exige quatro campos: <code>id</code>, <code>source</code> (quem publicou), <code>specversion</code> (a versão do formato) e <code>type</code> (o que aconteceu). Mesmo sem adotar o padrão, a lista serve de conferência. Um evento sem código próprio não permite descobrir repetições.</p>
+<h2 id="aurora">Na Aurora: do site ao ERP</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos. A loja online dela, feita por uma agência, não conversa com o ERP, e <a href="../../../aurora/#loja">cada pedido é digitado de novo</a>. No ano de 2025, na região Serra, foram 686 pedidos na loja:</p>
+<div class="tw"><table>
+<tr><th>O que aconteceu</th><th>Quantos</th></tr>
+<tr><td><strong>Digitados no mesmo dia</strong></td><td>225 lançamentos</td></tr>
+<tr><td><strong>Digitados no dia seguinte ou depois</strong></td><td>463 lançamentos</td></tr>
+<tr><td><strong>Digitados duas vezes</strong></td><td>16 pedidos</td></tr>
+<tr><td><strong>Nunca digitados</strong></td><td>14 pedidos, R$&nbsp;14.475,74</td></tr>
+</table></div>
+<p>Parece o caso perfeito para o desenho desta aula. O site publicaria "pedido criado", o ERP leria e gravaria. Digitação, repetição e esquecimento desapareceriam. Três opções foram postas lado a lado:</p>
+<div class="tw"><table>
+<tr><th>Opção</th><th>O que exige</th><th>Problema</th></tr>
+<tr><td><strong>Canal de mensagens entre os dois</strong></td><td>Servidor, leitor no ERP, plantão</td><td>Nelson cuida de tudo sozinho</td></tr>
+<tr><td><strong>Webhook da loja direto para o ERP</strong></td><td>Um endereço aberto na rede da empresa</td><td>Se o ERP parar, o aviso se perde</td></tr>
+<tr><td><strong>Lista diária do que diverge</strong></td><td>Uma consulta às 7h</td><td>O pedido ainda é digitado</td></tr>
+</table></div>
+<p>A decisão é começar pela terceira. Toda manhã, uma consulta compara a loja com o ERP e manda a Renato os pedidos que faltam, os repetidos e os que têm quantidade diferente. Ela resolve 30 dos casos da tabela sem mexer em nenhum dos dois sistemas.</p>
+<p>O segundo passo já está desenhado, e usa eventos sem usar um canal. A agência grava cada fato numa tabela do banco da loja, na mesma transação do pedido. São <code>pedido.criado</code>, <code>pedido.alterado</code> e <code>pedido.cancelado</code>, com código, hora e conteúdo completo. Um programa lê a tabela a cada cinco minutos, grava no ERP e anota o último código. Se o ERP estiver parado, a lista espera.</p>
+<p>O custo da escolha é que a digitação continua por alguns meses. Cinco minutos de espera também permanecem, e ninguém na Aurora precisa de menos. Um canal de verdade volta à conversa quando houver um terceiro interessado que não possa ler aquela tabela, como um sistema de entregas de outra empresa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um evento é um fato publicado. Um comando é um pedido a alguém. O desenho muda conforme qual dos dois se usa.</li>
+<li>O autor não conhece os leitores. Isso dá folga, leitores novos e histórico para análise.</li>
+<li>O aviso pode trazer só o código, trazer o conteúdo ou ser a própria verdade do sistema. São decisões separadas.</li>
+<li>Coreografia é leve com poucos passos. Orquestração responde melhor onde o processo parou.</li>
+<li>Repetição, ordem trocada, fato não publicado e telas que discordam precisam de tratamento desde o começo.</li>
+<li>Uma tabela de eventos no próprio banco entrega boa parte do ganho sem servidor novo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas mensagens é um evento?</legend>
+<label><input type="radio" name="e1"><span><code>enviar.email</code> com o endereço do cliente</span><small>É uma ordem para o serviço de e-mail.</small></label>
+<label><input type="radio" name="e1"><span><code>calcular.frete</code> com o CEP</span><small>É um pedido, e alguém espera a resposta.</small></label>
+<label class="certa"><input type="radio" name="e1"><span><code>pagamento.aprovado</code> com o código do pedido</span><small>Conta algo que já aconteceu. Pode ter zero, um ou dez leitores.</small></label>
+<label><input type="radio" name="e1"><span><code>reservar.estoque</code> com os itens</span><small>É um comando. Pode ser recusado se não houver estoque.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O evento traz só o código do pedido, e a plataforma de dados busca o resto na API do site uma hora depois. Que problema aparece na análise?</legend>
+<label><input type="radio" name="e2"><span>Nenhum, porque o código identifica o pedido</span><small>Identifica o pedido, e não a versão dele.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O pedido pode ter mudado nessa hora, e perde-se como ele era no momento do evento</span><small>O conteúdo buscado é o atual. Para guardar o momento, ele precisa vir no evento.</small></label>
+<label><input type="radio" name="e2"><span>O evento fica grande demais</span><small>Ele ficou pequeno. O problema é o contrário.</small></label>
+<label><input type="radio" name="e2"><span>A API não aceita consultas por código</span><small>Isso depende da API e não é a questão do desenho.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma loja tem um processo de 12 etapas entre seis sistemas, por coreografia. O atendimento leva horas para descobrir onde um pedido parou. O que ataca a causa?</legend>
+<label><input type="radio" name="e3"><span>Trocar a ferramenta de mensagens por uma mais rápida</span><small>Os eventos já chegam. Falta enxergar o conjunto.</small></label>
+<label><input type="radio" name="e3"><span>Dobrar os servidores</span><small>Não há sinal de falta de capacidade.</small></label>
+<label><input type="radio" name="e3"><span>Pedir que cada sistema mande um e-mail ao atendimento</span><small>São 12 e-mails por pedido, e a pessoa vira o orquestrador.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Pôr uma peça que conheça as etapas e registre o andamento, ou ao menos um código de rastreio comum</span><small>O processo passa a estar escrito em algum lugar que se pode consultar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O leitor grava o pedido no ERP e cai antes de confirmar a leitura. O que o canal faz, e o que protege o ERP?</legend>
+<label><input type="radio" name="e4"><span>O canal descarta o evento, e nada precisa ser feito</span><small>Sem a confirmação, ele entende que a leitura falhou.</small></label>
+<label><input type="radio" name="e4"><span>O canal avisa o autor para publicar de novo</span><small>O autor não participa. A entrega é entre o canal e o leitor.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O canal entrega de novo, e o ERP se protege guardando os códigos já processados</span><small>É o comportamento comum de "ao menos uma vez". O código do evento permite reconhecer a repetição.</small></label>
+<label><input type="radio" name="e4"><span>O canal espera uma hora e apaga o pedido</span><small>O canal não conhece o ERP.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um leitor que aguenta repetição.</strong> Crie no SQLite uma tabela <code>eventos</code> com <code>W9001</code>, <code>W9002</code> e uma repetição do primeiro, e as tabelas <code>pedidos</code> e <code>processados</code>. Escreva um leitor em Python que grave cada pedido uma vez só, mesmo se for interrompido entre um evento e outro e rodado de novo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+b = sqlite3.connect("erp.db")
+b.executescript("""
+CREATE TABLE IF NOT EXISTS pedidos
+  (numero TEXT, valor REAL);
+CREATE TABLE IF NOT EXISTS processados
+  (evento TEXT PRIMARY KEY);
+""")
+
+eventos = [("e1", "W9001", 380.0),
+           ("e2", "W9002", 125.5),
+           ("e1", "W9001", 380.0)]
+
+for id_, numero, valor in eventos:
+    with b:   <span class="c"># uma transação por evento</span>
+        novo = b.execute(
+          "INSERT OR IGNORE INTO"
+          " processados VALUES (?)",
+          (id_,)).rowcount
+        if novo:
+            b.execute(
+              "INSERT INTO pedidos"
+              " VALUES (?, ?)",
+              (numero, valor))
+
+print(b.execute(
+  "SELECT count(*) FROM pedidos"
+).fetchone())</pre>
+
+<p>Sai <code>(2,)</code>, e rodar o programa outra vez não muda o número. O detalhe que importa é o <code>with b</code>: anotar o evento e gravar o pedido acontecem juntos ou não acontecem. Se fossem duas transações, uma queda no meio deixaria um evento marcado como feito sem o pedido, ou o contrário.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Desenhe os eventos.</strong> Uma clínica marca consultas pelo site. Precisam reagir: a agenda do médico, o lembrete por mensagem e o relatório mensal de faltas. Liste os eventos, o que vai dentro de cada um e diga se usaria um canal de mensagens.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Eventos:</strong> <code>consulta.marcada</code>, <code>consulta.remarcada</code>, <code>consulta.cancelada</code> e <code>consulta.realizada</code>. A falta não gera evento sozinha: alguém ou alguma rotina precisa publicar <code>consulta.faltou</code> quando o horário passa sem atendimento.</p>
+<p><strong>Conteúdo:</strong> código do evento, código da consulta, hora do fato, médico, horário marcado e o código do paciente. O motivo da consulta fica de fora. É dado de saúde, que a LGPD trata como sensível, e nenhum dos três leitores precisa dele.</p>
+<p><strong>Canal?</strong> Para uma clínica, uma tabela de eventos no banco do site basta. O lembrete roda a cada quinze minutos, e o relatório, uma vez por mês. O canal passa a valer a pena se a agenda for de outro fornecedor ou se forem muitas clínicas.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que sistema seu precisa mudar sempre que alguém novo quer uma informação dele?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O de cadastro. Ele tem código para avisar cinco outros sistemas. Quando entrou o quinto, a mudança levou um mês.</p></details></li>
+<li>Se um processo parar no meio hoje, quanto tempo alguém leva para dizer em que etapa ele está?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uns quarenta minutos, abrindo três telas. Um código comum nos registros reduziria para uma busca.</p></details></li>
+<li>Que história o seu banco apaga, e que eventos a guardariam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>As mudanças de endereço de entrega. Só vemos o último. Um evento por mudança mostraria quantas entregas falham por endereço trocado na véspera.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Martin Fowler, <a href="https://martinfowler.com/articles/201701-event-driven.html"><em>What do you mean by "Event-Driven"?</em></a> (2017). A separação entre os sentidos do termo.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 3, sobre arquitetura orientada a eventos e acoplamento.</li>
+<li><span class="tp">Livro</span>Martin Kleppmann e Chris Riccomini, <a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/"><em>Designing Data-Intensive Applications</em></a> (O'Reilly, 2ª edição, 2026). A parte sobre fluxos de eventos e event sourcing.</li>
+<li><span class="tp">Documentação</span>Microsoft, <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/choreography">Choreography pattern</a> e <a href="https://learn.microsoft.com/en-us/azure/architecture/patterns/saga">Saga design pattern</a>, com os critérios para coordenar.</li>
+<li><span class="tp">Documentação</span><a href="https://github.com/cloudevents/spec/blob/main/cloudevents/spec.md">CloudEvents</a>, a especificação do envelope de eventos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números são do banco da Aurora (região Serra, 2025). O código foi executado antes de entrar aqui. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Padrões de arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

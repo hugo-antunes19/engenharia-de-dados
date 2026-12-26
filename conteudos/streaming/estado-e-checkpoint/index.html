@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Estado e checkpoint</title>
+<meta name="description" content="O que um programa de fluxo precisa lembrar entre um evento e outro, por que essa memória cresce sem parar, como ela é salva e o que acontece quando o programa cai e volta.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#estado">O que o programa lembra</a></li>
+    <li><a href="#crescer">A memória que só cresce</a></li>
+    <li><a href="#onde">Onde o estado mora</a></li>
+    <li><a href="#checkpoint">A foto e a posição</a></li>
+    <li><a href="#queda">O que a queda repete</a></li>
+    <li><a href="#mudar">Mudar o programa</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento de fluxo · lembrar e voltar</div>
+<h1>Estado e checkpoint</h1>
+<p class="lead">Um programa descarta eventos repetidos. Para isso, lembra todos os códigos que já viu. Depois de 500&nbsp;mil eventos, lembrava 500&nbsp;mil códigos. Trocamos a regra para "lembre só a última hora", com os mesmos eventos. Ele nunca passou de 100&nbsp;mil.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="estado">O que o programa lembra</h2>
+<p>Alguns cálculos olham um evento de cada vez. Converter graus Fahrenheit em Celsius não depende da leitura anterior. Se o programa cair, basta recomeçar da próxima.</p>
+<p>Outros dependem do passado: contar, somar, tirar repetidos, comparar com a leitura anterior, juntar com outro fluxo.</p>
+<div class="def"><strong>Estado</strong> (<em>state</em>) é tudo o que um programa de fluxo precisa guardar entre um evento e o próximo para calcular o resultado certo.</div>
+
+<div class="tw"><table>
+<tr><th>Cálculo</th><th>O que guarda</th></tr>
+<tr><td><strong>Converter ou filtrar</strong></td><td>Nada</td></tr>
+<tr><td><strong>Contar por hora</strong></td><td>Um número por hora aberta e por chave</td></tr>
+<tr><td><strong>Tirar repetidos</strong></td><td>Os códigos já vistos</td></tr>
+<tr><td><strong>Maior valor do dia</strong></td><td>Um número por chave</td></tr>
+<tr><td><strong>Mediana do dia</strong></td><td>Todos os valores do dia</td></tr>
+<tr><td><strong>Avisar se subir 3 graus</strong></td><td>A leitura anterior de cada aparelho</td></tr>
+</table></div>
+<p>A tabela mostra uma diferença grande de preço. Contar um milhão de eventos ocupa um número. A mediana exata do mesmo milhão ocupa um milhão de números. Antes de escolher a conta, veja quanto ela obriga a lembrar.</p>
+<p>Num lote, o estado também existe. A diferença é que ele nasce e morre em minutos, junto com o programa. No fluxo, o programa fica de pé por meses, e o estado vira um dado que precisa de cuidado, como qualquer tabela.</p>
+<h3>Dividido pela chave</h3>
+<p>Quando o trabalho é repartido entre máquinas, o estado vai junto. Todos os eventos do caminhão C1 vão para a mesma máquina, onde mora a memória do C1. É a mesma regra das <a href="../../mensageria/topicos-e-particoes/">partições</a>, com a mesma vantagem, tudo perto, e o mesmo problema: uma chave movimentada demais enche uma máquina só.</p>
+<h2 id="crescer">A memória que só cresce</h2>
+<p>Publicamos 500&nbsp;mil eventos com códigos diferentes, 50&nbsp;mil por hora de evento, em dez lotes. O programa tirava repetidos. Medimos quantos códigos ele guardava ao fim de cada lote:</p>
+<figure class="fig" aria-label="Códigos lembrados depois de dez horas de eventos">
+<dl class="barras"><dt>Sem limite</dt><dd style="--p:1.000">500&nbsp;mil</dd><dt>Só a última hora</dt><dd style="--p:0.200">100&nbsp;mil</dd></dl>
+<figcaption>A regra de uma hora guarda duas horas de códigos, porque a limpeza acontece um lote depois.</figcaption>
+</figure>
+
+<p>Sem limite, a linha só sobe. Com um limite, ela sobe duas horas e para. No Spark, a memória usada ficou perto de 38&nbsp;MB com limite, e entre 114 e 142&nbsp;MB no fim sem ele.</p>
+<p>Um programa assim passa em todos os testes, que duram minutos. Cai três semanas depois, às 4h, por falta de memória. E volta a cair ao ser religado, porque recarrega o mesmo estado.</p>
+<p>Todo estado precisa de uma regra de saída. Há duas famílias:</p>
+<ul>
+<li><strong>Pela marca d'água.</strong> A <a href="../dados-atrasados/">marca d'água</a> diz que nada mais velho virá. O que está atrás dela pode ser esquecido. É a regra das janelas.</li>
+<li><strong>Por tempo sem uso</strong> (<em>time to live</em>, ou TTL). Uma chave que ninguém toca há 30&nbsp;dias sai. É a regra para estados sem janela, como "o último endereço de cada cliente".</li>
+</ul>
+<p>As duas mudam o resultado. Um código repetido que volta depois do limite passa como novo. Um cliente que reaparece depois de 31&nbsp;dias começa do zero. O limite é uma decisão de negócio, e deve ficar escrito junto do número. <em>(opinião deste site)</em></p>
+<p>Vale a pena estimar antes de ligar. Multiplique as chaves novas por hora, o prazo em horas e o tamanho de cada entrada. Mil códigos por segundo, lembrados por um dia, são 86&nbsp;milhões de entradas. Com 100 bytes cada, perto de 9&nbsp;GB, sem contar o que a ferramenta acrescenta. Se o prazo cair para uma hora, são 360&nbsp;MB. A mesma regra, com outro prazo, muda de máquina.</p>
+<h3>Chaves que nunca se repetem</h3>
+<p>O caso mais traiçoeiro é a chave infinita. "Estado por número de pedido" cria uma entrada nova para cada pedido, para sempre. Uma chave que acaba, como o caminhão, é segura. Uma que não acaba exige limite desde o primeiro dia.</p>
+<h2 id="onde">Onde o estado mora</h2>
+<p>Perguntar a um banco remoto a cada evento seria simples e lento. Uma ida pela rede leva perto de um milésimo de segundo, e com mil eventos por segundo o programa só faria isso.</p>
+<p>Por isso o estado fica <strong>na própria máquina</strong>, ao lado do cálculo. Há duas opções comuns:</p>
+
+<div class="conf"><h3>Na memória × No disco local</h3>
+<p><strong>Na memória.</strong> O mais rápido. O tamanho é limitado pela memória do processo, e o Flink usa este se você não disser nada.</p>
+<p><strong>No disco local,</strong> num banco embutido como o RocksDB. Aguenta muito mais, e cada leitura custa mais, porque o valor é convertido de bytes e de volta.</p></div>
+
+<p>O RocksDB é um banco que organiza as gravações como na aula <a href="../../internos-de-bancos/lsm/">LSM</a>: junta na memória e despeja em arquivos ordenados. Ele aparece no Flink, no Spark e no Kafka Streams.</p>
+<p>Um estado na máquina local traz uma pergunta desagradável. E se a máquina queimar?</p>
+<h2 id="checkpoint">A foto e a posição</h2>
+<div class="def"><strong>Checkpoint</strong> (ponto de recuperação) é uma cópia do estado, gravada fora da máquina, junto com a posição até onde a entrada tinha sido lida naquele instante.</div>
+
+<p>As duas partes só servem juntas. Uma foto do contador em 1.200, sem a posição, não diz de onde continuar. A posição sem o contador obriga a recomeçar do zero.</p>
+<figure class="fig quadros" aria-label="Um contador que cai e volta">
+<div class="palco">
+<div><p class="raia">1. A foto</p>
+<div class="fluxo"><div class="caixa"><b>Entrada</b>lida até a 300</div><div class="caixa verde"><b>Contador</b>300</div><div class="caixa verde"><b>Checkpoint</b>posição 300, valor 300</div></div>
+
+<p>De tempos em tempos, o par é gravado num lugar seguro.</p></div>
+<div><p class="raia">2. A queda</p>
+<div class="fluxo"><div class="caixa"><b>Entrada</b>lida até a 340</div><div class="caixa ambar"><b>Contador</b>340, perdido</div><div class="caixa"><b>Checkpoint</b>posição 300, valor 300</div></div>
+
+<p>O que foi contado depois da foto estava só na memória.</p></div>
+<div><p class="raia">3. A volta</p>
+<div class="fluxo"><div class="caixa verde"><b>Entrada</b>volta para a 300</div><div class="caixa verde"><b>Contador</b>300</div><div class="caixa"><b>Checkpoint</b>posição 300, valor 300</div></div>
+
+<p>O programa carrega a foto e relê da 301 à 340. Chega a 340 de novo, sem contar nada duas vezes.</p></div>
+</div>
+<figcaption>A origem precisa saber voltar. Um log sabe. Um sensor que manda e esquece, não.</figcaption>
+</figure>
+
+<p>A documentação do Flink descreve o mecanismo com essas duas peças: fotos do estado e releitura da entrada. Entre uma foto e outra, o intervalo é uma troca. Fotos frequentes custam trabalho o tempo todo. Fotos raras fazem a volta demorar, porque há mais para reler.</p>
+<p>O programa inteiro cabe em poucas linhas:</p>
+<pre class="trace">import json, os, tempfile
+
+pasta = tempfile.mkdtemp()
+foto = os.path.join(pasta, "foto.json")
+
+def carrega():
+    if os.path.exists(foto):
+        with open(foto) as f:
+            return json.load(f)
+    return {"posicao": 0, "total": 0}
+
+def salva(e):
+    with open(foto + ".novo", "w") as f:
+        json.dump(e, f)
+    os.replace(foto + ".novo", foto)
+
+def roda(entrada, cai_em=None):
+    e = carrega()
+    while e["posicao"] &lt; len(entrada):
+        i = e["posicao"]
+        if i == cai_em:
+            print("caiu com",
+                  e["total"])
+            return
+        e["total"] += entrada[i]
+        e["posicao"] = i + 1
+        if (i + 1) % 100 == 0:
+            salva(e)
+    print("fim com", e["total"])
+
+entrada = [1] * 500
+roda(entrada, cai_em=340)
+print("foto:", carrega())
+roda(entrada)</pre>
+
+<pre class="trace">caiu com 340
+foto: {'posicao': 300, 'total': 300}
+fim com 500</pre>
+
+<p><code>os.replace</code> troca o arquivo de uma vez. Sem ele, uma queda no meio da gravação deixaria uma foto pela metade, e a volta falharia.</p>
+<p>O intervalo de cem eventos também aparece no resultado: a queda na 340 obrigou a refazer 40. No pior caso, seriam 99.</p>
+<h3>Muitas máquinas, uma foto só</h3>
+<p>Com dez máquinas, cada uma está num ponto diferente. Parar todas para fotografar seria caro. O Flink põe um marcador na entrada, que viaja junto com os eventos. Cada máquina salva o próprio estado quando o marcador passa por ela. As fotos saem em momentos diferentes e descrevem o mesmo ponto da entrada. A ideia vem de um algoritmo de Chandy e Lamport, dos anos 1980.</p>
+<p>Ligar isso é escolha sua: no Flink, o checkpoint vem <strong>desligado</strong>.</p>
+<h2 id="queda">O que a queda repete</h2>
+<p>A foto protege o que está <strong>dentro</strong> do programa. O que ele já mandou para fora não volta.</p>
+<p>Provocamos uma queda no Spark. O programa somava 600 eventos, em seis lotes de cem, numa tabela. No quarto lote, ele gravou na tabela e caiu antes de anotar que tinha terminado:</p>
+<div class="tw"><table>
+<tr><th>Momento</th><th>Linhas na tabela</th><th>Eventos diferentes</th></tr>
+<tr><td><strong>Na queda</strong></td><td>400</td><td>400</td></tr>
+<tr><td><strong>No fim</strong></td><td>700</td><td>600</td></tr>
+<tr><td><strong>Rodando sem a pasta do checkpoint</strong></td><td>1.300</td><td>600</td></tr>
+</table></div>
+<p>O quarto lote entrou duas vezes. O Spark fez o que promete: não sabia se aquele lote tinha terminado e o repetiu. O conserto está no destino, e é o assunto de <a href="../exatamente-uma-vez/">Exatamente uma vez</a>.</p>
+<p>A última linha é um acidente comum. Alguém apaga a pasta do checkpoint para "destravar" o programa. Ele perde a posição, relê tudo e grava tudo de novo. Aquela pasta com nome de arquivo temporário é tão importante quanto a tabela.</p>
+<h2 id="mudar">Mudar o programa</h2>
+<p>Chega o dia de pôr uma versão nova no ar. A foto foi feita pela antiga. Ela ainda serve?</p>
+<p>Depende da mudança. Alterar um texto ou um filtro costuma ser aceito. Mudar a chave, o tamanho da janela ou o formato do que é guardado, em geral, não. A ferramenta recusa a foto ou, no pior caso, aceita e calcula errado.</p>
+<p>O Flink separa duas coisas. O <strong>checkpoint</strong> é automático, serve para quedas e é apagado pela ferramenta. O <strong>savepoint</strong> é uma foto pedida por você, para uma parada planejada, e fica até alguém apagar. Antes de trocar a versão, tire um.</p>
+<p>Quando a foto não serve mais, sobra o caminho de sempre: refazer. Suba a versão nova ao lado da antiga, lendo do começo do canal ou dos arquivos, e grave em outra tabela. Quando ela alcançar o presente, troque. A aula <a href="../../mensageria/retencao-e-releitura/">Retenção e releitura</a> mostra os cuidados. Esse caminho depende de os eventos brutos ainda existirem, o que é um bom motivo para guardá-los por mais tempo do que o programa precisa.</p>
+<div class="nota"><b>Trate o estado como algo que dá para jogar fora.</b> Se for possível reconstruí-lo a partir dos eventos em algumas horas, uma foto estragada é um atraso, e não um desastre. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o estado é uma tabela</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, distribuidora de alimentos fictícia deste site, vai acompanhar a temperatura dos caminhões com uma rodada a cada dez minutos, para que <a href="../../../aurora/#caminhao">uma falha como a de 13 de novembro</a> não passe despercebida. O programa liga, trabalha segundos e desliga. Entre duas rodadas, não há processo de pé para lembrar nada.</p>
+<p>Ainda assim há estado. O programa precisa saber:</p>
+<div class="tw"><table>
+<tr><th>O que lembrar</th><th>Onde fica</th><th>Quando sai</th></tr>
+<tr><td><strong>Até que leitura já tratou</strong></td><td>Tabela <code>posicoes</code></td><td>Nunca, é uma linha</td></tr>
+<tr><td><strong>Última leitura de cada caminhão</strong></td><td>Tabela pequena</td><td>Nunca, uma por caminhão</td></tr>
+<tr><td><strong>Episódio aberto acima de 8 graus</strong></td><td>Tabela <code>episodios</code></td><td>Quando ele termina</td></tr>
+<tr><td><strong>Avisos já mandados</strong></td><td>A mesma <code>episodios</code></td><td>Guardados</td></tr>
+</table></div>
+<p>As quatro ficam no banco do warehouse, e cada rodada grava tudo <strong>na mesma transação</strong>. Ou a posição anda junto com os episódios, ou nada muda. A foto e a posição da aula viraram um <code>COMMIT</code>.</p>
+<p>O desenho tem três ganhos. Ninguém administra pasta de checkpoint. O estado pode ser consultado com SQL: uma olhada em <code>episodios</code> diz o que o programa pensa. E, se ele se perder, as leituras dos últimos 30&nbsp;dias estão na tabela, e uma consulta o refaz.</p>
+<p>O custo é o ritmo. Ir ao banco a cada rodada é barato. Ir a cada evento, com milhares por segundo, não seria. Suponha 40 caminhões: são 200 leituras por rodada, e a conta fecha com muita sobra.</p>
+<p>Uma regra evita que as tabelas cresçam sem ninguém ver. As chaves são <strong>caminhões</strong>, que se contam nos dedos, e não leituras. O caminhão vendido sai da lista por uma pessoa da logística. O programa só avisa que ele está calado há uma semana.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Estado é o que o programa precisa lembrar entre um evento e outro.</li>
+<li>Cada conta obriga a lembrar uma quantidade diferente. Contar é barato, e tirar repetidos não.</li>
+<li>Sem regra de saída, o estado cresce até derrubar o programa.</li>
+<li>O checkpoint guarda juntos o estado e a posição da entrada.</li>
+<li>Na volta, o programa relê o que veio depois da foto. O que já saiu para fora se repete.</li>
+<li>Apagar a pasta do checkpoint é apagar a memória do programa.</li>
+<li>Versão nova pode não aceitar a foto antiga. Guarde os eventos brutos.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destes cálculos guarda mais estado, com um milhão de eventos por dia?</legend>
+<label><input type="radio" name="e1"><span>A contagem por hora</span><small>São 24 números.</small></label>
+<label><input type="radio" name="e1"><span>O maior valor do dia</span><small>É um número só.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A quantidade exata de clientes diferentes no dia</span><small>É preciso lembrar cada cliente já visto para não contá-lo de novo.</small></label>
+<label><input type="radio" name="e1"><span>A conversão de moeda com taxa fixa</span><small>Não depende de nada anterior.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um programa cai. O último checkpoint tem posição 8.000 e total 8.000. A entrada estava na 8.450. Como ele volta?</legend>
+<label><input type="radio" name="e2"><span>Continua da 8.451 com total 8.000</span><small>Os 450 eventos do meio nunca seriam contados.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Relê da 8.001 com total 8.000</span><small>A foto e a posição combinam. Os 450 são contados de novo, a partir de um total que não os tinha.</small></label>
+<label><input type="radio" name="e2"><span>Relê da 8.001 com total 8.450</span><small>Contaria os 450 duas vezes.</small></label>
+<label><input type="radio" name="e2"><span>Recomeça do zero</span><small>Só se não houvesse checkpoint.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um programa tira repetidos pelo número do pedido, sem limite. Roda bem há dois meses. O que esperar?</legend>
+<label><input type="radio" name="e3"><span>Que continue assim, porque o volume é estável</span><small>O volume por dia é estável, e a lista de pedidos vistos só aumenta.</small></label>
+<label><input type="radio" name="e3"><span>Que comece a deixar repetidos passarem</span><small>Isso acontece com limite, e não sem ele.</small></label>
+<label><input type="radio" name="e3"><span>Que fique mais rápido</span><small>Mais chaves não aceleram nada.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Que um dia falte memória ou disco</span><small>Cada pedido é uma chave nova. Falta uma regra de saída.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O programa travou, e um colega sugere apagar a pasta do checkpoint. O que ele deve saber antes?</legend>
+<label><input type="radio" name="e4"><span>Nada, a pasta é temporária</span><small>Ela guarda a posição e o estado.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Que a releitura pode duplicar o que já foi gravado no destino</span><small>Sem posição, o programa recomeça de onde a configuração mandar, em geral do começo ou só do novo.</small></label>
+<label><input type="radio" name="e4"><span>Que o Spark guarda uma cópia escondida</span><small>Não há outra cópia.</small></label>
+<label><input type="radio" name="e4"><span>Que os eventos do canal também somem</span><small>O canal não é afetado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um limite para os repetidos.</strong> Escreva em Python uma função que receba pares (minuto, código) e devolva só os que não são repetidos, lembrando cada código por 60&nbsp;minutos. Mostre o tamanho da memória no fim. Teste com um código que volta depois de 30&nbsp;minutos e outro que volta depois de 90.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def sem_repetidos(eventos, limite=60):
+    visto = {}
+    saida = []
+    maior = 0
+    for minuto, codigo in eventos:
+        maior = max(maior, minuto)
+        corte = maior - limite
+        visto = {
+            c: m
+            for c, m in visto.items()
+            if m &gt;= corte}
+        par = (minuto, codigo)
+        if codigo not in visto:
+            saida.append(par)
+            visto[codigo] = minuto
+    return saida, len(visto)
+
+eventos = [(0, "a"), (10, "b"),
+           (30, "a"), (100, "b")]
+print(sem_repetidos(eventos))</pre>
+
+<p>A saída é <code>([(0, 'a'), (10, 'b'), (100, 'b')], 1)</code>. O "a" que voltou em 30&nbsp;minutos foi barrado. O "b" que voltou em 90 passou como novo, e a memória terminou com um código.</p>
+<p>O programa varre a lista inteira a cada evento, o que é lento com muitos códigos. Ferramentas de verdade guardam as chaves em ordem de vencimento. A ideia é a mesma.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O que lembrar?</strong> Um banco quer avisar quando um cartão for usado em duas cidades a mais de 500 km uma da outra em menos de uma hora. São 10&nbsp;milhões de cartões, e 1&nbsp;milhão deles é usado num dia comum. Diga qual é o estado, a chave, a regra de saída, e o que acontece com o aviso depois de uma queda.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Chave:</strong> o número do cartão, trocado por um código.</li>
+<li><strong>Estado:</strong> as compras da última hora, com cidade e hora. Guardar só a última compra parece bastar, e falha quando há uma cidade no meio do caminho: A, depois C, a 300 km, depois B, a 300 km de C e 600 de A. Nenhum par seguido passa de 500 km, e A com B passa.</li>
+<li><strong>Saída:</strong> uma hora depois da compra, pela marca d'água, com alguma folga para as que chegam atrasadas.</li>
+<li><strong>Tamanho:</strong> só os cartões usados na última hora. São centenas de milhares de entradas pequenas, e não 10&nbsp;milhões.</li>
+<li><strong>Depois da queda:</strong> o programa relê os eventos desde a foto e pode avisar de novo. Cada aviso leva um código feito das duas compras, para que o sistema seguinte ignore a repetição.</li>
+</ul>
+<p>Uma pergunta para o banco: compras pela internet têm cidade? Se tiverem a da loja, o alarme vai tocar o dia inteiro.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que programa seu guarda algo num arquivo local entre uma execução e outra?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Isso é estado sem checkpoint. Pergunte o que acontece se a máquina for trocada amanhã, e mova o arquivo para um lugar com cópia.</p></details></li>
+<li>Se o seu contador de clientes diferentes fosse perdido, em quanto tempo você o refaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A resposta depende de guardar os eventos. Se eles só ficam sete dias, o contador do ano é impossível de refazer.</p></details></li>
+<li>Há alguma lista, nos seus sistemas, que só cresce?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tabelas de controle, de log e de "já processados" são as candidatas. Defina um prazo antes que o disco defina.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/stateful-stream-processing/">Processamento com estado no Flink</a>, com chaves, fotos e a volta depois da queda.</li>
+<li><span class="tp">Documentação</span><a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/ops/state/checkpoints_vs_savepoints/">Checkpoints e savepoints no Flink</a>, com a diferença de uso.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html">Fluxos no Spark</a>, nas partes sobre repetidos e recuperação.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch03.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 3, com os padrões de repetidos em janela e de checkpoint.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tamanhos e as quedas foram medidos no Spark 4.3.0, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento de fluxo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

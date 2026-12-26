@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ciclo de um modelo</title>
+<meta name="description" content="Do problema ao modelo em uso, e onde entra a engenharia de dados. O que um modelo aprende, como transformar um pedido vago em pergunta, por que começar com uma regra simples, as etapas até a produção, a parte que cabe a quem cuida dos dados e o que acontece depois.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que um modelo aprende</a></li>
+    <li><a href="#problema">Do pedido à pergunta</a></li>
+    <li><a href="#regra">Uma regra simples</a></li>
+    <li><a href="#etapas">As etapas</a></li>
+    <li><a href="#dados">O que cabe a você</a></li>
+    <li><a href="#volta">Depois de entrar no ar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para ML · do pedido ao uso</div>
+<h1>Ciclo de um modelo</h1>
+<p class="lead">"Queremos prever quanto comprar, com machine learning." A equipe testa três algoritmos, escolhe o melhor e apresenta o resultado. Alguém pergunta quanto erraria uma média simples. Ninguém tinha calculado. A média errava menos que os três.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que um modelo aprende</h2>
+<p>Num programa comum, alguém escreve a regra: "se o pedido passa de R$&nbsp;5&nbsp;mil, peça aprovação". No aprendizado de máquina (<em>machine learning</em>, ou ML), entram exemplos com a resposta certa, e um algoritmo procura a regra que melhor os explica.</p>
+<div class="def"><strong>Modelo</strong> é o resultado desse treino: uma função que recebe dados de um caso novo e devolve uma previsão.</div>
+
+<p>Três palavras aparecem em toda conversa sobre o assunto:</p>
+<div class="tw"><table>
+<tr><th>Palavra</th><th>No caso da compra</th></tr>
+<tr><td><strong>Exemplo</strong></td><td>o arroz, na semana de 3 de março</td></tr>
+<tr><td><strong>Atributo (<em>feature</em>)</strong></td><td>quanto vendeu nas quatro semanas antes</td></tr>
+<tr><td><strong>Rótulo (<em>label</em>)</strong></td><td>quanto vendeu naquela semana</td></tr>
+</table></div>
+<p>O treino vê atributos e rótulos. Na hora de usar, só existem os atributos: a semana que vem ainda não aconteceu. Quase todos os erros deste tema nascem de esquecer essa diferença.</p>
+<p>Um modelo só repete relações que estavam nos exemplos. Se o histórico tem pedidos digitados em dobro, ele aprende a prever pedidos em dobro. Se nunca houve uma greve no histórico, ele não tem opinião sobre greves. Por isso o trabalho com os dados pesa tanto no resultado, e por isso este tema existe num site de engenharia de dados.</p>
+<h2 id="problema">Do pedido à pergunta</h2>
+<p>"Prever a compra" ainda não é uma pergunta. Para treinar e para medir, é preciso responder antes:</p>
+<ul>
+<li><strong>O que se prevê?</strong> A quantidade vendida de cada produto, em embalagens.</li>
+<li><strong>De quem, e de quando?</strong> Uma linha por produto e semana.</li>
+<li><strong>Com que antecedência?</strong> Na segunda-feira de manhã, para a semana que começa.</li>
+<li><strong>Que decisão muda?</strong> Quanto pedir ao fornecedor.</li>
+<li><strong>Quanto custa errar?</strong> Para menos, falta produto. Para mais, a comida vence.</li>
+</ul>
+<p>A quarta pergunta elimina muitos projetos. Uma previsão que ninguém usa para decidir é um relatório caro. Pergunte à pessoa que vai receber: "se o número for 40 em vez de 20, o que você faz de diferente?".</p>
+<h3>Previsão e decisão são coisas separadas</h3>
+<p>A última pergunta mostra outra coisa. Se faltar iogurte custa mais do que sobrar, a compradora deve pedir <strong>acima</strong> da previsão. Um bom modelo diz quanto se espera vender e com que folga. A quantidade a comprar sai dessa conta, com o prazo de validade, o espaço no depósito e o pedido mínimo do fornecedor.</p>
+<p>Medimos isso no <a href="../../../aurora/#banco">banco de exemplo</a>, nas últimas doze semanas completas de 2025. São 22 produtos, então 264 casos:</p>
+<div class="tw"><table>
+<tr><th>Se a compra seguir</th><th>Faltaria em</th></tr>
+<tr><td><strong>a média até ali</strong></td><td>135 casos</td></tr>
+<tr><td><strong>a semana que só 20% passaram</strong></td><td>69 casos</td></tr>
+<tr><td><strong>a semana que só 5% passaram</strong></td><td>22 casos</td></tr>
+</table></div>
+<p>A segunda linha é o percentil 80 das semanas anteriores. A falta cai pela metade, e a sobra mais do que dobra: de 633 para 1.467 embalagens. Nenhuma das três é a certa. A escolha depende do preço de cada erro, e isso é uma pergunta para o negócio.</p>
+<h2 id="regra">Primeiro, uma regra simples</h2>
+<p>A primeira regra do guia de ML do Google é não ter medo de lançar um produto <strong>sem</strong> ML. Uma conta simples, chamada de linha de base (<em>baseline</em>), serve de régua: se o modelo não a vence, ele não se paga.</p>
+<p>Este programa compara três contas nas mesmas doze semanas:</p>
+<pre class="trace">import sqlite3
+
+banco = sqlite3.connect("aurora.db")
+linhas = banco.execute("""
+  SELECT
+    CAST((julianday(p.feito_em)
+      - julianday('2025-01-06'))
+      / 7 AS INTEGER) AS semana,
+    i.produto_id,
+    sum(i.quantidade)
+  FROM erp_pedidos AS p
+  JOIN erp_itens_pedido AS i
+    USING (pedido_id)
+  WHERE p.situacao &lt;&gt; 'cancelado'
+    AND p.feito_em &gt;= '2025-01-06'
+  GROUP BY 1, 2""")
+vendas = {(s, p): q
+          for s, p, q in linhas}
+
+def media(produto, de, ate):
+    total = sum(
+        vendas.get((s, produto), 0)
+        for s in range(de, ate))
+    return total / (ate - de)
+
+def erro(prever):
+    erros = [
+        abs(prever(s, p)
+            - vendas.get((s, p), 0))
+        for s in range(39, 51)
+        for p in range(101, 123)]
+    return sum(erros) / len(erros)
+
+contas = {
+    "semana passada":
+        lambda s, p: media(p, s - 1, s),
+    "quatro semanas":
+        lambda s, p: media(p, s - 4, s),
+    "tudo ate ali":
+        lambda s, p: media(p, 0, s),
+}
+for nome, conta in contas.items():
+    print(nome, round(erro(conta), 2))</pre>
+
+<pre class="trace">semana passada 8.5
+quatro semanas 6.98
+tudo ate ali 6.25</pre>
+
+<p>O número é o erro médio absoluto: em média, quantas embalagens a conta errou por produto e semana. A venda média é de 20,6, então um erro de 6,25 é grande, e ainda assim é o melhor dos três.</p>
+<p>Depois treinamos três algoritmos conhecidos, com nove atributos cada:</p>
+<figure class="fig" aria-label="Erro médio por produto e semana, últimas doze semanas de 2025">
+<dl class="barras"><dt>Repetir a semana passada</dt><dd style="--p:1.000">8,50 emb.</dd><dt>Reforço de gradiente</dt><dd style="--p:0.813">6,91 emb.</dd><dt>Floresta aleatória</dt><dd style="--p:0.776">6,60 emb.</dd><dt>Regressão linear</dt><dd style="--p:0.746">6,34 emb.</dd><dt>Média até ali</dt><dd style="--p:0.735">6,25 emb.</dd></dl>
+<figcaption>Quanto menor, melhor. Os três do meio são modelos de ML; os outros dois são uma linha de código.</figcaption>
+</figure>
+
+<p>A média venceu. Isso não é uma lei. Com um ano de histórico e 22 produtos, há pouco para aprender, e as vendas da região oscilam quase ao acaso. Com três anos, milhares de produtos e promoções registradas, o resultado poderia mudar. O que não muda é a necessidade de <strong>medir a conta simples primeiro</strong>.</p>
+<p>O resultado tem companhia. Na competição M4, de 2018, com cem mil séries, os seis métodos puros de ML ficaram atrás da combinação de contas simples que servia de referência. O vencedor misturava as duas coisas.</p>
+<h3>Escolher a medida antes do resultado</h3>
+<p>O erro médio absoluto trata uma falta e uma sobra do mesmo jeito. Outra medida, que eleva o erro ao quadrado, castiga mais os erros grandes. A escolha muda quem vence, então faça-a <strong>antes</strong> de ver os números, com quem vai usar a previsão. Prefira uma medida que caiba numa frase: "erra 6 caixas, em média" é discutível numa reunião, e "0,83 de R²" encerra a conversa sem ninguém ter entendido.</p>
+<h2 id="etapas">As etapas até o uso</h2>
+<figure class="fig" aria-label="O ciclo, da pergunta à previsão em uso">
+<div class="fluxo em-pe"><div class="caixa"><b>Pergunta</b>o que prever, e para decidir o quê</div><div class="caixa verde" data-passo="define"><b>Dados</b>exemplos, atributos e rótulos</div><div class="caixa" data-passo="alimenta"><b>Treino</b>o algoritmo procura a regra</div><div class="caixa" data-passo="testa"><b>Avaliação</b>contra a conta simples, em semanas que ele não viu</div><div class="caixa" data-passo="aprova"><b>Produção</b>a previsão chega a quem decide</div><div class="caixa verde" data-passo="mede"><b>Observação</b>o erro real, quando a resposta chega</div></div>
+<figcaption>As caixas verdes dão a maior parte do trabalho de quem cuida dos dados. O que se observa no fim muda a pergunta do começo.</figcaption>
+</figure>
+
+<p>O desenho parece uma linha, e na prática se volta muitas vezes. A avaliação mostra que o modelo vai mal com produtos novos. Volta-se aos dados, descobre-se que falta a data de lançamento, e o treino recomeça. Chip Huyen, em <em>Designing Machine Learning Systems</em>, descreve o processo como iterativo: cada etapa ensina algo que obriga a rever a anterior.</p>
+<p>Duas consequências para quem monta os dados. A primeira: o conjunto de treino vai ser refeito dezenas de vezes, então ele precisa sair de um <strong>programa</strong>, e nunca de uma sequência de cliques. A segunda: cada versão do modelo precisa apontar para a versão dos dados que a criou. Sem isso, ninguém reproduz um resultado bom, nem explica um ruim.</p>
+<h3>Onde o tempo vai embora</h3>
+<p>Reserve a maior parte do prazo para as duas primeiras caixas. Achar as tabelas, entender o que cada coluna quer dizer, descobrir que o cancelado some depois de um mês: nada disso aparece no plano, e tudo isso decide o resultado. <em>(opinião deste site)</em> Num projeto de três meses, treine o primeiro modelo na segunda semana, com o dado ruim mesmo. O erro dele mostra que defeito dos dados vale consertar primeiro.</p>
+<h2 id="dados">O que cabe à engenharia de dados</h2>
+<p>Um artigo de 2015, escrito por gente do Google, ficou famoso por um desenho: o código de ML é um quadradinho no meio de caixas muito maiores. Em volta estão coleta, conferência, extração de atributos, servidores e monitoramento. A maior parte do sistema é encanamento, e boa parte do encanamento é de dados.</p>
+<p>A divisão do trabalho varia com o tamanho da empresa. Uma forma comum:</p>
+<div class="tw"><table>
+<tr><th>Tarefa</th><th>Quem costuma puxar</th></tr>
+<tr><td><strong>Definir a pergunta</strong></td><td>negócio e ciência de dados</td></tr>
+<tr><td><strong>Trazer e limpar o histórico</strong></td><td>engenharia de dados</td></tr>
+<tr><td><strong>Escolher atributos</strong></td><td>ciência de dados</td></tr>
+<tr><td><strong>Calcular atributos todo dia</strong></td><td>engenharia de dados</td></tr>
+<tr><td><strong>Treinar e avaliar</strong></td><td>ciência de dados</td></tr>
+<tr><td><strong>Pôr no ar e vigiar</strong></td><td>engenharia de ML ou de dados</td></tr>
+</table></div>
+<p><em>Fundamentals of Data Engineering</em> dedica parte do capítulo 9 ao que quem cuida dos dados precisa saber de ML. A lista é curta: o suficiente para conversar. Você não precisa saber derivar um algoritmo. Precisa saber por que um atributo não pode olhar para o futuro.</p>
+<h3>Uma dívida própria</h3>
+<p>O mesmo artigo de 2015 fala de dívidas que só existem em sistemas de ML. Uma delas interessa muito a nós: <strong>tudo depende de tudo</strong>. Se a origem muda a unidade de uma coluna, um relatório mostra um número estranho e alguém reclama. O modelo não reclama. Ele recebe o valor, faz a conta e devolve uma previsão pior, com a mesma cara de antes.</p>
+<p>Por isso os <a href="../../qualidade/testes-de-dados/">testes de dados</a> valem mais aqui, e um <a href="../../qualidade/contratos-de-dados/">contrato</a> com a origem evita meses de previsões ruins que ninguém percebeu.</p>
+<h2 id="volta">Depois que entra no ar</h2>
+<p>Um relatório pronto continua certo se ninguém mexer nele. Um modelo pronto <strong>envelhece</strong>. As relações que ele aprendeu eram as do passado, e o mundo segue mudando. O assunto tem aula própria, <a href="../desvio-de-dados/">Desvio de dados</a>.</p>
+<p>Há ainda um laço mais sutil. Se a compradora segue a previsão e pede pouco iogurte, o iogurte acaba na quinta-feira. A venda registrada é baixa. No próximo treino, o modelo vê a venda baixa e prevê menos ainda. <strong>O modelo passou a fabricar os próprios dados.</strong> Quem desenha a coleta precisa guardar, além da venda, se havia produto na prateleira.</p>
+<p>Antes de começar, então, combine três coisas que quase sempre ficam para depois: quem olha o erro toda semana, o que se usa se o modelo falhar, e em que condição ele é desligado.</p>
+<div class="nota"><b>Nem todo problema pede um modelo.</b> <em>(opinião deste site)</em> Se uma regra de três linhas acerta quase tanto, fique com ela. Ela não envelhece em silêncio, cabe numa consulta, e a compradora consegue discordar dela com um argumento.</div>
+
+<h2 id="aurora">Na Aurora: seis meses e uma média</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora, uma empresa inventada para os exemplos do site</a>, abastece mercados e restaurantes, e parte da comida vence no estoque. A diretoria <a href="../../../aurora/#previsao">quer um modelo que diga quanto comprar de cada produto</a>. Dalva, a compradora, hoje repete a lista da semana anterior.</p>
+<p>A aula de <a href="../../ciclo-de-vida/maturidade/">Maturidade</a> já combinou a primeira entrega: a venda semanal de cada produto, sem os pedidos em dobro. Os números desta aula dizem qual é a segunda. Na região Serra, repetir a semana passada erra 8,50 embalagens. A média do ano erra 6,25, cerca de um quarto a menos, sem treino nenhum.</p>
+<p><strong>A decisão:</strong> a lista de Dalva ganha duas colunas ao lado da venda da semana passada: a média e a semana forte, aquela que só uma em cada cinco passou. Ela escolhe entre as duas, produto a produto. Queijo e iogurte, que vencem em 60 e 40&nbsp;dias, pedem mais cuidado com a sobra. Sal e açúcar aceitam folga.</p>
+<p>O modelo fica para quando houver o que ele precisa e a média não tem: dois ou três anos de histórico, o registro dos dias em que faltou produto, e as promoções anotadas. A equipe começa a guardar as três coisas <strong>agora</strong>, porque nenhuma delas pode ser recuperada depois.</p>
+<p><strong>O que custa:</strong> a diretoria pediu ML e recebe uma média. A conversa é mais fácil com o gráfico de cinco barras na mão. O custo maior é manter o combinado de medir o erro toda segunda-feira, para que o dia de trocar a média por um modelo seja decidido por um número.</p>
+<p><strong>O que fica de fora:</strong> as outras regiões. A conta foi feita só com a Serra, e uma média pode ser péssima onde as vendas crescem depressa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um modelo aprende relações dos exemplos, inclusive os erros deles.</li>
+<li>Transforme o pedido em pergunta: o que, de quem, quando, para que decisão.</li>
+<li>Meça uma conta simples antes. No banco da Aurora, a média venceu três algoritmos.</li>
+<li>O conjunto de treino sai de um programa, e cada modelo aponta para os seus dados.</li>
+<li>Depois de entrar no ar, o modelo envelhece e pode mudar os próprios dados.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A equipe mostra um modelo que erra 7 unidades em média e pede para colocá-lo em uso. Qual é a primeira pergunta?</legend>
+<label><input type="radio" name="e1"><span>Qual algoritmo foi usado</span><small>Importa pouco para decidir se serve.</small></label>
+<label><input type="radio" name="e1"><span>Quanto tempo levou o treino</span><small>Só interessa se for proibitivo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Quanto erra a conta que se usa hoje, no mesmo período</span><small>Sem a comparação, 7 pode ser ótimo ou pior do que nada.</small></label>
+<label><input type="radio" name="e1"><span>Quantos atributos ele tem</span><small>Mais atributos não significam menos erro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Na tabela de treino, qual destas colunas <strong>não</strong> vai existir na hora de prever a semana que vem?</legend>
+<label><input type="radio" name="e2"><span>A venda da semana anterior</span><small>Já aconteceu quando a previsão é feita.</small></label>
+<label><input type="radio" name="e2"><span>A validade do produto</span><small>É do cadastro e quase não muda.</small></label>
+<label><input type="radio" name="e2"><span>O mês</span><small>O calendário é conhecido.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O número de clientes que compraram na semana prevista</span><small>Só se sabe depois. É a resposta disfarçada de atributo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que cada modelo precisa guardar qual versão dos dados o treinou?</legend>
+<label><input type="radio" name="e3"><span>Porque o algoritmo exige</span><small>Ele treina com qualquer tabela.</small></label>
+<label><input type="radio" name="e3"><span>Para ocupar menos espaço</span><small>Guardar versões ocupa mais.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Para refazer o resultado e explicar por que ele mudou</span><small>Sem isso, não se sabe se a piora veio do algoritmo ou do dado.</small></label>
+<label><input type="radio" name="e3"><span>Para que o treino seja mais rápido</span><small>A velocidade não muda.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Escolha a folga.</strong> Suponha que cada embalagem que sobra custa R$&nbsp;10, e cada uma que falta custa R$&nbsp;40 em venda perdida. Use os totais das 264 previsões: com a média, faltaram 1.012 e sobraram 633. Com a semana forte, faltaram 452 e sobraram 1.467. Qual sai mais barata? E se faltar custasse R$&nbsp;10?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Com falta a R$&nbsp;40 e sobra a R$&nbsp;10:</p>
+<ul>
+<li>Média: 1.012 × 40 + 633 × 10 = <strong>R$&nbsp;46.810</strong>.</li>
+<li>Semana forte: 452 × 40 + 1.467 × 10 = <strong>R$&nbsp;32.750</strong>.</li>
+</ul>
+<p>A semana forte ganha com folga. Com os dois custos iguais a R$&nbsp;10:</p>
+<ul>
+<li>Média: 10.120 + 6.330 = <strong>R$&nbsp;16.450</strong>.</li>
+<li>Semana forte: 4.520 + 14.670 = <strong>R$&nbsp;19.190</strong>.</li>
+</ul>
+<p>Agora ganha a média. A previsão é a mesma nos dois casos. O que mudou foi o preço do erro, que nenhum algoritmo descobre sozinho.</p>
+<p>Repare no que a conta esconde: ela trata sal e iogurte do mesmo jeito. Na prática, o preço de sobrar é outro para o que vence em 40&nbsp;dias.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Recuse com educação.</strong> Uma escola pede "um modelo para prever quais alunos vão mal na prova final". Escreva as cinco respostas (o que, de quem, quando, para que decisão, custo do erro) e uma conta simples para comparar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ul>
+<li><strong>O que:</strong> se a nota final ficará abaixo de 6.</li>
+<li><strong>De quem:</strong> cada aluno em cada disciplina.</li>
+<li><strong>Quando:</strong> depois da segunda prova, com oito semanas pela frente. Na véspera, a previsão não ajuda ninguém.</li>
+<li><strong>Decisão:</strong> quem é convidado para o reforço, que tem 30 vagas.</li>
+<li><strong>Custo do erro:</strong> deixar de convidar quem precisava é pior do que convidar quem não precisava.</li>
+</ul>
+<p><strong>Conta simples:</strong> convidar quem tem média abaixo de 6 nas duas primeiras provas. É provável que acerte a maioria. O modelo só se justifica se achar alunos que essa regra não vê, por exemplo quem caiu muito de uma prova para outra.</p>
+<p>Uma resposta boa também pergunta se o aluno sabe que está sendo avaliado assim. É dado de menor de idade, assunto de <a href="../../privacidade/dados-pessoais/">Dados pessoais</a>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que previsão a sua empresa já faz, sem chamar de previsão?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Orçamento, escala de turno, estoque de segurança. Em geral há uma regra de bolso por trás. Meça o erro dela antes de propor outra.</p></details></li>
+<li>Quem mudaria de atitude com um número melhor?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se você não consegue dizer o nome da pessoa e a decisão, o projeto ainda não começou.</p></details></li>
+<li>O que você deveria começar a guardar hoje para um modelo daqui a dois anos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O que some sem deixar rastro: preço vigente, falta de estoque, promoção, cadastro antigo.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/ch01.html">Designing Machine Learning Systems</a>, de Chip Huyen (O'Reilly, 2022), capítulos 1 e 2, sobre quando usar ML e como desenhar o sistema.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch09.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 9, sobre servir dados para ML.</li>
+<li><span class="tp">Guia</span><a href="https://developers.google.com/machine-learning/guides/rules-of-ml">Rules of Machine Learning</a>, do Google, com a regra de começar sem ML.</li>
+<li><span class="tp">Artigo</span><a href="https://proceedings.neurips.cc/paper/2015/file/86df7dcfd896fcaf2674f757a2463eba-Paper.pdf">Hidden Technical Debt in Machine Learning Systems</a>, de D. Sculley e outros (NeurIPS, 2015).</li>
+<li><span class="tp">Artigo</span><a href="https://pure.unic.ac.cy/en/publications/the-m4-competition-results-findings-conclusion-and-way-forward/">The M4 Competition</a>, de Makridakis, Spiliotis e Assimakopoulos (2018).</li>
+<li><span class="tp">Livro</span><a href="https://otexts.com/fpp3/toolbox.html">Forecasting: Principles and Practice</a>, de Hyndman e Athanasopoulos (3ª edição, aberto na internet), capítulo 5, sobre métodos simples de referência.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas rodaram no banco da Aurora para baixar, região Serra, 2025. A comparação com outros algoritmos usou a biblioteca scikit-learn. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para ML</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

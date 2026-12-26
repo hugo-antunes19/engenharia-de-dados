@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Séries temporais</title>
+<meta name="description" content="Medidas que chegam sem parar e envelhecem depressa. Como identificar uma série, por que ela comprime tão bem, o que resumir antes de apagar e como descartar um mês inteiro.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#diferente">O que há de diferente</a></li>
+    <li><a href="#series">Nome e etiquetas</a></li>
+    <li><a href="#comprimir">Por que cabe em pouco</a></li>
+    <li><a href="#resumir">Guardar menos</a></li>
+    <li><a href="#descartar">Jogar fora</a></li>
+    <li><a href="#consultas">Perguntas típicas</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Bancos NoSQL · medidas no tempo</div>
+<h1>Séries temporais</h1>
+<p class="lead">Uma tabela guarda 90&nbsp;dias de temperatura de 40 caminhões, 2,6&nbsp;milhões de linhas. Apagamos os 30&nbsp;dias mais antigos com <code>delete</code>. Levou um terço de segundo, e o arquivo continuou do mesmo tamanho. Com uma parte da tabela por dia, os mesmos 30&nbsp;dias sumiram em 28 milissegundos, e o disco voltou.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="diferente">O que há de diferente numa medida</h2>
+<div class="def"><strong>Série temporal</strong> (<em>time series</em>) é uma sequência de medidas da mesma coisa, cada uma com a sua hora. A temperatura do caminhão C2 é uma série. A do C1 é outra.</div>
+
+<p>Qualquer banco guarda isso. O que motivou bancos próprios foi o jeito como esses dados são usados, que quase não varia:</p>
+<ul>
+<li><strong>Só chegam no fim.</strong> A leitura nova é de agora. Ninguém altera a de terça-feira.</li>
+<li><strong>São lidos por faixa de tempo.</strong> "A última hora", "a semana do defeito". Quase nunca uma leitura sozinha.</li>
+<li><strong>Perdem valor com a idade.</strong> A leitura de agora vale um alarme. A de dois anos atrás, um ponto num gráfico.</li>
+<li><strong>São muitas e pequenas.</strong> Uma hora, um número, e bilhões de vezes isso.</li>
+</ul>
+<p>Prometheus, InfluxDB, QuestDB e TimescaleDB foram desenhados para essa rotina. O TimescaleDB é uma extensão do PostgreSQL, o que mostra que a fronteira entre "banco de séries" e "banco comum" é estreita.</p>
+<p>Nem todo dado com data é série temporal nesse sentido. Um pedido tem data e continua sendo um pedido: ele muda de situação, é procurado pelo número e não perde valor depois de um mês.</p>
+<h2 id="series">Nome, etiquetas e quantidade de séries</h2>
+<p>Uma série precisa de identidade. O costume é um nome e um conjunto de <strong>etiquetas</strong> (<em>labels</em> ou <em>tags</em>):</p>
+<pre class="trace">temperatura{caminhao="C2",local="bau"}
+temperatura{caminhao="C2",local="oleo"}
+temperatura{caminhao="C1",local="bau"}</pre>
+
+<p>São três séries. O banco mantém um índice das etiquetas, para responder "todas as temperaturas de baú", e guarda os pontos de cada série juntos.</p>
+<p>O que pesa nesses bancos é o <strong>número de séries</strong>, mais que o número de pontos. Cada combinação diferente de etiquetas cria uma. Com 40 caminhões e 2 locais, são 80. Alguém então acrescenta a etiqueta <code>viagem</code>, com um código novo por entrega. Em um ano, 40 caminhões com 10 viagens por dia criam 146&nbsp;mil valores, vezes 2 locais. São 292&nbsp;mil séries, cada uma com poucos pontos.</p>
+
+<div class="conf"><h3>Etiqueta × coluna</h3>
+<p><strong>Etiqueta</strong> serve para o que tem poucos valores e identifica quem mede: caminhão, local, modelo. O que tem um valor por evento, como número da viagem, código do cliente ou endereço de quem acessou, vai para <strong>outra tabela</strong>, ligada pela hora.</p></div>
+
+<p>O nome desse problema é <strong>cardinalidade alta</strong> (<em>high cardinality</em>). Ele é a causa mais comum de falta de memória nesses bancos, e nasce de uma etiqueta que parecia inofensiva. <em>(opinião deste site)</em></p>
+<h3>Medidor e contador</h3>
+<p>Há dois tipos de número, e eles pedem contas diferentes. O <strong>medidor</strong> (<em>gauge</em>) sobe e desce: temperatura, memória usada, fila de espera. Faz sentido tirar média, menor e maior.</p>
+<p>O <strong>contador</strong> (<em>counter</em>) só cresce: quilômetros rodados, pedidos atendidos desde que o programa ligou. A média de um contador não diz nada. O que interessa é quanto ele cresceu no período, a diferença entre o fim e o começo.</p>
+<p>O contador tem um tropeço próprio. Quando o programa reinicia, ele volta a zero. Se foi de 9.500 para 40, a diferença dá 9.460 negativos. Os bancos de séries reconhecem a queda e contam a partir do zero. Numa consulta escrita à mão, é preciso tratar esse caso, ou um reinício vira um buraco no gráfico.</p>
+<h2 id="comprimir">Por que cabe em tão pouco</h2>
+<p>Uma leitura crua tem 8 bytes de hora e 8 de valor. São 16. Em 2015, o Facebook descreveu o Gorilla, um banco que guardava cada ponto em 1,37 byte, em média. Vários bancos de séries adotaram a ideia.</p>
+<p>O truque está em anotar a diferença, e não o valor:</p>
+
+<div class="etapa"><h3>A hora, pela diferença da diferença</h3>
+<p>Se as leituras vêm a cada 120&nbsp;segundos, a diferença é sempre 120, e a diferença entre as diferenças é zero. Um zero ocupa <strong>um bit</strong>.</p></div>
+
+<div class="etapa"><h3>O valor, comparado com o anterior</h3>
+<p>Se é igual ao anterior, também custa um bit. Se mudou pouco, guarda-se só a parte dos bits que mudou.</p></div>
+
+<p>A ideia geral está em <a href="../../armazenamento/compressao/">Compressão e codificação</a>. Aqui interessa o que ela exige dos dados. Escrevemos o método do artigo em Python e o aplicamos às leituras do C2 no banco da Aurora:</p>
+<figure class="fig" aria-label="Espaço por leitura do caminhão C2">
+<dl class="barras"><dt>Sem compressão</dt><dd style="--p:1.000">16 bytes</dd><dt>Em graus, 3,2</dt><dd style="--p:0.438">7,0 bytes</dd><dt>Em décimos, 32</dt><dd style="--p:0.081">1,3 bytes</dd></dl>
+<figcaption>É a mesma temperatura. Muda a unidade em que ela é gravada. No C1, a mesma troca foi de 7,4 para 2,7 bytes.</figcaption>
+</figure>
+
+<p>O segundo resultado decepciona. O número 3,2 não tem representação exata no computador e vira uma sequência longa de bits. Passar de 3,2 para 3,3 muda quase todos. Gravado em décimos de grau, como 32 e 33, poucos bits mudam, e o espaço cai para perto do que o artigo prometia.</p>
+<p>Por isso um fornecedor anuncia "um byte por ponto" e você mede sete. A promessa vale para contadores e números inteiros que mudam pouco. O Prometheus, por exemplo, informa de 1 a 2 bytes em média. Meça com os seus dados.</p>
+<h2 id="resumir">Guardar menos com o tempo</h2>
+<p>Ninguém olha leituras de dois em dois minutos de três anos atrás. O comum é ter níveis:</p>
+<figure class="fig" aria-label="O mesmo dado em três idades">
+<div class="fluxo"><div class="caixa verde"><b>Cru</b>cada leitura, por 30&nbsp;dias</div><div class="caixa"><b>Por hora</b>resumo, por 2&nbsp;anos</div><div class="caixa"><b>Por dia</b>resumo, sem prazo</div></div>
+<figcaption>Quanto mais velho, menos detalhe. Os prazos são um exemplo.</figcaption>
+</figure>
+
+<p>O nome do resumo é <strong>redução de resolução</strong> (<em>downsampling</em>). No nosso teste, 2.592.000 leituras viraram 86.400&nbsp;linhas por hora, 30 vezes menos. O gráfico da média diária saiu em 16 milissegundos com o resumo e em 322 com as leituras cruas.</p>
+<h3>O que guardar no resumo</h3>
+<p>Guardar só a média é o erro mais comum. A aula de <a href="../../geracao/sensores/">sensores</a> mostra um defeito de refrigeração que some na média do dia. Há um segundo motivo, de aritmética: <strong>média de médias dá errado</strong> quando as horas têm quantidades diferentes de leituras.</p>
+<pre class="trace">create table por_hora as
+select caminhao,
+       date_trunc('hour', lida_em)
+         as hora,
+       count(*) as n,
+       sum(temperatura) as soma,
+       min(temperatura) as menor,
+       max(temperatura) as maior
+from leituras
+group by 1, 2;</pre>
+
+<p>Com <code>n</code> e <code>soma</code>, a média do dia, da semana ou do ano sai certa: some as somas e divida pela soma das quantidades. O <code>menor</code> e o <code>maior</code> também se combinam. A mediana não. Para ela, guarde quantas leituras caíram em cada faixa, ou calcule antes de descartar o cru.</p>
+<p>O <code>n</code> traz um benefício a mais. Uma hora com 12 leituras, quando deveriam ser 30, é uma hora com buraco. Sem esse número, ela parece igual às outras.</p>
+<h3>Quem chega depois do resumo</h3>
+<p>Se um caminhão fica sem sinal e manda tudo de uma vez, o resumo daquela hora já existe e está incompleto. É preciso refazê-lo. A saída mais simples é recalcular todo dia os últimos dias, como em <a href="../../transformacao/modelos-incrementais/">modelos incrementais</a>. Bancos próprios fazem isso com <strong>agregações contínuas</strong>, que anotam o que mudou e refazem só essa parte.</p>
+<h2 id="descartar">Jogar fora um pedaço inteiro</h2>
+<p>Medimos as duas formas de apagar 30 dos 90&nbsp;dias, com 864&nbsp;mil linhas:</p>
+<div class="tw"><table>
+<tr><th>Forma</th><th>Tempo e disco</th></tr>
+<tr><td><code>delete</code> por data</td><td>356&nbsp;ms, e a tabela continua com 135&nbsp;MB</td></tr>
+<tr><td><strong>Uma parte por dia, descartadas</strong></td><td>28&nbsp;ms, e o espaço volta</td></tr>
+</table></div>
+<p>O <code>delete</code> marca linha por linha. O espaço fica reservado para gravações futuras, e a limpeza é outro trabalho, que disputa o disco com quem está lendo. Descartar uma parte é remover um arquivo.</p>
+<p>A receita é a de <a href="../../armazenamento/particoes-e-ordenacao/">partições</a>: uma parte por dia, por semana ou por mês. Os bancos de séries fazem isso sozinhos e apagam por regra. No TimescaleDB, as partes se chamam <em>chunks</em>, e a documentação avisa que ele descarta partes inteiras, nunca linhas soltas. Se a parte tem sete dias, o dado some até sete dias depois do prazo.</p>
+<div class="nota"><b>A regra de descarte tem uma armadilha.</b> Se o prazo do cru vence antes de o resumo ser feito, o resumo daquele período sai vazio ou nem sai. Deixe o descarte sempre bem atrás do resumo e confira se o resumo existe antes de apagar.</div>
+
+<h3>O que o prazo de guarda decide</h3>
+<p>O prazo do dado cru define até onde você consegue investigar. Com 30&nbsp;dias de detalhe, uma reclamação que chega em 40&nbsp;dias será respondida com médias por hora. Pergunte à área quanto tempo depois os problemas aparecem, e some uma folga. Há também prazos de lei e de contrato, que valem mais que a economia de disco.</p>
+<h2 id="consultas">Perguntas que o SQL comum responde mal</h2>
+<p>Três pedidos aparecem em quase todo gráfico de medidas, e valem como teste para qualquer banco:</p>
+<ul>
+<li><strong>O último valor de cada série.</strong> Sem um índice por caminhão e hora, ele varre tudo. A alternativa é uma tabela pequena com a última posição, como em <a href="../chave-valor/">Chave-valor</a>.</li>
+<li><strong>Janelas de tamanho fixo.</strong> "A cada dez minutos" pede arredondar a hora. Os bancos próprios têm uma função para isso, e no SQL dá para fazer com uma conta.</li>
+<li><strong>Os buracos.</strong> Uma janela sem leitura não aparece no resultado, e o gráfico liga os pontos vizinhos como se nada tivesse acontecido. É preciso gerar a lista de janelas e juntar com as leituras.</li>
+</ul>
+<p>O terceiro é o mais traiçoeiro. Um gráfico contínuo sobre um sensor mudo mostra exatamente o que não houve.</p>
+<h2 id="aurora">Na Aurora: 40 caminhões e um banco comum</h2>
+<p>Na <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">a distribuidora de alimentos dos nossos exemplos, que é inventada</a>, os caminhões refrigerados mandam a temperatura a cada dois minutos. Em 13 de novembro, <a href="../../../aurora/#caminhao">a refrigeração do C2 falhou num trecho sem sinal</a>, e as leituras chegaram juntas, tarde demais.</p>
+<p>Suponha 40 caminhões. São 28.800 leituras por dia e 10,5&nbsp;milhões por ano. A tabela do nosso teste, com índice, ocupou 217&nbsp;MB para 90&nbsp;dias. Um ano ficaria abaixo de 1&nbsp;GB. Um banco comum carrega isso sem esforço.</p>
+<p>As perguntas também cabem em SQL. Esta mostra o C2 em janelas de dez minutos, na tarde do defeito:</p>
+<pre class="trace">select
+  substr(lida_em, 12, 4) || '0' as h,
+  count(distinct lida_em) as n,
+  max(temperatura) as maior
+from caminhao_leituras
+where caminhao = 'C2'
+  and lida_em &gt;= '2025-11-13 14:00'
+  and lida_em &lt;  '2025-11-13 15:00'
+group by 1;</pre>
+
+<p>A temperatura máxima sobe de 7,4 graus às 14h para 16,3 na janela das 14h40, e o baú já estava em 12,1 às 14h50. O dia inteiro tem média de 3,7.</p>
+<p><strong>A decisão:</strong> nenhum banco de séries temporais. As leituras cruas ficam 30&nbsp;dias numa tabela dividida por dia, e uma cópia diária em Parquet guarda o detalhe por mais tempo a baixo custo. Um resumo por hora, com quantidade, soma, menor e maior, fica sem prazo: são 350&nbsp;mil linhas por ano.</p>
+<p><strong>O que custa:</strong> a equipe escreve e cuida de duas rotinas que um banco próprio traria prontas, o resumo e o descarte. A rotina de descarte só apaga um dia se o arquivo Parquet dele existir e tiver o mesmo número de linhas. O alarme dentro da cabine continua fora disso tudo, porque nenhum banco avisa um motorista sem sinal.</p>
+<p>Se a empresa passar a medir vibração do motor cem vezes por segundo, a conta muda: 40 caminhões gerariam 4&nbsp;mil leituras por segundo. Nesse dia, vale testar um banco próprio.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Medidas chegam em ordem, são lidas por faixa de tempo e perdem valor com a idade. De um contador, interessa quanto cresceu.</li>
+<li>Cada combinação de etiquetas é uma série. Etiqueta com um valor por evento multiplica as séries.</li>
+<li>A compressão depende dos dados. Decimais gravados como inteiros ocupam várias vezes menos.</li>
+<li>No resumo, guarde quantidade, soma, menor e maior. Média de médias dá errado.</li>
+<li>Descarte partes inteiras, e só depois de conferir que o resumo existe.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma hora teve 30 leituras com média 3 graus. A seguinte teve 5 leituras, com média 10. Qual é a média das duas horas?</legend>
+<label><input type="radio" name="e1"><span>6,5 graus</span><small>Essa é a média das médias, que dá o mesmo peso para 30 e para 5 leituras.</small></label>
+<label><input type="radio" name="e1"><span>10 graus</span><small>Esse é o valor da segunda hora.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>4 graus</span><small>São 90 mais 50, divididos por 35. Por isso o resumo guarda soma e quantidade.</small></label>
+<label><input type="radio" name="e1"><span>Não dá para saber</span><small>Dá, porque a quantidade de cada hora foi informada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O banco de monitoramento ficou sem memória depois que alguém acrescentou a etiqueta <code>id_da_requisicao</code>. O que houve?</legend>
+<label><input type="radio" name="e2"><span>As leituras passaram a chegar mais rápido</span><small>A quantidade de pontos é a mesma.</small></label>
+<label><input type="radio" name="e2"><span>A compressão foi desligada</span><small>Ela continua ligada, e tem pouco a fazer com séries de um ponto só.</small></label>
+<label><input type="radio" name="e2"><span>A etiqueta tem um nome longo demais</span><small>O tamanho do nome pesa pouco perto do número de valores.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Cada requisição virou uma série nova</span><small>São milhões de séries com um ponto cada. O identificador deve ir para o registro de eventos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O dado cru é apagado depois de 7&nbsp;dias, e o resumo roda aos domingos. O resumo falhou num domingo e só foi notado dez dias depois. Qual é o resultado?</legend>
+<label><input type="radio" name="e3"><span>O resumo é refeito a partir da semana seguinte</span><small>A semana seguinte não contém as leituras antigas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A semana inteira não tem mais como ser resumida</span><small>O cru venceu antes do conserto. O descarte precisa conferir se o resumo existe.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque o banco guarda uma cópia</span><small>A regra de descarte apaga de verdade.</small></label>
+<label><input type="radio" name="e3"><span>O resumo fica com valores zerados</span><small>Sem linhas de origem, não sai linha nenhuma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um gráfico mostra a temperatura estável em 3 graus das 14h às 15h. Depois se descobre que o sensor não mandou nada nesse período. O que o gráfico fez?</legend>
+<label><input type="radio" name="e4"><span>Mostrou a média do dia</span><small>Isso daria um valor único, e não uma linha entre dois pontos.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Ligou o último ponto antes ao primeiro depois</span><small>Janela sem leitura não aparece na consulta. É preciso gerar as janelas e mostrar o buraco.</small></label>
+<label><input type="radio" name="e4"><span>Usou dados de outro caminhão</span><small>O filtro continuou certo.</small></label>
+<label><input type="radio" name="e4"><span>Arredondou os valores</span><small>O arredondamento não cria uma hora inteira.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Dois níveis em Python.</strong> Com as leituras dos caminhões do banco da Aurora, monte um resumo por hora com quantidade, soma e maior. A partir dele, calcule a média e o maior do dia inteiro do C2 e compare com o cálculo sobre as leituras cruas. Depois calcule a média das médias.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+banco = sqlite3.connect("aurora.db")
+cruas = banco.execute("""
+    select distinct lida_em, temperatura
+    from caminhao_leituras
+    where caminhao = 'C2'""").fetchall()
+
+horas = {}
+for lida_em, grau in cruas:
+    h = lida_em[:13]
+    n, soma, maior = horas.get(
+        h, (0, 0.0, -99))
+    horas[h] = (n + 1, soma + grau,
+                max(maior, grau))
+
+n = sum(x[0] for x in horas.values())
+s = sum(x[1] for x in horas.values())
+m = max(x[2] for x in horas.values())
+print(len(cruas), len(horas))
+print(round(s / n, 2), m)
+
+direto = sum(g for _, g in cruas)
+print(round(direto / len(cruas), 2))
+medias = [x[1] / x[0]
+          for x in horas.values()]
+print(round(sum(medias) / len(medias),
+            2))</pre>
+
+<p>As 301 leituras viram 11&nbsp;horas. A média pelo resumo e a direta coincidem, em 3,67, e o maior valor é 16,3. A média das médias dá 3,66. Aqui o erro quase não aparece, porque nove das onze horas têm 30 leituras e as outras duas têm 15 ou 16. Na primeira questão, com 30 contra 5, ele passa de dois graus. O jeito errado funciona até o dia em que faltam leituras.</p>
+<p>O <code>distinct</code> tira as leituras que o caminhão mandou duas vezes.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escolha os prazos.</strong> Uma rede de 200 geladeiras de vacina mede a temperatura a cada minuto. A vigilância pode pedir o histórico de um lote até 12 meses depois. A equipe técnica investiga defeitos em até duas semanas. A direção quer comparar anos. Defina os níveis, o que cada um guarda e o número de linhas por ano.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<div class="tw"><table>
+<tr><th>Nível</th><th>Prazo e tamanho</th></tr>
+<tr><td><strong>Cru, por minuto</strong></td><td>13 meses, 105&nbsp;milhões de linhas por ano</td></tr>
+<tr><td><strong>Por hora</strong></td><td>5&nbsp;anos, 1,75&nbsp;milhão por ano</td></tr>
+<tr><td><strong>Por dia</strong></td><td>Sem prazo, 73&nbsp;mil por ano</td></tr>
+</table></div>
+<p>As contas são 200 × 1.440 × 365, 200 × 24 × 365 e 200 × 365.</p>
+<p>O prazo do cru vem da vigilância, e não da equipe técnica. Uma vacina pode estragar em poucos minutos fora da faixa, e a média da hora não provaria nada. Para gastar menos, o cru dos meses antigos pode ficar em arquivos comprimidos, lidos só quando alguém pedir.</p>
+<p>Os resumos guardam quantidade, soma, menor, maior e <strong>minutos fora da faixa</strong>. Essa última medida responde à pergunta mais provável sem abrir o cru.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que medidas a sua empresa coleta e ninguém olha depois de uma semana?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Registros de servidor e sensores são candidatos. Veja quanto ocupam e se há alguma obrigação de guardar antes de propor um prazo.</p></details></li>
+<li>Se um gráfico seu tivesse um buraco de uma hora, daria para perceber?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Teste: filtre uma hora fora da consulta e olhe. Se a linha continuar lisa, o gráfico esconde falhas.</p></details></li>
+<li>Quem decide os prazos de guarda onde você trabalha?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta é "o tamanho do disco", falta uma conversa. A área que usa, o jurídico e quem paga precisam concordar, por escrito.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol8/p1816-teller.pdf">Gorilla: A Fast, Scalable, In-Memory Time Series Database</a>, de Pelkonen e colegas (VLDB, 2015), com a compressão usada nesta aula.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch04.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 4, sobre como cada desenho de armazenamento favorece um uso.</li>
+<li><span class="tp">Documentação</span><a href="https://prometheus.io/docs/prometheus/latest/storage/">Armazenamento</a>, do Prometheus, com os prazos e o espaço por ponto.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.timescale.com/use-timescale/latest/data-retention">Descarte de dados</a> e <a href="https://www.tigerdata.com/docs/use-timescale/latest/data-retention/data-retention-with-continuous-aggregates/">descarte com agregações contínuas</a>, do TimescaleDB.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os testes foram feitos no PostgreSQL 16 e em Python, com 2,6&nbsp;milhões de leituras inventadas, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Bancos NoSQL</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

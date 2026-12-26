@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tópicos e partições</title>
+<meta name="description" content="Como um canal de eventos se divide para crescer, até onde a ordem é garantida, como a chave decide quem fica junto e o que muda quando se aumenta o número de partições.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#topico">Um canal por assunto</a></li>
+    <li><a href="#particao">Dividir para crescer</a></li>
+    <li><a href="#chave">A chave</a></li>
+    <li><a href="#ordem">O que acontece com a ordem</a></li>
+    <li><a href="#desequilibrio">A partição que enche</a></li>
+    <li><a href="#quantas">Quantas partições</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Mensageria · a ordem tem limite</div>
+<h1>Tópicos e partições</h1>
+<p class="lead">Os 686 pedidos de uma loja online entraram num canal em ordem de hora. Quem os leu do outro lado recebeu primeiro os pedidos 7, 8, 9, 12 e 25. Nada se perdeu e nada está quebrado. O canal tinha seis partições, e a ordem só vale dentro de cada uma.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="topico">Um canal por assunto</h2>
+<p>Uma empresa publica pedidos, leituras de temperatura e cliques no site. Misturar tudo num canal obrigaria cada leitor a jogar fora o que não interessa. Por isso os eventos são separados por assunto.</p>
+<div class="def"><strong>Tópico</strong> (<em>topic</em>) é um canal com nome, em que produtores publicam eventos de um assunto e consumidores os leem.</div>
+
+<p>Um tópico do Kafka se comporta como o log da aula <a href="../filas-e-logs/">Filas e logs</a>: o evento entra no fim, recebe um número e fica guardado por um prazo. Vários produtores podem escrever nele, e vários consumidores podem ler.</p>
+<h3>Um tipo por tópico?</h3>
+<p>A dúvida aparece cedo. <code>pedido.criado</code>, <code>pedido.pago</code> e <code>pedido.cancelado</code> vão para um tópico só ou para três?</p>
+<p>Martin Kleppmann escreveu um texto conhecido sobre isso. A regra dele parte da ordem: se os eventos falam da mesma coisa e a ordem entre eles importa, ponha no mesmo tópico. Um cancelamento lido antes da criação não faz sentido, e dois tópicos não garantem nada sobre a ordem entre si.</p>
+<p>Já eventos sem relação ficam melhor separados. Um leitor de pedidos não quer receber dez mil cliques para achar uma venda. Na prática, um tópico por "coisa" (pedido, cliente, caminhão) resolve a maioria dos casos. <em>(opinião deste site)</em></p>
+<h2 id="particao">Dividir para crescer</h2>
+<p>Um log único mora numa máquina e é lido por um programa de cada vez. Quando os eventos passam do que ela aguenta, é preciso cortar.</p>
+<div class="def"><strong>Partição</strong> (<em>partition</em>) é um pedaço de um tópico. Cada uma é um log separado, com a própria numeração, e pode ficar numa máquina diferente.</div>
+
+<figure class="fig" aria-label="Um tópico com três partições">
+<div class="leque" style="--n:3"><div class="caixa"><b>Tópico pedidos</b>três logs</div><div class="caixa verde"><b>Partição 0</b>posições 0, 1, 2</div><div class="caixa verde"><b>Partição 1</b>posições 0, 1</div><div class="caixa verde"><b>Partição 2</b>posições 0, 1, 2, 3</div></div>
+<figcaption>A posição 1 existe três vezes, uma em cada partição. Para apontar um evento, é preciso dizer o tópico, a partição e a posição.</figcaption>
+</figure>
+
+<p>É a mesma ideia do <a href="../../sistemas-distribuidos/particionamento/">particionamento</a> de um banco distribuído, com as mesmas vantagens e o mesmo problema: escolher bem o corte.</p>
+<p>Partição também é a unidade de trabalho de quem lê. Num grupo comum de consumidores, cada uma tem um leitor por vez. Seis partições permitem até seis leitores em paralelo, assunto de <a href="../consumidores/">Consumidores</a>.</p>
+<p>Cada partição costuma ter cópias em outras máquinas, para sobreviver a uma queda. A documentação do Kafka cita três cópias como o comum em produção. O mecanismo está em <a href="../../sistemas-distribuidos/replicacao/">Replicação</a>.</p>
+<h2 id="chave">A chave decide quem fica junto</h2>
+<p>Todo evento pode levar uma <strong>chave</strong> (<em>key</em>): o número do pedido, o CNPJ, a placa do caminhão. O produtor passa a chave por uma função que devolve um número e usa o resto da divisão para escolher a partição.</p>
+<pre class="trace">import zlib
+
+PARTICOES = 3
+chaves = ["C1", "C2", "C3",
+          "C1", "C2", "C1"]
+
+for c in chaves:
+    h = zlib.crc32(c.encode())
+    print(c, "-&gt; partição",
+          h % PARTICOES)</pre>
+
+<p>O resultado:</p>
+<pre class="trace">C1 -&gt; partição 0
+C2 -&gt; partição 2
+C3 -&gt; partição 0
+C1 -&gt; partição 0
+C2 -&gt; partição 2
+C1 -&gt; partição 0</pre>
+
+<p>C1 e C3 dividem uma partição, e a partição 1 ficou vazia. Isso é normal com poucas chaves. O que importa é que C1 dá sempre o mesmo lugar. Os três eventos dele ficam no mesmo log, na ordem em que foram publicados. O Kafka usa outra função, a <em>murmur2</em>, com o mesmo princípio.</p>
+<p>Sem chave, o produtor espalha os eventos para equilibrar. Cada um cai em qualquer lugar, e a ordem entre dois eventos do mesmo cliente deixa de existir.</p>
+<div class="def">A <strong>garantia de ordem</strong> é esta: eventos com a mesma chave, publicados pelo mesmo produtor, são lidos na ordem em que entraram. Entre chaves diferentes, não há promessa.</div>
+
+<h3>O que mais a chave decide</h3>
+<p>A chave não serve só à ordem. Ela também define o que sobra quando o tópico guarda apenas o último evento de cada coisa, regra explicada em <a href="../retencao-e-releitura/#compactar">Retenção e releitura</a>. E permite que um programa mantenha uma conta por cliente na própria memória, porque tudo daquele cliente passa por ele.</p>
+<p>Por isso vale pensar nela como parte do evento, e escrevê-la no mesmo lugar em que estão os campos. Trocar a chave de um tópico em uso tem o mesmo efeito de aumentar partições: os eventos antigos ficam num lugar, e os novos vão para outro.</p>
+<h3>Bibliotecas diferentes, funções diferentes</h3>
+<p>Uma armadilha para quem mistura linguagens: a biblioteca de Python <code>confluent-kafka</code> usa por padrão uma função diferente da biblioteca oficial, em Java. O mesmo cliente vai para partições diferentes conforme quem publica, e a ordem se perde. Dá para ajustar com uma configuração, <code>partitioner</code>, com o valor <code>murmur2_random</code>. Confira isso antes de ter dois produtores no mesmo tópico.</p>
+<h2 id="ordem">O que acontece com a ordem</h2>
+<p>Veja um pedido criado e depois cancelado, com e sem chave:</p>
+<figure class="fig quadros" aria-label="Um pedido criado e cancelado, em duas partições">
+<div class="palco">
+<div><p class="raia">1. Sem chave, na escrita</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Produtor</b>criado, cancelado</div><div class="caixa"><b>Partição 0</b>criado</div><div class="caixa"><b>Partição 1</b>cancelado</div></div>
+
+<p>Os dois eventos caíram em partições diferentes. Cada partição está em ordem, com um evento só.</p></div>
+<div><p class="raia">2. Sem chave, na leitura</p>
+<div class="fluxo"><div class="caixa ambar"><b>Leitor</b>recebe cancelado</div><div class="caixa ambar" data-passo="depois"><b>Leitor</b>recebe criado</div></div>
+
+<p>O leitor pegou primeiro a partição 1. Ele tenta cancelar um pedido que não conhece e depois cria um pedido que já devia estar morto.</p></div>
+<div><p class="raia">3. Com a chave do pedido</p>
+<div class="fluxo"><div class="caixa"><b>Produtor</b>criado, cancelado</div><div class="caixa verde" data-passo="chave"><b>Partição 1</b>criado, cancelado</div><div class="caixa verde" data-passo="lê"><b>Leitor</b>na ordem certa</div></div>
+
+<p>A chave é a mesma, então a partição é a mesma. O leitor recebe na ordem.</p></div>
+</div>
+<figcaption>A ordem é garantida dentro da partição. A chave é o jeito de pôr na mesma partição o que precisa de ordem.</figcaption>
+</figure>
+
+<p>Fizemos o teste com pedidos de verdade. A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia deste site, e a loja online dela recebeu 686 pedidos da região Serra em 2025. Publicamos todos num tópico com seis partições, em ordem de hora, usando o CNPJ como chave. Depois lemos com um programa só:</p>
+<pre class="trace">lido 1: partição 5, pedido W2007
+lido 2: partição 5, pedido W2008
+lido 3: partição 5, pedido W2009
+lido 4: partição 5, pedido W2012
+lido 5: partição 5, pedido W2025</pre>
+
+<p>O leitor esvaziou um pedaço da partição 5 antes de olhar as outras. A ordem geral se perdeu. Já a ordem de <strong>cada cliente</strong> se manteve: conferimos os 95, e em todos os pedidos saíram na sequência certa.</p>
+<h3>Quando a ordem geral é obrigatória</h3>
+<p>Às vezes é preciso ver tudo em ordem, de ponta a ponta. A saída é usar uma partição só e aceitar um leitor por vez. Uma partição aguenta muito: numa máquina de quatro núcleos, um programa Python gravou um milhão de leituras em cinco segundos. Muita empresa cabe folgada em uma. <em>(opinião deste site)</em></p>
+<h2 id="desequilibrio">A partição que enche</h2>
+<p>A chave garante a ordem e pode estragar o equilíbrio. Comparamos três escolhas para os mesmos 686 pedidos:</p>
+<div class="tw"><table>
+<tr><th>Chave</th><th>Menor partição</th><th>Maior partição</th></tr>
+<tr><td><strong>Número do pedido</strong></td><td>105</td><td>124</td></tr>
+<tr><td><strong>CNPJ do cliente</strong></td><td>63</td><td>149</td></tr>
+<tr><td><strong>Sem chave</strong></td><td>111</td><td>123</td></tr>
+</table></div>
+<p>Com o CNPJ, a maior partição tem mais que o dobro da menor. São só 95 clientes, e eles compram quantidades diferentes: o maior fez 45 pedidos. O número do pedido nunca se repete, então a divisão fica equilibrada.</p>
+<p>A regra tem dois lados. Quanto mais valores diferentes a chave tem, mais equilibrada a divisão. Quanto mais eventos dividem a mesma chave, mais coisas ficam em ordem. <strong>Escolha a menor "coisa" cujos eventos precisam de ordem entre si.</strong> Se o cancelamento só depende da criação do mesmo pedido, o número do pedido basta.</p>
+
+<div class="etapa"><h3>Chave grande demais</h3>
+<p>Usar o estado, com 27 valores, ou a cidade. São Paulo enche uma partição, e ela dita o ritmo de tudo.</p></div>
+
+<div class="etapa"><h3>Chave pequena demais</h3>
+<p>Usar o identificador do evento, que nunca se repete. A divisão fica perfeita, e ordem nenhuma sobra.</p></div>
+
+<h3>Um cliente que vale por mil</h3>
+<p>Mesmo a chave certa pode ter um valor desproporcional: um cliente que faz metade dos pedidos. Nenhuma função espalha uma chave só. As saídas são separar esse cliente num tópico próprio ou juntar algo à chave, como <code>cliente-1</code> e <code>cliente-2</code>, abrindo mão da ordem completa dele. A aula de <a href="../../sistemas-distribuidos/particionamento/">Particionamento</a> trata do problema com mais calma.</p>
+<h2 id="quantas">Quantas partições</h2>
+<p>O número é escolhido na criação, e aumentar depois tem um custo escondido. Passamos o tópico da Aurora de seis para oito partições e publicamos de novo um evento por cliente:</p>
+<dl class="barras"><dt>Mudaram de partição</dt><dd style="--p:1.000">72 clientes</dd><dt>Ficaram no lugar</dt><dd style="--p:0.319">23 clientes</dd></dl>
+
+<p>A conta "resto da divisão por 6" virou "resto da divisão por 8". Para 72 dos 95 clientes, os eventos novos vão para um lugar, e os antigos continuam em outro. Enquanto os antigos não forem lidos, a ordem desses clientes não vale. O Kafka não move o que já foi escrito e não aceita diminuir o número.</p>
+<p>Por isso o costume é escolher com folga no começo. O raciocínio publicado pela Confluent, empresa criada por autores do Kafka, é este:</p>
+<ol>
+<li>Meça quanto uma partição aguenta escrever e quanto um consumidor aguenta ler. Em geral o consumidor é mais lento.</li>
+<li>Divida o volume desejado, daqui a um ou dois anos, por cada um dos dois números.</li>
+<li>Fique com o maior resultado.</li>
+</ol>
+<p>Suponha 5.000 eventos por segundo no pico e um consumidor que trata 400. Dá 12,5, ou seja, 13 partições. Muita gente arredonda para cima, até um número que divide bem, como 16 ou 24.</p>
+<h3>Sobrar também custa</h3>
+<p>Cada partição tem arquivos abertos, memória e cópias para manter. Quando uma máquina cai, cada uma precisa de um novo responsável. Milhares de tópicos pequenos com 50 partições cada pesam mais que o volume de dados. Para um tópico de poucos eventos por minuto, uma a três partições bastam.</p>
+<div class="nota"><b>Se a ordem for essencial, evite aumentar.</b> Crie um tópico novo com o número certo, espere os leitores terminarem o antigo e troque. Dá mais trabalho e não deixa nenhum cliente no meio do caminho.</div>
+
+<h2 id="aurora">Na Aurora: a chave do pedido</h2>
+<p>Na loja online da Aurora, <a href="../../../aurora/#loja">cada pedido é digitado de novo no ERP</a>. O plano, ainda por fazer, é a agência que cuida da loja gravar cada fato numa tabela de eventos, com <code>pedido.criado</code>, <code>pedido.alterado</code> e <code>pedido.cancelado</code>. Um programa lê a tabela e grava no ERP. Três decisões do assunto desta aula já podem ser tomadas.</p>
+<p><strong>Um canal só para os três tipos.</strong> A ordem entre criar e cancelar importa, e quem lê um deles quer os outros.</p>
+<p><strong>Uma partição.</strong> O dia mais cheio de 2025 na Serra teve 7 pedidos na loja. Multiplique por cem, e continua cabendo num leitor. Uma tabela com número crescente é exatamente um tópico de uma partição: todos os eventos têm uma ordem geral, de graça.</p>
+<p><strong>A chave gravada mesmo sem uso.</strong> A tabela ganha uma coluna <code>chave</code>, com o número do pedido. Hoje ela não divide nada. Se um dia os eventos forem para um canal com partições, a decisão já está escrita, e o histórico já tem a coluna.</p>
+<p>A alternativa era usar o CNPJ como chave. Ela faria sentido se houvesse uma regra por cliente, como um limite de crédito calculado na ordem dos pedidos. Sem essa regra, o número do pedido equilibra melhor e mantém a ordem que importa.</p>
+<div class="tw"><table>
+<tr><th>Decisão</th><th>Ganho</th><th>Custo</th></tr>
+<tr><td><strong>Uma partição</strong></td><td>Ordem geral sem esforço</td><td>Um leitor por vez para cada destino</td></tr>
+<tr><td><strong>Chave por pedido</strong></td><td>Boa divisão no futuro</td><td>Sem ordem entre pedidos do mesmo cliente</td></tr>
+<tr><td><strong>Um canal para os três tipos</strong></td><td>Criar vem antes de cancelar</td><td>Cada leitor precisa olhar o campo <code>tipo</code></td></tr>
+</table></div>
+<p>O que faria mudar de ideia: um cálculo por cliente que dependa da sequência, ou um leitor que não consiga acompanhar sozinho. Nenhum dos dois existe hoje.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Tópico é um canal por assunto. Partição é um pedaço dele, com a própria numeração.</li>
+<li>A ordem só é garantida dentro de uma partição.</li>
+<li>A mesma chave vai sempre para a mesma partição, enquanto o número delas não mudar.</li>
+<li>Use como chave a menor coisa cujos eventos precisam de ordem entre si.</li>
+<li>Chave com poucos valores enche uma partição e deixa outras vazias.</li>
+<li>Aumentar partições muda o destino das chaves. Escolha com folga no começo.</li>
+<li>Uma partição só dá ordem geral, e serve para muito mais volume do que se imagina.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um tópico tem quatro partições, e os eventos são publicados sem chave. O que se pode dizer sobre a ordem de leitura?</legend>
+<label><input type="radio" name="e1"><span>É a mesma da publicação</span><small>Só seria com uma partição. Com quatro, o leitor mistura os pedaços.</small></label>
+<label><input type="radio" name="e1"><span>É aleatória até dentro de cada partição</span><small>Dentro da partição, a ordem é mantida.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Vale dentro de cada partição, e nada mais</span><small>Dois eventos da mesma pessoa podem cair em partições diferentes e ser lidos trocados.</small></label>
+<label><input type="radio" name="e1"><span>Depende do número de consumidores</span><small>O número de leitores muda a velocidade. A garantia é a mesma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um banco publica "conta aberta", "depósito" e "saque". O saldo é calculado na ordem dos eventos. Qual é a melhor chave?</legend>
+<label><input type="radio" name="e2"><span>O tipo do evento</span><small>Todos os depósitos ficariam juntos, longe dos saques da mesma conta.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O número da conta</span><small>A ordem que importa é a dos eventos de uma conta. E há contas o bastante para dividir bem.</small></label>
+<label><input type="radio" name="e2"><span>A agência</span><small>Mantém a ordem, mas junta contas demais e desequilibra.</small></label>
+<label><input type="radio" name="e2"><span>O identificador do evento</span><small>Espalha perfeitamente e perde a ordem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Você aumentou um tópico de 6 para 12 partições. O que acontece com os eventos que já estavam lá?</legend>
+<label><input type="radio" name="e3"><span>São redistribuídos pelas 12</span><small>O Kafka não move o que foi escrito.</small></label>
+<label><input type="radio" name="e3"><span>São apagados</span><small>Eles continuam até o prazo do tópico.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Ficam onde estão, e eventos novos da mesma chave podem ir para outra partição</span><small>Por isso a ordem por chave falha durante a transição.</small></label>
+<label><input type="radio" name="e3"><span>Passam a ser lidos duas vezes</span><small>Cada evento continua num lugar só.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma partição recebe 60% dos eventos porque a chave é o país. Dobrar o número de partições resolve?</legend>
+<label><input type="radio" name="e4"><span>Sim, porque o volume se divide por dois</span><small>Uma chave vai inteira para uma partição, seja qual for o total.</small></label>
+<label><input type="radio" name="e4"><span>Sim, desde que se dobrem os consumidores</span><small>Os novos ficariam com as partições vazias.</small></label>
+<label><input type="radio" name="e4"><span>Sim, mas só para os eventos novos</span><small>Nem para eles. O país mais movimentado continua junto.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Não, é preciso outra chave</span><small>Só uma chave com mais valores, como o cliente, divide o país mais movimentado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça a divisão.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, use os pedidos da loja para comparar duas chaves em quatro partições: o <code>cnpj</code> e o <code>numero</code>. Para simular a função, leia os últimos quatro dígitos da chave como um número e use o resto da divisão por 4. Qual divide melhor?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  substr(cnpj, -4) % 4 <span class="k">AS</span> particao,
+  count(*) <span class="k">AS</span> por_cnpj
+<span class="k">FROM</span> loja_pedidos
+<span class="k">GROUP</span> <span class="k">BY</span> particao;
+
+<span class="k">SELECT</span>
+  substr(numero, -4) % 4 <span class="k">AS</span> particao,
+  count(*) <span class="k">AS</span> por_numero
+<span class="k">FROM</span> loja_pedidos
+<span class="k">GROUP</span> <span class="k">BY</span> particao;</pre>
+
+<p>O CNPJ dá 147, 278, 105 e 156 pedidos. O número dá 171, 172, 172 e 171. O número divide quase perfeitamente, porque cresce de um em um. No CNPJ, a partição 1 fica com 41% de tudo: são só 95 clientes, e alguns compram muito mais.</p>
+<p>O resultado muda com a função usada, mas a tendência se mantém. Poucos valores com pesos diferentes dão partições desiguais.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escolha as chaves.</strong> Um aplicativo de transporte publica três tópicos: posição dos carros (a cada 5&nbsp;segundos), corridas (pedida, aceita, terminada) e pagamentos. Escolha a chave de cada um e diga o que se perde.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Posição:</strong> o carro. O trajeto precisa de ordem por carro. Perde-se a ordem entre carros, que ninguém usa.</li>
+<li><strong>Corridas:</strong> a corrida. "Aceita" depende de "pedida" da mesma corrida. Se houver uma regra como "um motorista não aceita duas corridas ao mesmo tempo", ela não pode depender desta ordem e fica no sistema principal.</li>
+<li><strong>Pagamentos:</strong> a corrida também, ou o passageiro, se houver saldo na carteira. Com saldo, a ordem por passageiro importa, porque dois débitos seguidos dependem um do outro.</li>
+</ul>
+<p>Escolher a mesma chave em tópicos diferentes traz um ganho extra: com o mesmo número de partições, corrida e pagamento da mesma corrida caem na partição de mesmo número, e dá para juntá-los sem mover dados.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que evento do seu trabalho precisa chegar em ordem, e em relação a quê?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Em ordem" quase nunca é sobre tudo. Complete a frase "a ordem importa entre eventos do mesmo ___". O que preencher a lacuna é a chave.</p></details></li>
+<li>Se um cliente seu crescesse cem vezes, a divisão aguentaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Veja quanto o maior representa hoje. Se um só já passa de uma fatia igual, ele vai ditar o ritmo de uma partição.</p></details></li>
+<li>Quem decide o nome e a chave de um tópico novo na sua empresa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sem dono, cada equipe escolhe de um jeito, e juntar dois tópicos fica caro. Uma página com nome, chave, dono e prazo de cada um já evita a maior parte dos problemas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/kafka-the-definitive/9781492043072/">Kafka: The Definitive Guide</a>, 2ª edição, de Gwen Shapira e outros (O'Reilly, 2021), capítulo 3, sobre produtores, chaves e partições.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12.</li>
+<li><span class="tp">Documentação</span><a href="https://kafka.apache.org/documentation/#introduction">Introdução ao Kafka</a>, com tópicos, partições e a garantia de ordem por chave.</li>
+<li><span class="tp">Artigo</span><a href="https://www.confluent.io/blog/how-to-choose-the-number-of-topicspartitions-in-a-kafka-cluster/">How to Choose the Number of Topics/Partitions in a Kafka Cluster</a>, de Jun Rao, com a conta e os custos de ter partições demais.</li>
+<li><span class="tp">Artigo</span><a href="https://martin.kleppmann.com/2018/01/18/event-types-in-kafka-topic.html">Should you put several event types in the same Kafka topic?</a>, de Martin Kleppmann (2018).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os 686 pedidos da loja da Aurora passaram por um Kafka 4.3.0, numa máquina só. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Mensageria</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lakehouse</title>
+<meta name="description" content="Um desenho só no lugar de lago mais warehouse. O problema das duas cópias, as peças que formam o lakehouse, o que se perde sem o banco fechado e como decidir entre os dois.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#duas-copias">Duas cópias</a></li>
+    <li><a href="#ideia">A ideia</a></li>
+    <li><a href="#pecas">As cinco peças</a></li>
+    <li><a href="#desempenho">O que o banco ganha</a></li>
+    <li><a href="#aproximam">Os dois se aproximam</a></li>
+    <li><a href="#escolher">Quando escolher</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Padrões de arquitetura · uma cópia para todos</div>
+<h1>Lakehouse</h1>
+<p class="lead">Muitas empresas acabaram com dois sistemas: um lago, onde tudo é guardado, e um data warehouse, onde uma parte é consultada. Entre eles corre um processo que copia, atrasa e às vezes falha. O lakehouse propõe ficar com uma cópia só, em arquivos abertos, e dar a ela o que o warehouse tem de melhor. A proposta é boa e tem dono: nasceu em uma empresa que vende o produto. Vale entender o que ela resolve antes de discutir a marca.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="duas-copias">O problema das duas cópias</h2>
+<p>O desenho mais comum da década de 2010 tinha dois andares. Os dados chegavam ao <a href="../data-lake/">data lake</a>, e a parte importante era copiada para o <a href="../data-warehouse/">data warehouse</a>:</p>
+<figure class="fig" aria-label="As origens gravam no lago. Uma carga copia parte dos dados para o warehouse, que atende os painéis. Programas em Python leem o lago">
+<div class="fluxo em-pe"><div class="caixa"><b>Origens</b>sistemas, eventos, arquivos</div><div class="caixa" data-passo="grava"><b>Lago</b>tudo, em Parquet ou JSON</div><div class="caixa ambar" data-passo="lê"><b>Carga</b>copia uma parte</div><div class="caixa" data-passo="copia"><b>Warehouse</b>tabelas para os painéis</div></div>
+<figcaption>A caixa amarela existe só para mover dados que a empresa já tinha. Quem usa Python lê o lago, e quem usa painel lê o warehouse.</figcaption>
+</figure>
+
+<p>O artigo que apresentou o lakehouse, de 2021, lista os defeitos desse arranjo. Os autores são ligados à Databricks e às universidades de Berkeley e Stanford, e a Databricks vende a solução. Mesmo assim, a lista descreve bem o que se vê em campo:</p>
+<ul>
+<li><strong>Confiança.</strong> Cada cópia é mais uma etapa que pode parar no meio. Quando os dois lados divergem, alguém precisa descobrir qual está certo.</li>
+<li><strong>Atraso.</strong> O warehouse está sempre um pouco atrás do lago.</li>
+<li><strong>Limite de uso.</strong> Quem treina modelos quer ler arquivos grandes direto em Python. O warehouse foi feito para devolver respostas pequenas em SQL.</li>
+<li><strong>Custo.</strong> O mesmo dado é guardado duas vezes, e uma delas no formato do fornecedor.</li>
+</ul>
+<p>Um exemplo de fora da Aurora ajuda. Um aplicativo de entregas guarda no lago os trajetos de todos os pedidos. O painel de atrasos lê o warehouse, e o modelo que estima a chegada lê o lago. Certo dia, a regra de "pedido cancelado" muda no warehouse. O modelo continua aprendendo com a regra antiga por três meses, porque ninguém lembrou que havia outra leitura.</p>
+<h2 id="ideia">A ideia: banco por cima de arquivos</h2>
+<div class="def"><strong>Lakehouse</strong> é uma arquitetura em que os dados ficam em arquivos abertos, num armazenamento barato, e uma camada por cima deles oferece recursos de banco: transações, controle de esquema, histórico e consulta rápida em SQL.</div>
+
+<p>O nome junta <em>lake</em> e <em>warehouse</em>. O que mudou para a ideia ser possível foi a camada do meio. Arquivos Parquet soltos não aceitam que duas pessoas escrevam ao mesmo tempo, nem deixam corrigir uma linha com segurança. Os <a href="../../formatos-de-tabela/">formatos de tabela</a>, como Delta Lake, Iceberg e Hudi, resolvem isso com um registro que diz quais arquivos valem agora.</p>
+<p>Repare no que cada desenho junta e separa:</p>
+<div class="tw"><table>
+<tr><th>Desenho</th><th>Formato dos dados</th><th>Quem pode ler</th></tr>
+<tr><td><strong>Lago</strong></td><td>Aberto, sem controle</td><td>Qualquer programa</td></tr>
+<tr><td><strong>Warehouse</strong></td><td>Do fornecedor</td><td>O motor dele</td></tr>
+<tr><td><strong>Lakehouse</strong></td><td>Aberto, com controle</td><td>Qualquer motor que entenda o formato</td></tr>
+</table></div>
+<p>A coluna da direita é o centro da proposta. O dado pertence à empresa, num formato público, e os motores são escolhidos e trocados. Um faz a carga, outro responde ao painel, um terceiro treina o modelo. Ninguém copia para ninguém.</p>
+<p>A frase "qualquer motor que entenda o formato" tem letra miúda. Os motores suportam versões e recursos diferentes, e escrever é mais difícil que ler. A aula <a href="../../formatos-de-tabela/delta-iceberg-e-hudi/">Delta, Iceberg e Hudi</a> mostra como conferir.</p>
+<h2 id="pecas">As cinco peças</h2>
+<p>Um warehouse é comprado inteiro. Um lakehouse é montado, por você ou pelo fornecedor. São cinco peças, e é útil saber o nome de cada uma na hora de ler uma proposta:</p>
+
+<div class="etapa"><h3><ol>
+<li>Armazenamento de objetos</li>
+</ol></h3>
+<p>Guarda os arquivos. É barato, cresce sozinho e cobra por leitura e por tráfego. O assunto está em <a href="../../armazenamento/arquivo-bloco-e-objeto/">Arquivo, bloco e objeto</a>.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Formato de arquivo</li>
+</ol></h3>
+<p>Quase sempre <a href="../../armazenamento/formatos-de-arquivo/">Parquet</a>. Organiza os dados por coluna e guarda resumos que permitem pular trechos.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>Formato de tabela</li>
+</ol></h3>
+<p>O registro que transforma um conjunto de arquivos em uma tabela, com versões e trocas seguras.</p></div>
+
+<div class="etapa"><h3><ol start="4">
+<li>Catálogo</li>
+</ol></h3>
+<p>Diz onde está cada tabela e quem pode abri-la. Sem ele, dois motores podem enxergar versões diferentes. Veja <a href="../../formatos-de-tabela/catalogo-de-tabelas/">Catálogo de tabelas</a>.</p></div>
+
+<div class="etapa"><h3><ol start="5">
+<li>Motores</li>
+</ol></h3>
+<p>Leem e escrevem: Spark, Trino, Flink, DuckDB, o motor de um warehouse. É a peça que mais aparece na fatura.</p></div>
+
+<p>As três primeiras são arquivos e regras. As duas últimas são serviços, precisam ficar no ar e têm versão, permissão e plantão. Quando alguém diz que o lakehouse é barato porque o armazenamento é barato, está olhando para a primeira peça.</p>
+<h3>Uma gravação, passo a passo</h3>
+<p>Para ver as peças trabalhando juntas, siga a carga da noite de uma rede de lojas. O motor lê as vendas do dia e grava três arquivos Parquet no armazenamento. Até aqui, nenhum painel os enxerga, porque eles não fazem parte de tabela nenhuma. O motor então escreve uma nova versão do registro da tabela, que inclui os três. Por último, pede ao catálogo que aponte para essa versão. O catálogo confere se ninguém mudou a tabela enquanto isso e aceita. A partir desse instante, toda consulta nova vê as vendas do dia inteiro.</p>
+<p>Se a máquina cair no meio, sobram arquivos que ninguém usa, e a tabela continua como estava. Num lago sem essa camada, o painel teria lido um dos três arquivos e mostrado um terço das vendas.</p>
+<h3>Aberto até onde</h3>
+<p>Uma pergunta separa as propostas: se eu cancelar o contrato, o que continua funcionando? Os arquivos continuam seus. O catálogo pode ser do fornecedor, e nele estão os nomes, as permissões e a versão atual de cada tabela. Sem uma saída planejada, sobra uma pasta com milhares de arquivos de nomes ilegíveis. O <a href="../../arquitetura/principios/#lockin">aprisionamento</a> muda de lugar e não desaparece.</p>
+<h2 id="desempenho">O que o banco fechado ainda ganha</h2>
+<p>O warehouse guarda os dados no próprio formato, e isso lhe dá liberdade. Ele escolhe a ordem, a compressão e as estatísticas, e muda tudo quando quiser. No arquivo aberto, o motor aceita o que encontra.</p>
+<p>Para ver a diferença sem misturar motores, usamos o DuckDB nos dois lados, com 10&nbsp;milhões de linhas de vendas geradas. De um lado, a tabela no formato próprio dele. Do outro, as mesmas linhas em 12 arquivos Parquet, no disco local:</p>
+<dl class="barras"><dt>Mês, própria</dt><dd style="--p:0.217">13&nbsp;ms</dd><dt>Mês, Parquet</dt><dd style="--p:0.950">57&nbsp;ms</dd><dt>Cliente, própria</dt><dd style="--p:0.067">4&nbsp;ms</dd><dt>Cliente, Parquet</dt><dd style="--p:0.383">23&nbsp;ms</dd><dt>Dia, própria</dt><dd style="--p:0.013">0,8&nbsp;ms</dd><dt>Dia, Parquet</dt><dd style="--p:0.045">2,7&nbsp;ms</dd></dl>
+
+<p>As três perguntas foram a soma por mês, a soma de um cliente e a soma de um dia. No formato próprio, a resposta saiu de três a cinco vezes mais rápida. Quem usa não percebe a diferença entre 13 e 57 milissegundos. Em um painel com cem pessoas e tabelas cem vezes maiores, ela vira máquina, e máquina vira conta.</p>
+<p>O teste tem limites: um motor só, consultas simples e arquivos gravados sem capricho. Não mede Snowflake contra Databricks. Ele mostra a direção, que é a esperada: o formato aberto cobra um pedágio, e o cuidado com os arquivos o reduz. O artigo de 2021 relata um lakehouse competitivo com warehouses na nuvem num teste padrão. É um resultado do próprio fornecedor, com técnicas como cache e reordenação de dados.</p>
+<p>Há outras diferenças que não aparecem em milissegundos:</p>
+<ul>
+<li><strong>Transação entre tabelas.</strong> No banco, atualizar pedidos e itens juntos é rotina. Nos formatos de tabela, a garantia costuma valer para uma tabela por vez, e o resto depende do catálogo.</li>
+<li><strong>Muitas gravações pequenas.</strong> Cada gravação cria arquivos. A tabela pede <a href="../../formatos-de-tabela/manutencao/">manutenção</a>, que o warehouse faz por baixo.</li>
+<li><strong>Permissão fina.</strong> Esconder uma coluna é simples quando só há uma porta. Com vários motores, todos precisam respeitar a regra.</li>
+</ul>
+<h2 id="aproximam">Os dois lados se aproximam</h2>
+<p>A disputa entre os dois desenhos perdeu nitidez. Warehouses passaram a ler e a gravar tabelas Iceberg em armazenamento do cliente. Plataformas de lakehouse ganharam motores de SQL que se comportam como um warehouse. James Serra trata os dois em capítulos separados, como opções entre as quais escolher.</p>
+<p>O livro de Joe Reis e Matt Housley, escrito quando o termo era novo, já apostava nessa convergência: o usuário acabaria escolhendo uma plataforma de dados, sem se importar com a fronteira. Boa parte se confirmou.</p>
+<p>O que ainda separa as propostas são três perguntas:</p>
+<p class="tambem"><strong>Quem guarda</strong> · o arquivo está na minha conta ou na do fornecedor?</p>
+
+<p class="tambem"><strong>Quem escreve</strong> · só um motor grava, ou mais de um?</p>
+
+<p class="tambem"><strong>Quem cuida</strong> · quem compacta, limpa versões e responde quando a tabela quebra?</p>
+
+<p>Com as respostas em mãos, o rótulo importa pouco. Um warehouse que grava Iceberg na sua conta e um lakehouse gerenciado podem dar as mesmas três respostas.</p>
+<div class="nota"><b>Desconfie do "substitui tudo".</b> O artigo de 2021 previa que o warehouse, como o conhecemos, definharia. Cinco anos depois, ele segue firme e adotou os formatos abertos. <em>(opinião deste site)</em></div>
+
+<h2 id="escolher">Quando escolher cada um</h2>
+
+<div class="sinais">
+<div class="bom"><b>O lakehouse combina quando</b><ul>
+<li>SQL e Python leem os mesmos dados grandes todos os dias.</li>
+<li>Mais de um motor é necessário, e copiar entre eles já deu problema.</li>
+<li>O volume torna caro guardar duas vezes.</li>
+<li>Há equipe para cuidar de arquivos, catálogo e motores.</li>
+</ul></div>
+<div class="ruim"><b>O warehouse basta quando</b><ul>
+<li>Quase tudo é tabela, e quase tudo é SQL.</li>
+<li>Uma pessoa ou uma equipe pequena cuida da plataforma.</li>
+<li>As perguntas mudam mais que o volume.</li>
+<li>Ninguém fora do banco precisa ler os dados.</li>
+</ul></div>
+</div>
+
+<p>Existe um caminho do meio que adia a decisão com pouco custo. Guarde a cópia bruta em arquivos abertos, faça o trabalho no warehouse e confira, antes de contratar, se ele exporta para Parquet e grava em formato aberto. Se um segundo motor aparecer, os dados antigos já estarão num lugar que ele lê. É uma <a href="../../arquitetura/principios/">decisão fácil de desfazer</a>, ao contrário de uma migração.</p>
+<p>Evite o motivo mais frequente, que é o nome. Uma empresa com 50&nbsp;GB de tabelas e três analistas montou um lakehouse porque era o desenho atual. Ganhou um catálogo, rotinas de limpeza e um cluster para manter, e continuou fazendo as mesmas consultas em SQL. A história é inventada, e quem trabalha na área conhece uma versão real.</p>
+<h2 id="aurora">Na Aurora: não, e o que fica pronto</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia deste site: 40&nbsp;mil notas por mês, uma pessoa de sistemas e uma pessoa de dados. Suponha que um fornecedor apresente um lakehouse à diretoria, e que Otávio, o diretor financeiro, faça a pergunta de sempre: <a href="../../../aurora/#custo">quanto custa</a> e o que muda?</p>
+<p>As quatro perguntas da seção anterior, aplicadas:</p>
+<div class="tw"><table>
+<tr><th>Sinal</th><th>Resposta</th></tr>
+<tr><td><strong>Python e SQL nos mesmos dados grandes</strong></td><td>Não: 45&nbsp;MB de itens de nota por ano</td></tr>
+<tr><td><strong>Mais de um motor escrevendo</strong></td><td>Não, uma carga só</td></tr>
+<tr><td><strong>Guardar duas vezes sai caro</strong></td><td>Não, são centavos</td></tr>
+<tr><td><strong>Equipe para as cinco peças</strong></td><td>Não, uma pessoa</td></tr>
+</table></div>
+<p>O volume foi calculado na aula de <a href="../../ciclo-de-vida/big-data/">Big data</a>. São 1,7&nbsp;milhão de linhas por ano, que cabem na memória de um notebook.</p>
+<p>A decisão é ficar com o warehouse gerenciado e as cópias brutas em objetos. Três cuidados mantêm a porta aberta, e nenhum custa mais que uma hora:</p>
+<ol>
+<li>O histórico é guardado em Parquet, com um arquivo por mês.</li>
+<li>O warehouse escolhido precisa ler e gravar Iceberg, mesmo que ninguém use isso agora.</li>
+<li>As regras ficam em SQL versionado, sem depender de funções exclusivas quando houver alternativa.</li>
+</ol>
+<p>A Aurora abre mão de ter um ambiente pronto para machine learning. O projeto de <a href="../../../aurora/#previsao">prever as compras</a> da Dalva pode mudar isso, e mesmo ele começa lendo alguns arquivos Parquet num notebook. O gatilho para reabrir está escrito: um segundo motor que precise <strong>gravar</strong> nas mesmas tabelas, ou a cópia para fora do warehouse passar de uma vez por semana.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Lago e warehouse separados criam uma cópia que atrasa, falha e diverge.</li>
+<li>O lakehouse mantém uma cópia em arquivos abertos, com uma camada que oferece recursos de banco.</li>
+<li>São cinco peças: objetos, formato de arquivo, formato de tabela, catálogo e motores. As duas últimas dão trabalho.</li>
+<li>No nosso teste, o formato próprio respondeu de três a cinco vezes mais rápido que Parquet solto, no mesmo motor.</li>
+<li>Os dois desenhos se aproximam. Pergunte quem guarda, quem escreve e quem cuida.</li>
+<li>Com pouco volume, SQL e uma equipe pequena, o warehouse basta, e a cópia bruta em Parquet deixa a porta aberta.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas situações o lakehouse resolve melhor que um warehouse fechado?</legend>
+<label><input type="radio" name="e1"><span>Um painel com dez usuários que está lento por causa de uma consulta mal escrita</span><small>A consulta continuará mal escrita. O desenho não é a causa.</small></label>
+<label><input type="radio" name="e1"><span>Uma planilha de devoluções com datas em três formatos</span><small>É um problema de limpeza, igual nos dois desenhos.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Um modelo em Python e os painéis em SQL usam os mesmos 20&nbsp;TB, hoje copiados toda noite</span><small>Uma cópia só atende os dois motores, e a carga entre eles deixa de existir.</small></label>
+<label><input type="radio" name="e1"><span>Uma empresa que quer parar de cuidar de infraestrutura</span><small>São mais peças para cuidar, a menos que alguém as gerencie por você.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A empresa cancelou o contrato da plataforma. Os arquivos Parquet estão na conta dela, e o catálogo era do fornecedor. O que ela tem?</legend>
+<label><input type="radio" name="e2"><span>As tabelas prontas para qualquer motor</span><small>O motor precisa saber quais arquivos formam a versão atual de cada tabela.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque Parquet é um formato do fornecedor</span><small>O formato é aberto. O conteúdo pode ser lido.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Os dados, sem a lista de tabelas, permissões e versões atuais, que precisa ser reconstruída</span><small>Os formatos de tabela guardam metadados junto dos arquivos, o que ajuda. O endereço da versão atual e as permissões estavam no catálogo.</small></label>
+<label><input type="radio" name="e2"><span>Um backup completo do ambiente</span><small>Faltam o catálogo, as permissões e as rotinas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. No teste da aula, a tabela própria do DuckDB foi mais rápida que os mesmos dados em Parquet. O que se pode concluir?</legend>
+<label><input type="radio" name="e3"><span>Que warehouses são sempre mais rápidos que lakehouses</span><small>O teste não comparou produtos, e sim dois formatos no mesmo motor.</small></label>
+<label><input type="radio" name="e3"><span>Que o Parquet é um formato ruim</span><small>Ele respondeu em até 57&nbsp;ms sobre 10&nbsp;milhões de linhas. Atende muito bem.</small></label>
+<label><input type="radio" name="e3"><span>Que o DuckDB não sabe ler Parquet direito</span><small>Ele lê, e pula trechos. Ainda assim, conhece melhor o próprio formato.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Que o formato aberto teve um custo naquele motor e naquelas consultas</span><small>É a conclusão do tamanho do teste. O custo pode ou não importar, conforme o uso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma equipe usa um warehouse e quer adiar a decisão sobre lakehouse. Que medida ajuda mais?</legend>
+<label><input type="radio" name="e4"><span>Contratar os dois e comparar por um ano</span><small>Paga-se por dois ambientes, e volta a cópia entre eles.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Guardar a cópia bruta em Parquet e escolher um warehouse que grave em formato aberto</span><small>Se um segundo motor aparecer, os dados e a saída já existem.</small></label>
+<label><input type="radio" name="e4"><span>Proibir o uso de Python</span><small>Resolve no papel. Quem precisa vai exportar um CSV.</small></label>
+<label><input type="radio" name="e4"><span>Escrever o SQL com o máximo de funções próprias, para aproveitar o que foi pago</span><small>Aproveita hoje e encarece a saída.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça você mesmo.</strong> Gere uma tabela grande no DuckDB, exporte para Parquet e compare o tempo de uma soma por dia nos dois formatos. Rode cada consulta sete vezes e use a mediana. Depois, ordene os dados por cliente antes de exportar e meça a soma de um cliente só.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import duckdb, time
+
+b = duckdb.connect("teste.duckdb")
+b.execute("""
+CREATE OR REPLACE TABLE v AS
+SELECT (random()*5000)::INT AS cliente,
+  DATE '2025-01-01'
+    + (i // 27398)::INT AS dia,
+  round(random()*900, 2) AS valor
+FROM range(10000000) t(i)""")
+
+b.execute("COPY v TO 'a.parquet'")
+b.execute("""
+COPY (FROM v ORDER BY cliente)
+TO 'b.parquet'""")
+
+relogio = time.perf_counter
+
+def mede(origem):
+    sql = f"""
+      SELECT sum(valor) FROM {origem}
+      WHERE cliente = 77"""
+    t = []
+    for _ in range(7):
+        x = relogio()
+        b.execute(sql).fetchall()
+        t.append(relogio() - x)
+    return round(sorted(t)[3] * 1000, 1)
+
+for o in ("v", "'a.parquet'",
+          "'b.parquet'"):
+    print(o, mede(o), "ms")</pre>
+
+<p>Os tempos dependem da sua máquina. O que deve se repetir é a ordem de grandeza: o arquivo ordenado por cliente responde muito mais rápido que o desordenado, porque o motor usa o mínimo e o máximo de cada bloco para pular quase tudo. É a técnica de <a href="../../armazenamento/particoes-e-ordenacao/">Partições e ordenação</a>, e boa parte da distância entre os formatos vem de cuidados assim.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Leia a proposta.</strong> Uma rede de 30 farmácias recebeu a proposta de um lakehouse com catálogo, dois motores e manutenção por conta do cliente. Ela tem 200&nbsp;GB de vendas, painéis em SQL, um analista e nenhum projeto de machine learning. Escreva a recomendação em até cinco frases, com o gatilho que faria você mudar de ideia.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<blockquote>
+<p>Recomendo um warehouse gerenciado, e não o lakehouse proposto. Todo o uso atual é SQL, e 200&nbsp;GB cabem com folga. A proposta deixa a manutenção de arquivos e catálogo com um analista que já cuida dos painéis. Guardaremos as cópias brutas em Parquet, na nossa conta, para não depender do fornecedor. Voltamos ao assunto se um segundo motor precisar gravar nas mesmas tabelas ou se surgir um projeto que leia anos de vendas em Python toda semana.</p>
+</blockquote>
+<p>O que deixa a resposta forte é o gatilho observável. "Quando crescermos" não serve, porque ninguém saberá reconhecer o dia. Também é bom citar a peça mais cara da proposta, que aqui é o tempo do analista.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas cópias da mesma tabela existem onde você trabalha, e quem confere se são iguais?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quatro: a do sistema, a do lago, a do warehouse e a que o time de modelos exporta toda segunda. Ninguém confere. A última usa uma regra de cancelamento antiga.</p></details></li>
+<li>Se o fornecedor da sua plataforma dobrasse o preço, o que você conseguiria levar embora em um mês?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Os dados, sim, porque exporta em Parquet. As 300 consultas usam funções próprias e levariam bem mais que um mês.</p></details></li>
+<li>Que decisão da sua plataforma foi tomada pelo nome do desenho, e não por um problema?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O segundo motor. Entrou porque a apresentação dizia que um lakehouse precisava dele. Hoje roda uma consulta por semana.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span>Michael Armbrust e outros, <a href="https://www.cidrdb.org/cidr2021/papers/cidr2021_paper17.pdf"><em>Lakehouse: A New Generation of Open Platforms that Unify Data Warehousing and Advanced Analytics</em></a> (CIDR, 2021). A proposta original, escrita por quem vende a solução.</li>
+<li><span class="tp">Livro</span>James Serra, <a href="https://www.oreilly.com/library/view/deciphering-data-architectures/9781098150754/"><em>Deciphering Data Architectures</em></a> (O'Reilly, 2024). Capítulos 10 e 12, sobre o warehouse moderno e o lakehouse.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 3, sobre a convergência entre lago e warehouse.</li>
+<li><span class="tp">Livro</span>Tomer Shiran, Jason Hughes e Alex Merced, <a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/"><em>Apache Iceberg: The Definitive Guide</em></a> (O'Reilly, 2024). Capítulo 1, com as peças de um lakehouse. Os autores trabalhavam na Dremio, outro fornecedor.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos por este site com o DuckDB numa máquina de 4 núcleos. O artigo que apresentou a ideia é de um fornecedor, e a aula diz quando depende dele. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Padrões de arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

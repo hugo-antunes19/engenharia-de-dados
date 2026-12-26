@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Incidentes</title>
+<meta name="description" content="Conter, corrigir, avisar quem usa e aprender com o erro. O que muda quando o que quebrou é um dado, em que ordem agir e como escrever o relato sem procurar culpados.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é um incidente</a></li>
+    <li><a href="#primeira-hora">A primeira hora</a></li>
+    <li><a href="#papeis">Quem faz o quê</a></li>
+    <li><a href="#avisar">O que dizer</a></li>
+    <li><a href="#relato">O relato</a></li>
+    <li><a href="#medir">Medir a resposta</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">DataOps · da descoberta ao aprendizado</div>
+<h1>Incidentes</h1>
+<p class="lead">Às 9h20, o diretor pergunta por que o faturamento de ontem dobrou. Três pessoas abrem o banco ao mesmo tempo. Uma corrige a tabela, outra roda a carga de novo por cima, e a terceira manda um e-mail dizendo que está tudo certo. Às 11h, o número é um terceiro valor, e ninguém sabe qual foi o defeito original.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que conta como incidente</h2>
+<div class="def"><strong>Incidente</strong> é um problema que já atinge quem usa o dado, ou vai atingir em pouco tempo, e que exige interromper o trabalho normal para tratar.</div>
+
+<p>Um teste que barrou uma carga antes da publicação é um dia comum. O mesmo erro visto na reunião é um incidente.</p>
+<p>Dados quebram de um modo próprio, e três diferenças mudam a resposta:</p>
+
+<div class="etapa"><h3>O erro é silencioso</h3>
+<p>Um site fora do ar é óbvio. Um total 8% menor pode passar meses sem ninguém notar.</p></div>
+
+<div class="etapa"><h3>O estrago se espalha</h3>
+<p>A tabela errada alimentou outras seis, um arquivo enviado a um parceiro e uma decisão de compra. Consertar a primeira não conserta as outras.</p></div>
+
+<div class="etapa"><h3>O passado precisa de conserto</h3>
+<p>Num site, volta-se a versão e acabou. Num pipeline, voltar o código deixa para trás as linhas erradas que ele gravou.</p></div>
+
+<h3>Quão grave?</h3>
+<p>Combine níveis antes, com exemplos da própria empresa. Três bastam para a maioria:</p>
+<div class="tw"><table>
+<tr><th>Nível</th><th>Exemplo e resposta</th></tr>
+<tr><td><strong>1</strong></td><td>número errado já usado para pagar ou decidir: para tudo, avisa a direção</td></tr>
+<tr><td><strong>2</strong></td><td>painel parado ou visivelmente errado: trata hoje, avisa quem usa</td></tr>
+<tr><td><strong>3</strong></td><td>atraso que ninguém notou: entra na fila da semana</td></tr>
+</table></div>
+<p>O nível diz quem é chamado e com que pressa. Na dúvida entre dois, escolha o mais grave e rebaixe depois.</p>
+<h2 id="primeira-hora">A primeira hora</h2>
+<p>A vontade é achar a causa. A ordem que limita o estrago é outra:</p>
+<figure class="fig" aria-label="A ordem que protege quem usa">
+<div class="fluxo"><div class="caixa ambar"><b>Conter</b>o erro para de crescer</div><div class="caixa"><b>Avisar</b>quem usa fica sabendo</div><div class="caixa"><b>Entender</b>o que e desde quando</div><div class="caixa verde"><b>Corrigir</b>conserto e histórico</div></div>
+<figcaption>Conter e avisar vêm antes de saber a causa.</figcaption>
+</figure>
+
+<p><strong>Conter.</strong> Pare a carga que está gravando errado. Tire o número ruim do ar, <a href="../publicacao-segura/">voltando para a versão anterior</a> ou, se não houver, escondendo a tela com um aviso. Pare também o que sai: o arquivo das 10h para o parceiro, o e-mail automático.</p>
+<p><strong>Avisar.</strong> Uma mensagem curta, mesmo sem a causa. As pessoas perdoam um erro anunciado com muito mais facilidade do que um descoberto por elas.</p>
+<p><strong>Entender.</strong> Desde quando? Quais tabelas? Quem já usou? O roteiro de <a href="../observabilidade/">Observabilidade</a> corta o problema ao meio até achar a etapa.</p>
+<p><strong>Corrigir.</strong> O programa, o dado gravado e as cópias que saíram. São três consertos.</p>
+<h3>Antes de mexer, guarde a cena</h3>
+<p>Copie a tabela errada e o registro da noite para um lugar à parte. São segundos, e é a prova de que você vai precisar à tarde. Quem recarrega por cima apaga as pistas e, às vezes, o único exemplar do dado original.</p>
+<h3>Mudanças com calma</h3>
+<p>Muitos incidentes graves começaram pequenos e cresceram na mão de quem consertava. O do GitLab, em 2017, é o exemplo público mais completo. O banco estava sob carga alta. Tentando refazer a cópia no servidor reserva, um engenheiro apagou os arquivos do principal. Perderam-se cerca de seis horas de dados, e as cópias de segurança regulares não estavam funcionando.</p>
+<p>Para cada comando que apaga ou grava, três hábitos: diga em voz alta o que vai fazer, tenha alguém olhando e rode antes um <code>SELECT</code> com o mesmo filtro.</p>
+<h2 id="papeis">Quem faz o quê</h2>
+<p>Na cena da abertura, três pessoas competentes pioraram o problema, porque cada uma decidiu sozinha. A prática que evita isso vem dos bombeiros e foi adaptada para sistemas:</p>
+<div class="tw"><table>
+<tr><th>Papel</th><th>Faz</th></tr>
+<tr><td><strong>Coordena</strong></td><td>decide a ordem, distribui, não mexe em nada</td></tr>
+<tr><td><strong>Conserta</strong></td><td>a única pessoa que altera o sistema</td></tr>
+<tr><td><strong>Comunica</strong></td><td>fala com quem usa, a cada tanto tempo</td></tr>
+<tr><td><strong>Anota</strong></td><td>hora, o que se viu, o que se fez</td></tr>
+</table></div>
+<p>Numa equipe de duas pessoas, cada uma acumula dois. O que não se deve juntar é consertar e comunicar, porque uma atividade interrompe a outra a cada cinco minutos.</p>
+<p>As anotações ficam num documento aberto, com horário em cada linha. Elas servem na hora, para quem chega no meio, e na semana seguinte, para o relato.</p>
+<p>Um exemplo de documento aberto, na primeira meia hora:</p>
+<pre class="trace">9h20  Otávio avisa: faturamento de
+      ontem parece o dobro
+9h24  confirmado: 48 notas, e o ERP
+      tem 24
+9h26  painel de volta à versão de
+      11/11
+9h30  mensagem enviada a quem usa
+9h41  a carga rodou duas vezes, às
+      2h e às 3h30</pre>
+
+<p>Escreva o que foi visto, e não a conclusão. "A carga rodou duas vezes" é um fato. "Foi a repetição automática" ainda é um palpite, e quem ler depois precisa saber a diferença.</p>
+<h3>Passar o bastão</h3>
+<p>Depois de quatro ou cinco horas, a pessoa cansada toma decisões piores e não percebe. Combine uma troca, e que ela seja explícita: "agora é com você", "agora é comigo".</p>
+<h2 id="avisar">O que dizer</h2>
+<p>A primeira mensagem sai em quinze minutos e tem quatro informações:</p>
+<pre class="trace">O faturamento de 12/11 está errado,
+aproximadamente o dobro do real.
+Não use para o relatório do banco.
+O número de 11/11 está certo.
+Próxima notícia às 10h30.</pre>
+
+<p>O que está errado, o que não fazer, o que continua valendo e quando haverá mais. Se às 10h30 não houver novidade, mande "ainda procurando, volto ao meio-dia". O silêncio faz cada pessoa ligar para perguntar.</p>
+<h3>Quem precisa saber</h3>
+<p>A lista dos que <strong>usam</strong> o dado é diferente da lista de quem trabalha com ele. A <a href="../../governanca/linhagem/">linhagem</a> mostra as tabelas e os painéis afetados. O registro de consultas do banco mostra quem os abriu desde o começo do erro. E há o que nenhum sistema registra: a planilha exportada, a apresentação do dia anterior. Pergunte: "alguém levou esse número para fora?"</p>
+<h3>Quando o número já foi usado</h3>
+<p>Diga o valor antigo, o novo e o que muda na prática. "O faturamento de outubro passa de 12,1 para 11,8&nbsp;milhões. A comissão paga não muda. O relatório enviado ao banco será trocado na segunda." A aula <a href="../../orquestracao/reprocessamento/">Reprocessamento</a> trata de números já publicados e de meses fechados.</p>
+<p>Quando o erro já virou pagamento, multa ou contrato, a decisão sobre corrigir deixa de ser técnica. Leve os dois valores e as opções a quem responde pelo processo. Recalcular em silêncio, para "não criar confusão", quase sempre cria uma maior quando alguém compara os papéis.</p>
+<p>Se vazou dado de pessoas, o caminho é outro, com prazos legais. Chame quem cuida do assunto na empresa antes de escrever qualquer coisa. O tema é <a href="../../privacidade/lgpd/">LGPD</a>.</p>
+<h2 id="relato">O relato, sem culpados</h2>
+<p>O conserto acaba com o incidente. O relato evita o próximo. Em inglês, chama-se <em>postmortem</em>, e o hábito de fazê-lo <strong>sem culpados</strong> (<em>blameless</em>) tem uma razão prática: se quem errou for punido, da próxima vez ninguém conta. O livro do Google sobre confiabilidade é firme nisso. O texto identifica as condições que permitiram o erro, sem acusar pessoa ou equipe.</p>
+<figure class="fig quadros" aria-label="A mesma pergunta, cinco vezes">
+<div class="palco">
+<div><p class="raia">1. O que aconteceu</p>
+<pre class="trace">O faturamento saiu em dobro.
+Por quê?
+&gt; A carga gravou o dia duas vezes.</pre>
+
+<p>Muitos relatos param aqui e concluem: "ter mais atenção ao rodar de novo".</p></div>
+<div><p class="raia">2. Por que gravou duas vezes</p>
+<pre class="trace">Por que gravou duas vezes?
+&gt; A tentativa das 2h caiu depois
+&gt; de gravar, e a das 3h30 gravou
+&gt; de novo.
+Por que a segunda não percebeu?
+&gt; O programa só acrescenta linhas.</pre>
+
+<p>Apareceu uma condição do sistema. Ela pode ser mudada.</p></div>
+<div><p class="raia">3. Por que chegou à reunião</p>
+<pre class="trace">Por que chegou ao painel?
+&gt; A tabela é publicada sem teste.
+Por que ninguém viu às 6h?
+&gt; O vigia só olha se há linhas.</pre>
+
+<p>São duas condições a mais, independentes da primeira. Qualquer uma delas teria evitado o incidente.</p></div>
+</div>
+<figcaption>Caso inventado. Quase todo incidente precisa de várias falhas ao mesmo tempo, então não procure uma causa única.</figcaption>
+</figure>
+
+<p>Um teste do texto: troque o nome da pessoa por "alguém". Se a explicação deixar de fazer sentido, ela era sobre a pessoa.</p>
+<h3>O que o relato contém</h3>
+
+<div class="conf"><h3>Resumo em três linhas</h3>
+<p>O que houve, quem foi afetado, por quanto tempo.</p></div>
+
+<div class="conf"><h3>Linha do tempo</h3>
+<p>Começo, descoberta, contenção, conserto, com horários.</p></div>
+
+<div class="conf"><h3>Condições que contribuíram</h3>
+<p>Mais de uma, quase sempre.</p></div>
+
+<div class="conf"><h3>O que funcionou</h3>
+<p>Também se aprende com a parte que limitou o estrago.</p></div>
+
+<div class="conf"><h3>Ações, com dono e prazo</h3>
+<p>Duas ou três. Uma lista de quinze não será feita.</p></div>
+
+<p>As ações se dividem em <strong>impedir</strong> (a carga passa a trocar o dia inteiro), <strong>perceber antes</strong> (o vigia compara o total) e <strong>reduzir o estrago</strong> (guardar sete versões). Uma de cada costuma valer mais do que três do primeiro tipo.</p>
+<p>"Ter mais cuidado" não é uma ação. Quem errou estava tentando ter cuidado.</p>
+<h3>Quanto tempo isso toma</h3>
+<p>Escreva em até uma semana, enquanto a memória está fresca, em uma ou duas páginas. Leia em trinta minutos com quem participou. Um relato que ninguém leu, diz o mesmo livro, é como se não existisse.</p>
+<p>Nem tudo precisa de um. Combine o critério antes: nível 1 sempre, nível 2 quando se repetir. Para os demais, uma linha na lista de falhas.</p>
+<h2 id="medir">Medir a resposta</h2>
+<p>Um incidente tem três intervalos, e cada um se reduz de um jeito:</p>
+<div class="tw"><table>
+<tr><th>Intervalo</th><th>O que encurta</th></tr>
+<tr><td><strong>Do defeito até alguém saber</strong></td><td>vigias e <a href="../alertas/">alertas</a></td></tr>
+<tr><td><strong>Até o estrago parar</strong></td><td>poder voltar à versão anterior</td></tr>
+<tr><td><strong>Até tudo estar certo</strong></td><td>carga que se repete sem susto</td></tr>
+</table></div>
+<p>Moses, Gavish e Vorwerck chamam de <strong>tempo de dado parado</strong> (<em>data downtime</em>) a soma dos períodos em que o dado esteve errado, incompleto ou ausente. Vale medir os três trechos separados. Na maioria das equipes, o primeiro é o maior, e o conserto em si, o menor.</p>
+<p>Cuidado com a média. Uma falha de sábado, percebida na segunda, leva 56&nbsp;horas e puxa a conta. Olhe também a mediana.</p>
+<div class="nota">Se for escolher um intervalo para melhorar, escolha o primeiro. Descobrir às 6h em vez de às 9h custa um programa pequeno e muda a manhã inteira. <em>(opinião deste site)</em></div>
+
+<h3>Treinar</h3>
+<p>Uma vez por semestre, invente um: "são 9h, o painel mostra zero, a pessoa principal está de férias". Os outros tratam como se fosse verdade, com os acessos que têm. Em meia hora aparecem a senha que só uma pessoa sabe e o guia que aponta para um servidor desligado.</p>
+<h2 id="aurora">Na Aurora: cinquenta e quatro noites sem relato</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a empresa fictícia deste site: 300 funcionários, 40&nbsp;mil notas por mês e <a href="../../../aurora/#madrugada">uma carga que falhou 54 vezes em 2025</a>. O registro diz quem percebeu cada falha:</p>
+<figure class="fig" aria-label="Quem descobriu as falhas de 2025">
+<dl class="barras"><dt>Otávio, diretor financeiro</dt><dd style="--p:1.000">23 falhas</dd><dt>Sônia, analista financeira</dt><dd style="--p:0.565">13 falhas</dd><dt>Nelson, que cuida do ERP</dt><dd style="--p:0.478">11 falhas</dd><dt>Renato, gerente comercial</dt><dd style="--p:0.304">7 falhas</dd></dl>
+<figcaption>Nelson é o único dos quatro que consegue consertar.</figcaption>
+</figure>
+
+<p>O tempo médio até alguém perceber foi de 14,3&nbsp;horas. A mediana, de 7,8. A diferença são as noites de fim de semana, que só aparecem na segunda.</p>
+<p>E 23 falhas se juntaram em sequências de duas ou três noites seguidas. Isso sugere que, em parte delas, a causa da primeira continuava lá na segunda. É uma suspeita. O registro não guarda o motivo, então ninguém pode confirmar.</p>
+<p><strong>A decisão</strong> é um processo do tamanho da empresa:</p>
+<ol>
+<li><strong>Três níveis</strong>, com exemplos escritos junto com Sônia. O faturamento de um mês fechado é sempre nível 1.</li>
+<li><strong>Dois papéis.</strong> Nelson ou você conserta. O outro coordena, anota e fala com quem usa.</li>
+<li><strong>Uma linha por falha</strong> numa planilha: dia, motivo, o que resolveu. Leva dois minutos.</li>
+<li><strong>Um relato de uma página</strong> para o nível 1 e para qualquer motivo que apareça três vezes.</li>
+</ol>
+<p><strong>O que custa:</strong> suponha doze relatos no primeiro ano, com três horas cada um entre escrever e ler. São 36&nbsp;horas, uma semana de trabalho. Se eles eliminarem os dois motivos mais comuns, as noites ruins que deixam de acontecer pagam essa conta com folga. Não há garantia, e por isso o item 3 vem primeiro: em três meses, a planilha dirá se há mesmo motivos que se repetem.</p>
+<p><strong>O risco que fica:</strong> só duas pessoas sabem consertar. O guia reduz isso, e o treino do semestre é feito com uma delas fora da sala.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um incidente de dados é silencioso, espalha-se por cópias e deixa linhas erradas no passado.</li>
+<li>Primeiro contenha e avise. Depois entenda e corrija.</li>
+<li>Uma pessoa mexe, outra coordena e comunica. Guarde a cena antes de alterar.</li>
+<li>A primeira mensagem diz o que está errado, o que não usar, o que vale e quando haverá notícia.</li>
+<li>O relato procura condições, e não culpados, e termina em poucas ações com dono e prazo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Às 9h, o painel mostra o dobro das vendas. A versão de ontem está guardada. Qual é a primeira ação?</legend>
+<label><input type="radio" name="e1"><span>Procurar no código o que causou a duplicação</span><small>Pode levar horas, com o número errado no ar.</small></label>
+<label><input type="radio" name="e1"><span>Apagar as linhas repetidas à mão</span><small>Sem entender quais são, você pode apagar as certas e perder a prova.</small></label>
+<label><input type="radio" name="e1"><span>Escrever o relato</span><small>Ele vem depois, com o problema resolvido.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Voltar o painel para a versão anterior e avisar</span><small>O estrago para de crescer, e a investigação pode ser feita com calma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O relato conclui: "o analista rodou o comando errado; orientado a ter mais atenção". O que falta?</legend>
+<label><input type="radio" name="e2"><span>Registrar uma advertência</span><small>Da próxima vez, ninguém contará o que houve.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Perguntar por que era possível rodar aquele comando ali</span><small>Permissão, nome parecido, falta de confirmação. São condições que dá para mudar.</small></label>
+<label><input type="radio" name="e2"><span>O nome do analista, para o histórico</span><small>O nome não ajuda a evitar o próximo.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque a causa foi encontrada</span><small>Qualquer outra pessoa pode errar amanhã do mesmo jeito.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A regra de frete ficou errada por três semanas. O código foi corrigido hoje. O que ainda falta?</legend>
+<label><input type="radio" name="e3"><span>Nada, porque as próximas cargas saem certas</span><small>Três semanas de linhas continuam erradas.</small></label>
+<label><input type="radio" name="e3"><span>Esperar o mês virar</span><small>O mês fecha com dias certos e errados misturados.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Refazer as três semanas e avisar quem usou os números</span><small>São os outros dois consertos: o dado gravado e as cópias que saíram.</small></label>
+<label><input type="radio" name="e3"><span>Voltar o código à versão anterior ao erro</span><small>O código atual já está certo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Em um ano, a média até perceber uma falha foi de 14&nbsp;horas, e a mediana, de 8. O que explica a diferença?</legend>
+<label><input type="radio" name="e4"><span>Um erro de cálculo</span><small>As duas medidas costumam diferir.</small></label>
+<label><input type="radio" name="e4"><span>As falhas ficaram mais frequentes</span><small>Isso muda a quantidade, e não necessariamente a diferença.</small></label>
+<label><input type="radio" name="e4"><span>Metade das falhas leva exatamente 14&nbsp;horas</span><small>A mediana diz que metade levou até 8.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Alguns casos muito longos, como os de fim de semana</span><small>Eles puxam a média e quase não mexem na mediana.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escreva o relato.</strong> Um caso: às 2h a carga de uma livraria caiu depois de gravar metade das vendas. Às 3h, nova tentativa gravou tudo de novo. Às 8h, a compradora viu que um livro vendera 90 exemplares e encomendou 200. Às 11h, um vendedor estranhou. Eram 60. Escreva o resumo, a linha do tempo, as condições e três ações.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Resumo.</strong> As vendas de ontem ficaram acima do real em parte dos livros, das 3h às 11h40. A compradora fez uma encomenda de 200 exemplares com base nelas. A encomenda foi reduzida a tempo. <em>(Esta última frase precisa ser verdade. Se não for, escreva o prejuízo.)</em></p>
+<p><strong>Linha do tempo</strong></p>
+<ul>
+<li>2h12: a carga cai depois de gravar metade das vendas.</li>
+<li>3h00: a nova tentativa grava todas. Metade fica em dobro.</li>
+<li>8h05: a compradora encomenda 200 exemplares.</li>
+<li>11h10: um vendedor avisa que o número não faz sentido.</li>
+<li>11h40: o painel volta à versão da véspera.</li>
+</ul>
+<p><strong>Condições que contribuíram</strong></p>
+<ul>
+<li>A carga acrescenta linhas, em vez de trocar o dia.</li>
+<li>Nada compara o total com o do caixa antes de publicar.</li>
+<li>O painel não mostra que a noite teve duas tentativas.</li>
+</ul>
+<p><strong>Ações</strong></p>
+<ol>
+<li>Impedir: gravar o dia inteiro numa transação, trocando o que havia.</li>
+<li>Perceber: comparar o total com o do caixa e não publicar se a diferença passar de 1%.</li>
+<li>Reduzir: guardar a versão da véspera, para voltar em um minuto.</li>
+</ol>
+<p>Cada ação com um nome e uma data. Note que ninguém errou neste caso: a compradora confiou no painel, como devia.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Descubra as sequências.</strong> No banco da Aurora, liste as falhas em que a noite anterior também falhou. Quantas são? O que isso sugere sobre as novas tentativas?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> c <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    dia,
+    situacao,
+    lag(situacao) <span class="k">OVER</span> (
+      <span class="k">ORDER</span> <span class="k">BY</span> dia) <span class="k">AS</span> antes
+  <span class="k">FROM</span> cargas)
+<span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> c
+<span class="k">WHERE</span> situacao = 'falhou'
+  <span class="k">AND</span> antes = 'falhou';</pre>
+
+<p>São 12, de um total de 54. Depois de uma noite ruim, a seguinte falhou em 12 de 54 casos, ou 22%. Depois de uma noite boa, em 42 de 310, ou 14%.</p>
+<p>A diferença sugere que parte das causas dura mais de um dia. Tentar de novo às 3h30 não resolve essas. Elas precisam de alguém, e o aviso das 6h é o que as alcança. Com 54 casos, a diferença também pode ser acaso, e só o motivo de cada falha decidiria.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No último número errado que circulou, quem descobriu?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se foi alguém de fora da equipe, o primeiro intervalo é o que mais vale reduzir.</p></details></li>
+<li>Se você saísse de férias hoje, alguém conseguiria tirar um número errado do ar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva o passo e peça a essa pessoa para fazê-lo num ambiente de teste, sem ajuda.</p></details></li>
+<li>As conversas depois de um erro terminam com um nome ou com uma mudança?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Observe a próxima. Uma pergunta útil é "o que fez essa ação parecer certa na hora?".</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/managing-incidents/">Site Reliability Engineering</a>, do Google (O'Reilly, 2016), capítulo 14, sobre os papéis, e <a href="https://sre.google/sre-book/postmortem-culture/">capítulo 15</a>, sobre o relato sem culpados.</li>
+<li><span class="tp">Livro</span><a href="https://oreilly.com/library/view/data-quality-fundamentals/9781098112035/">Data Quality Fundamentals</a>, de Moses, Gavish e Vorwerck (O'Reilly, 2022), capítulo 6, sobre incidentes de dados.</li>
+<li><span class="tp">Relato</span><a href="https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/">Postmortem do banco de dados de 31 de janeiro</a>, do GitLab (2017).</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, que põe a resposta a incidentes entre as partes de DataOps.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos são do registro de cargas de 2025, no banco da Aurora para baixar. O caso do faturamento dobrado é inventado. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">DataOps</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

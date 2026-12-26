@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Infraestrutura como código</title>
+<meta name="description" content="Criar e mudar recursos por arquivos versionados. O plano antes da mudança, o arquivo de estado e seus segredos, a alteração feita à mão e a linha que apaga um banco.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#cliques">O problema dos cliques</a></li>
+    <li><a href="#plano">Do arquivo ao recurso</a></li>
+    <li><a href="#estado">O estado</a></li>
+    <li><a href="#desvio">Quando alguém mexe à mão</a></li>
+    <li><a href="#perigo">A linha que apaga</a></li>
+    <li><a href="#equipe">Trabalhar em equipe</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Nuvem e infraestrutura · o desenho no Git</div>
+<h1>Infraestrutura como código</h1>
+<p class="lead">Trocamos o nome de uma pasta de armazenamento num arquivo de texto, de <code>aurora-bruta</code> para <code>aurora-bruta-2</code>. Parecia uma mudança de rótulo. O Terraform respondeu: <code>must be replaced</code>. Ele ia apagar a pasta antiga e criar outra vazia. Leu quem prestou atenção ao plano.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="cliques">O problema dos cliques</h2>
+<p>O jeito mais rápido de criar algo na nuvem é clicar no painel. Em dez minutos há uma pasta, um banco e um usuário. Três meses depois aparecem as perguntas:</p>
+<ul>
+<li>Quem criou este banco, e para quê?</li>
+<li>O ambiente de testes é igual ao de produção?</li>
+<li>Esta pasta está aberta ao público de propósito?</li>
+<li>Se apagarem tudo, em quanto tempo refazemos?</li>
+</ul>
+<p>O painel não guarda o motivo de nada, e refazer depende da memória de alguém. Um manual com as telas envelhece na primeira mudança de layout.</p>
+<div class="def"><strong>Infraestrutura como código</strong> (<em>infrastructure as code</em>, IaC) é descrever máquinas, bancos, redes e permissões em arquivos de texto, e deixar um programa criar ou mudar os recursos até ficarem como no arquivo.</div>
+
+<p>Como é texto, vale tudo o que já se faz com código: <a href="../../engenharia-de-software/versionamento/">histórico no Git</a>, <a href="../../engenharia-de-software/revisao-de-codigo/">revisão por outra pessoa</a> e reaproveitamento.</p>
+<h3>Descrever ou mandar</h3>
+<p>Um script que chama <code>criar-pasta</code> manda. Na segunda execução, ele falha, porque a pasta já existe. As ferramentas deste tema descrevem: "deve existir uma pasta com este nome". Se existe, não há nada a fazer. É o mesmo <a href="../../../glossario/#estado-desejado">estado desejado</a> do <a href="../kubernetes/">Kubernetes</a>, aplicado a tudo o que o provedor oferece.</p>
+<p>O <strong>Terraform</strong> é a ferramenta mais conhecida, e os exemplos daqui usam a linguagem dela. O <strong>OpenTofu</strong> é uma continuação aberta, criada depois que <a href="../../arquitetura/escolha-de-tecnologias/">a licença do Terraform mudou em 2023</a>, e lê os mesmos arquivos básicos. O <strong>Pulumi</strong> faz o mesmo com Python e outras linguagens. Cada provedor tem ainda a sua, como o CloudFormation da AWS.</p>
+<h2 id="plano">Do arquivo ao recurso</h2>
+<p>Este arquivo descreve uma pasta de armazenamento de objetos e um arquivo de instruções dentro dela:</p>
+<pre class="trace">resource "aws_s3_bucket" "bruta" {
+  bucket = "aurora-bruta"
+  tags = {
+    dono = "dados"
+  }
+}
+
+resource "aws_s3_object" "leiame" {
+  bucket  = aws_s3_bucket.bruta.id
+  key     = "LEIAME.txt"
+  content = "Dono: time de dados"
+}</pre>
+
+<p>Cada bloco <code>resource</code> é um recurso. O primeiro texto é o tipo, e o segundo é o apelido usado dentro do código. O segundo bloco cita o primeiro, em <code>aws_s3_bucket.bruta.id</code>. Com isso a ferramenta descobre sozinha a ordem: primeiro a pasta, depois o arquivo dentro dela. É um <a href="../../orquestracao/dags/">grafo de dependências</a>, como o de um pipeline.</p>
+<p>O trabalho tem dois passos:</p>
+<figure class="fig" aria-label="Planejar, ler e só então aplicar">
+<div class="fluxo"><div class="caixa"><b>Arquivo</b>o que deve existir</div><div class="caixa ambar"><b>Plano</b>a lista do que vai mudar</div><div class="caixa"><b>Pessoa</b>lê e aprova</div><div class="caixa verde"><b>Aplicar</b>cria, muda ou apaga</div></div>
+<figcaption>O plano não altera nada. Ele é o ensaio que os cliques não oferecem.</figcaption>
+</figure>
+
+<p>No teste, usamos três recursos: a pasta, a configuração que guarda versões antigas dos arquivos e uma senha, que volta adiante. O primeiro plano mostrou 3 a criar. Depois de aplicar, pedimos outro:</p>
+<pre class="trace">No changes. Your infrastructure
+matches the configuration.</pre>
+
+<p>Rodar outra vez não duplica nada. Essa resposta vira uma conferência: se o plano está vazio, o arquivo descreve a realidade.</p>
+<h3>Como ler um plano</h3>
+<p>A última linha resume tudo: <code>Plan: 1 to add, 2 to change, 0 to destroy</code>. Leia a partir do fim. <strong>Se o último número não é zero, pare e procure o que será apagado.</strong> Dentro da lista, quatro sinais bastam:</p>
+<div class="tw"><table>
+<tr><th>Sinal</th><th>O que vai acontecer</th></tr>
+<tr><td><code>+</code></td><td>Criar</td></tr>
+<tr><td><code>~</code></td><td>Mudar sem recriar</td></tr>
+<tr><td><code>-</code></td><td>Apagar</td></tr>
+<tr><td><code>-/+</code></td><td>Apagar e criar outro no lugar</td></tr>
+</table></div>
+<h2 id="estado">O estado, a memória da ferramenta</h2>
+<p>Como o Terraform sabe que a pasta do arquivo é aquela que já está na nuvem? Ele anota. O <strong>arquivo de estado</strong> (<em>state</em>) liga cada apelido do código ao recurso real, com todos os atributos.</p>
+<figure class="fig" aria-label="As três versões da mesma coisa">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>Código</b>o que você quer</div><div class="caixa"><b>Estado</b>o que ele criou da última vez</div><div class="caixa"><b>Nuvem</b>o que existe agora</div><div class="caixa verde"><b>Plano</b>compara os três</div></div>
+<figcaption>A ferramenta consulta a nuvem para atualizar a memória dela e só depois compara com o código.</figcaption>
+</figure>
+
+<p>Quase todo susto com a ferramenta vem desse arquivo. Fizemos três testes.</p>
+<p><strong>Perder o estado.</strong> Tiramos o arquivo do lugar e pedimos o plano: 3 recursos a criar, como se nada existisse. Ao aplicar, a AWS simulada recusou, porque os nomes já estavam em uso. Os recursos estavam vivos, e a ferramenta não se lembrava deles.</p>
+<p><strong>Ler o estado.</strong> Uma das três peças era uma senha, marcada no código como sensível. O plano mostrou <code>(sensitive value)</code>. Abrimos o arquivo de estado e lá estava ela, em texto puro. A marcação esconde da tela, e não do arquivo.</p>
+<p><strong>Aplicar em dupla.</strong> Dois terminais aplicaram ao mesmo tempo. O segundo recebeu <code>Error acquiring the state lock</code>: uma trava impede que os dois escrevam a memória juntos.</p>
+<p>A conclusão prática cabe em quatro regras:</p>
+<ul>
+<li>O estado fica num lugar central, com trava e versões antigas guardadas. No computador de uma pessoa, a trava não vale para mais ninguém.</li>
+<li>O estado não vai para o Git.</li>
+<li>Quem pode ler o estado pode ler as senhas. Trate a permissão dele como a de um cofre.</li>
+<li>Sempre que der, deixe a senha fora: o código cria o lugar dela, e outra pessoa a preenche.</li>
+</ul>
+<h3>Um estado por ambiente</h3>
+<p>Produção e testes não dividem o mesmo estado. Com um só, um plano pensado para os testes lista também os recursos de verdade, e basta uma leitura apressada. O costume é ter uma pasta de código e um estado para cada ambiente, com os mesmos blocos e valores diferentes: em testes, a máquina menor e o teto de gasto mais baixo. A aula <a href="../../dataops/ambientes/">Ambientes</a> trata do que deve ser igual e do que pode mudar entre eles.</p>
+<h2 id="desvio">Quando alguém mexe à mão</h2>
+<p>Às três da manhã, alguém entra no painel e muda uma configuração. O incidente passa, e o código continua como estava. A diferença entre os dois se chama <strong>desvio</strong> (<em>drift</em>).</p>
+<p>Mudamos à mão a etiqueta <code>dono</code> da pasta, de "dados" para "nelson", e pedimos o plano:</p>
+<pre class="trace">~ tags = {
+    ~ "dono" = "nelson" -&gt; "dados"
+  }
+
+Plan: 0 to add, 1 to change,
+0 to destroy.</pre>
+
+<p>A ferramenta viu a mudança e se propôs a desfazê-la. Isso é ótimo quando a mudança foi um engano e péssimo quando ela era o conserto da madrugada. Quem aplica sem ler desliga o conserto. Depois de mexer à mão, leve a mudança para o código no mesmo dia, ou desfaça.</p>
+<h3>O que ela não vê</h3>
+<p>Criamos outra pasta pelo painel, sem código nenhum. O plano respondeu: nenhuma mudança. A ferramenta só conhece o que está no estado dela. O recurso esquecido, aberto ao público ou cobrando todo mês, não aparece.</p>
+<p>Para trazer algo que já existe, há o bloco <code>import</code>: você escreve o recurso, informa o nome real, e o plano mostra <code>1 to import</code>. É assim que se adota a ferramenta numa conta que já tem vida, um recurso por vez.</p>
+<div class="nota">Rode o plano toda semana, mesmo sem mudanças, e avise se ele não vier vazio. É o jeito mais barato de descobrir cliques. <em>(opinião deste site)</em></div>
+
+<h2 id="perigo">A linha que apaga</h2>
+<p>Algumas propriedades podem mudar com o recurso no ar, como uma etiqueta. Outras são de nascença, como o nome de uma pasta. Mudar uma dessas obriga a apagar e criar de novo, e o plano avisa com <code>forces replacement</code>.</p>
+<p>Foi o caso da abertura. Aplicamos com um arquivo dentro da pasta, e a AWS simulada recusou: <code>BucketNotEmpty</code>. A pasta de objetos tem essa proteção. Um banco de dados pode não ter: dependendo da configuração, ele some, e as cópias automáticas podem ir junto.</p>
+<figure class="fig quadros" aria-label="Renomear só no código">
+<div class="palco">
+<div><p class="raia">1. O que se queria</p>
+<div class="fluxo"><div class="caixa"><b>Apelido antigo</b>bruta</div><div class="caixa verde"><b>Apelido novo</b>entrada</div></div>
+
+<p>O nome real da pasta não mudou. Alguém só achou "entrada" um apelido mais claro.</p></div>
+<div><p class="raia">2. O que a ferramenta entendeu</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Plano</b>2 a apagar, 2 a criar</div><div class="caixa ambar"><b>Apagar</b>bruta sumiu do código</div><div class="caixa verde"><b>Criar</b>entrada é novidade</div></div>
+
+<p>Para ela, o apelido é a identidade do recurso.</p></div>
+<div><p class="raia">3. Com um aviso no código</p>
+<div class="fluxo"><div class="caixa"><b>Blocos moved</b>de bruta para entrada</div><div class="caixa verde"><b>Plano</b>0 a apagar, 0 a criar</div></div>
+
+<p>O bloco <code>moved</code> conta que os dois são o mesmo. O plano passa a mostrar <code>has moved</code>, sem apagar nada.</p></div>
+</div>
+<figcaption>São dois recursos: a pasta e a configuração de versões dela. Cada um precisa do seu <code>moved</code>. Se só a pasta tiver, a configuração ainda será apagada e recriada.</figcaption>
+</figure>
+
+<p>Três proteções se somam:</p>
+
+<div class="etapa"><h3>Trava no recurso</h3>
+<p>Com <code>prevent_destroy = true</code>, o Terraform se recusa a apagar. Testamos: o plano virou erro. A documentação avisa que a trava some se você remover o bloco inteiro do código, porque ela mora dentro dele.</p></div>
+
+<div class="etapa"><h3>Proteção no provedor</h3>
+<p>Bancos gerenciados têm uma opção contra exclusão, que vale também para cliques e scripts.</p></div>
+
+<div class="etapa"><h3>Cópia fora do alcance</h3>
+<p>Uma <a href="../../seguranca/copias-de-seguranca/">cópia de segurança</a> em outra conta, que esta ferramenta não consegue apagar.</p></div>
+
+<p>Separe também o que muda todo dia do que guarda dados. Se o banco fica num conjunto de arquivos e as máquinas de teste em outro, um erro no segundo não alcança o primeiro.</p>
+<h2 id="equipe">Trabalhar em equipe</h2>
+<p>O fluxo é o mesmo do código, com um passo a mais:</p>
+
+<div class="passo"><h3>Mudar num ramo</h3>
+<p>Ninguém altera direto o arquivo que vale.</p></div>
+
+<div class="passo"><h3>Anexar o plano ao pedido de revisão</h3>
+<p>Quem revisa lê o código e a lista do que vai mudar. O plano é o que importa.</p></div>
+
+<div class="passo"><h3>Aplicar por um lugar só</h3>
+<p>Um serviço de <a href="../../dataops/ci-cd/">integração contínua</a> aplica o que foi aprovado. As pessoas têm permissão de leitura, e a de escrita fica com ele.</p></div>
+
+<div class="passo"><h3>Conferir que o plano ficou vazio</h3>
+<p>Se não ficou, algo falhou no meio.</p></div>
+
+<p>Uma aplicação pode parar na metade. Não existe <a href="../../internos-de-bancos/transacoes/">transação</a> entre recursos da nuvem: se o terceiro de cinco falhar, os dois primeiros ficam criados. Rodar de novo continua de onde parou, porque o estado registrou o que deu certo.</p>
+<p><strong>Módulos</strong> são blocos reaproveitáveis, como funções. Um módulo "pasta de dados" garante que toda pasta nasça fechada ao público, com etiqueta e versões. Escreva o primeiro quando houver três cópias do mesmo trecho. Antes disso, ele costuma atrapalhar a leitura.</p>
+<p><strong>Versões.</strong> O provedor da AWS e a própria ferramenta mudam. O arquivo <code>.terraform.lock.hcl</code> trava a versão, como o das bibliotecas de Python, e esse sim vai para o Git.</p>
+<h3>O que deixar de fora</h3>
+<p>A ferramenta cuida do que muda pouco: contas, redes, pastas, bancos, permissões. As tabelas e as transformações mudam toda semana e têm ferramentas próprias, como a <a href="../../transformacao/transformacao-como-codigo/">transformação como código</a>. Tentar criar cada tabela pelo Terraform funciona, e deixa a equipe esperando um plano de infraestrutura para acrescentar uma coluna.</p>
+<h2 id="aurora">Na Aurora: dez linhas que Otávio entende</h2>
+<p>A <strong>Distribuidora Aurora</strong> é <a href="../../../aurora/">a empresa inventada dos nossos exemplos, uma distribuidora de alimentos</a> que vai estrear na nuvem com muito pouco: uma pasta de objetos, um warehouse, dois ou três usuários. São uns oito recursos. Vale a cerimônia?</p>
+<p>O argumento a favor vem de um problema conhecido: <a href="../../../aurora/#custo">ninguém sabe quanto custa o que a empresa já tem</a>. Na nuvem nova dá para começar certo. O arquivo registra três coisas que hoje não estão escritas em lugar nenhum:</p>
+<pre class="trace"># Teto aprovado pelo financeiro.
+# Aviso em 80%. Ver decisoes/.
+teto_mensal   = 300
+suspender_min = 5
+
+tags = {
+  dono  = "dados"
+  custo = "analise"
+}</pre>
+
+<p>Com a etiqueta <code>custo</code> em todos os recursos, a fatura sai separada por finalidade. Com o teto no arquivo, aumentá-lo vira um pedido com autor, data e motivo, e o financeiro pode ler. O número 300 é uma suposição, para mostrar a forma.</p>
+<p>O argumento contra é o de sempre: mais uma ferramenta para Nelson, que cuida sozinho dos sistemas. Por isso o escopo é pequeno.</p>
+<p><strong>A decisão:</strong> uma pasta <code>infra/</code> no repositório <code>aurora-dados</code>, com os recursos novos da nuvem e nada do que já existe na empresa. Um arquivo só, sem módulos. O estado fica numa pasta de objetos separada, com versões ligadas, que só duas pessoas leem. A pasta dos arquivos recebidos ganha a trava contra exclusão, porque é a única que não pode ser refeita. Senhas são criadas à mão e ficam fora do código.</p>
+<p><strong>O que custa:</strong> suponha um dia de trabalho para escrever e outro para Nelson aprender a ler um plano. Com 8&nbsp;horas cada, a 120 reais, são 1.920 reais. Clicar levaria uma hora. A troca compensa se a Aurora precisar refazer o ambiente ou explicá-lo a alguém uma única vez, e o <a href="../../arquitetura/registro-de-decisoes/">registro de decisão</a> diz isso com todas as letras. A regra que vem junto é simples: quem clicar no painel numa emergência escreve no código no dia seguinte.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O arquivo descreve o que deve existir, e a ferramenta cria a diferença. Rodar de novo sem mudanças não faz nada.</li>
+<li>Leia o plano de baixo para cima. Se há algo a apagar, descubra o quê antes de aplicar.</li>
+<li>O estado liga o código aos recursos reais e guarda senhas em texto puro. Ele precisa de um lugar central, com trava e acesso restrito.</li>
+<li>Mudança feita à mão aparece como desvio e será desfeita. Recurso criado à mão não aparece.</li>
+<li>Trocar um nome pode apagar e recriar. Proteja com trava, com opção do provedor e com cópia fora do alcance.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O plano termina com <code>Plan: 1 to add, 0 to change, 1 to destroy</code>, e você só queria mudar o nome de um banco. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Aplicar, porque o total de recursos continua o mesmo</span><small>O novo nasce vazio. O antigo leva os dados.</small></label>
+<label><input type="radio" name="e1"><span>Aplicar e restaurar a cópia de segurança depois</span><small>Funciona se a cópia existir, estiver em dia e sobreviver à exclusão. São muitos "se".</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Não aplicar, e procurar a linha <code>forces replacement</code></span><small>O nome é uma propriedade de nascença. Mudar exige migrar os dados com calma, ou desistir do nome.</small></label>
+<label><input type="radio" name="e1"><span>Rodar o plano de novo</span><small>Ele vai repetir a resposta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma variável está marcada como <code>sensitive</code>. Quem consegue ler o valor?</legend>
+<label><input type="radio" name="e2"><span>Ninguém, porque ele é cifrado</span><small>A marcação só o esconde da tela.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Quem puder ler o arquivo de estado</span><small>No teste, a senha estava lá em texto puro. O acesso ao estado é o acesso às senhas.</small></label>
+<label><input type="radio" name="e2"><span>Só quem escreveu o código</span><small>O valor sai da máquina dessa pessoa junto com o estado.</small></label>
+<label><input type="radio" name="e2"><span>Quem puder ler o plano na tela</span><small>O plano mostra <code>(sensitive value)</code>.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Na madrugada, alguém aumentou o banco pelo painel para salvar o fechamento. De manhã, outra pessoa aplica uma mudança sem relação. O que pode acontecer?</legend>
+<label><input type="radio" name="e3"><span>Nada, porque são recursos diferentes</span><small>O plano compara tudo o que está naquele conjunto de arquivos.</small></label>
+<label><input type="radio" name="e3"><span>O Terraform dá erro ao ver a mudança manual</span><small>Ele não considera isso um erro.</small></label>
+<label><input type="radio" name="e3"><span>O tamanho novo é copiado para o código</span><small>A ferramenta não edita os seus arquivos.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O banco volta ao tamanho antigo</span><small>O código ainda diz o antigo, e aplicar corrige o desvio. O plano mostraria a linha, para quem lesse.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Um planejador em vinte linhas.</strong> Escreva <code>plano(codigo, nuvem)</code>, que recebe dois dicionários de recursos e lista o que criar, mudar, recriar e apagar. Considere que mudar o campo <code>nome</code> obriga a recriar. Teste com uma pasta que mudou de etiqueta, uma que mudou de nome e uma que saiu do código.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">NASCENCA = {"nome"}
+
+def plano(codigo, nuvem):
+    for r in sorted(codigo | nuvem):
+        if r not in nuvem:
+            yield "+", r
+        elif r not in codigo:
+            yield "-", r
+        else:
+            a, b = codigo[r], nuvem[r]
+            mudou = {
+                c for c in a
+                if a[c] != b.get(c)}
+            if mudou &amp; NASCENCA:
+                yield "-/+", r
+            elif mudou:
+                yield "~", r
+
+nuvem = {
+  "bruta": {"nome": "b", "dono": "n"},
+  "saida": {"nome": "s", "dono": "d"},
+  "velha": {"nome": "v", "dono": "d"},
+}
+codigo = {
+  "bruta": {"nome": "b", "dono": "d"},
+  "saida": {"nome": "s2", "dono": "d"},
+}
+for linha in plano(codigo, nuvem):
+    print(*linha)
+print(list(plano(codigo, codigo)))</pre>
+
+<p>As saídas são <code>~ bruta</code>, <code>-/+ saida</code>, <code>- velha</code> e <code>[]</code>. O último caso é o mais importante: quando o código e a nuvem são iguais, não há nada a fazer.</p>
+<p>O programa supõe que <code>nuvem</code> só traz os recursos desta ferramenta. Se trouxesse tudo o que existe na conta, a regra do "saiu do código" apagaria o que outras pessoas criaram. É para evitar isso que existe o estado.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Revise este pedido.</strong> Um colega pede revisão com o plano abaixo e o comentário "só organizei os nomes". O que você responde?</p>
+<pre class="trace">- aws_db_instance.vendas
++ aws_db_instance.banco_vendas
+~ aws_s3_bucket.bruta
+    dono: "nelson" -&gt; "dados"
+
+Plan: 1 to add, 1 to change,
+1 to destroy.</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Eu não aprovaria, por dois motivos.</p>
+<p><strong>O banco será apagado.</strong> O apelido mudou de <code>vendas</code> para <code>banco_vendas</code>, e a ferramenta entendeu como um recurso que saiu e outro que entrou. Falta um bloco <code>moved</code>. Com ele, o plano deve voltar com zero a apagar. Aproveitaria para perguntar por que esse banco não tem a trava contra exclusão.</p>
+<p><strong>A etiqueta esconde uma história.</strong> Alguém mudou o dono à mão. Pode ter sido engano ou uma decisão que ninguém escreveu. Pergunte a Nelson antes de desfazer.</p>
+<p>E um pedido ao colega: mudanças de nome separadas de mudanças de comportamento, em revisões diferentes. O plano de uma arrumação bem feita vem vazio, a não ser pelos avisos de mudança de apelido.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se a conta de nuvem da sua empresa fosse apagada, quanto tempo levaria para recriar só a estrutura, sem os dados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Estime para um sistema pequeno e tente num ambiente de teste. A lista do que ninguém lembrava é o melhor argumento para começar a escrever.</p></details></li>
+<li>Quem pode criar recursos pelo painel hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Não é preciso proibir. Um ambiente de experiências, com teto de gasto e limpeza automática, deixa o painel para aprender e o código para o que fica.</p></details></li>
+<li>Onde estão as senhas dos seus bancos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure em arquivos de configuração, no histórico do Git e no estado da ferramenta. Cada lugar extra é alguém a mais que pode lê-las.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/terraform-up-and/9781098116736/">Terraform: Up and Running</a>, de Yevgeniy Brikman (O'Reilly, 3ª edição, 2022), capítulo 1, sobre os motivos, e capítulo 3, sobre o estado.</li>
+<li><span class="tp">Documentação</span><a href="https://developer.hashicorp.com/terraform/language/state/purpose">Para que serve o estado</a>, do Terraform.</li>
+<li><span class="tp">Documentação</span><a href="https://developer.hashicorp.com/terraform/tutorials/state/resource-lifecycle">Ciclo de vida de um recurso</a>, do Terraform, com o alcance e o limite da trava contra exclusão.</li>
+<li><span class="tp">Documentação</span><a href="https://developer.hashicorp.com/terraform/language/block/moved">O bloco moved</a>, do Terraform, sobre mudar o apelido sem recriar.</li>
+<li><span class="tp">Documentação</span><a href="https://developer.hashicorp.com/terraform/tutorials/state/refresh">Atualizar o estado</a>, do Terraform, sobre mudanças feitas fora do código.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Testes feitos com Terraform 1.17 e o provedor da AWS 6.75, contra uma AWS simulada no próprio computador. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Nuvem e infraestrutura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

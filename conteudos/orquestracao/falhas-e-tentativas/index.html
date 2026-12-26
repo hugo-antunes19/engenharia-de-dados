@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Falhas e novas tentativas</title>
+<meta name="description" content="Quando vale tentar de novo sozinho, quantas vezes, com que espera, e o que fazer quando insistir não resolve.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tipos">Duas famílias de falha</a></li>
+    <li><a href="#quantas">Quantas vezes</a></li>
+    <li><a href="#historico">O que o histórico diz</a></li>
+    <li><a href="#prazo">A tarefa que não termina</a></li>
+    <li><a href="#continuar">De onde continuar</a></li>
+    <li><a href="#avisar">Quando parar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Orquestração · quando uma tarefa cai</div>
+<h1>Falhas e novas tentativas</h1>
+<p class="lead">Às 2h14 a rede piscou por três segundos, e a carga caiu. Às 9h alguém percebeu e apertou o botão, que funcionou de primeira. Sete horas de atraso por três segundos de rede. Uma nova tentativa às 2h20 teria resolvido sem ninguém saber. A mesma tentativa, porém, não ajudaria em nada se o motivo fosse uma coluna que mudou de nome.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tipos">Duas famílias de falha</h2>
+<p>A pergunta que decide tudo é: se eu fizer exatamente a mesma coisa daqui a pouco, o resultado pode ser outro?</p>
+
+<div class="duo">
+<div><b>Passageira</b>A causa some sozinha. Conexão perdida, servidor reiniciando, limite de chamadas atingido, tabela travada por outro processo. Tentar de novo é o conserto.</div>
+<div><b>Permanente</b>A causa fica até alguém mexer. Senha vencida, coluna renomeada, arquivo com outro formato, erro no código, disco cheio. Tentar de novo repete o erro.</div>
+</div>
+
+<p>As mensagens ajudam a separar:</p>
+<div class="tw"><table>
+<tr><th>Sinal</th><th>Família</th><th>O que fazer</th></tr>
+<tr><td><strong>Tempo de conexão esgotado</strong></td><td>passageira</td><td>esperar e tentar</td></tr>
+<tr><td><strong>HTTP 429 ou 503</strong></td><td>passageira</td><td>esperar o que a resposta pedir</td></tr>
+<tr><td><strong>HTTP 401 ou 403</strong></td><td>permanente</td><td>avisar já</td></tr>
+<tr><td><strong>Coluna não existe</strong></td><td>permanente</td><td>avisar já</td></tr>
+<tr><td><strong>Conflito de trava no banco</strong></td><td>passageira</td><td>tentar logo</td></tr>
+<tr><td><strong>Memória esgotada</strong></td><td>depende</td><td>uma tentativa, e investigar</td></tr>
+<tr><td><strong>Zero linhas recebidas</strong></td><td>depende</td><td>esperar, com prazo</td></tr>
+</table></div>
+<p>A penúltima engana. Se outra tarefa ocupava a memória, passa. Se o dado cresceu, vai cair sempre. A última também: a origem pode estar atrasada ou pode ter parado.</p>
+<p>Uma tarefa bem escrita diz de que família é o erro. No Airflow, a tarefa pode levantar <code>AirflowFailException</code>, que encerra sem gastar as tentativas restantes. Sem isso, uma senha vencida às 2h só vira aviso depois de todas as esperas.</p>
+<h2 id="quantas">Quantas vezes e com que espera</h2>
+<p>Comece olhando o padrão da ferramenta. No Airflow, o número de novas tentativas é <strong>zero</strong>, e a espera, quando você pede alguma, é de cinco minutos. Quem não configura nada não tem nova tentativa nenhuma.</p>
+<figure class="fig quadros" aria-label="Três tentativas numa noite de rede ruim">
+<div class="palco">
+<div><p class="raia">1. 2h00: a primeira cai</p>
+<div class="fluxo"><div class="caixa"><b>2h00</b>começa</div><div class="caixa ambar" data-passo="falha"><b>2h14</b>a rede cai</div></div>
+
+<p>A tarefa termina com erro e entra em espera.</p></div>
+<div><p class="raia">2. 2h19: cinco minutos depois</p>
+<div class="fluxo"><div class="caixa"><b>2h19</b>segunda tentativa</div><div class="caixa ambar" data-passo="falha"><b>2h19</b>ainda sem rede</div></div>
+
+<p>A espera foi curta demais para este problema. Agora ela dobra.</p></div>
+<div><p class="raia">3. 2h29: dez minutos depois</p>
+<div class="fluxo"><div class="caixa"><b>2h29</b>terceira tentativa</div><div class="caixa verde" data-passo="roda"><b>2h59</b>terminou bem</div></div>
+
+<p>O resultado sai com meia hora de atraso e ninguém acordou.</p></div>
+<div><p class="raia">4. Se a terceira também caísse</p>
+<div class="fluxo"><div class="caixa ambar"><b>Terceira</b>caiu</div><div class="caixa verde" data-passo="avisa"><b>Pessoa</b>recebe o aviso</div></div>
+
+<p>Às 3h já seria outra categoria de problema. Insistir só adiaria a notícia.</p></div>
+</div>
+<figcaption>A espera cresce para dar tempo ao que está do outro lado, e o número de tentativas é limitado para a notícia chegar cedo.</figcaption>
+</figure>
+
+<p>O tempo certo depende do que costuma falhar. Um pedido a uma <a href="../../geracao/apis/">API</a> volta em segundos. Um servidor reiniciando leva minutos. Um lote noturno da outra equipe pode levar uma hora. Uma espera de um segundo repetida três vezes não ajuda no segundo caso.</p>
+<p>A espera crescente se chama <em>backoff</em>, e o pequeno sorteio somado a ela, <em>jitter</em>, evita que vinte tarefas voltem no mesmo instante. O código e o motivo estão em <a href="../../sistemas-distribuidos/falhas-e-relogios/">Falhas e relógios</a>.</p>
+<h3>Insistir tem um custo para o outro lado</h3>
+<p>Um artigo da Amazon chama as novas tentativas de "egoístas": quem repete gasta mais tempo do servidor para aumentar a própria chance. Se o servidor caiu por excesso de trabalho, a insistência prolonga a queda. Com cargas de dados, o servidor muitas vezes é o banco que a empresa usa para vender. Três cópias pesadas seguidas às 8h da manhã são piores que uma carga atrasada.</p>
+<p>Cuidado também com camadas. Se a biblioteca tenta três vezes, a tarefa tenta três e o fluxo inteiro roda três, são 27 tentativas. Escolha <strong>uma</strong> camada para insistir. As outras apenas repassam o erro.</p>
+<h3>Pergunte à origem, se ela responder</h3>
+<p>Algumas respostas trazem o prazo. Um HTTP 429 costuma vir com o campo <code>Retry-After</code>, que diz em quantos segundos voltar. Respeite esse número em vez do seu. Um banco em manutenção pode ter a janela combinada: se ela vai das 3h às 4h, a segunda tentativa às 3h20 é um desperdício certo. Coloque o que você sabe sobre a origem na política da tarefa. O padrão da ferramenta não conhece nada disso.</p>
+<h2 id="historico">O que o histórico diz</h2>
+<p>Antes de escolher um número, olhe o passado. A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos, registrou 365 madrugadas em 2025. A carga falhou em 54, quase 15%.</p>
+<p>Se cada tentativa tivesse a mesma chance de falhar, sem relação com a anterior, a conta seria só multiplicar:</p>
+<dl class="barras"><dt>1 tentativa</dt><dd style="--p:0.900">54 noites</dd><dt>2 tentativas</dt><dd style="--p:0.133">8 noites</dd><dt>3 tentativas</dt><dd style="--p:0.017">1 noite</dd></dl>
+
+<p>É uma conta otimista. Falhas andam em grupo, porque a causa costuma durar. O registro mostra isso. Depois de uma noite boa, a seguinte falhou em 42 de 310 casos, ou 14%. Depois de uma noite ruim, em 12 de 54, ou 22%.</p>
+<p>A diferença existe e é moderada. Se quase todas as falhas fossem permanentes, a noite seguinte falharia quase sempre, até alguém consertar. Aqui, 78% das vezes a noite seguinte deu certo. Parte disso pode ter sido Nelson, do sistema, arrumando algo durante o dia. O registro não diz a causa, e essa é a maior falta dele.</p>
+<p>Usando os 22% para cada nova tentativa, em vez dos 15%, a previsão vira 54, depois 12, depois 3 noites. Continua sendo uma estimativa: tentar vinte minutos depois é diferente de tentar na noite seguinte. Serve para decidir que três tentativas valem a pena e que uma quarta traria pouco.</p>
+<div class="nota"><b>Grave a causa.</b> Uma coluna com o texto do erro e outra com o número da tentativa respondem, em três meses, o que nenhuma conta responde hoje. <em>(opinião deste site)</em></div>
+
+<h2 id="prazo">A tarefa que não termina</h2>
+<p>Uma falha que avisa é a boa. A ruim é a tarefa que fica parada, esperando uma resposta que não virá. Ela não deu erro, então ninguém tenta de novo e ninguém é avisado. O painel mostra "executando" às 9h da manhã.</p>
+<p>O remédio é um <strong>tempo-limite</strong> (<em>timeout</em>) para cada tarefa: passou de tanto, encerre e conte como falha. Sem ele, as regras de nova tentativa nunca entram em ação. O Airflow tem um parâmetro para isso, <code>execution_timeout</code>, que você precisa informar em cada tarefa ou no padrão do fluxo.</p>
+<p>Para escolher o número, parta do histórico. A carga da Aurora levou em média 31,8&nbsp;minutos, e a mais longa, 40. Um limite de 35 mataria execuções saudáveis. Um de 5&nbsp;horas não protegeria nada. Uma regra prática é usar o dobro da média e conferir se passa com folga da pior: 60 a 65&nbsp;minutos. <em>(opinião deste site)</em></p>
+<p>Reveja uma vez por semestre. A duração cresce com o dado, e um limite justo hoje vira uma falha todas as noites daqui a dois anos.</p>
+<h3>Encerrar também precisa ser seguro</h3>
+<p>Matar uma tarefa no meio deixa o que ela já tinha gravado. Vale o mesmo cuidado da aula <a href="../idempotencia/">Idempotência</a>: ou tudo entra, ou nada entra. Há ainda o que ficou do outro lado. Encerrar o seu programa nem sempre encerra a consulta que ele pediu ao banco, e a segunda tentativa pode disputar espaço com o fantasma da primeira. Configure um limite também no banco, um pouco menor que o da tarefa.</p>
+<h3>Travada ou só lenta?</h3>
+<p>Um limite fixo não distingue as duas. Uma tarefa longa pode dar sinais de vida: a cada mil linhas, grava a hora e a contagem. Quem vigia passa a perguntar "há quanto tempo ela não avança?", que é uma pergunta melhor que "há quanto tempo ela roda?". A ideia é a do <em>heartbeat</em>, usada entre servidores. Compensa em cópias de horas. Para uma tarefa de dez minutos, o limite simples resolve.</p>
+<h2 id="continuar">De onde continuar</h2>
+<p>Um fluxo de dez tarefas caiu na sétima. Há três jeitos de seguir.</p>
+<p><strong>Do começo.</strong> Simples, e serve quando tudo leva poucos minutos.</p>
+<p><strong>Da tarefa que falhou.</strong> As seis primeiras já deixaram seus resultados prontos. O orquestrador refaz a sétima e as que dependem dela. Nos orquestradores com tela, costuma ser um clique. No Airflow, "limpar" uma tarefa faz com que ela rode de novo, com a opção de incluir as seguintes.</p>
+<p><strong>Do meio da tarefa.</strong> Uma cópia de 400 páginas caiu na 312. Se cada página é gravada com um registro de "até aqui", a próxima tentativa começa na 313. Isso é um <strong>ponto de controle</strong> (<em>checkpoint</em>). Dá trabalho, e compensa em tarefas longas.</p>
+<p>A segunda opção tem uma armadilha. Se a causa estava na tarefa 3, que gravou um dado errado sem reclamar, refazer da sétima reaproveita o erro. Antes de clicar, pergunte onde o problema <strong>nasceu</strong>, e não onde apareceu. Refaça dali para a frente.</p>
+<p>O tamanho das tarefas decide quanto se aproveita. Com uma tarefa única de 40&nbsp;minutos, toda falha custa 40&nbsp;minutos. Dividida em cópia e transformação, um erro no SQL custa só a segunda parte. A aula <a href="../dags/">DAGs e dependências</a> trata do corte.</p>
+<h2 id="avisar">Quando parar e quem avisar</h2>
+<p>Acabaram as tentativas. Restam três decisões, e é melhor tomá-las antes.</p>
+<p><strong>O que os outros veem?</strong> Em geral, o resultado de ontem com a data à vista: "dados até 11 de março". É melhor que uma tela vazia e muito melhor que um número velho sem aviso.</p>
+<p><strong>O que continua?</strong> Só o que depende da parte que caiu deve parar. Às vezes vale seguir com menos: publicar as vendas sem o frete, dizendo que falta o frete. Isso precisa ser uma escolha escrita, com alguém de acordo, e nunca um <code>except</code> que engole o erro.</p>
+<p><strong>Quem recebe o quê?</strong> Um aviso útil cabe em cinco linhas:</p>
+<pre class="trace">FALHOU: carga de notas, dia 12/03
+Erro: login recusado pelo ERP
+Tentativas: 1 (repetir não resolve)
+Parado: painel de vendas, fechamento
+Faça: ver a senha, item 4 do guia</pre>
+
+<p>Avise na última tentativa, e não em cada uma. Três mensagens por noite, das quais duas se resolvem sozinhas, ensinam as pessoas a ignorar todas. Guarde as tentativas no registro. Se uma tarefa precisa da segunda chance em metade das noites, há um problema escondido atrás do verde. Avisos têm uma aula própria, <a href="../../dataops/alertas/">Alertas</a>.</p>
+<h3>Depois que passou</h3>
+<p>Uma falha resolvida às 6h30 ainda tem uma pergunta aberta: vai acontecer de novo? Reserve um momento por semana para olhar as falhas juntas, agrupadas pelo texto do erro. Três quedas com a mesma mensagem valem um conserto. Trinta mensagens diferentes, uma vez cada, valem uma rede melhor de tentativas. Sem essa leitura, o time aprende a reiniciar cada vez mais rápido, e o número de falhas não cai.</p>
+<h2 id="aurora">Na Aurora: três horários e uma porta</h2>
+<p>A <a href="../../../aurora/#madrugada">carga das 2h</a> falhou 54 vezes, e em 43 delas quem percebeu foi alguém que abriu o painel. O tempo médio entre o começo da carga e a descoberta foi de 14,3&nbsp;horas. A regra nova tem três partes, para uma equipe sem orquestrador:</p>
+<div class="tw"><table>
+<tr><th>Parte</th><th>Regra</th></tr>
+<tr><td><strong>Tentativas</strong></td><td>às 2h, às 3h30 e às 5h</td></tr>
+<tr><td><strong>Tempo-limite</strong></td><td>65&nbsp;minutos por tentativa</td></tr>
+<tr><td><strong>Aviso</strong></td><td>às 6h, se o dia não estiver pronto</td></tr>
+</table></div>
+<p>São três entradas no agendador do servidor, com o mesmo comando. A primeira coisa que o programa faz é olhar se o dia já está pronto. Se está, sai em um segundo, com sucesso. Isso só funciona porque a carga pode ser repetida.</p>
+<p>O aviso das 6h não depende da carga. É um programa separado, que consulta a tabela e pergunta "tem o dia de ontem?". Se o servidor de cargas estiver desligado, nenhuma tentativa roda e nenhuma mensagem de falha sai. O segundo programa, em outra máquina, ainda percebe. Se a tentativa das 5h ainda estiver rodando às 6h, o aviso também sai, e quem o recebe sabe que ela pode ir até as 6h05.</p>
+<p>Erros permanentes saem direto: senha recusada e coluna inexistente encerram a noite e mandam o aviso na hora, sem esperar as 6h. Você, que cuida dos dados, recebe primeiro. Nelson recebe quando o motivo é o ERP.</p>
+<p>O custo é aceitar uma manhã ruim de vez em quando. Pela estimativa desta aula, sobram perto de três noites por ano em que as três tentativas caem. Nelas, alguém trabalha às 6h. Chegar a zero pediria um plantão ou uma segunda origem, e Otávio, da diretoria financeira, não pagaria isso por um painel que pode mostrar a véspera. <em>(suposição deste site)</em></p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Repetir resolve falhas passageiras. As permanentes devem encerrar logo e avisar.</li>
+<li>Confira o padrão da ferramenta: no Airflow, são zero novas tentativas.</li>
+<li>Aumente a espera, limite o número e insista numa camada só.</li>
+<li>Toda tarefa precisa de tempo-limite. Sem ele, a que trava nunca vira falha.</li>
+<li>Refaça a partir de onde o erro nasceu, e não de onde apareceu.</li>
+<li>Um aviso por problema, no fim das tentativas, com o que fazer.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A tarefa falha com "permissão negada na tabela pedidos" e está configurada para tentar cinco vezes, com uma hora entre elas. Qual é o efeito?</legend>
+<label><input type="radio" name="e1"><span>Uma das cinco deve passar</span><small>A permissão não volta sozinha. As cinco dão o mesmo erro.</small></label>
+<label><input type="radio" name="e1"><span>A tabela pode ficar travada</span><small>O banco recusou antes de ler. Não há trava.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O aviso chega quatro horas mais tarde do que poderia</span><small>Cinco tentativas têm quatro esperas no meio. É uma falha permanente: encerre na primeira e avise.</small></label>
+<label><input type="radio" name="e1"><span>Nenhum, porque a falha é passageira</span><small>Uma recusa de permissão só muda quando alguém age.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tarefa costuma levar 12&nbsp;minutos. Hoje está "executando" há 7&nbsp;horas, sem erro. As novas tentativas estão configuradas. Por que não aconteceram?</legend>
+<label><input type="radio" name="e2"><span>O número de tentativas é baixo</span><small>Nenhuma foi usada ainda.</small></label>
+<label><input type="radio" name="e2"><span>O orquestrador deu preferência a outras tarefas</span><small>Esta já está rodando, e a preferência vale para as que esperam.</small></label>
+<label><input type="radio" name="e2"><span>A espera entre tentativas é longa</span><small>A espera só começa a contar depois de uma falha.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Falta tempo-limite, e uma tarefa parada não conta como falha</span><small>Com um limite de 25 ou 30&nbsp;minutos, ela teria sido encerrada e repetida.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A biblioteca da API tenta 4 vezes, a tarefa tenta 3 e o fluxo inteiro é repetido 2 vezes. O serviço está fora do ar. Quantas chamadas ele recebe?</legend>
+<label><input type="radio" name="e3"><span>9</span><small>A soma valeria se as camadas não estivessem uma dentro da outra.</small></label>
+<label><input type="radio" name="e3"><span>12</span><small>Faltou a repetição do fluxo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>24</span><small>Cada repetição de fora refaz todas as de dentro: 4 × 3 × 2.</small></label>
+<label><input type="radio" name="e3"><span>4, porque a biblioteca desiste</span><small>Ela desiste, e a camada de cima começa tudo de novo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O relatório saiu errado. O fluxo tem as tarefas copiar, limpar, juntar e publicar, todas verdes. A regra de limpeza estava errada e foi corrigida. De onde refazer?</legend>
+<label><input type="radio" name="e4"><span>De publicar, que mostra o número</span><small>Publicaria o mesmo dado errado.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>De limpar</span><small>O erro nasceu ali. A cópia está boa e pode ser aproveitada, e as duas tarefas seguintes dependem do resultado novo.</small></label>
+<label><input type="radio" name="e4"><span>De copiar, por segurança</span><small>Funciona e gasta à toa. Se a origem mudou nesse tempo, ainda traz uma segunda diferença para investigar.</small></label>
+<label><input type="radio" name="e4"><span>Só limpar, porque as outras estão verdes</span><small>Juntar e publicar usaram a limpeza antiga.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça o efeito de uma noite ruim.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, a tabela <code>cargas</code> tem uma linha por madrugada. Calcule a chance de a noite falhar depois de uma noite boa e depois de uma ruim. O que a diferença sugere sobre as causas?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> pares <span class="k">AS</span> (
+  <span class="k">SELECT</span> situacao,
+         lag(situacao) <span class="k">OVER</span> (
+           <span class="k">ORDER</span> <span class="k">BY</span> dia
+         ) <span class="k">AS</span> antes
+  <span class="k">FROM</span> cargas
+)
+<span class="k">SELECT</span> antes,
+       count(*) <span class="k">AS</span> noites,
+       sum(situacao = 'falhou')
+         <span class="k">AS</span> falhas,
+       round(100.0
+         * sum(situacao = 'falhou')
+         / count(*), 1) <span class="k">AS</span> pct
+<span class="k">FROM</span> pares
+<span class="k">WHERE</span> antes <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+<span class="k">GROUP</span> <span class="k">BY</span> antes;</pre>
+
+<p>Saem 12 falhas em 54 depois de uma noite ruim (22,2%) e 42 em 310 depois de uma boa (13,5%).</p>
+<p>Uma falha torna a seguinte mais provável, então parte das causas dura mais de um dia. Como quase 78% das noites seguintes deram certo, a maior parte some ou é consertada durante o dia.</p>
+<p>O registro não separa as duas coisas, porque não guarda a mensagem de erro nem quem reiniciou. Com 54 casos, a diferença entre 22% e 14% também pode ter uma dose de acaso. É um indício a favor de tentar de novo, e não uma prova.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva a política de uma tarefa.</strong> Uma tarefa busca o câmbio do dia num serviço externo. Leva 20&nbsp;segundos. O serviço sai do ar por alguns minutos cerca de duas vezes por mês. O relatório que usa o câmbio sai às 9h, e a tarefa roda às 6h. Defina tempo-limite, número de tentativas, espera, erros que encerram logo e o que o relatório mostra se nada funcionar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma política razoável:</p>
+<ul>
+<li><strong>Tempo-limite</strong>: 2&nbsp;minutos. É seis vezes o normal e ainda curto.</li>
+<li><strong>Tentativas</strong>: a primeira e mais quatro, com espera de 5, 10, 20 e 40&nbsp;minutos. A última começa por volta das 7h20. Uma queda de "alguns minutos" passa na segunda ou na terceira.</li>
+<li><strong>Encerram logo</strong>: 401 e 403 (chave recusada), 404 (endereço mudou) e resposta sem o campo esperado.</li>
+<li><strong>Aviso</strong>: às 7h25, com mais de uma hora e meia para alguém agir.</li>
+<li><strong>Se nada funcionar</strong>: usar o câmbio do dia anterior, com a data escrita ao lado do valor. Alguém da área precisa ter aceitado essa regra antes. Para um fechamento contábil, a resposta pode ser não publicar.</li>
+</ul>
+<p>Usar o valor da véspera sem dizer é o pior desfecho, porque o relatório fica certo na aparência.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Das últimas dez falhas que você viu, quantas passariam sozinhas em vinte minutos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte as que se resolveram com "rodei de novo e foi". Se forem maioria, uma nova tentativa automática paga o trabalho na primeira semana. Se forem minoria, o ganho está em avisar mais cedo.</p></details></li>
+<li>Quantas mensagens de erro automáticas você ignora por dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Cada aviso ignorado treina a pessoa a ignorar o próximo. Desligue os que não pedem ação, ou transforme-os num resumo semanal.</p></details></li>
+<li>Existe alguma tarefa que só funciona na segunda tentativa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure no histórico. O verde no fim esconde a primeira queda. Pode ser um horário ruim, um limite apertado ou uma dependência que ninguém escreveu.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.manning.com/books/data-pipelines-with-apache-airflow-second-edition"><em>Data Pipelines with Apache Airflow</em></a>, de Julian de Ruiter e colegas (Manning, 2ª edição, 2026), sobre a execução e o acompanhamento de fluxos.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch07.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 7, sobre orquestração.</li>
+<li><span class="tp">Artigo</span><a href="https://aws.amazon.com/builders-library/timeouts-retries-and-backoff-with-jitter/">Timeouts, retries, and backoff with jitter</a>, da Amazon Builders' Library, com a ideia de que repetir é egoísta.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/tasks.html">tarefas, tempo-limite e novas tentativas</a> e <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html">execuções e limpeza de tarefas</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas usam as 365 execuções da carga da Aurora registradas em 2025. A projeção de tentativas é uma estimativa e traz as suposições no texto. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Orquestração</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

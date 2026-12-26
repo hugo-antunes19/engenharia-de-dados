@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Limpeza e padronização</title>
+<meta name="description" content="Acertar textos, listas de valores, datas e unidades sem esconder problemas. Como contar o que foi mexido e o que fazer com o que não tem conserto.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#destinos">Três destinos</a></li>
+    <li><a href="#olhar">Olhar antes</a></li>
+    <li><a href="#texto">Textos</a></li>
+    <li><a href="#de-para">A tabela de-para</a></li>
+    <li><a href="#unidades">Datas e unidades</a></li>
+    <li><a href="#contar">Contar o que mudou</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Transformação · consertar deixando rastro</div>
+<h1>Limpeza e padronização</h1>
+<p class="lead">Limpar dados é mudar o que alguém escreveu. Feito com cuidado, junta "Sta. Lívia" com "Santa Lívia" e acerta o relatório. Feito às pressas, troca um erro visível por um que ninguém mais acha. A diferença entre os dois está no registro do que mudou.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="destinos">Três destinos para cada valor</h2>
+<p>Todo valor que chega recebe um destes tratamentos, mesmo que ninguém tenha decidido:</p>
+<figure class="fig" aria-label="O que pode acontecer com um valor na limpeza">
+<div class="leque" style="--n:3"><div class="caixa"><b>Valor que chegou</b>um campo de um registro</div><div class="caixa verde"><b>Aceitar</b>já está na forma combinada</div><div class="caixa"><b>Converter</b>há uma regra segura, e ela fica anotada</div><div class="caixa ambar"><b>Separar</b>não dá para saber o que é</div></div>
+<figcaption>O perigo mora num quarto destino, que não aparece em desenho nenhum: virar nulo sem aviso.</figcaption>
+</figure>
+
+<p>Converter exige uma regra que dê sempre a mesma resposta e que você consiga explicar a quem digitou. <code>R$ 96,00</code> vira 96, sem dúvida. <code>03/04</code> pode ser 3 de abril ou 4 de março, e a regra só existe se você souber quem escreveu.</p>
+<p>O que não tem regra segura vai para uma tabela à parte, com o motivo. Esse lugar se chama <strong>quarentena</strong>, e tem <a href="../../qualidade/quarentena/">aula própria</a>.</p>
+<div class="def"><strong>Limpar</strong> é corrigir ou separar valores que não representam o que deveriam. <strong>Padronizar</strong> é escolher uma forma só para valores que já estão certos, como a cidade escrita de três jeitos.</div>
+
+<p>O tipo e o nulo, que causam boa parte dos sustos, estão explicados em <a href="../../sql/nulos-e-tipos/">Nulos e tipos</a>. Esta aula trata do que vem depois: textos, listas, datas, unidades e o controle do que foi mexido.</p>
+<h2 id="olhar">Olhar antes de limpar</h2>
+<p>Ninguém escreve uma boa regra de limpeza de cabeça. O primeiro passo é listar o que existe. Para uma coluna com poucos valores, um <code>GROUP BY</code> basta:</p>
+<pre class="trace"><span class="k">SELECT</span> cidade, count(*) <span class="k">AS</span> clientes
+<span class="k">FROM</span> crm_clientes
+<span class="k">GROUP</span> <span class="k">BY</span> cidade
+<span class="k">ORDER</span> <span class="k">BY</span> cidade;</pre>
+
+<p>Esse é o cadastro de clientes que a <a href="../../../aurora/">Distribuidora Aurora</a>, uma distribuidora de alimentos fictícia usada nos exemplos deste site, mantém no sistema de vendas. O banco tem só a região Serra, que atende cinco cidades. A consulta devolve nove:</p>
+<div class="tw"><table>
+<tr><th>Cidade escrita</th><th>Clientes</th><th>Deveria ser</th></tr>
+<tr><td><strong>Alto Cedro - Centro</strong></td><td>3</td><td>Alto Cedro</td></tr>
+<tr><td><strong>Pedra Miuda</strong></td><td>3</td><td>Pedra Miúda</td></tr>
+<tr><td><strong>Sta. Lívia</strong></td><td>7</td><td>Santa Lívia</td></tr>
+<tr><td><strong>V. do Sino</strong></td><td>1</td><td>Vale do Sino</td></tr>
+</table></div>
+<p>As outras 107&nbsp;linhas já estão certas. Um filtro <code>cidade = 'Santa Lívia'</code> encontra 43 clientes, e são 50. O relatório não dá erro e perde 14% da cidade.</p>
+<h3>Colunas com valores demais</h3>
+<p>Num campo com milhares de valores diferentes, como um telefone ou um código, agrupe pelo <strong>formato</strong>. Troque cada dígito por <code>9</code> e cada letra por <code>a</code>, e conte os desenhos. Em Python cabe em três linhas:</p>
+<pre class="trace">import re
+from collections import Counter
+
+def formato(texto):
+    t = re.sub(r"[0-9]", "9", texto)
+    return re.sub(r"[A-Za-z]", "a", t)
+
+notas = ["50046", "NF 50649",
+         "nf-50777", "50172"]
+print(Counter(map(formato, notas)))</pre>
+
+<p>O resultado é <code>99999</code> duas vezes, <code>aa 99999</code> e <code>aa-99999</code>. Três desenhos no lugar de quatro valores, e em milhões de linhas continuariam poucos. Uma exploração mais completa é assunto de <a href="../../qualidade/perfil-dos-dados/">Perfil dos dados</a>.</p>
+<h2 id="texto">Texto: a parte segura e a parte arriscada</h2>
+<p>Alguns ajustes de texto quase nunca fazem mal, e valem para comparar qualquer coisa:</p>
+<ol>
+<li>tirar espaços do começo e do fim, e os dobrados no meio;</li>
+<li>pôr tudo em maiúsculas ou minúsculas;</li>
+<li>usar uma forma só dos acentos, porque a letra <code>á</code> pode ser gravada de duas maneiras diferentes;</li>
+<li>trocar espaços especiais e caracteres invisíveis por espaço comum.</li>
+</ol>
+<p>O terceiro item engana muita gente. Dois textos iguais na tela podem ser diferentes para o computador. A função <code>unicodedata.normalize</code>, do Python, resolve.</p>
+<p>Outros ajustes apagam informação. Tirar acentos junta "Pedra Miuda" com "Pedra Miúda", e juntaria também <code>Sá</code> com <code>Sa</code>. Remover pontuação deixa o CNPJ limpo e estraga um código em que <code>A-1</code> e <code>A1</code> são produtos diferentes.</p>
+<p>A solução é não escolher. Guarde o texto como deve aparecer e, ao lado, uma <strong>versão para comparar</strong>:</p>
+<pre class="trace">import unicodedata
+
+def para_comparar(texto):
+    t = unicodedata.normalize(
+        "NFKD", texto)
+    t = t.encode("ascii", "ignore")
+    t = t.decode().lower()
+    return " ".join(t.split())
+
+print(para_comparar("  Pedra  Miúda "))</pre>
+
+<p>Sai <code>pedra miuda</code>. A coluna de comparação entra nas junções, e a original vai para o relatório.</p>
+<h3>Cuidado com o código que parece número</h3>
+<p>Um CNPJ, um CEP e um código de barras são textos feitos de algarismos. Guardados como número, perdem o zero à esquerda. No cadastro da Aurora, 15 dos 120 CNPJs começam com zero.</p>
+<p>Há um motivo novo para isso. Desde julho de 2026, a Receita Federal emite CNPJs com <strong>letras e números</strong>, nas mesmas 14 posições, e os antigos continuam valendo. Uma limpeza que faz "tirar tudo que não é dígito" vai destruir um CNPJ desses sem dar erro. Tire apenas ponto, barra, hífen e espaço.</p>
+<h2 id="de-para">Listas de valores e a tabela de-para</h2>
+<p>O motivo da devolução na planilha é digitado livremente. São 16 textos diferentes para cinco motivos, e quatro linhas estão vazias. Pôr em minúsculas reduz para 13. O resto só se resolve sabendo que <code>caixa amassada</code> é avaria e que <code>veio a mais</code> é pedido errado.</p>
+<p>Esse conhecimento cabe num <code>CASE</code> de treze linhas dentro da consulta. Cabe melhor numa <strong>tabela de-para</strong>, em que cada linha diz "quando chegar isto, use aquilo":</p>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> de_para (
+  chegou TEXT <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  motivo TEXT <span class="k">NOT</span> <span class="k">NULL</span>
+);
+<span class="k">INSERT</span> <span class="k">INTO</span> de_para <span class="k">VALUES</span>
+  ('avaria', 'avaria'),
+  ('avariado', 'avaria'),
+  ('caixa amassada', 'avaria'),
+  ('pedido errado', 'pedido errado'),
+  ('veio a mais', 'pedido errado'),
+  ('qtd errada', 'pedido errado'),
+  ('recusa', 'recusa'),
+  ('cliente recusou', 'recusa'),
+  ('validade', 'validade curta'),
+  ('validade curta', 'validade curta'),
+  ('vence logo', 'validade curta'),
+  ('temperatura', 'temperatura'),
+  ('chegou quente', 'temperatura');</pre>
+
+<p>A tabela tem três vantagens. Quem conhece o assunto consegue ler e corrigir, sem saber SQL. Ela pode ser usada por várias consultas. E ela permite perguntar o que ficou de fora:</p>
+<pre class="trace"><span class="k">SELECT</span> p.motivo, count(*) <span class="k">AS</span> linhas
+<span class="k">FROM</span> planilha_devolucoes p
+<span class="k">LEFT</span> <span class="k">JOIN</span> de_para d
+  <span class="k">ON</span> d.chegou = lower(trim(p.motivo))
+<span class="k">WHERE</span> d.chegou <span class="k">IS</span> <span class="k">NULL</span>
+<span class="k">GROUP</span> <span class="k">BY</span> p.motivo;</pre>
+
+<p>Hoje a resposta é uma linha só: os quatro vazios. Na semana em que alguém escrever <code>caixa molhada</code>, ela aparece aqui, e você acrescenta uma linha ao de-para.</p>
+<div class="nota">Evite a categoria "outros" para o que não foi reconhecido. Ela cresce calada, e em um ano pode ser a segunda maior do relatório. "Não reconhecido" diz a verdade e pede providência. <em>(opinião deste site)</em></div>
+
+<h3>E os quatro vazios?</h3>
+<p>Eles ficam vazios, ou com o texto "não informado". Preencher com o motivo mais comum melhora a aparência do gráfico e inventa quatro avarias. Quem lê o relatório tem direito de saber que há devoluções sem motivo.</p>
+<h2 id="unidades">Datas e unidades: quando o número mente</h2>
+<p>Uma cidade errada chama a atenção. Um número na unidade errada passa por todas as conversões e parece um dado bom.</p>
+<h3>Datas</h3>
+<p>A planilha tem três formatos: <code>16/01/2025</code> em 68&nbsp;linhas, <code>03/11/25</code> em 9 e <code>2025-03-24</code> em 10. Convertê-los é simples, porque cada desenho só tem uma leitura possível, <em>desde que</em> você saiba que a pessoa escreve o dia primeiro.</p>
+<p>Se um programa de origem americana ler o primeiro formato com o mês na frente, 20 das 68 datas viram outra data válida, sem erro. As demais falham, porque não existe mês 16. É a pior combinação: um terço errado em silêncio. Diga sempre o formato ao converter, e nunca deixe o programa adivinhar. Fusos e horários estão em <a href="../../sql/datas-e-fusos/">Datas e fusos</a>.</p>
+<h3>Unidades</h3>
+<p>Peso em gramas ou quilos, valor em reais ou centavos, caixa ou unidade. O número sozinho não conta. O melhor remédio é pôr a unidade no nome da coluna: <code>peso_kg</code>, <code>valor_centavos</code>, <code>quantidade_caixas</code>.</p>
+<p>Suponha uma transportadora que manda o peso em quilos e, a partir de uma atualização, em gramas. As médias mostram o salto na hora:</p>
+<dl class="barras"><dt>Semana 1</dt><dd style="--p:0.001">412 kg</dd><dt>Semana 2</dt><dd style="--p:0.001">398 kg</dd><dt>Semana 3</dt><dd style="--p:1.000">405000 kg</dd></dl>
+
+<p>Converter "tudo que passar de 5.000" parece resolver, até aparecer uma carga que pesa mesmo seis toneladas. A regra segura usa a <strong>data da mudança</strong>, confirmada com quem envia.</p>
+<h3>Valores que são avisos</h3>
+<p>Sensores e sistemas antigos usam um número impossível para dizer "não sei". O termômetro do caminhão C1 registrou <code>-999</code> três vezes em 13 de novembro. Com elas, a média do dia fica em −7,2&nbsp;°C. Sem elas, em 2,7&nbsp;°C.</p>
+<p>Aqui o certo é trocar por nulo, porque é isso que o equipamento quis dizer. Anote quantas foram: três leituras em 304 é um soluço, e trinta seria um sensor quebrado.</p>
+<h2 id="contar">Contar o que foi mexido</h2>
+<p>Uma limpeza sem números pede confiança. Com números, ela presta contas. A cada execução, grave quantas linhas entraram, quantas foram aceitas como estavam, quantas foram convertidas e quantas foram separadas.</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> entraram,
+  sum(cidade <span class="k">IN</span> (
+    <span class="k">SELECT</span> cidade <span class="k">FROM</span> erp_clientes
+  )) <span class="k">AS</span> aceitas,
+  sum(cidade <span class="k">NOT</span> <span class="k">IN</span> (
+    <span class="k">SELECT</span> cidade <span class="k">FROM</span> erp_clientes
+  )) <span class="k">AS</span> a_converter
+<span class="k">FROM</span> crm_clientes;</pre>
+
+<p>A resposta é 121, 107 e 14. Duas contas devem fechar sempre: aceitas mais convertidas mais separadas é igual ao que entrou, e o total em dinheiro antes e depois só muda pelo que você sabe explicar.</p>
+<p>O valor desses números está na comparação com o dia anterior. Catorze conversões por semana é o normal desta origem. Se um dia forem noventa, alguém mudou alguma coisa lá, e a sua regra talvez esteja "consertando" o que não devia.</p>
+<h3>Três formas de esconder um problema</h3>
+<ul>
+<li><strong><code>TRY_CAST</code> sem contar.</strong> A função devolve nulo quando a conversão falha. Sozinha, transforma um formato novo em buraco. Conte os nulos que não eram nulos antes.</li>
+<li><strong><code>COALESCE(valor, 0)</code>.</strong> Troca "não sei" por "zero reais". A soma não muda, e a média sim. Use só quando a ausência quer mesmo dizer zero.</li>
+<li><strong><code>DISTINCT</code> no fim da consulta.</strong> Tira repetições que talvez fossem o sintoma de uma junção errada. A aula <a href="../deduplicacao/">Deduplicação</a> trata disso.</li>
+</ul>
+<h3>A ordem das regras conta</h3>
+<p>Limpezas em sequência interferem umas nas outras. Se você tira os pontos antes de olhar a vírgula, <code>84.48</code> vira 8.448. Se converte para minúsculas depois de consultar o de-para, <code>Avaria</code> não é encontrada. Escreva a ordem de propósito: primeiro o que só mexe em espaços e maiúsculas, depois o que reconhece formatos, por último o que troca valores por uma lista. E teste com um exemplo de cada formato que você já viu.</p>
+<h3>Consertar aqui ou na origem?</h3>
+<p>Toda regra de limpeza é um remendo permanente em um lugar que não é o da ferida. Enquanto a origem errar, a regra precisa existir, e cada novo sistema que ler a mesma origem vai precisar da sua. Uma lista de opções na planilha custa cinco minutos e dispensa o de-para inteiro.</p>
+<p>Só que a origem tem dono, prioridades e um passado que não vai ser redigitado. Na prática, você faz os dois: limpa agora e leva a contagem ao dono. "Catorze cidades por semana" convence mais do que "o cadastro está uma bagunça".</p>
+<h2 id="aurora">Na Aurora: a semana de Sônia</h2>
+<p>A <a href="../../../aurora/#planilha">planilha de devoluções</a> é preenchida por Sônia, analista do financeiro, toda segunda-feira. Com as regras desta aula, a carga produz um relatório curto sobre as 87&nbsp;linhas de 2025 da região Serra:</p>
+<div class="tw"><table>
+<tr><th>Coluna</th><th>Já no padrão</th><th>Convertidas</th><th>Sem resposta</th></tr>
+<tr><td><strong>Nota</strong></td><td>76</td><td>11</td><td>0</td></tr>
+<tr><td><strong>Data</strong></td><td>68</td><td>19</td><td>0</td></tr>
+<tr><td><strong>Valor</strong></td><td>67</td><td>20</td><td>0</td></tr>
+<tr><td><strong>Motivo</strong></td><td>29</td><td>54</td><td>4</td></tr>
+</table></div>
+<p>O padrão adotado é o que a maioria já usa: nota só com algarismos, dia/mês/ano com quatro algarismos, vírgula nos centavos e os cinco motivos em minúsculas.</p>
+<p>A tabela mostra onde agir. Quase dois terços dos motivos precisam de conversão, e uma lista de opções na planilha acabaria com isso. O valor é um caso para uma regra na célula. A nota e a data dão pouco trabalho. Mesmo assim, formato certo não garante data certa: uma das linhas traz o ano de 2015, como mostra a aula <a href="../../sql/datas-e-fusos/">Datas e fusos</a>.</p>
+<p>Ficam decididas quatro coisas:</p>
+<ul>
+<li>O de-para dos motivos é um arquivo no repositório, e <strong>quem aprova uma linha nova é Sônia</strong>, porque ela sabe o que cada texto quis dizer.</li>
+<li>As colunas originais ficam na tabela limpa, com o final <code>_original</code>.</li>
+<li>Motivo desconhecido não segura a carga. A devolução entra no total, com motivo "não reconhecido". Já um <strong>valor</strong> ilegível segura a linha, porque mudaria o faturamento.</li>
+<li>A contagem da tabela acima vai no fim da mensagem de segunda-feira.</li>
+</ul>
+<p>A terceira decisão tem um custo: por alguns dias, o relatório de motivos pode ter uma fatia sem nome. A alternativa seria atrasar o faturamento por causa de um texto, e esse preço é maior.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Cada valor é aceito, convertido por uma regra explicável ou separado com o motivo.</li>
+<li>Liste os valores, ou os formatos, antes de escrever a primeira regra.</li>
+<li>Guarde o texto original e, ao lado, uma versão só para comparar.</li>
+<li>Use uma tabela de-para para listas de valores, e consulte sempre o que ficou de fora.</li>
+<li>Ponha a unidade no nome da coluna e o formato da data na conversão.</li>
+<li>Conte o que entrou, o que mudou e o que ficou de fora, em toda execução.</li>
+<li>Limpe agora e leve a contagem para o dono da origem.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um relatório filtra <code>cidade = 'Santa Lívia'</code> no cadastro do CRM e mostra 43 clientes. O certo são 50. Qual é a correção mais durável?</legend>
+<label><input type="radio" name="e1"><span>Trocar o filtro por <code>LIKE 'S%L%via'</code></span><small>Resolve neste relatório, e os outros continuam errados. Também pega nomes que ninguém previu.</small></label>
+<label><input type="radio" name="e1"><span>Corrigir as sete linhas à mão na tabela</span><small>A próxima carga traz o texto antigo de volta.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Pôr um de-para de cidades na camada limpa e filtrar por ela</span><small>Todos os relatórios passam a ler a forma certa, e textos novos aparecem na lista do que ficou de fora.</small></label>
+<label><input type="radio" name="e1"><span>Avisar no rodapé que o número é aproximado</span><small>O aviso é honesto, e o erro tem conserto simples.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A coluna <code>desconto</code> vem vazia em 30% dos pedidos. Alguém sugere <code>COALESCE(desconto, 0)</code>. O que verificar antes?</legend>
+<label><input type="radio" name="e2"><span>Se a coluna aceita zero</span><small>Aceitar não quer dizer que signifique a mesma coisa.</small></label>
+<label><input type="radio" name="e2"><span>Se o zero deixa a consulta mais lenta</span><small>Não faz diferença que se note.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Se vazio quer dizer "sem desconto" ou "não informado"</span><small>Só no primeiro caso o zero é verdade. No segundo, a média de desconto sairia menor do que é.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque a soma não muda</span><small>A soma não muda mesmo. A média e a contagem mudam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A limpeza da semana converteu 90 cidades. Nas anteriores, foram 14. A carga terminou sem erro. O que isso sugere?</legend>
+<label><input type="radio" name="e3"><span>Que a limpeza está funcionando melhor</span><small>As regras são as mesmas. Quem mudou foi o dado.</small></label>
+<label><input type="radio" name="e3"><span>Que é preciso acrescentar 76&nbsp;linhas ao de-para</span><small>Se foram convertidas, já estavam nele.</small></label>
+<label><input type="radio" name="e3"><span>Que nada mudou, porque não houve erro</span><small>A falta de erro só diz que havia regra para tudo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Que algo mudou na origem, e vale olhar as linhas</span><small>Pode ser uma importação antiga ou uma tela nova. A regra talvez esteja mexendo no que não devia.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma rotina limpa o CNPJ com "remova tudo que não for algarismo". Por que ela precisa mudar?</legend>
+<label><input type="radio" name="e4"><span>Porque remove os zeros à esquerda</span><small>Não remove. O zero é um algarismo. Ele some quando o campo vira número.</small></label>
+<label><input type="radio" name="e4"><span>Porque a pontuação deve ser guardada</span><small>Pode ficar na coluna original. Para comparar, atrapalha.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque os CNPJs novos podem ter letras</span><small>A rotina apagaria as letras e deixaria um código curto e errado, sem avisar.</small></label>
+<label><input type="radio" name="e4"><span>Porque o CNPJ passou a ter mais posições</span><small>Continua com 14.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. O de-para das cidades.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, escreva uma consulta que mostre, para cada uma das cinco cidades, quantos clientes do CRM existem depois da padronização e quantos já estavam escritos do jeito certo. Os totais devem ser 121 e 107.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> de_para(chegou, cidade) <span class="k">AS</span> (
+  <span class="k">VALUES</span>
+  ('Sta. Lívia', 'Santa Lívia'),
+  ('V. do Sino', 'Vale do Sino'),
+  ('Pedra Miuda', 'Pedra Miúda'),
+  ('Alto Cedro - Centro',
+   'Alto Cedro')
+)
+<span class="k">SELECT</span>
+  coalesce(d.cidade, c.cidade)
+    <span class="k">AS</span> cidade_certa,
+  count(*) <span class="k">AS</span> clientes,
+  sum(d.cidade <span class="k">IS</span> <span class="k">NULL</span>) <span class="k">AS</span> ja_certos
+<span class="k">FROM</span> crm_clientes c
+<span class="k">LEFT</span> <span class="k">JOIN</span> de_para d
+  <span class="k">ON</span> d.chegou = c.cidade
+<span class="k">GROUP</span> <span class="k">BY</span> cidade_certa
+<span class="k">ORDER</span> <span class="k">BY</span> clientes <span class="k">DESC</span>;</pre>
+
+<div class="tw"><table>
+<tr><th>Cidade</th><th>Clientes</th><th>Já certos</th></tr>
+<tr><td><strong>Santa Lívia</strong></td><td>50</td><td>43</td></tr>
+<tr><td><strong>Alto Cedro</strong></td><td>28</td><td>25</td></tr>
+<tr><td><strong>Vale do Sino</strong></td><td>22</td><td>21</td></tr>
+<tr><td><strong>Pedra Miúda</strong></td><td>12</td><td>9</td></tr>
+<tr><td><strong>São Brás da Serra</strong></td><td>9</td><td>9</td></tr>
+</table></div>
+<p>O <code>coalesce</code> tem um defeito de propósito: uma cidade escrita de um quinto jeito passaria direto, como se fosse certa. Para fechar a porta, compare o resultado com a lista de cidades de <code>erp_clientes</code> e separe o que não estiver nela.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A regra que conserta demais.</strong> Uma tabela de entregas tem a coluna <code>peso</code>. A maioria dos valores fica entre 20 e 900. Alguns estão entre 20.000 e 900.000. Um colega propõe: "se passar de 10.000, divida por 1.000". Escreva duas situações em que a regra erra e diga que informação deixaria você converter com segurança.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Um peso alto e verdadeiro.</strong> Um caminhão com 12 toneladas tem peso 12.000 em quilos. A regra o transforma em 12 quilos.</p>
+<p><strong>Um peso baixo em gramas.</strong> Uma entrega de 8 quilos, enviada em gramas, chega como 8.000. Fica abaixo do limite e continua como se fossem oito toneladas.</p>
+<p>A informação que falta é a unidade de cada registro. Na ordem de preferência: uma coluna de unidade enviada pela origem; a data em que ela passou a mandar em gramas; o sistema que gerou a linha, se só um deles usa gramas. Sem nenhuma, separe os valores entre 5.000 e 20.000 para alguém olhar, em vez de decidir por todos.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual regra de limpeza do seu trabalho ninguém mais sabe explicar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure os <code>CASE</code> longos e os <code>replace</code> encadeados. Pergunte a quem usa a origem se o caso ainda acontece. Regras sem explicação costumam ter nascido de um problema já resolvido.</p></details></li>
+<li>Quantos registros a sua carga descarta por dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "nenhum" ou "não sei", conte as linhas na entrada e na saída por uma semana. O número raramente é zero.</p></details></li>
+<li>Que campo de texto livre poderia virar uma lista de opções?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escolha o que mais dá trabalho e leve ao dono a contagem das formas diferentes. Mostre também o que ele ganha com isso, como um relatório de motivos que faz sentido.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch06.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 6, sobre as transformações que não dependem de regra de negócio.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8.</li>
+<li><span class="tp">Artigo</span><a href="https://www.jstatsoft.org/article/view/v059i10">Tidy Data</a>, de Hadley Wickham (Journal of Statistical Software, 2014), sobre uma forma padrão para organizar linhas e colunas.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.python.org/3/library/unicodedata.html">unicodedata</a>, da biblioteca padrão do Python, com as formas de normalizar texto.</li>
+<li><span class="tp">Governo</span><a href="https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/cnpj/cnpj-alfanumerico.pdf">CNPJ alfanumérico: perguntas e respostas</a>, da Receita Federal.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Todas as contagens foram feitas no banco da Aurora para baixar. O exemplo das duas pesagens é inventado. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Transformação</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Partições e tarefas</title>
+<meta name="description" content="Como um trabalho vira pedaços que rodam ao mesmo tempo, quem decide o número de pedaços, o que acontece com pedaços grandes ou pequenos demais e por que um arquivo comprimido pode prender tudo num núcleo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#pedaco">Pedaço, tarefa e núcleo</a></li>
+    <li><a href="#etapas">Do pedido à tarefa</a></li>
+    <li><a href="#leitura">Na leitura</a></li>
+    <li><a href="#depois">Depois da troca</a></li>
+    <li><a href="#mudar">Mudar de propósito</a></li>
+    <li><a href="#tamanho">Escolher o tamanho</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento distribuído · o tamanho do pedaço</div>
+<h1>Partições e tarefas</h1>
+<p class="lead">O mesmo arquivo, com os mesmos 3&nbsp;milhões de linhas, foi lido duas vezes. Uma versão tinha 151&nbsp;MB, e a outra, comprimida, 57&nbsp;MB. A comprimida demorou duas vezes e meia mais. Três dos quatro núcleos da máquina passaram o tempo parados, porque o arquivo não podia ser dividido.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="pedaco">Um pedaço, uma tarefa, um núcleo</h2>
+<p>Todo trabalho distribuído começa com um corte. O dado é dividido em pedaços, e cada pedaço é entregue a alguém.</p>
+<div class="def"><strong>Partição</strong> (<em>partition</em>), aqui, é um pedaço do dado que uma máquina processa de uma vez. <strong>Tarefa</strong> (<em>task</em>) é o trabalho de processar uma partição. Cada tarefa ocupa um núcleo do começo ao fim.</div>
+
+<p>A palavra confunde, porque aparece em três lugares. Uma <a href="../../armazenamento/particoes-e-ordenacao/">tabela particionada</a> tem pastas separadas por data. Um <a href="../../mensageria/topicos-e-particoes/">tópico</a> tem partições de eventos. A desta aula existe só durante a execução, e some quando o programa termina. Uma pasta de um dia pode virar vinte partições de execução, ou várias pastas pequenas podem caber numa só.</p>
+<p>Dessa regra sai quase toda a aritmética do assunto. Suponha 100 partições, 10&nbsp;segundos cada uma e 20 núcleos. São cinco rodadas de 20 tarefas, ou 50&nbsp;segundos. Agora mude um número por vez:</p>
+<div class="tw"><table>
+<tr><th>Mudança</th><th>O que acontece</th></tr>
+<tr><td><strong>40 núcleos</strong></td><td>Três rodadas, 30&nbsp;segundos</td></tr>
+<tr><td><strong>100 núcleos</strong></td><td>Uma rodada, 10&nbsp;segundos</td></tr>
+<tr><td><strong>200 núcleos</strong></td><td>Continua em 10&nbsp;segundos, com metade parada</td></tr>
+<tr><td><strong>10 partições de 100&nbsp;segundos</strong></td><td>100&nbsp;segundos, em qualquer cluster</td></tr>
+</table></div>
+<p>As duas últimas linhas trazem o erro mais caro. Quem aumenta o cluster sem olhar o número de partições paga por núcleos que não recebem trabalho. <strong>O número de partições é o teto do paralelismo.</strong></p>
+<h3>Quem distribui</h3>
+<figure class="fig" aria-label="As peças de um programa no Spark">
+<div class="leque" style="--n:3"><div class="caixa"><b>Driver</b>roda o seu programa, planeja e entrega tarefas</div><div class="caixa verde"><b>Executor 1</b>4 núcleos, 4 tarefas por vez</div><div class="caixa verde"><b>Executor 2</b>4 núcleos, 4 tarefas por vez</div><div class="caixa verde"><b>Executor 3</b>4 núcleos, 4 tarefas por vez</div></div>
+<figcaption>O driver é o chefe da obra. Os executores fazem o trabalho e guardam pedaços na memória.</figcaption>
+</figure>
+
+<p>O <strong>driver</strong> é o processo que roda o seu programa. Ele monta o plano e distribui as tarefas. Os <strong>executores</strong> ficam nas outras máquinas, cada um com alguns núcleos e um tanto de memória. Um terceiro personagem, o gerente do cluster (YARN, Kubernetes ou o do próprio Spark), decide quais máquinas o seu programa pode usar.</p>
+<p>O driver é um só. Se ele cair, o programa acaba. E tudo o que você manda trazer para "o seu programa" vai parar na memória dele, como mostra a aula <a href="../memoria-e-cache/">Memória e cache</a>.</p>
+<h2 id="etapas">Do pedido à tarefa</h2>
+<p>Entre o que você escreve e o que roda, há três divisões. Conhecer os nomes ajuda a ler a tela de acompanhamento do Spark, que os usa em todo canto.</p>
+<ul>
+<li><strong>Job</strong> (trabalho): começa quando você pede um resultado, como gravar ou contar.</li>
+<li><strong>Stage</strong> (estágio): uma parte do job que cada máquina faz sem depender das outras.</li>
+<li><strong>Task</strong> (tarefa): um estágio aplicado a uma partição.</li>
+</ul>
+<p>O corte entre estágios acontece onde há uma <a href="../shuffle/">troca de dados</a>. Filtrar, escolher colunas e calcular um campo novo cabem no mesmo estágio, porque cada linha se resolve sozinha. Agrupar por cliente exige que as linhas do mesmo cliente se encontrem, e aí começa outro.</p>
+<figure class="fig quadros" aria-label="Somar as vendas do dia 3 por produto">
+<div class="palco">
+<div><p class="raia">1. O programa pede o resultado</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Pedido</b>grave a soma por produto</div><div class="caixa"><b>Driver</b>um job com dois estágios</div></div>
+
+<p>O driver olha a conta inteira e acha uma troca: a que junta as linhas de cada produto.</p></div>
+<div><p class="raia">2. Estágio 1</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>8 tarefas</b>leem, filtram e somam o seu pedaço</div><div class="caixa"><b>Saída</b>8&nbsp;mil linhas parciais</div></div>
+
+<p>São oito arquivos, oito partições e oito tarefas. Com quatro núcleos, elas rodam em duas rodadas.</p></div>
+<div><p class="raia">3. A troca</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>Disco</b>cada tarefa grava as suas parciais</div><div class="caixa ambar"><b>Rede</b>o próximo estágio busca o que é seu</div></div>
+
+<p>O segundo estágio só começa quando o primeiro acaba.</p></div>
+<div><p class="raia">4. Estágio 2</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>1 tarefa</b>soma as parciais de mil produtos</div><div class="caixa"><b>Fim</b>o arquivo está gravado</div></div>
+
+<p>O Spark viu que sobrou pouco dado e usou uma tarefa só.</p></div>
+</div>
+<figcaption>Uma medição real, com 20&nbsp;milhões de linhas na entrada. O trabalho inteiro levou 1,1&nbsp;segundo.</figcaption>
+</figure>
+
+<p>O limite entre os estágios é uma parada obrigatória. Se sete tarefas do primeiro terminam em dois segundos e a oitava leva um minuto, o segundo espera um minuto. Guarde essa frase para a aula <a href="../dados-desbalanceados/">Dados desbalanceados</a>.</p>
+<h2 id="leitura">Quantos pedaços na leitura</h2>
+<p>Ao ler arquivos, quem decide é o tamanho. O Spark corta a entrada em pedaços de até 128&nbsp;MB, por padrão. Um arquivo de 1&nbsp;GB vira oito. Arquivos pequenos são reunidos no mesmo pedaço, contando 4&nbsp;MB a mais por arquivo, que é a estimativa do custo de abrir cada um.</p>
+<p>O corte depende de o formato <strong>deixar cortar</strong>. Um CSV comum deixa: a segunda tarefa pula para o meio do arquivo, procura a próxima quebra de linha e começa dali. O Parquet também, porque é feito de <a href="../../armazenamento/linha-e-coluna/">grupos de linhas</a> independentes, com um índice no fim.</p>
+<p>Um arquivo <code>.csv.gz</code> não deixa. Para entender o byte 30&nbsp;milhões de um gzip, é preciso ter descomprimido todos os anteriores. Só existe um começo possível, e portanto uma tarefa só:</p>
+<figure class="fig" aria-label="Tempo para contar 3 milhões de linhas, com quatro núcleos">
+<dl class="barras"><dt>CSV, 151&nbsp;MB</dt><dd style="--p:0.400">1.200&nbsp;ms</dd><dt>CSV em gzip, 57&nbsp;MB</dt><dd style="--p:1.000">3.000&nbsp;ms</dd></dl>
+<figcaption>O arquivo comum virou quatro tarefas. O comprimido virou uma.</figcaption>
+</figure>
+
+<p>Com quatro núcleos, a diferença foi de duas vezes e meia. Num cluster de cem, um único gzip de 50&nbsp;GB continua sendo uma tarefa. É a explicação para muita carga que "não acelera de jeito nenhum".</p>
+<p>Três saídas, da melhor para a mais improvisada:</p>
+<ul>
+<li><strong>Converter para Parquet</strong> logo na chegada. Dentro do Parquet, cada pedaço é comprimido em separado, então o arquivo é pequeno e divisível.</li>
+<li><strong>Pedir vários arquivos</strong> comprimidos no lugar de um. Cem gzips de 500&nbsp;MB viram cem tarefas.</li>
+<li><strong>Redistribuir depois de ler.</strong> A leitura continua lenta, e as etapas seguintes ganham paralelismo.</li>
+</ul>
+<h3>O outro extremo</h3>
+<p>Dez mil arquivos de 10&nbsp;KB também atrapalham. A ferramenta os reúne em poucas tarefas, mas precisa listar e abrir um por um. A aula <a href="../../desempenho-e-custo/arquivos-pequenos/">Arquivos pequenos</a> trata do conserto.</p>
+<h2 id="depois">Quantos pedaços depois da troca</h2>
+<p>Depois de uma troca, o tamanho dos arquivos não importa mais. O número de partições passa a ser uma configuração. No Spark, o valor padrão é <strong>200</strong>, seja o dado de 1&nbsp;MB ou de 1&nbsp;TB.</p>
+<p>Medimos a mesma soma por cliente, com três dias de vendas e perto de 2&nbsp;milhões de linhas na troca, mudando só esse número:</p>
+<div class="tw"><table>
+<tr><th>Partições depois da troca</th><th>Tempo</th></tr>
+<tr><td><strong>1</strong></td><td>2,4 s</td></tr>
+<tr><td><strong>4</strong></td><td>1,2 s</td></tr>
+<tr><td><strong>8</strong></td><td>0,9 s</td></tr>
+<tr><td><strong>200</strong></td><td>1,8 s</td></tr>
+<tr><td><strong>5.000</strong></td><td>13,1 s</td></tr>
+</table></div>
+<p>Com uma, um núcleo fez tudo. Com cinco mil, cada tarefa recebeu umas 400&nbsp;linhas e trabalhou 1 milésimo de segundo. O tempo foi gasto em abrir, entregar e fechar tarefas.</p>
+<p>O formato da curva se repete em qualquer escala, com outros números no fundo. Pedaços grandes demais desperdiçam núcleos e estouram a memória. Pedaços pequenos demais desperdiçam tempo de organização.</p>
+<h3>O ajuste automático</h3>
+<p>O Spark atual corrige parte disso sozinho. Desde a versão 3.2, a <strong>execução adaptativa</strong> (<em>adaptive query execution</em>) vem ligada. Ela mede o que saiu do primeiro estágio e junta as partições pequenas antes de começar o segundo. No mesmo teste, com 5.000 partições pedidas, ela reuniu tudo em quatro tarefas, e o tempo caiu de 13,1 para 1,7&nbsp;segundo.</p>
+<p>O ajuste só <strong>junta</strong>. Ele não divide uma partição que nasceu grande demais, salvo em junções e num comando próprio para isso (<code>REBALANCE</code>). Por isso a recomendação da documentação é começar com um número alto e deixar a ferramenta reduzir. Se o seu trabalho tem terabytes na troca, 200 pode ser pouco, e nenhum ajuste automático vai criar a partição 201.</p>
+<div class="nota"><b>Muito conselho na internet é anterior a isso.</b> Textos de antes de 2021 mandam calcular o número de partições na mão para cada consulta. Verifique a data e a versão antes de copiar uma configuração.</div>
+
+<h2 id="mudar">Mudar o número de propósito</h2>
+<p>Às vezes você quer decidir. O caso mais comum é a gravação: cada tarefa grava o seu arquivo, então 200 tarefas gravam 200 arquivos. Há dois comandos, e a diferença entre eles é uma pergunta frequente em entrevistas.</p>
+<p><code>repartition(n)</code> redistribui tudo. Provoca uma troca, e os pedaços saem com tamanhos parecidos. Serve para aumentar ou diminuir.</p>
+<p><code>coalesce(n)</code> só cola pedaços vizinhos. Não provoca troca, e serve apenas para diminuir. Os pedaços podem sair desiguais.</p>
+<p>Gravamos 713&nbsp;mil linhas, com quatro núcleos:</p>
+<div class="tw"><table>
+<tr><th>Forma de gravar</th><th>Resultado</th></tr>
+<tr><td><strong>Direto</strong></td><td>8 arquivos, 1,7 s</td></tr>
+<tr><td><strong>Com <code>coalesce(1)</code></strong></td><td>1 arquivo, 1,4 s</td></tr>
+<tr><td><strong>Com <code>repartition(1)</code></strong></td><td>1 arquivo, 1,0 s</td></tr>
+<tr><td><strong>Com <code>repartition(200)</code></strong></td><td>200 arquivos, 4,5 s</td></tr>
+</table></div>
+<p>O <code>coalesce</code> parecia a escolha óbvia para um arquivo só, porque evita a troca. Perdeu para o <code>repartition</code>. Como não há troca, não há corte de estágio, e o "um" sobe até a leitura: uma única tarefa leu os oito arquivos, filtrou e gravou. O <code>repartition</code> leu com oito tarefas e só juntou no fim. Trocar 11&nbsp;MB custou menos que deixar três núcleos parados.</p>
+<p>A diferença aqui foi de meio segundo. Num trabalho em que o cálculo antes da gravação leva uma hora em cem núcleos, um <code>coalesce(1)</code> no final pode transformá-lo em cem horas.</p>
+<p class="tambem">Uma regra que serve na maioria dos casos: para reduzir um pouco, de 200 para 50, use <code>coalesce</code>. Para reduzir a um ou dois, use <code>repartition</code>.</p>
+
+<h3>Um arquivo só é um bom pedido?</h3>
+<p>Muitas vezes o "um arquivo" existe porque alguém vai abri-lo numa planilha. Para isso, tudo bem. Para outro programa ler, vários arquivos de uns 100&nbsp;MB a 1&nbsp;GB são melhores, porque a próxima leitura também quer trabalhar em paralelo.</p>
+<h2 id="tamanho">Escolher o tamanho</h2>
+<p>Não há número certo para todos os casos. Há duas referências na documentação do Spark: de duas a quatro partições por núcleo do cluster, e tarefas que podem ser curtas, de até 200 milésimos de segundo, sem prejuízo. O padrão de leitura, 128&nbsp;MB, dá a ordem de grandeza do outro lado.</p>
+<p>Um roteiro que usa essas referências:</p>
+
+<div class="passo"><h3>Olhe o tamanho na troca</h3>
+<p>A tela do Spark mostra quantos bytes cada estágio gravou para o próximo. Divida por 100 ou 200&nbsp;MB. É o número mínimo de partições.</p></div>
+
+<div class="passo"><h3>Compare com os núcleos</h3>
+<p>Se o resultado for menor que o número de núcleos, use de duas a três vezes os núcleos. Sobrar um pouco ajuda, porque quem termina cedo pega outra.</p></div>
+
+<div class="passo"><h3>Olhe a tarefa mediana e a maior</h3>
+<p>Se a maior demora muito mais que a mediana, o problema é o desequilíbrio, e mudar o número não resolve.</p></div>
+
+<p>O mesmo raciocínio funciona fora do Spark. Uma carga que baixa os arquivos de 30 fornecedores com quatro processos em paralelo também tem partições, tarefas e núcleos. O corte por fornecedor é natural, e o maior deles decide a hora do fim.</p>
+<h2 id="aurora">Na Aurora: refazer o ano em doze pedaços</h2>
+<p>A <strong>Distribuidora Aurora</strong> é <a href="../../../aurora/">a empresa fictícia dos nossos exemplos, que vende alimentos a mercados e restaurantes</a>. Ela não usa Spark. Mesmo assim, tem uma carga que se beneficia de um bom corte: uma vez por mês, as notas do ano inteiro são copiadas de novo do ERP para o warehouse.</p>
+<p>A primeira ideia é acelerar com paralelismo, com quatro conexões lendo o ERP ao mesmo tempo. Ela esbarra num problema conhecido: <a href="../../../aurora/#erp-travado">a carga e os relatórios já travaram o ERP num fechamento</a>. Quatro leituras juntas pesam mais que uma. O núcleo disponível é o do banco de origem, e ele está ocupado com quem vende.</p>
+<p>A segunda pergunta é onde cortar. No banco da região Serra, temos dois candidatos:</p>
+<figure class="fig" aria-label="Pedidos de 2025 no maior e no menor pedaço de cada corte">
+<dl class="barras"><dt>Mês, maior</dt><dd style="--p:0.273">305 pedidos</dd><dt>Mês, menor</dt><dd style="--p:0.167">187 pedidos</dd><dt>Cidade, maior</dt><dd style="--p:1.000">1.119 pedidos</dd><dt>Cidade, menor</dt><dd style="--p:0.181">202 pedidos</dd></dl>
+<figcaption>Por mês, o maior pedaço tem 1,6 vez o menor. Por cidade, tem 5,5 vezes.</figcaption>
+</figure>
+
+<p>O mês ganha por outro motivo também. Se um pedaço falhar, "refaça julho" é um comando que qualquer pessoa entende, e o destino já está <a href="../../orquestracao/reprocessamento/">organizado para trocar um mês inteiro</a>.</p>
+<p><strong>A decisão:</strong> o trabalho é cortado em doze meses. A leitura do ERP usa <strong>uma conexão</strong>, um mês depois do outro, e guarda cada mês em Parquet. A partir dos arquivos, a transformação roda até quatro meses ao mesmo tempo, porque ali ninguém mais está sendo atendido.</p>
+<p><strong>O que custa:</strong> a leitura demora mais do que poderia. Suponha dois minutos por mês: são 24&nbsp;minutos em fila, contra seis com quatro conexões. De madrugada, uma vez por mês, ninguém espera por esses 18&nbsp;minutos. Se um dia a <a href="../../sistemas-distribuidos/replicacao/">réplica de leitura</a> do ERP estiver no ar, a regra pode mudar, e o corte por mês continua servindo.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma tarefa processa uma partição e ocupa um núcleo. O número de partições é o teto do paralelismo.</li>
+<li>Um estágio acaba onde há troca de dados, e o seguinte espera a tarefa mais lenta.</li>
+<li>Na leitura, o tamanho dos arquivos decide. Um gzip grande vira uma tarefa só.</li>
+<li>Depois da troca, o padrão do Spark é 200, e a execução adaptativa junta o que ficou pequeno.</li>
+<li><code>coalesce</code> cola vizinhos sem troca e pode levar a falta de paralelismo até a leitura.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um estágio tem 40 tarefas de 30&nbsp;segundos. O cluster tem 80 núcleos livres. Quanto ele demora?</legend>
+<label><input type="radio" name="e1"><span>15&nbsp;segundos</span><small>Uma tarefa não se divide entre dois núcleos.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>30&nbsp;segundos, com 40 núcleos parados</span><small>Todas rodam juntas, e o tempo é o de uma. Para usar o resto, faltam partições.</small></label>
+<label><input type="radio" name="e1"><span>20&nbsp;minutos</span><small>Seria o tempo com um núcleo só.</small></label>
+<label><input type="radio" name="e1"><span>60&nbsp;segundos</span><small>Não há segunda rodada, porque sobram núcleos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma carga lê todo dia um arquivo <code>.json.gz</code> de 20&nbsp;GB e leva uma hora. Dobraram o cluster e continuou em uma hora. Por quê?</legend>
+<label><input type="radio" name="e2"><span>O JSON é um formato lento</span><small>É mesmo, mas isso não explica por que dobrar não mudou nada.</small></label>
+<label><input type="radio" name="e2"><span>O cluster novo ainda não aqueceu</span><small>Aquecimento custa segundos.</small></label>
+<label><input type="radio" name="e2"><span>O Spark limita o número de núcleos por arquivo</span><small>O limite vem do formato comprimido.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O arquivo não pode ser dividido, e uma tarefa só faz a leitura</span><small>Peça vários arquivos, ou converta uma vez e leia o Parquet nas etapas seguintes.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma consulta troca 2&nbsp;GB, com as 200 partições do padrão, num cluster de 8 núcleos. O que muda se você pedir 20.000?</legend>
+<label><input type="radio" name="e3"><span>Fica 100 vezes mais rápida</span><small>Só há 8 núcleos trabalhando de cada vez.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Sem o ajuste automático, fica mais lenta, com tarefas minúsculas</span><small>Cada uma receberia 100&nbsp;KB. Abrir e fechar tarefas passaria a ser o trabalho.</small></label>
+<label><input type="radio" name="e3"><span>Falta memória em cada tarefa</span><small>Partições menores usam menos memória, e não mais.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque o Spark ignora o número</span><small>Ele começa com esse número e, com o ajuste ligado, junta as pequenas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Depois de uma hora de cálculo em 100 núcleos, o programa termina com <code>coalesce(1)</code> para gravar um arquivo. Qual é o risco?</legend>
+<label><input type="radio" name="e4"><span>O arquivo sair fora de ordem</span><small>A ordem não é garantida de qualquer forma, e não é o maior problema.</small></label>
+<label><input type="radio" name="e4"><span>Perder linhas na junção dos pedaços</span><small>Nenhuma linha se perde.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O último estágio inteiro rodar numa tarefa só</span><small>Sem troca, o "um" sobe até a última troca anterior. <code>repartition(1)</code> isola a gravação.</small></label>
+<label><input type="radio" name="e4"><span>O Spark recusar o comando</span><small>Ele aceita sem reclamar, e esse é o perigo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Monte a escala.</strong> Escreva uma função em Python que receba a duração de cada tarefa e o número de núcleos, entregue sempre a próxima tarefa ao núcleo que ficar livre primeiro e devolva o tempo total. Use-a para comparar, com 4 núcleos: 8 tarefas de 10&nbsp;segundos; 4 tarefas de 20; e 8 tarefas em que uma dura 45 e as outras 5.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import heapq
+
+def tempo_total(tarefas, nucleos):
+    livres = [0] * nucleos
+    for duracao in tarefas:
+        inicio = heapq.heappop(livres)
+        fim = inicio + duracao
+        heapq.heappush(livres, fim)
+    return max(livres)
+
+print(tempo_total([10] * 8, 4))
+print(tempo_total([20] * 4, 4))
+print(tempo_total([5] * 7 + [45], 4))
+print(tempo_total([45] + [5] * 7, 4))</pre>
+
+<p>A saída é 20, 20, 50 e 45. Os três casos somam 80&nbsp;segundos de trabalho, e o último demora mais que o dobro dos outros.</p>
+<p>Nas duas últimas linhas, só muda a ordem. Começar pela tarefa longa economiza 5&nbsp;segundos. Nenhuma ordem faz o total ficar abaixo de 45, porque a tarefa longa não se divide. O único conserto é cortá-la.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Leia os números de um estágio.</strong> Um trabalho tem estes dados: leitura de 60&nbsp;GB em Parquet; troca de 90&nbsp;GB; 200 partições depois da troca; 50 núcleos; tarefas do segundo estágio com mediana de 4&nbsp;minutos e maior de 5&nbsp;minutos, gravando pedaços temporários em disco por falta de memória. O que você mudaria primeiro, e por quê?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Cada partição depois da troca tem 90&nbsp;GB dividido por 200, ou 450&nbsp;MB. É muito para a memória de uma tarefa, e as gravações temporárias confirmam. A maior tarefa está perto da mediana, então não há desequilíbrio.</p>
+<p>A primeira mudança é o número de partições. Com 150&nbsp;MB cada, seriam 600. Com 50 núcleos, são 12 rodadas de tarefas curtas, no lugar de 4 rodadas longas. O trabalho total é parecido, e deixa de existir a ida extra ao disco.</p>
+<p>A segunda pergunta é por que a troca é maior que a leitura. O Parquet comprime bem, e os dados na troca ocupam mais. Vale conferir se todas as colunas que viajam são usadas no fim.</p>
+<p>Aumentar o cluster ficaria por último. Antes do conserto, mais núcleos fariam as mesmas tarefas apertadas.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que carga sua processa itens em fila, um depois do outro, sem precisar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Arquivos por fornecedor, por dia ou por loja costumam ser independentes. Antes de paralelizar, veja quem está do outro lado: um banco de produção ou uma API com limite pode não aguentar.</p></details></li>
+<li>Em que formato chegam os arquivos grandes que você recebe?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se for um gzip único, pergunte a quem envia se é possível mandar em partes. Costuma ser uma mudança pequena do lado de lá.</p></details></li>
+<li>Se uma parte da sua carga falhasse hoje, você saberia dizer qual parte refazer?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Um bom corte tem nome: o mês, a loja, o arquivo. Se a resposta for "tudo", o pedaço está grande demais.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/cluster-overview.html">Visão geral do cluster</a>, do Spark, com as definições de driver, executor, job, estágio e tarefa.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">Ajuste de desempenho do Spark SQL</a>, com o tamanho dos pedaços na leitura e a execução adaptativa.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/tuning.html">Guia de ajuste do Spark</a>, na parte sobre o nível de paralelismo.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/spark-the-definitive/9781491912201/ch15.html">Spark: The Definitive Guide</a>, de Bill Chambers e Matei Zaharia (O'Reilly, 2018), capítulo 15, sobre como o Spark roda num cluster.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-spark-2nd/9781492050032/ch07.html">Learning Spark</a>, 2ª edição, de Damji, Wenig, Das e Lee (O'Reilly, 2020), capítulo 7, sobre configuração e ajuste.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no Spark 4.3.0, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento distribuído</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

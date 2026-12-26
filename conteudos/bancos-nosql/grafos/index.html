@@ -1,0 +1,311 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grafos</title>
+<meta name="description" content="Quando a pergunta é sobre as ligações. Nós e arestas, quantos saltos separam duas coisas, o que o SQL já resolve e quando um banco de grafos compensa.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ideia">Nós e arestas</a></li>
+    <li><a href="#tabelas">Em tabelas</a></li>
+    <li><a href="#modelar">Nó, aresta ou propriedade</a></li>
+    <li><a href="#saltos">Salto por salto</a></li>
+    <li><a href="#sem-banco">Sem banco de grafos</a></li>
+    <li><a href="#cuidados">Ligações fracas</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Bancos NoSQL · as ligações importam</div>
+<h1>Grafos</h1>
+<p class="lead">Montamos uma rede com 100&nbsp;mil pessoas e 1&nbsp;milhão de amizades. Uma pessoa tinha 19 amigos. Os amigos dos amigos eram 408. Com três saltos, 7.958. Com quatro, 79.619: quase todo mundo. A dificuldade de um grafo está nesse crescimento, e trocar de banco não o elimina.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ideia">Nós, arestas e perguntas</h2>
+<p>Um mapa de metrô tem estações e trechos. As estações sozinhas dizem pouco. O que você quer saber é como ir de uma a outra, quantas baldeações há e o que para se um trecho fechar.</p>
+<div class="def"><strong>Grafo</strong> (<em>graph</em>) é um conjunto de <strong>nós</strong> (as coisas) e <strong>arestas</strong> (as ligações entre elas). Um <strong>banco de grafos</strong> guarda os dois como peças de primeira ordem e tem uma linguagem para percorrer caminhos.</div>
+
+<p>Nos bancos mais usados, como o Neo4j, nós e arestas têm um tipo e propriedades. "Ana TRABALHA_EM Aurora, desde 2019" é uma aresta com direção, tipo e data. O nome desse modelo é <strong>grafo de propriedades</strong> (<em>property graph</em>).</p>
+<p>Quase tudo pode ser desenhado como grafo, e isso não quer dizer que precise. O que importa é a pergunta:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>É de grafo?</th></tr>
+<tr><td><strong>Quanto o cliente 77 comprou?</strong></td><td>Não, é uma soma</td></tr>
+<tr><td><strong>Quem comprou o produto 116?</strong></td><td>Não, é um salto só</td></tr>
+<tr><td><strong>Que relatórios quebram se eu mudar esta coluna?</strong></td><td>Sim, a cadeia tem tamanho desconhecido</td></tr>
+<tr><td><strong>Esta conta se liga a alguma conta bloqueada, por qualquer caminho?</strong></td><td>Sim</td></tr>
+<tr><td><strong>Qual é o menor caminho entre duas cidades?</strong></td><td>Sim</td></tr>
+</table></div>
+<p>O sinal está em <strong>quantos saltos</strong> a resposta pede. Um ou dois saltos conhecidos são <a href="../../sql/juncoes/">junções</a> comuns. Um número que você não sabe de antemão é percurso de grafo.</p>
+<h3>Onde eles aparecem no trabalho</h3>
+<p>Quem trabalha com dados usa grafos sem perceber. As tarefas de um <a href="../../orquestracao/dags/">orquestrador</a> formam um. A linhagem, que diz de onde veio cada coluna, também. Fora da área, os casos clássicos são fraude, recomendação, rotas, redes de computadores e controle de quem pode acessar o quê por meio de grupos dentro de grupos.</p>
+<h2 id="tabelas">Guardar um grafo em tabelas</h2>
+<p>Uma tabela de arestas resolve o armazenamento:</p>
+<pre class="trace">create table amizade (
+  a int,
+  b int,
+  primary key (a, b)
+);</pre>
+
+<p>Uma amizade vale nos dois sentidos, então gravamos duas linhas: (Ana, Bia) e (Bia, Ana). Para "segue", como numa rede social, seria uma só.</p>
+<p>Os amigos de Ana saem com um filtro. Os amigos dos amigos, com uma junção da tabela com ela mesma. Para um número qualquer de saltos, o SQL tem a <a href="../../sql/ctes/#recursiva">consulta recursiva</a>:</p>
+<pre class="trace">with recursive r(pessoa, saltos) as (
+  select 11, 0
+  union
+  select am.b, r.saltos + 1
+  from r
+  join amizade am on am.a = r.pessoa
+  where r.saltos &lt; 3
+)
+select count(distinct pessoa) - 1
+from r;</pre>
+
+<p>A primeira parte põe a pessoa de partida. A segunda acrescenta os vizinhos de quem já está na lista, até três saltos. O <code>- 1</code> tira a própria pessoa da conta.</p>
+<p>Dois cuidados evitam a maioria dos acidentes. O limite de saltos impede que a consulta ande para sempre quando há <strong>ciclo</strong>, como Ana, Bia, Caio e de volta a Ana. E o <code>union</code>, sem o <code>all</code>, descarta linhas repetidas a cada rodada. Com <code>union all</code>, cada caminho diferente até a mesma pessoa vira uma linha, e os caminhos se multiplicam muito mais rápido que as pessoas.</p>
+<h3>A mesma pergunta em outra linguagem</h3>
+<p>A linguagem mais conhecida para grafos é a <strong>Cypher</strong>, criada para o Neo4j. Ela desenha o caminho com parênteses e setas:</p>
+<pre class="trace">MATCH (eu:Pessoa {id: 11})
+      -[:AMIGO*1..3]-&gt;(outra)
+RETURN count(DISTINCT outra)</pre>
+
+<p>Leia assim: a partir de mim, siga de uma a três arestas do tipo AMIGO e conte onde chega. É mais curto e mais claro que o SQL recursivo, e a diferença aumenta em padrões complicados. Em 2024, uma linguagem desse estilo virou norma internacional, a <strong>GQL</strong>. Um ano antes, a norma do SQL ganhou uma parte para consultar grafos em cima de tabelas.</p>
+<h2 id="modelar">Nó, aresta ou propriedade</h2>
+<p>Antes de carregar dados, é preciso decidir o que vira o quê. Uma pessoa mora numa cidade. A cidade é uma propriedade da pessoa ou um nó à parte?</p>
+<p>A regra prática é olhar a pergunta. Se você só mostra a cidade na tela, ela é uma propriedade. Se você caminha por ela, como em "quem mora na mesma cidade que Ana", ela precisa ser um nó, porque só se caminha por nós.</p>
+<p>O mesmo vale para as arestas. "Ana comprou o produto 116" é uma aresta, com a data dentro. Se a compra tem vários produtos, um vendedor e uma devolução, ela deixou de ser uma ligação entre duas coisas. Vira um nó, ligado a cada uma delas:</p>
+<figure class="fig" aria-label="Uma compra com muitas ligações">
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Compra</b>13 de novembro</div><div class="caixa"><b>Ana</b>quem comprou</div><div class="caixa"><b>Produto 116</b>o que levou</div><div class="caixa"><b>Bruno</b>quem vendeu</div></div>
+<figcaption>Uma aresta liga só dois nós. Quando três ou mais participam, o acontecimento ganha o próprio nó.</figcaption>
+</figure>
+
+<p>Quem conhece a <a href="../../modelagem-dimensional/hierarquias-e-pontes/">tabela ponte</a> reconhece a ideia. A direção também precisa ser escolhida uma vez e escrita em algum lugar. "A depende de B" e "A alimenta B" apontam para lados opostos, e misturar os dois no mesmo grafo estraga qualquer resposta.</p>
+<h2 id="saltos">Salto por salto</h2>
+<figure class="fig quadros" aria-label="Uma busca em largura a partir de Ana">
+<div class="palco">
+<div><p class="raia">1. Partida</p>
+<div class="fluxo"><div class="caixa verde"><b>Ana</b>visitada</div></div>
+
+<p>A lista de visitados tem só uma pessoa.</p></div>
+<div><p class="raia">2. Um salto</p>
+<div class="leque" style="--n:2"><div class="caixa verde"><b>Ana</b>visitada</div><div class="caixa ambar"><b>Bia</b>nova</div><div class="caixa ambar"><b>Caio</b>novo</div></div>
+
+<p>Os vizinhos de Ana entram na lista.</p></div>
+<div><p class="raia">3. Dois saltos</p>
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Bia e Caio</b>visitados</div><div class="caixa ambar"><b>Duda</b>amiga dos dois, entra uma vez</div><div class="caixa ambar"><b>Enzo</b>novo</div><div class="caixa"><b>Ana</b>já visitada, fica de fora</div></div>
+
+<p>Duda aparece por dois caminhos. Ana é vizinha de Bia e não volta para a lista.</p></div>
+<div><p class="raia">4. Três saltos</p>
+<div class="leque" style="--n:1"><div class="caixa verde"><b>Duda e Enzo</b>visitados</div><div class="caixa ambar"><b>Fábio</b>novo</div></div>
+
+<p>A busca termina quando ninguém novo aparece ou quando o limite chega.</p></div>
+</div>
+<figcaption>Lembrar quem já foi visitado é o que impede de andar em círculos.</figcaption>
+</figure>
+
+<p>Esse percurso se chama <strong>busca em largura</strong> (<em>breadth-first search</em>). Ela avança uma camada por vez, e por isso a primeira vez que encontra alguém é pelo caminho mais curto.</p>
+<h3>O que medimos</h3>
+<p>A mesma pergunta, quantas pessoas diferentes há até N saltos, em três lugares:</p>
+<div class="tw"><table>
+<tr><th>Saltos e pessoas</th><th>Python, PostgreSQL, Kuzu</th></tr>
+<tr><td><strong>1 salto, 19</strong></td><td>menos de 1&nbsp;ms, 0,7&nbsp;ms, 4,8&nbsp;ms</td></tr>
+<tr><td><strong>2 saltos, 408</strong></td><td>0,2&nbsp;ms, 1,2&nbsp;ms, 8,6&nbsp;ms</td></tr>
+<tr><td><strong>3 saltos, 7.958</strong></td><td>2,3&nbsp;ms, 13&nbsp;ms, 15&nbsp;ms</td></tr>
+<tr><td><strong>4 saltos, 79.619</strong></td><td>37&nbsp;ms, 154&nbsp;ms, 40&nbsp;ms</td></tr>
+</table></div>
+<p>O Python tinha a rede inteira na memória, num dicionário, e não pagou nada para chegar ao dado. O PostgreSQL respondeu com a consulta recursiva. O Kuzu é um banco de grafos que roda dentro do programa. Os autores arquivaram o projeto em outubro de 2025, então ele serve para o teste, e não para começar um sistema novo. Ele perdeu nos saltos curtos, em que preparar a consulta custa mais que rodá-la, e abriu vantagem de quase quatro vezes no quarto salto.</p>
+<p>Duas leituras. A primeira: para poucos saltos, uma tabela com índice compete bem. A segunda: a vantagem do banco especializado aparece quando o percurso é fundo, e cresce com ele. É um teste só, com uma rede sorteada e uma pergunta. Redes de verdade têm pessoas com um milhão de seguidores, e nelas um único nó muda todos os tempos.</p>
+<h3>Por que o banco de grafos ganha no fundo</h3>
+<p>Numa tabela, cada salto é uma busca no índice: dado o código, ache as linhas. Muitos bancos de grafos guardam, junto de cada nó, o endereço dos vizinhos. Seguir a aresta é seguir o endereço. O nome é <strong>adjacência sem índice</strong> (<em>index-free adjacency</em>).</p>
+<p>O livro <em>Graph Databases</em>, escrito por pessoas ligadas ao Neo4j, reconhece o preço: perguntas que não percorrem ligações, como "a média de idade de todos", ficam mais difíceis ou pedem mais memória. O Kuzu usa outro arranjo, mais parecido com o de um banco analítico. O rótulo "banco de grafos" cobre desenhos bem diferentes por dentro.</p>
+<h2 id="sem-banco">Grafos sem banco de grafos</h2>
+<p>Boa parte dos problemas de grafo cabe em três saídas mais simples.</p>
+
+<div class="passo"><h3>Uma consulta recursiva</h3>
+<p>Serve para hierarquias, cadeias de dependência e poucos saltos. O dado continua onde está.</p></div>
+
+<div class="passo"><h3>Um programa em memória</h3>
+<p>Um milhão de arestas cabe num notebook. Bibliotecas de Python, como a NetworkX, já trazem caminho mais curto, grupos ligados e centralidade.</p></div>
+
+<div class="passo"><h3>Uma tabela calculada à noite</h3>
+<p>Se a pergunta é "a que grupo esta conta pertence", calcule os grupos de madrugada e grave uma coluna. Durante o dia, a consulta é um filtro.</p></div>
+
+<p>A terceira resolve muita coisa. Os <strong>componentes conexos</strong> são os grupos de nós que se alcançam por algum caminho. Uma empresa que procura contas ligadas por telefone, cartão ou endereço calcula os componentes uma vez por dia e marca cada conta com o número do seu grupo.</p>
+<h3>Quando o banco compensa</h3>
+<p>Uma seguradora sem nome quer barrar fraude na hora em que o pedido entra. Ela precisa saber, em 200 milissegundos, se a oficina, o telefone ou a testemunha se ligam a pedidos recusados, por até cinco saltos, com dados que mudam a cada minuto. A tabela da noite chega tarde, e a consulta recursiva aprofunda demais. Aqui o banco de grafos ganha o lugar dele.</p>
+<p>O sinal são três respostas "sim": a pergunta tem saltos demais ou em número desconhecido, a resposta precisa sair na hora e o caminho em si interessa a quem perguntou. <em>(opinião deste site)</em></p>
+<h2 id="cuidados">O grafo mente quando a ligação é fraca</h2>
+<p>Percorrer é a parte mecânica. Decidir o que conta como ligação exige conhecer os dados.</p>
+<p>Suponha que duas contas se liguem por usar o mesmo endereço. Um prédio comercial com 300 empresas vira um grupo só. Se o telefone da recepção também conta, o prédio vizinho entra. Em poucos saltos, metade da cidade está no mesmo "grupo de fraude".</p>
+<p>Três cuidados:</p>
+<ul>
+<li><strong>Olhe os nós com mais ligações</strong> antes de qualquer conclusão. "Telefone não informado" e "(00) 00000-0000" costumam ser os campeões.</li>
+<li><strong>Dê peso às ligações.</strong> Mesmo CPF vale mais que mesma rua.</li>
+<li><strong>Olhe o maior grupo.</strong> Se ele tem 40% dos nós, alguma ligação está frouxa demais.</li>
+</ul>
+<p>Há também um risco para as pessoas. Um grafo de suspeita atinge pessoas que só moram no lugar errado. A decisão final precisa de alguém que olhe o caminho e concorde que ele faz sentido.</p>
+<h2 id="aurora">Na Aurora: os códigos do mesmo cliente</h2>
+<p>A <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">uma empresa de alimentos que só existe nos exemplos deste site</a>, tem <a href="../../../aurora/#cliente-repetido">clientes com dois códigos no ERP e um terceiro no CRM</a>, o sistema de relacionamento. Desenhado, é um grafo: cada cadastro é um nó, e ter o mesmo CNPJ é uma aresta.</p>
+<figure class="fig" aria-label="Três cadastros, um cliente">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>ERP 1077</b>um código</div><div class="caixa"><b>ERP 1111</b>outro código</div><div class="caixa"><b>CRM C2184</b>do sistema de relacionamento</div><div class="caixa verde"><b>Mesmo CNPJ</b>um cliente só</div></div>
+<figcaption>O CNPJ liga os três cadastros. Nenhum dos códigos aparece nos outros sistemas.</figcaption>
+</figure>
+
+<p>Parece um caso para componentes conexos. Montamos os grupos com o banco para baixar, só com a região Serra. São 241 cadastros, e 12 do CRM não têm CNPJ. Os outros 229 formam 124 grupos:</p>
+<div class="tw"><table>
+<tr><th>Tamanho do grupo</th><th>Quantos</th></tr>
+<tr><td><strong>1 cadastro</strong></td><td>24</td></tr>
+<tr><td><strong>2 cadastros</strong></td><td>95</td></tr>
+<tr><td><strong>3 cadastros</strong></td><td>5</td></tr>
+</table></div>
+<p>O maior grupo tem três nós, e todos se ligam pelo mesmo valor. Não há cadeia para percorrer. Um <code>group by cnpj</code> faz a conta inteira.</p>
+<p>Os 12 sem CNPJ são o ponto em que o grafo tentaria a sorte: ligar por nome parecido, depois por telefone, depois por cidade. A Aurora já decidiu o contrário na aula <a href="../../transformacao/combinar-fontes/">Combinar fontes</a>: não há ligação por semelhança. Uma pessoa olha os 12.</p>
+<p><strong>A decisão:</strong> nenhum banco de grafos. A tabela de ligação, com um cliente por CNPJ e a lista dos códigos dele, é refeita toda noite. Os 12 cadastros vão para a lista de Renato, o gerente comercial.</p>
+<p><strong>O que custa:</strong> se surgir uma pergunta de cadeia, como "que relatórios usam esta coluna, direta ou indiretamente", será preciso escrever a consulta recursiva. A Aurora tem cerca de 20 views e poucas tabelas prontas. É uma tarde de trabalho, e não um servidor novo.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um grafo tem nós e arestas. A pergunta é de grafo quando o número de saltos é grande ou desconhecido.</li>
+<li>O SQL percorre grafos com consulta recursiva. Limite os saltos e descarte repetidos.</li>
+<li>Lembrar os visitados evita andar em círculos. Contar caminhos é diferente de contar pessoas.</li>
+<li>Com poucos saltos, uma tabela compete com um banco de grafos. A vantagem dele aparece no fundo.</li>
+<li>Calcular os grupos à noite resolve muitos casos. Ligação fraca junta quem não tem relação.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas perguntas mais se beneficia de um banco de grafos?</legend>
+<label><input type="radio" name="e1"><span>O total vendido por representante em novembro</span><small>É uma soma com um filtro.</small></label>
+<label><input type="radio" name="e1"><span>Os clientes que compraram arroz e feijão</span><small>São duas ligações conhecidas, e uma junção resolve.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Se uma empresa é dona de outra, por qualquer cadeia de sócios</span><small>Ninguém sabe quantas empresas há no meio, e o caminho encontrado é parte da resposta.</small></label>
+<label><input type="radio" name="e1"><span>Os dez produtos mais caros</span><small>É uma ordenação.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma consulta recursiva numa rede de amizades não termina. Ela usa <code>union all</code> e não limita os saltos. Por quê?</legend>
+<label><input type="radio" name="e2"><span>Falta um índice na tabela</span><small>O índice deixaria cada salto mais rápido, e a consulta ainda não terminaria.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A rede tem ciclos, e os mesmos caminhos são percorridos sem parar</span><small>Ana leva a Bia, que leva a Ana. É preciso limitar os saltos ou descartar os repetidos.</small></label>
+<label><input type="radio" name="e2"><span>A tabela é grande demais</span><small>Tamanho dá demora. Aqui não há fim.</small></label>
+<label><input type="radio" name="e2"><span>O SQL não permite recursão</span><small>Permite, desde que ela tenha como parar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O maior "grupo de contas ligadas" de um sistema antifraude tem 60% dos clientes. O que é mais provável?</legend>
+<label><input type="radio" name="e3"><span>Uma quadrilha enorme</span><small>Antes disso, desconfie da ligação.</small></label>
+<label><input type="radio" name="e3"><span>Um erro no banco de grafos</span><small>Ele percorreu o que foi gravado.</small></label>
+<label><input type="radio" name="e3"><span>Faltam máquinas para processar</span><small>O resultado saiu. O problema é o significado dele.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Uma ligação frouxa, como um telefone genérico, uniu quem não tem relação</span><small>Olhe os nós com mais arestas. Um valor padrão costuma estar lá.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. No teste da aula, o Python ganhou em todos os saltos. Por que não usar sempre um dicionário na memória?</legend>
+<label><input type="radio" name="e4"><span>Porque Python é lento</span><small>Neste teste, ele foi o mais rápido.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque alguém precisa carregar os dados, mantê-los atuais e atender vários usuários</span><small>O teste mediu só o percurso. Para uma análise pontual, a memória é uma boa escolha.</small></label>
+<label><input type="radio" name="e4"><span>Porque um grafo não cabe na memória</span><small>Dois milhões de arestas couberam com folga.</small></label>
+<label><input type="radio" name="e4"><span>Porque dicionários não aceitam ciclos</span><small>Aceitam. A lista de visitados cuida deles.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Amigos até N saltos.</strong> Escreva a busca em largura em Python. Ela recebe um dicionário de vizinhos, a partida e o limite, e devolve a distância de cada pessoa alcançada. Teste com uma rede que tenha ciclo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def alcance(vizinhos, inicio, limite):
+    distancia = {inicio: 0}
+    camada = [inicio]
+    for salto in range(1, limite + 1):
+        nova = []
+        for quem in camada:
+            for v in vizinhos[quem]:
+                if v not in distancia:
+                    distancia[v] = salto
+                    nova.append(v)
+        camada = nova
+    return distancia
+
+rede = {
+    "Ana": ["Bia", "Caio"],
+    "Bia": ["Ana", "Duda"],
+    "Caio": ["Ana", "Duda", "Enzo"],
+    "Duda": ["Bia", "Caio", "Fábio"],
+    "Enzo": ["Caio"],
+    "Fábio": ["Duda"],
+}
+print(alcance(rede, "Ana", 2))
+print(alcance(rede, "Ana", 3)["Fábio"])</pre>
+
+<p>Com dois saltos, chegam Ana (0), Bia e Caio (1), Duda e Enzo (2). Com três, Fábio aparece na distância 3.</p>
+<p>O dicionário <code>distancia</code> faz dois trabalhos: guarda a resposta e lembra quem já foi visitado. Sem o <code>if</code>, Ana e Bia ficariam se apresentando uma à outra até o limite acabar.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O que quebra se eu mexer aqui?</strong> Uma tabela <code>usa(tabela, origem)</code> diz de onde cada tabela tira dados. Escreva a consulta que lista tudo o que depende de <code>erp_pedidos</code>, direta ou indiretamente, com a distância. Invente cinco linhas para testar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">with recursive
+usa(tabela, origem) as (values
+  ('pedidos_limpos', 'erp_pedidos'),
+  ('vendas', 'pedidos_limpos'),
+  ('vendas', 'produtos'),
+  ('painel', 'vendas'),
+  ('fechamento', 'pedidos_limpos')
+),
+afetadas(tabela, distancia) as (
+  select tabela, 1
+  from usa
+  where origem = 'erp_pedidos'
+  union
+  select u.tabela, a.distancia + 1
+  from afetadas a
+  join usa u on u.origem = a.tabela
+  where a.distancia &lt; 20
+)
+select tabela, min(distancia) as d
+from afetadas
+group by tabela
+order by d, tabela;</pre>
+
+<p>A resposta é <code>pedidos_limpos</code> (1), <code>fechamento</code> (2), <code>vendas</code> (2) e <code>painel</code> (3). O <code>min</code> escolhe o caminho mais curto quando há mais de um.</p>
+<p>O limite de 20 não deveria ser alcançado, porque dependência entre tabelas não tem ciclo. Ele está ali para o dia em que alguém cadastrar uma errada.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que perguntas da sua empresa começam com "por qualquer caminho"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Acesso herdado de grupos, dependência entre relatórios e sociedade entre empresas são comuns. Se não aparecer nenhuma, um banco de grafos dificilmente vai se pagar.</p></details></li>
+<li>Se você ligasse seus clientes por telefone, qual número teria mais clientes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quase sempre é um valor de preenchimento ou o telefone de um intermediário. É um bom teste para fazer antes de qualquer análise de rede.</p></details></li>
+<li>Quando alguém diz "vamos usar um banco de grafos", qual é a pergunta que ele vai responder?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Peça a pergunta escrita e o número de saltos. Muitas vezes o que se queria era um desenho bonito das ligações, e há ferramentas de visualização que leem uma tabela.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch03.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 3, com grafos de propriedades, Cypher e a versão em SQL.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/graph-databases-2nd/9781491930885/ch06.html">Graph Databases</a>, 2ª edição, de Ian Robinson, Jim Webber e Emil Eifrem (O'Reilly, 2015), capítulo 6, sobre o funcionamento por dentro. Eifrem é um dos criadores do Neo4j.</li>
+<li><span class="tp">Livro</span><a href="https://martinfowler.com/bliki/NosqlDistilled.html">NoSQL Distilled</a>, de Pramod Sadalage e Martin Fowler (Addison-Wesley, 2012), capítulo 11.</li>
+<li><span class="tp">Documentação</span><a href="https://neo4j.com/docs/cypher-manual/current/patterns/variable-length-paths/">Padrões de caminho</a>, do manual da linguagem Cypher.</li>
+<li><span class="tp">Norma</span><a href="https://webstore.iec.ch/en/publication/94107">ISO/IEC 39075:2024</a>, a linguagem GQL.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no PostgreSQL 16, no Kuzu 0.11 e em Python, com uma rede inventada de 100&nbsp;mil pessoas, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Bancos NoSQL</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -76,7 +76,7 @@ erp.grava(pedido)</pre>
 
 <p>Compensar é diferente de voltar no tempo. Entre a reserva e a devolução, outras pessoas viram o estoque menor. E há coisas que não se desfazem: um e-mail enviado, uma caixa que saiu no caminhão. A compensação possível, nesses casos, é um pedido de desculpas ou uma nota de devolução.</p>
 <p>Daí uma regra de ordenação: primeiro as etapas fáceis de desfazer, por último a que não tem volta. Cobrar antes de separar a mercadoria dá trabalho. Despachar antes de cobrar dá prejuízo.</p>
-<p>A saga precisa de um registro de onde parou, gravado a cada etapa. É o que permite a outro programa continuar se o primeiro cair. Ferramentas de <a href="../../orquestracao/#dags">orquestração</a> fazem esse papel em cargas de dados, onde cada tarefa é uma etapa e "apagar o que foi carregado" é a compensação mais comum.</p>
+<p>A saga precisa de um registro de onde parou, gravado a cada etapa. É o que permite a outro programa continuar se o primeiro cair. Ferramentas de <a href="../../orquestracao/dags/">orquestração</a> fazem esse papel em cargas de dados, onde cada tarefa é uma etapa e "apagar o que foi carregado" é a compensação mais comum.</p>
 <h2 id="outbox">Gravar em um lugar só</h2>
 <p>A terceira saída muda a pergunta. Em vez de garantir duas gravações, faz uma, e deriva a segunda dela.</p>
 <p>Na mesma transação em que grava o pedido, o programa grava uma linha em outra tabela <strong>do mesmo banco</strong>, a <strong>caixa de saída</strong> (<em>outbox</em>). As duas entram juntas ou não entram. Um segundo programa lê essa tabela e entrega ao outro sistema:</p>
@@ -117,7 +117,7 @@ for id_, chave, conteudo in pendentes:
 </div>
 
 <p>O que os produtos entregam é o <strong>efeito</strong> de uma vez só: repetem no transporte e descartam a repetição na chegada, por meio de uma chave. Dentro do próprio produto isso funciona bem. O limite está na borda. Se o seu programa recebe a mensagem, manda um e-mail e cai antes de confirmar, o produto entrega de novo, e o cliente recebe dois e-mails.</p>
-<p>A pergunta útil ao ler essa promessa é até onde ela vai. A aula de <a href="../../mensageria/#garantias-de-entrega">garantias de entrega</a> continua daqui.</p>
+<p>A pergunta útil ao ler essa promessa é até onde ela vai. A aula de <a href="../../mensageria/garantias-de-entrega/">garantias de entrega</a> continua daqui.</p>
 <h3>O que mostrar no intervalo</h3>
 <p>Com saga ou caixa de saída, existe um tempo em que os sistemas discordam. Esconder isso gera chamados. Dar um nome resolve: o pedido nasce "recebido" e passa a "confirmado" quando o segundo sistema responde. Quem compra pela internet já convive com "pagamento em análise". Nos dados, o equivalente é uma coluna de situação, para que o relatório possa contar só os confirmados e listar os que estão parados há mais de uma hora.</p>
 <h2 id="escolha">Escolher entre as saídas</h2>
@@ -130,7 +130,7 @@ for id_, chave, conteudo in pendentes:
 <tr><td><strong>Conferência diária</strong></td><td>O erro aparece no dia seguinte</td><td>Alguém para corrigir</td></tr>
 </table></div>
 <p>A primeira linha merece ser considerada antes das outras. Pat Helland, que trabalhou anos com transações distribuídas, defende num artigo conhecido que sistemas grandes desistem delas e organizam o dado para que cada operação caiba num lugar só. Se pedido e item estão sempre juntos, guarde os dois no mesmo banco, e metade do problema some.</p>
-<p>A última linha também é uma saída de verdade. Comparar os dois lados toda noite e listar as diferenças é barato, não exige mudar nenhum sistema e pega erros que as outras não pegam, como o valor digitado errado. A aula de <a href="../../qualidade/#reconciliacao">Reconciliação</a> trata disso.</p>
+<p>A última linha também é uma saída de verdade. Comparar os dois lados toda noite e listar as diferenças é barato, não exige mudar nenhum sistema e pega erros que as outras não pegam, como o valor digitado errado. A aula de <a href="../../qualidade/reconciliacao/">Reconciliação</a> trata disso.</p>
 <div class="nota"><b>Faça a conferência mesmo que use outra saída.</b> Ela é a única que descobre defeitos na própria solução. <em>(opinião deste site)</em></div>
 
 <h2 id="aurora">Na Aurora: catorze pedidos que sumiram</h2>

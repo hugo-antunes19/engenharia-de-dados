@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data warehouse</title>
+<meta name="description" content="O banco analítico central. As quatro propriedades que o definem, as camadas por dentro, as duas escolas de projeto, o que a nuvem mudou e quando ele ainda não é necessário.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#pergunta">A pergunta sem dono</a></li>
+    <li><a href="#definicao">As quatro propriedades</a></li>
+    <li><a href="#por-dentro">As camadas</a></li>
+    <li><a href="#escolas">As duas escolas</a></li>
+    <li><a href="#nuvem">O que a nuvem mudou</a></li>
+    <li><a href="#limites">Onde ele aperta</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Padrões de arquitetura · um lugar para as respostas</div>
+<h1>Data warehouse</h1>
+<p class="lead">Quanto cada representante vendeu no ano? O sistema de pedidos responde em um segundo, e a resposta está errada. Um deles saiu da empresa em agosto, os clientes passaram para outra pessoa, e o sistema só sabe quem atende hoje. O data warehouse existe para perguntas assim, que juntam vários sistemas e precisam lembrar do passado. Ele é o desenho mais antigo deste tema, e quase todos os outros se explicam por comparação com ele.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="pergunta">Uma pergunta que nenhum sistema responde</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia usada nos exemplos deste site. Jonas, um dos representantes, saiu em 15 de agosto de 2025, e os clientes dele foram divididos entre Ivone e Lúcia. No cadastro do ERP, o campo "representante" de cada cliente foi trocado. O nome antigo não ficou em lugar nenhum daquela tabela.</p>
+<p>Somamos as vendas da região Serra em 2025 de dois jeitos. No primeiro, cada venda conta para quem atende o cliente agora. No segundo, para quem fez o pedido:</p>
+<div class="tw"><table>
+<tr><th>Representante</th><th>Pelo cadastro de hoje</th><th>Por quem vendeu</th></tr>
+<tr><td><strong>Ivone</strong></td><td>R$&nbsp;807.474,37</td><td>R$&nbsp;586.932,83</td></tr>
+<tr><td><strong>Cícero</strong></td><td>R$&nbsp;518.789,65</td><td>R$&nbsp;518.789,65</td></tr>
+<tr><td><strong>Lúcia</strong></td><td>R$&nbsp;404.808,12</td><td>R$&nbsp;308.631,31</td></tr>
+<tr><td><strong>Jonas</strong></td><td>nada</td><td>R$&nbsp;316.718,35</td></tr>
+</table></div>
+<p>O total é o mesmo. A comissão de cada um, não. A Aurora teve sorte, porque o pedido guarda o representante da época. Para a cidade do cliente ou o preço de tabela de março, não há segunda fonte.</p>
+<p>Some a isso os outros sistemas. O pedido da loja online está em outro banco. A devolução está numa planilha. O frete chega por e-mail. A pergunta "quanto sobrou de cada venda?" passa por todos, e nenhum deles foi feito para conversar com os demais.</p>
+<p>É tentador consultar o ERP direto e resolver o resto no Excel. Funciona para uma pergunta, uma vez. Na segunda pessoa que faz a mesma conta, aparecem dois números. E a consulta pesada disputa o banco com quem está digitando pedidos, problema tratado em <a href="../../ciclo-de-vida/oltp-e-olap/">OLTP e OLAP</a>.</p>
+<h2 id="definicao">As quatro propriedades</h2>
+<p>A definição mais citada é de Bill Inmon, no livro <em>Building the Data Warehouse</em>. Ela tem quatro adjetivos, e cada um responde a um defeito da seção anterior.</p>
+<div class="def"><strong>Data warehouse</strong> (armazém de dados) é um conjunto de dados para apoiar decisões, organizado por assunto, integrado, que guarda a história e que não é alterado pelo uso do dia a dia.</div>
+
+<p><strong>Por assunto.</strong> O ERP é organizado por tarefa: digitar pedido, emitir nota, dar baixa. O warehouse é organizado pelo que se quer entender: vendas, clientes, entregas. Uma tabela de vendas junta o que veio de três telas diferentes.</p>
+<p><strong>Integrado.</strong> Cada origem escreve do seu jeito. Uma grava o CNPJ com pontos, outra sem. Uma usa "faturado", outra "F". No warehouse existe uma forma só. É a propriedade mais trabalhosa das quatro, e a que mais depende de conversa. Alguém precisa decidir se "cliente" é o CNPJ ou o cadastro, e a tecnologia não decide isso.</p>
+<p><strong>Com história.</strong> Cada linha vale para um momento ou um período. "Cliente 58, representante Jonas, até 15 de agosto" e "cliente 58, representante Ivone, desde então" são duas linhas. O nome em inglês é <em>time-variant</em>. O jeito de guardar as duas está em <a href="../../modelagem-dimensional/historico-de-mudancas/">Histórico de mudanças</a>.</p>
+<p><strong>Não volátil.</strong> Quem consulta não altera. Os dados entram por uma carga, em lote ou aos poucos, e ficam. O pedido cancelado não some: ganha um registro do cancelamento.</p>
+<h3>O que a definição não exige</h3>
+<p>Ela não fala de produto, de nuvem nem de tamanho. Um PostgreSQL com oito tabelas bem integradas é um data warehouse. Um Snowflake com 400 cópias cruas dos sistemas, sem ninguém para juntar, é um banco analítico caro. A palavra é usada para as duas coisas, a arquitetura e o produto, e boa parte da confusão nas reuniões vem daí.</p>
+<div class="nota"><b>Pergunte "integrado com o quê?".</b> Quando alguém disser "já está no warehouse", essa pergunta separa o dado copiado do dado pronto. <em>(opinião deste site)</em></div>
+
+<h2 id="por-dentro">Do sistema de origem ao painel</h2>
+<p>Por dentro, quase todo warehouse tem três andares, com nomes que variam de empresa para empresa:</p>
+<figure class="fig" aria-label="As origens entram na área de chegada, passam pela camada integrada e saem em tabelas prontas para cada uso">
+<div class="fluxo"><div class="caixa"><b>Origens</b>ERP, loja, planilha</div><div class="caixa" data-passo="copia"><b>Chegada</b>cópia fiel, com data</div><div class="caixa verde" data-passo="junta"><b>Integrada</b>uma forma, uma regra</div><div class="caixa" data-passo="resume"><b>Prontas</b>por uso ou área</div><div class="caixa" data-passo="lê"><b>Painel</b>consulta</div></div>
+<figcaption>A regra de negócio mora no meio. Quem consulta enxerga só o penúltimo andar.</figcaption>
+</figure>
+
+<p>A <strong>área de chegada</strong> (<em>staging area</em>) recebe o dado como veio. Serve para refazer a conta sem voltar à origem, e para mostrar o que a origem disse no dia em que alguém duvidar.</p>
+<p>A <strong>camada integrada</strong> é o coração do desenho. Nela os CNPJs ficam iguais, as datas viram datas e as regras são aplicadas uma vez. "Devolução conta no mês em que a mercadoria volta" é escrito ali, num SQL só. Se a regra mudar, muda num lugar.</p>
+<p>As <strong>tabelas prontas</strong> têm o formato de cada uso. Quando uma parte delas atende uma área, como o financeiro, costuma se chamar <strong>data mart</strong>.</p>
+<p>O que se faz em cada passagem é o tema <a href="../../transformacao/">Transformação</a>. Aqui interessa a consequência: o painel deixa de conhecer as origens. A Aurora pode trocar de ERP, e o trabalho fica na passagem da chegada para a integrada. É a folga descrita em <a href="../../arquitetura/acoplamento/">Acoplamento</a>.</p>
+<p>O preço é o caminho mais longo. Uma coluna nova no ERP precisa atravessar os três andares até aparecer no painel. Em empresas grandes, com uma equipe em cada andar, isso já significou esperar meses. Guarde essa queixa, porque ela explica o <a href="../data-lake/">data lake</a> e o <a href="../data-mesh/">data mesh</a>.</p>
+<h2 id="escolas">Central primeiro ou um assunto por vez</h2>
+<p>Há duas respostas conhecidas para a pergunta "por onde começo a construir?".</p>
+
+<div class="duo">
+<div><b>Inmon: o centro primeiro</b>Constrói-se um modelo central da empresa, com os dados detalhados e sem repetição (<a href="../../modelagem/normalizacao/">normalizado</a>). Os data marts saem dele. O número de vendas do financeiro e o do comercial têm a mesma origem por construção. Demora mais para entregar a primeira tela.</div>
+<div><b>Kimball: um processo por vez</b>Constrói-se o warehouse por processo de negócio: primeiro vendas, depois devoluções. Cada parte já nasce pronta para consulta, em <a href="../../modelagem/estrela/">modelo estrela</a>. O que mantém tudo junto são as <strong>dimensões conformadas</strong>: a tabela de clientes é uma só, usada por todos os processos. Sem essa disciplina, vira uma coleção de ilhas.</div>
+</div>
+
+<p>Kimball resume o plano numa tabela que ele chama de matriz de barramento (<em>bus matrix</em>). As linhas são os processos, e as colunas, as dimensões compartilhadas. Para a Aurora, seria assim:</p>
+<pre class="trace">            data cliente prod. repres.
+venda        x     x      x     x
+devolução    x     x      x     x
+frete        x     x
+temperatura  x</pre>
+
+<p>Uma coluna com muitos "x" é uma tabela que precisa ser combinada antes, com todos os envolvidos. "Cliente" serve a três processos, então vale discutir o que é um cliente antes de começar o segundo.</p>
+<p>As duas escolas passaram décadas em disputa, e a prática misturou as duas. É comum encontrar uma camada integrada detalhada, no espírito de Inmon, com tabelas prontas em estrela, como em Kimball. O detalhe de cada modelo está em <a href="../../modelagem/">Modelagem</a>. Para decidir a arquitetura, basta saber que a ordem de construção é uma escolha, e que "um processo por vez" entrega resultado antes.</p>
+<h2 id="nuvem">O que a nuvem mudou</h2>
+<p>A ideia é dos anos 1980. Barry Devlin e Paul Murphy, da IBM, publicaram em 1988 um dos primeiros desenhos completos. O equipamento, porém, mudou três vezes.</p>
+<p>Primeiro, um servidor grande com um banco comum. Depois, máquinas dedicadas em que o trabalho é dividido entre vários nós, o <a href="../../ciclo-de-vida/big-data/">processamento paralelo</a>. Era preciso comprar capacidade para o pior dia do ano. Transformar dentro do warehouse custava caro, e por isso a limpeza vinha antes, em outro servidor.</p>
+<p>Nos anos 2010, serviços como Redshift, BigQuery e Snowflake passaram a alugar essa capacidade. A mudança que mais pesou foi separar o disco do processamento, assunto de <a href="../../motores-analiticos/computacao-separada/">Computação separada</a>. Três efeitos aparecem no desenho:</p>
+<ul>
+<li><strong>Guardar tudo ficou barato.</strong> Dá para manter a cópia bruta dentro do próprio warehouse e refazer a conta quando a regra muda. É a base do <a href="../../ciclo-de-vida/etl-e-elt/">ELT</a>.</li>
+<li><strong>Um trabalho não atrasa o outro.</strong> A carga usa um conjunto de máquinas, e o painel, outro, sobre os mesmos dados.</li>
+<li><strong>A conta virou variável.</strong> Uma consulta mal escrita, antes, era lenta. Agora ela é cobrada.</li>
+</ul>
+<p>O último ponto costuma ser aprendido na fatura. O limite passou da máquina para o orçamento, e alguém precisa vigiar, como mostra <a href="../../desempenho-e-custo/custo-na-nuvem/">Custo na nuvem</a>.</p>
+<h2 id="limites">Onde ele aperta</h2>
+<p>O warehouse brilha com dado em tabela, pergunta em SQL e resposta para gente. Fora disso, o esforço cresce.</p>
+
+<div class="areas">
+<div><b>Dado que não é tabela</b>Foto de canhoto, áudio, PDF. Dá para guardar o endereço do arquivo e o que foi extraído dele. O arquivo mora em outro lugar.</div>
+<div><b>Outras linguagens</b>Treinar um modelo em Python sobre 200&nbsp;milhões de linhas pede leitura direta dos arquivos. Passar tudo pela conexão do banco é lento.</div>
+<div><b>Minutos ou segundos</b>Ele pode ser atualizado várias vezes por hora. Responder a um alarme em segundos é trabalho de outro desenho.</div>
+<div><b>Dependência</b>Os dados ficam no formato do fornecedor. Sair significa exportar tudo e reescrever o SQL que usa funções próprias.</div>
+</div>
+
+<p>As fronteiras andam. Warehouses atuais leem JSON, consultam arquivos externos e rodam Python por dentro. O <a href="../lakehouse/">lakehouse</a> nasceu dos dois primeiros itens e do último.</p>
+<h3>Quando ainda não é hora</h3>
+<p>Uma empresa com um sistema só, bem consultado por uma <a href="../../sistemas-distribuidos/replicacao/">réplica</a>, talvez não precise de warehouse. Os sinais de que chegou a hora são outros:</p>
+<ul>
+<li>a mesma pergunta recebe dois números em duas reuniões;</li>
+<li>a resposta exige juntar duas ou mais origens toda semana;</li>
+<li>alguém pede um número do passado, e ele foi sobrescrito;</li>
+<li>a consulta atrapalha o sistema que atende o cliente.</li>
+</ul>
+<p>Um sinal sozinho tem remédio menor. Três juntos justificam o projeto.</p>
+<p>Outro engano comum é medir o warehouse pela quantidade de tabelas. O livro de Joe Reis e Matt Housley lembra que ele também é uma organização de pessoas: alguém define, alguém confere, alguém responde pelo número. Sem isso, as tabelas chegam e a disputa continua.</p>
+<h2 id="aurora">Na Aurora: três origens, uma tabela</h2>
+<p>A Aurora tem os quatro sinais. O <a href="../../../aurora/#faturamento">faturamento tem três números</a>, o <a href="../../../aurora/#sem-historico">passado some toda noite</a>, a conta junta ERP, loja e planilha, e <a href="../../../aurora/#erp-travado">o relatório já travou o ERP</a>.</p>
+<p>O plano de um warehouse gerenciado, alimentado por uma réplica do ERP, está em <a href="../../armazenamento/escolha-do-armazenamento/">Escolha do armazenamento</a>. Falta decidir a ordem de construção. Aqui vão as três propostas que caberiam na mesa:</p>
+<div class="tw"><table>
+<tr><th>Proposta</th><th>Primeiro resultado</th><th>Risco</th></tr>
+<tr><td><strong>Copiar as seis origens e depois pensar</strong></td><td>Seis cópias em semanas</td><td>Ninguém usa</td></tr>
+<tr><td><strong>Modelar a empresa inteira</strong></td><td>Meses</td><td>O apoio acaba antes</td></tr>
+<tr><td><strong>Um processo: vendas líquidas</strong></td><td>Um número combinado</td><td>Refazer algo na segunda parte</td></tr>
+</table></div>
+<p>A decisão é a terceira. O processo é a venda, da nota até a devolução. Ele usa três origens e responde à briga mais cara. A primeira entrega são duas tabelas. A de vendas tem uma linha por item de nota, com data, cliente, produto e representante <strong>da época</strong>. A de devoluções tem uma linha por nota devolvida, com a mesma identificação de cliente. O painel de vendas passa a ler das duas.</p>
+<p>Duas dimensões entram combinadas desde o começo, porque os próximos processos vão usá-las: cliente, com o CNPJ limpo como chave, e produto. A de cliente guarda o histórico do representante.</p>
+<p>O custo é assumido por escrito. O frete e a temperatura ficam de fora da primeira entrega, e Tânia, da logística, espera. Se a definição de cliente mudar quando o frete entrar, a tabela de vendas será refeita, o que é possível porque as cópias brutas estão guardadas. E a tabela só vale quando Sônia, do financeiro, e Renato, do comercial, assinarem embaixo da mesma regra. Essa parte não tem código e é a que mais pode atrasar.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O data warehouse é organizado por assunto, integrado, guarda a história e não muda com o uso.</li>
+<li>O nome serve para a arquitetura e para o produto. Comprar o segundo não entrega a primeira.</li>
+<li>Por dentro há três andares: chegada, integrada e pronta. A regra de negócio mora no do meio.</li>
+<li>Inmon começa pelo modelo central. Kimball começa por um processo, com dimensões compartilhadas. A prática mistura os dois.</li>
+<li>A nuvem separou disco e processamento, barateou guardar a cópia bruta e tornou a conta variável.</li>
+<li>Arquivos soltos, outras linguagens e respostas em segundos são os pontos em que ele aperta.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma empresa contratou um banco analítico na nuvem e copiou para ele, toda noite, as 300 tabelas dos seus sistemas. Cada área monta os próprios relatórios sobre as cópias. O que falta para ser um data warehouse no sentido de Inmon?</legend>
+<label><input type="radio" name="e1"><span>Volume, porque 300 tabelas é pouco</span><small>A definição não fala de tamanho.</small></label>
+<label><input type="radio" name="e1"><span>Um modelo de machine learning</span><small>Isso é um uso possível dos dados, e não parte da definição.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Integração e organização por assunto: as cópias mantêm a forma de cada sistema</span><small>Cada área vai juntar do seu jeito, e os números vão divergir. O banco chegou, a arquitetura não.</small></label>
+<label><input type="radio" name="e1"><span>Nada, porque os dados estão num lugar só</span><small>Estar no mesmo lugar não faz dois cadastros de cliente falarem a mesma língua.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Na tabela da primeira seção, por que Ivone aparece com R$&nbsp;220&nbsp;mil a mais pelo cadastro de hoje?</legend>
+<label><input type="radio" name="e2"><span>Ela vendeu depois da saída de Jonas, e a outra coluna esqueceu</span><small>As vendas dela depois de agosto estão nas duas colunas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O cadastro foi sobrescrito, e vendas feitas por Jonas passaram a contar para ela</span><small>O ERP guarda o estado atual. A diferença é o que clientes herdados compraram com Jonas.</small></label>
+<label><input type="radio" name="e2"><span>Há pedidos duplicados na junção</span><small>O total geral é o mesmo nos dois jeitos. Duplicação aumentaria o total.</small></label>
+<label><input type="radio" name="e2"><span>O ERP soma os cancelados</span><small>As duas colunas usam só pedidos faturados.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma diretora quer ver algum resultado em dois meses. A empresa tem cinco processos importantes e nenhum warehouse. Qual caminho combina melhor?</legend>
+<label><input type="radio" name="e3"><span>Desenhar o modelo completo da empresa antes da primeira carga</span><small>Dá consistência e dificilmente cabe em dois meses.</small></label>
+<label><input type="radio" name="e3"><span>Copiar todas as origens sem modelar e abrir para todos</span><small>Há dados em dois meses, e nenhuma resposta combinada.</small></label>
+<label><input type="radio" name="e3"><span>Um data mart isolado para cada área, em paralelo</span><small>Cinco entregas rápidas com cinco definições de cliente. Juntar depois custa mais.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Um processo completo, com as dimensões que os próximos vão reutilizar</span><small>Entrega cedo e deixa cliente e produto prontos para o segundo processo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A regra de devolução mudou. Em que camada a mudança deve ser feita?</legend>
+<label><input type="radio" name="e4"><span>Na chegada, corrigindo as linhas recebidas</span><small>A chegada guarda o que a origem disse. Se for alterada, não há mais como conferir.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Na integrada, em um SQL, e recalculando as tabelas prontas</span><small>A regra tem uma casa só. As tabelas que dependem dela são refeitas.</small></label>
+<label><input type="radio" name="e4"><span>Em cada painel, para dar liberdade às áreas</span><small>Um painel vai ficar para trás, e voltam os dois números.</small></label>
+<label><input type="radio" name="e4"><span>No ERP, para a origem já mandar certo</span><small>O ERP registra o fato. A regra de análise é outra coisa e muda em outro ritmo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quem vendeu e quem atende.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule o faturado por representante dos dois jeitos da primeira seção, só no canal <code>representante</code>. Depois, calcule quanto das vendas de cada representante atual veio de clientes herdados de Jonas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="c">-- pelo cadastro de hoje</span>
+<span class="k">SELECT</span> r.nome,
+  count(*) <span class="k">AS</span> pedidos,
+  round(sum(p.valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> erp_clientes c <span class="k">USING</span> (cliente_id)
+<span class="k">JOIN</span> erp_representantes r
+  <span class="k">ON</span> r.representante_id
+   = c.representante_id
+<span class="k">WHERE</span> p.canal = 'representante'
+  <span class="k">AND</span> p.situacao = 'faturado'
+<span class="k">GROUP</span> <span class="k">BY</span> r.nome;</pre>
+
+<p>Saem Ivone com 958 pedidos, Cícero com 628 e Lúcia com 475. Jonas não aparece. Para a outra versão, junte pelo pedido, com <code>p.representante_id</code>. Ivone passa a 713, Lúcia a 346, e Jonas volta com 374.</p>
+<pre class="trace"><span class="c">-- o que veio de Jonas</span>
+<span class="k">SELECT</span> a.nome <span class="k">AS</span> hoje,
+  count(*) <span class="k">AS</span> pedidos,
+  round(sum(p.valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> erp_clientes c <span class="k">USING</span> (cliente_id)
+<span class="k">JOIN</span> erp_representantes a
+  <span class="k">ON</span> a.representante_id
+   = c.representante_id
+<span class="k">WHERE</span> p.canal = 'representante'
+  <span class="k">AND</span> p.situacao = 'faturado'
+  <span class="k">AND</span> p.representante_id = 23
+<span class="k">GROUP</span> <span class="k">BY</span> a.nome;</pre>
+
+<p>São 245 pedidos e R$&nbsp;220.541,54 com Ivone, e 129 pedidos e R$&nbsp;96.176,81 com Lúcia. Isso só foi possível porque o pedido guardou o representante da época. Para um atributo que só existe no cadastro, a resposta estaria perdida.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Monte a matriz.</strong> Uma rede de academias tem matrículas, entradas na catraca, aulas coletivas e pagamentos. Escreva a matriz de processos e dimensões, escolha o primeiro processo e diga qual dimensão precisa ser combinada antes de todas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">           data aluno unid. plano prof.
+matrícula   x     x     x     x
+entrada     x     x     x
+aula        x     x     x           x
+pagamento   x     x     x     x</pre>
+
+<p><strong>A dimensão a combinar é aluno</strong>, que está nos quatro processos. É preciso decidir se quem cancelou e voltou é a mesma pessoa, e se o visitante de um dia conta.</p>
+<p><strong>O primeiro processo</strong> depende da pergunta que dói. Se a queixa é perda de alunos, a matrícula com cancelamento vem primeiro, e a entrada na catraca é a segunda, porque quem para de ir costuma cancelar depois. Se a queixa é caixa, comece por pagamento.</p>
+<p>A resposta fraca é "todos ao mesmo tempo". Com uma equipe pequena, quatro processos pela metade valem menos que um inteiro.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que número da sua empresa muda conforme a pessoa que calcula? Que decisão falta para existir um só?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A quantidade de clientes. O comercial conta contratos, e o suporte conta usuários. Falta alguém com autoridade dizer qual vai para a diretoria e que nome o outro recebe.</p></details></li>
+<li>Que informação do cadastro é sobrescrita hoje e fará falta daqui a um ano?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O plano de cada assinante. Guardamos só o atual, e não dá para saber quantos subiram de plano em março. Uma cópia mensal do cadastro já resolveria.</p></details></li>
+<li>Se o seu warehouse tivesse de ser reconstruído do zero, de onde sairiam os dados?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Metade sairia dos sistemas. O resto, de planilhas que já foram apagadas. Descobrimos que a área de chegada era limpa a cada carga.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span>W. H. Inmon, <a href="https://www.oreilly.com/library/view/building-the-data/9780764599446/"><em>Building the Data Warehouse</em></a> (Wiley, 4ª edição, 2005). Capítulo 2, com a definição e as quatro propriedades.</li>
+<li><span class="tp">Livro</span>Ralph Kimball e Margy Ross, <em>The Data Warehouse Toolkit</em> (Wiley, 3ª edição, 2013). A arquitetura por processos está resumida pelos autores em <a href="https://www.kimballgroup.com/data-warehouse-business-intelligence-resources/kimball-techniques/kimball-data-warehouse-bus-architecture/">Enterprise Data Warehouse Bus Architecture</a>.</li>
+<li><span class="tp">Livro</span>James Serra, <a href="https://www.oreilly.com/library/view/deciphering-data-architectures/9781098150754/"><em>Deciphering Data Architectures</em></a> (O'Reilly, 2024). Capítulos 4 e 8, sobre o warehouse relacional e as abordagens de modelagem.</li>
+<li><span class="tp">Livro</span>Joe Reis e Matt Housley, <a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch03.html"><em>Fundamentals of Data Engineering</em></a> (O'Reilly, 2022). Capítulo 3, que separa o warehouse como organização do warehouse como tecnologia.</li>
+<li><span class="tp">Artigo</span>Barry Devlin e Paul Murphy, <a href="https://dblp.dagstuhl.de/rec/journals/ibmsj/DevlinM88.html"><em>An Architecture for a Business and Information System</em></a> (IBM Systems Journal, 1988). O desenho publicado antes de o nome se firmar.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora (região Serra, 2025). As camadas e as decisões são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Padrões de arquitetura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

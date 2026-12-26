@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Controle de acesso</title>
+<meta name="description" content="Dar a cada pessoa ou programa só a permissão necessária. O que é uma permissão, por que ela vai para um papel e não para a pessoa, como negar por padrão, quanto dura um acesso e como revisar o que sobrou.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#permissao">O que é uma permissão</a></li>
+    <li><a href="#papeis">Papéis</a></li>
+    <li><a href="#negar">Negar por padrão</a></li>
+    <li><a href="#programas">Contas de programas</a></li>
+    <li><a href="#tempo">Por quanto tempo</a></li>
+    <li><a href="#revisar">Revisar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Segurança · só o necessário</div>
+<h1>Controle de acesso</h1>
+<p class="lead">Uma analista muda de área e pede acesso às tabelas novas. Alguém libera em dez minutos. Ninguém lembra de tirar o acesso às antigas, porque ninguém reclama de ter permissão demais. Três mudanças depois, a conta dela abre quase tudo, e quem roubar a senha dela também.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="permissao">Quem, o quê, sobre o quê</h2>
+<p>Toda regra de acesso responde à mesma pergunta em três partes: <strong>quem</strong> pode fazer <strong>qual ação</strong> sobre <strong>qual recurso</strong>.</p>
+<div class="tw"><table>
+<tr><th>Parte</th><th>Exemplos</th></tr>
+<tr><td><strong>Quem</strong></td><td>uma pessoa, um programa de carga, um painel</td></tr>
+<tr><td><strong>Ação</strong></td><td>ler, gravar, apagar, mudar a estrutura, dar acesso a outros</td></tr>
+<tr><td><strong>Recurso</strong></td><td>um banco, um esquema, uma tabela, uma pasta de arquivos</td></tr>
+</table></div>
+<p>A última ação da lista merece atenção. Quem pode <strong>dar acesso</strong> controla todas as outras, porque pode dar a si mesmo o que faltar.</p>
+<p>Duas palavras parecidas nomeiam etapas diferentes. <strong>Autenticação</strong> confere quem está pedindo. <strong>Autorização</strong> decide se aquela pessoa pode. O crachá na portaria é a primeira. A porta do cofre, que abre para alguns crachás, é a segunda. Esta aula trata da autorização, e a outra metade está em <a href="../identidade-e-segredos/">Identidades e segredos</a>.</p>
+<div class="def"><strong>Menor privilégio</strong> (<em>least privilege</em>) é o princípio de dar a cada pessoa ou programa apenas as permissões que o trabalho exige, pelo tempo em que ele as exige.</div>
+
+<p>O princípio costuma ser apresentado como defesa contra gente mal-intencionada. No dia a dia, protege mais contra acidentes. Quem não pode apagar a tabela de vendas não a apaga por engano numa sexta à noite, com a janela errada aberta. E reduz o tamanho do estrago quando uma senha vaza: o invasor herda exatamente o que aquela conta podia.</p>
+<h3>Um caso que mostra o tamanho do estrago</h3>
+<p>Em 2019, uma invasora chegou a um componente de proteção mal configurado do banco Capital One, na nuvem. O componente tinha um papel que listava e lia pastas de armazenamento. A acusação formal fala em mais de 700 pastas ao alcance e dados de mais de cem milhões de pessoas. O regulador multou o banco em 80&nbsp;milhões de dólares.</p>
+<p>O erro de configuração abriu a porta. O alcance do papel definiu o que havia do outro lado. São dois problemas separados, e o segundo é o que um engenheiro de dados costuma ter nas mãos.</p>
+<h2 id="papeis">Papéis no lugar de pessoas</h2>
+<p>Com três pessoas e cinco tabelas, dá para liberar uma por uma. Com quarenta pessoas e duzentas tabelas, são oito mil combinações possíveis, e ninguém sabe dizer por que cada uma existe.</p>
+<p>A saída é pôr uma peça no meio. A permissão vai para um <strong>papel</strong> (<em>role</em>), que representa uma função no trabalho. A pessoa entra no papel e sai dele.</p>
+<figure class="fig" aria-label="O papel no meio">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>Ana</b>analista financeira</div><div class="caixa"><b>Rui</b>analista financeiro</div><div class="caixa"><b>Painel</b>conta do programa</div><div class="caixa verde"><b>Papel leitura_vendas</b>recebe a permissão uma vez</div></div>
+<figcaption>A permissão sobre a tabela é dada ao papel. Quem entra nele passa a ter, e quem sai deixa de ter.</figcaption>
+</figure>
+
+<div class="def"><strong>Controle de acesso por papéis</strong> (RBAC, de <em>role-based access control</em>) é o modelo em que permissões são dadas a papéis e pessoas são postas em papéis.</div>
+
+<p>O modelo foi formalizado por David Ferraiolo e Richard Kuhn em 1992 e virou norma americana em 2004. É o que quase todo banco oferece hoje. No PostgreSQL, fica assim:</p>
+<pre class="trace"><span class="k">CREATE</span> ROLE le_vendas;
+<span class="k">GRANT</span> <span class="k">SELECT</span> <span class="k">ON</span> vendas <span class="k">TO</span> le_vendas;
+
+<span class="k">CREATE</span> ROLE ana LOGIN;
+<span class="k">CREATE</span> ROLE rui LOGIN;
+<span class="k">GRANT</span> le_vendas <span class="k">TO</span> ana, rui;</pre>
+
+<p>Antes da última linha, a consulta da Ana responde <code>permission denied for table vendas</code>. Depois dela, funciona. Um <code>DELETE</code> da mesma Ana continua recusado, porque o papel só recebeu <code>SELECT</code>. Quando o Rui sai da equipe, um comando basta:</p>
+<pre class="trace"><span class="k">REVOKE</span> le_vendas <span class="k">FROM</span> rui;</pre>
+
+<h3>Quantos papéis criar</h3>
+<p>Um papel por pessoa recria o problema original com um nome a mais. Um papel só, para todos, desiste do controle. O meio-termo costuma sair de duas listas curtas:</p>
+<ul>
+<li><strong>papéis de acesso</strong>, que dizem o que se pode fazer num lugar: ler a camada pronta, gravar na camada bruta;</li>
+<li><strong>papéis de função</strong>, que dizem quem a pessoa é: financeiro, logística, carga noturna.</li>
+</ul>
+<p>O papel de função recebe os de acesso. Uma pessoa nova no financeiro ganha um papel só. Uma pasta nova é resolvida num papel de acesso. As duas listas mudam por motivos diferentes, e por isso convém separá-las.</p>
+<h3>Quando o papel não basta</h3>
+<p>Às vezes a regra depende de uma característica: "cada filial vê os próprios dados", com 80 filiais. Fazer um papel por filial cria 80 papéis quase iguais. Existe outro modelo, por <strong>atributos</strong> (ABAC, <em>attribute-based access control</em>), em que a regra compara propriedades: a filial da pessoa com a filial da linha.</p>
+<p>O próprio NIST, instituto americano de padrões, resume a troca: regras por atributo são fáceis de montar e difíceis de administrar, porque responder "o que a Ana consegue ver?" exige avaliar todas elas. Na prática, os dois convivem. O papel decide quais tabelas, e o atributo decide quais linhas, como em <a href="../linhas-e-colunas/">Acesso por linha e coluna</a>.</p>
+<h2 id="negar">Negar por padrão</h2>
+<p>Há dois pontos de partida. No primeiro, tudo é aberto e se fecha o que for delicado. No segundo, tudo é fechado e se abre o que for pedido. O segundo erra para o lado seguro: o esquecimento gera um pedido de acesso, e não um vazamento.</p>
+<p>Os bancos seguem o segundo com as tabelas. Uma tabela nova nasce visível só para quem a criou. Isso traz um incômodo diário: a carga cria uma tabela de madrugada, e o painel não consegue lê-la às 8h.</p>
+<p>O conserto apressado é dar ao painel acesso a tudo. O PostgreSQL tem um comando para o caso, que define a permissão das tabelas <strong>futuras</strong>:</p>
+<pre class="trace"><span class="k">ALTER</span> <span class="k">DEFAULT</span> PRIVILEGES
+  <span class="k">GRANT</span> <span class="k">SELECT</span> <span class="k">ON</span> TABLES <span class="k">TO</span> le_vendas;
+
+<span class="k">CREATE</span> <span class="k">TABLE</span> frete (id int);</pre>
+
+<p>A Ana lê a tabela <code>frete</code> sem outro comando. Num teste feito para esta aula, uma tabela criada <strong>antes</strong> continuou recusada. A regra vale daí para a frente, e só para as tabelas criadas pela conta que a definiu. Quem não sabe disso passa uma manhã procurando o erro.</p>
+<div class="nota"><b>Separe por lugar, e o padrão fica simples.</b> Se a camada pronta é um esquema e a bruta é outro, "todo mundo lê a pronta" é uma regra só. Quando tabelas de rascunho e tabelas oficiais dividem o mesmo esquema, cada uma precisa de uma decisão.</div>
+
+<h3>Onde a permissão escapa</h3>
+<p>Fechar a tabela não fecha o dado. Ele costuma ter outras portas:</p>
+<ul>
+<li>o <strong>arquivo</strong> por trás da tabela, numa pasta que outro papel lê;</li>
+<li>a <strong>visão</strong> que roda com a permissão de quem a criou;</li>
+<li>a <strong>cópia</strong> no ambiente de testes, com metade da empresa dentro;</li>
+<li>a <strong>exportação</strong> do painel, que vira planilha e segue por e-mail;</li>
+<li>o <strong>registro de erros</strong> do programa, que imprime a linha que falhou.</li>
+</ul>
+<p>Antes de dizer que um dado está protegido, percorra a lista. A <a href="../../governanca/linhagem/">linhagem</a> ajuda a achar as cópias.</p>
+<h2 id="programas">Programas também têm conta</h2>
+<p>Num ambiente de dados, a maioria dos acessos vem de programas: cargas, painéis, modelos, robôs de teste. Eles rodam sozinhos, de madrugada, com permissões amplas, e ninguém nota se uma conta fizer algo estranho.</p>
+<p>O hábito mais comum é usar uma conta só, <code>etl</code>, com poder total. Ela carrega, transforma, alimenta o painel e ainda serve para a pessoa que precisa "olhar uma coisa rápida". O resultado são três perdas: qualquer falha alcança tudo, ninguém sabe quem fez o quê e trocar a senha para sete programas de uma vez.</p>
+<p>Separe por tarefa:</p>
+<div class="tw"><table>
+<tr><th>Conta</th><th>Lê</th><th>Grava</th></tr>
+<tr><td><code>carga</code></td><td>a origem</td><td>camada bruta</td></tr>
+<tr><td><code>transformacao</code></td><td>bruta e limpa</td><td>limpa e pronta</td></tr>
+<tr><td><code>painel</code></td><td>pronta</td><td>nada</td></tr>
+</table></div>
+<p>Se a senha do painel vazar, o invasor lê tabelas prontas. É ruim, e não apaga nada. Com a conta única, ele teria a origem, o histórico e o direito de destruir os dois.</p>
+<p>A lista da OWASP sobre identidades que não são de pessoas põe em primeiro lugar um problema sem glamour: contas de programas que continuam ativas depois que o programa morreu. Uma conta sem uso há seis meses é candidata a desligar. Desligue antes de apagar, espere um mês e veja quem reclama.</p>
+<h3>Dono do objeto</h3>
+<p>Quem cria uma tabela vira dono dela, e o dono pode tudo. Se a carga roda com a conta pessoal de alguém, as tabelas pertencem a essa pessoa. No dia em que ela sai, desligar a conta quebra a noite. Tabelas de produção pertencem a um papel sem login, e os programas recebem o que precisam.</p>
+<h2 id="tempo">Por quanto tempo</h2>
+<p>Permissão tem começo e quase nunca tem fim. O acúmulo ao longo dos anos tem nome em inglês, <em>privilege creep</em>, e é o que aconteceu com a analista do começo da aula.</p>
+<figure class="fig quadros" aria-label="A mesma conta ao longo de três anos">
+<div class="palco">
+<div><p class="raia">1. Primeiro mês</p>
+<div class="blocos" style="--n:4"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span></div>
+
+<p>Três tabelas abertas, as três usadas toda semana.</p></div>
+<div><p class="raia">2. Depois da primeira mudança de área</p>
+<div class="blocos" style="--n:4"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span>4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span></div>
+
+<p>As três antigas continuam abertas. Ninguém pediu para fechar.</p></div>
+<div><p class="raia">3. Terceiro ano</p>
+<div class="blocos" style="--n:4"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span>4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span>9</span><span class="lido">10</span><span class="lido">11</span><span class="lido">12</span></div>
+
+<p>Dez de doze, e o trabalho atual usa três. As outras sete servem a quem roubar a senha.</p></div>
+</div>
+<figcaption>Cada bloco é uma tabela. Os destacados são os que a conta consegue ler.</figcaption>
+</figure>
+
+<p>Três hábitos cuidam disso:</p>
+
+<div class="etapa"><h3>Acesso com prazo</h3>
+<p>Pedidos fora do comum já nascem com data de fim. Trinta dias resolvem a maioria das investigações. Renovar é uma mensagem.</p></div>
+
+<div class="etapa"><h3>Elevar na hora</h3>
+<p>A pessoa trabalha com permissão comum. Para mexer na produção, pede um papel mais forte, que vale por uma hora e fica registrado.</p></div>
+
+<div class="etapa"><h3>Saída no mesmo dia</h3>
+<p>A saída de alguém desliga a conta, e a lista de contas é comparada com a lista de funcionários. A comparação pega o que o processo esqueceu.</p></div>
+
+<p>O segundo hábito precisa de uma exceção escrita. Se o sistema que concede o papel forte cair junto com a produção, alguém tem de conseguir entrar. O livro <em>Building Secure and Reliable Systems</em>, do Google, chama essa saída de <em>breakglass</em>, como o vidro que se quebra para pegar o extintor: funciona sempre, faz barulho e é revisada depois.</p>
+<h2 id="revisar">Revisar sem cansar</h2>
+<p>A revisão clássica manda a cada gerente uma lista de 300 permissões, com nomes como <code>RL_DW_FIN_02</code>. O gerente aprova tudo em dois minutos, porque não entende a lista e recusar dá trabalho. A empresa ganha um documento assinado e nenhuma permissão a menos.</p>
+<p>Uma revisão que muda alguma coisa é curta e parte do <strong>uso</strong>:</p>
+<ol>
+<li>Liste os papéis e quem está em cada um, com nomes que o gerente entenda.</li>
+<li>Marque quem não usou o papel nos últimos 90&nbsp;dias.</li>
+<li>Tire esses primeiro, avisando. Quem precisar pede de volta.</li>
+<li>Pergunte ao <a href="../../governanca/dono-do-dado/">dono do dado</a> sobre o resto.</li>
+</ol>
+<p>No PostgreSQL, o primeiro passo é uma consulta ao <a href="../../governanca/metadados/">catálogo do sistema</a>:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  pessoa.rolname <span class="k">AS</span> quem,
+  papel.rolname <span class="k">AS</span> papel
+<span class="k">FROM</span> pg_auth_members <span class="k">AS</span> m
+<span class="k">JOIN</span> pg_roles <span class="k">AS</span> pessoa
+  <span class="k">ON</span> pessoa.oid = m.member
+<span class="k">JOIN</span> pg_roles <span class="k">AS</span> papel
+  <span class="k">ON</span> papel.oid = m.roleid
+<span class="k">ORDER</span> <span class="k">BY</span> papel, quem;</pre>
+
+<p>O segundo exige ter guardado os acessos, assunto de <a href="../auditoria/">Auditoria</a>.</p>
+<p class="tambem"><strong>Permissão escrita em arquivo.</strong> Se os papéis moram num arquivo do repositório, cada mudança tem autor, data, motivo e <a href="../../engenharia-de-software/revisao-de-codigo/">revisão</a>. A pergunta "por que o Rui lê isto?" se responde no histórico. O custo é que o conserto urgente também precisa voltar para o arquivo, senão a próxima execução o desfaz.</p>
+
+<p>Uma crítica honesta ao menor privilégio: levado ao extremo, ele para a empresa. Se pedir acesso demora duas semanas, as pessoas trocam planilhas entre si, e o controle perde o dado de vista. O prazo de resposta de um pedido é uma medida de segurança. <em>(opinião deste site)</em></p>
+<h2 id="aurora">Na Aurora: seis papéis</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é fictícia. Vende alimentos a mercados e restaurantes, e os exemplos daqui acontecem nela. Hoje, no painel, <a href="../../../aurora/#acesso">cada representante vê as vendas e as comissões dos colegas</a>, porque o relatório entra no banco com uma conta única e mostra a mesma página a todos.</p>
+<p>O warehouse novo é a hora barata de acertar, antes de existir o que quebrar. O plano tem seis papéis:</p>
+<div class="tw"><table>
+<tr><th>Papel</th><th>O que pode</th></tr>
+<tr><td><code>carga</code></td><td>lê a réplica do ERP, grava a bruta</td></tr>
+<tr><td><code>transformacao</code></td><td>lê bruta e limpa, grava limpa e pronta</td></tr>
+<tr><td><code>painel</code></td><td>lê três tabelas da pronta</td></tr>
+<tr><td><code>financeiro</code></td><td>lê a pronta e a quarentena</td></tr>
+<tr><td><code>comercial</code></td><td>lê vendas da pronta, sem notas</td></tr>
+<tr><td><code>ensaio</code></td><td>tudo, só no esquema de ensaio</td></tr>
+</table></div>
+<p>Os 110 representantes não aparecem na lista. Eles não entram no warehouse: usam o painel, que filtra as linhas pela pessoa logada. O filtro está em <a href="../linhas-e-colunas/">Acesso por linha e coluna</a>.</p>
+<p><strong>A decisão:</strong> ninguém trabalha com a conta de administração. "Você" lê a pronta como todo mundo e usa o papel <code>transformacao</code> por meio do programa. A conta de administração fica com duas pessoas, você e Nelson, e cada uso é avisado aos dois. No ERP, a carga ganha um login próprio que só lê as tabelas que ela copia.</p>
+<p><strong>O que custa:</strong> separar as contas leva perto de um dia, e cada tabela nova do painel exige uma linha no arquivo de papéis. Vai acontecer de o painel quebrar numa segunda-feira porque alguém esqueceu. O teste da noite passa a abrir o painel com a conta do painel, e não com a de quem o desenvolveu.</p>
+<p><strong>O que fica de fora:</strong> revisão trimestral com formulário. São seis papéis e menos de dez pessoas. A lista cabe na conversa mensal dos donos, e é lida em voz alta em um minuto.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Permissão é quem, qual ação e qual recurso. Quem pode dar acesso controla todas as outras.</li>
+<li>Menor privilégio limita acidentes e o alcance de uma senha roubada.</li>
+<li>Permissão vai para o papel, e a pessoa entra no papel e sai dele.</li>
+<li>Comece fechado. Separar por esquema deixa a regra simples.</li>
+<li>Cada programa tem a própria conta. Acesso fora do comum tem data de fim.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A conta do painel só lê, e lê todas as tabelas do warehouse, inclusive as da camada bruta. O que o princípio do menor privilégio diz?</legend>
+<label><input type="radio" name="e1"><span>Está certo, porque ela não consegue gravar nada</span><small>Ler demais também é estrago. A bruta pode ter contatos, salários e o que mais veio da origem.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Ela deve ler só as tabelas que os painéis usam</span><small>O alcance de uma senha vazada passa a ser o que já aparece na tela.</small></label>
+<label><input type="radio" name="e1"><span>Está certo, se a senha for forte</span><small>Senha forte reduz a chance de alguém entrar. O alcance depois da entrada continua o mesmo.</small></label>
+<label><input type="radio" name="e1"><span>Ela deveria ser trocada pela conta pessoal de quem criou o painel</span><small>Aí o painel herda tudo o que a pessoa pode e quebra quando ela sair.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A empresa tem 80 filiais, e cada uma só vê os próprios dados. Qual desenho dá menos trabalho para manter?</legend>
+<label><input type="radio" name="e2"><span>Um papel para cada filial, com uma tabela para cada uma</span><small>Funciona e cria 80 papéis, 80 tabelas e 80 lugares para errar.</small></label>
+<label><input type="radio" name="e2"><span>Um papel único, com acesso a tudo e um aviso na tela</span><small>Aviso pede boa vontade. Não controla.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Um papel que abre a tabela e uma regra que compara a filial da pessoa com a da linha</span><small>O papel decide a tabela e o atributo decide a linha. Filial nova é um dado novo.</small></label>
+<label><input type="radio" name="e2"><span>Um arquivo por filial, enviado por e-mail</span><small>As cópias saem do controle no primeiro envio.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Você rodou <code>ALTER DEFAULT PRIVILEGES</code> para o papel de leitura, e uma tabela criada na semana passada continua recusada. Por quê?</legend>
+<label><input type="radio" name="e3"><span>O comando precisa de um reinício do banco</span><small>Ele vale na hora, para o que vier depois.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Ele só vale para tabelas criadas depois dele</span><small>As que já existiam precisam de um <code>GRANT</code> próprio, uma vez.</small></label>
+<label><input type="radio" name="e3"><span>O papel precisa ser apagado e criado de novo</span><small>Recriar o papel não muda a permissão das tabelas antigas.</small></label>
+<label><input type="radio" name="e3"><span>Tabelas antigas nunca podem mudar de permissão</span><small>Podem, com <code>GRANT</code> ou <code>REVOKE</code>, a qualquer hora.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Desenhe os papéis.</strong> Uma clínica tem um warehouse com três esquemas: <code>bruta</code>, <code>limpa</code> e <code>pronta</code>. Usam os dados uma carga noturna, um painel de agendamentos, duas analistas e uma empresa contratada que vai investigar um problema de cobrança por três semanas. Escreva os papéis, o que cada um pode e quem entra em cada um.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<div class="tw"><table>
+<tr><th>Papel</th><th>Permissão</th></tr>
+<tr><td><code>carga</code></td><td>grava <code>bruta</code></td></tr>
+<tr><td><code>transformacao</code></td><td>lê <code>bruta</code> e <code>limpa</code>, grava <code>limpa</code> e <code>pronta</code></td></tr>
+<tr><td><code>painel</code></td><td>lê a tabela de agendamentos da <code>pronta</code></td></tr>
+<tr><td><code>analise</code></td><td>lê <code>pronta</code></td></tr>
+<tr><td><code>cobranca_<wbr>externa</code></td><td>lê uma visão só com cobranças, sem nome de paciente</td></tr>
+</table></div>
+<p>As duas analistas entram em <code>analise</code>. A empresa contratada recebe um papel só dela, com data de fim, e uma conta por pessoa. Se a contratada usasse o papel <code>analise</code>, veria agendamentos que nada têm a ver com cobrança, e o fim do contrato dependeria de alguém lembrar.</p>
+<p>A carga e a transformação foram separadas porque uma fala com o sistema de origem e a outra não. Numa equipe de uma pessoa, juntar as duas seria aceitável. Juntar o painel com elas, não.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Ache as contas que sobraram.</strong> O programa abaixo recebe três listas. Complete-o para mostrar as contas ativas de quem já saiu e as que ninguém usa há mais de 90&nbsp;dias.</p>
+<pre class="trace">from datetime import date
+
+hoje = date(2025, 12, 31)
+trabalham = {"ana", "rui", "bia"}
+programas = {"carga", "painel"}
+ultimo_uso = {
+    "ana": date(2025, 12, 30),
+    "rui": date(2025, 6, 2),
+    "jonas": date(2025, 8, 14),
+    "carga": date(2025, 12, 31),
+    "painel_velho": date(2024, 3, 1),
+}</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from datetime import date
+
+hoje = date(2025, 12, 31)
+trabalham = {"ana", "rui", "bia"}
+programas = {"carga", "painel"}
+ultimo_uso = {
+    "ana": date(2025, 12, 30),
+    "rui": date(2025, 6, 2),
+    "jonas": date(2025, 8, 14),
+    "carga": date(2025, 12, 31),
+    "painel_velho": date(2024, 3, 1),
+}
+
+contas = set(ultimo_uso)
+sem_dono = contas - trabalham - programas
+paradas = {
+    c for c, dia in ultimo_uso.items()
+    if (hoje - dia).days &gt; 90
+}
+print("sem dono:", sorted(sem_dono))
+print("paradas:", sorted(paradas))</pre>
+
+<p>A saída é:</p>
+<pre class="trace">sem dono: ['jonas', 'painel_velho']
+paradas: ['jonas', 'painel_velho', 'rui']</pre>
+
+<p><code>jonas</code> saiu, e a conta deve ser desligada hoje. <code>painel_velho</code> não está na lista de programas: desligue, espere e apague. <code>rui</code> trabalha na empresa e não usa o acesso desde junho. Pergunte e tire. Bia não aparece porque nunca teve conta, o que também está certo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se a sua senha do banco vazasse hoje, o que daria para ler e o que daria para apagar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Faça a lista. O que está nela e não é usado no seu trabalho é o primeiro pedido de remoção, e ele parte de você.</p></details></li>
+<li>Quantos programas usam a mesma conta no seu ambiente?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "não sei", procure a senha repetida nas configurações. Separar o painel dos outros é o passo que mais reduz o risco.</p></details></li>
+<li>Quanto demora um pedido de acesso, e o que as pessoas fazem enquanto esperam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se elas pedem o arquivo ao colega, o processo está criando cópias. Meça o prazo antes de escrever outra regra.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.cl.cam.ac.uk/archive/rja14/book.html">Security Engineering</a>, de Ross Anderson (Wiley, 3ª edição, 2020), capítulo 6, sobre controle de acesso. O autor publica o livro na própria página.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch10.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 10, sobre segurança e privacidade.</li>
+<li><span class="tp">Livro</span><a href="https://google.github.io/building-secure-and-reliable-systems/raw/ch05.html">Building Secure and Reliable Systems</a>, do Google (O'Reilly, 2020), capítulo 5, sobre desenhar para o menor privilégio. Gratuito.</li>
+<li><span class="tp">Referência</span><a href="https://csrc.nist.gov/projects/role-based-access-control">Role Based Access Control</a>, do NIST, com a história do modelo e a comparação com atributos.</li>
+<li><span class="tp">Referência</span><a href="https://owasp.org/projects/non-human-identities-top-10">Non-Human Identities Top 10</a>, da OWASP, sobre contas de programas.</li>
+<li><span class="tp">Notícia</span><a href="https://www.rackspace.com/en-gb/blogs/capital-one-data-breach-two-security-controls-you-should-review/">Dois controles a revisar depois do caso Capital One</a>, da Rackspace, com os detalhes da acusação, e <a href="https://www.ciodive.com/news/capital-one-breach-penalty/583063/">a multa de 80&nbsp;milhões de dólares</a>, do CIO Dive.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os comandos foram executados num PostgreSQL 16. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Segurança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

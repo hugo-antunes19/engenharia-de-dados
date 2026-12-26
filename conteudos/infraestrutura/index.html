@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuvem e infraestrutura</title>
+<meta name="description" content="Onde os pipelines rodam, do servidor próprio ao serviço gerenciado. As decisões que se repetem, as seis aulas do tema e quanto disso um engenheiro de dados precisa saber.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#camadas">As camadas</a></li>
+    <li><a href="#aulas">As seis aulas</a></li>
+    <li><a href="#ate-onde">Até onde ir</a></li>
+    <li><a href="#regras">Três regras</a></li>
+    <li><a href="#enganos">Enganos comuns</a></li>
+    <li><a href="#decidir">Como escolher</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · onde tudo roda</div>
+<h1>Nuvem e infraestrutura</h1>
+<p class="lead">O SQL está certo, os testes passam, e às 2h da manhã a carga não roda. O disco encheu, a senha venceu ou a máquina reiniciou por causa de uma atualização. Nada disso aparece no código do pipeline. Aparece no lugar onde ele roda.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é infraestrutura</h2>
+<div class="def"><strong>Infraestrutura</strong> é tudo o que precisa existir para um programa rodar: máquina, sistema, rede, armazenamento e permissões, e também o jeito de criar e cuidar disso.</div>
+
+<p>Por muito tempo foi trabalho de outra equipe, com pedido por formulário e espera de semanas. A nuvem encurtou a espera para minutos e trouxe parte das decisões para quem escreve o pipeline. Você ganha a liberdade de criar um banco sozinho, e com ela a conta do banco que esqueceu ligado.</p>
+<p>Este tema trata do <em>lugar</em>. Três vizinhos tratam do que acontece nele, e convém não misturar:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Tema</th></tr>
+<tr><td><strong>Onde roda e quem cuida da máquina?</strong></td><td>Este</td></tr>
+<tr><td><strong>Em que ordem e a que horas as tarefas rodam?</strong></td><td><a href="../orquestracao/">Orquestração</a></td></tr>
+<tr><td><strong>Como uma mudança chega à produção com segurança?</strong></td><td><a href="../dataops/">DataOps</a></td></tr>
+<tr><td><strong>Quem pode entrar e ler?</strong></td><td><a href="../seguranca/">Segurança</a></td></tr>
+</table></div>
+<h2 id="camadas">As camadas, de baixo para cima</h2>
+<p>Um pipeline em produção se apoia numa pilha. Quando algo falha, ajuda perguntar em qual andar:</p>
+<figure class="fig" aria-label="O que há embaixo de uma carga">
+<div class="leque" style="--n:5"><div class="caixa"><b>Carga da madrugada</b>o seu programa</div><div class="caixa"><b>Empacotamento</b>linguagem, bibliotecas, imagem</div><div class="caixa"><b>Execução</b>servidor, cluster ou serverless</div><div class="caixa"><b>Rede</b>nomes, rotas, bloqueios</div><div class="caixa"><b>Recursos</b>máquinas, bancos, discos</div><div class="caixa verde"><b>Descrição</b>os arquivos que criam tudo isso</div></div>
+<figcaption>As cinco partes existem em qualquer empresa. O que varia é quem cuida de cada uma e se a última está escrita.</figcaption>
+</figure>
+
+<p>Alguns sintomas apontam o andar:</p>
+<ul>
+<li><code>ModuleNotFoundError</code> só no servidor é <strong>empacotamento</strong>.</li>
+<li>Um programa que some sem mensagem, com código 137, é <strong>execução</strong>: faltou memória.</li>
+<li><code>timed out</code> ao chamar o banco é <strong>rede</strong>.</li>
+<li>Disco cheio é <strong>recurso</strong>.</li>
+<li>"Funciona em testes e falha em produção, e ninguém sabe a diferença" é falta da <strong>descrição</strong>.</li>
+</ul>
+<p>Siga uma linha de venda por essa pilha. Ela está no banco do sistema de vendas, numa máquina. O programa de carga a lê, o que exige um nome que a rede saiba traduzir, uma porta aberta e uma senha válida. Ele a guarda na memória, que tem um teto. Grava um arquivo no disco, que tem um tamanho. Envia o arquivo por uma ligação com a internet, que tem velocidade e pode cair. O arquivo chega a uma pasta na nuvem, que alguém criou, com uma permissão que alguém escolheu. Só então o warehouse a transforma em número num painel.</p>
+<p>São sete lugares em que a mesma linha pode parar, e só um deles é o seu código. Quem conhece a pilha pergunta "até onde ela chegou?" e corta o problema pela metade. Quem não conhece relê o SQL.</p>
+<h2 id="aulas">As seis aulas</h2>
+
+<div class="etapa"><h3><a href="modelos-de-nuvem/">Modelos de nuvem</a></h3>
+<p>Os quatro degraus entre o servidor na sala e o programa pronto, e como comparar preços com as horas de trabalho dentro.</p></div>
+
+<div class="etapa"><h3><a href="redes/">Redes para dados</a></h3>
+<p>O que cada erro de conexão quer dizer, por que gravar linha a linha à distância é lento e quanto custa tirar dados de uma região.</p></div>
+
+<div class="etapa"><h3><a href="conteineres/">Contêineres</a></h3>
+<p>O programa e tudo de que ele precisa num pacote só. A ordem da receita que mudou 26&nbsp;segundos para meio.</p></div>
+
+<div class="etapa"><h3><a href="kubernetes/">Kubernetes</a></h3>
+<p>Muitos contêineres em muitas máquinas, o estado desejado e os sinais de que é cedo demais.</p></div>
+
+<div class="etapa"><h3><a href="serverless/">Serverless</a></h3>
+<p>Código que acorda com um evento, a conta que vai de 12 centavos a 175 dólares e o evento que chega duas vezes.</p></div>
+
+<div class="etapa"><h3><a href="infraestrutura-como-codigo/">Infraestrutura como código</a></h3>
+<p>Recursos descritos em arquivos, o plano antes da mudança e a linha que apaga um banco.</p></div>
+
+<p>Comece por Modelos de nuvem, que dá o vocabulário das outras. Redes e Contêineres são as duas que mais economizam horas no dia a dia. Kubernetes e Serverless respondem à mesma pergunta por caminhos opostos: leia as duas antes de escolher uma.</p>
+<h2 id="ate-onde">O que você precisa saber, e até onde</h2>
+<p>Um engenheiro de dados não precisa montar um cluster nem configurar um roteador. Precisa conversar com quem faz isso e resolver sozinho o que é comum.</p>
+
+<div class="duo">
+<div><b>Convém dominar</b>Ler um erro de conexão. Escrever a receita de uma imagem. Estimar a conta de um mês. Ler um plano de mudança e achar o que será apagado. Saber onde ficam os registros do programa.</div>
+<div><b>Basta reconhecer</b>Como um cluster é instalado. Detalhes de roteamento. O ajuste fino do sistema operacional. Cada produto de cada provedor.</div>
+</div>
+
+<p>Se for estudar uma coisa só por semana, uma ordem que funciona é esta: primeiro o terminal e a leitura de erros, porque você usa todo dia. Depois a imagem de um programa seu, com um banco ao lado. Em seguida, a conta de um mês de um sistema que você conhece, linha por linha. Por último, descrever num arquivo um recurso pequeno que já existe. Cada passo deixa algo útil no trabalho, mesmo que você pare ali.</p>
+<p>O que confunde no começo é a quantidade de nomes. Cada provedor dá um nome próprio para a mesma peça, e um anúncio de vaga lista quinze. Aprenda a peça primeiro: máquina alugada, pasta de objetos, fila, função, banco gerenciado. Com ela na cabeça, trocar de provedor vira procurar o nome equivalente na documentação.</p>
+<p>A linha muda com o tamanho da empresa. Numa equipe de uma pessoa, você é também a infraestrutura, e a melhor defesa é ter pouca coisa. Numa empresa grande há uma equipe de plataforma, e o seu trabalho é usar bem o que ela oferece.</p>
+<p><em>Fundamentals of Data Engineering</em> defende que o valor está em entregar dados úteis, e que montar o que se compra pronto tira tempo disso. Há um contraponto honesto. Quem nunca viu o que há por baixo do serviço gerenciado não sabe o que perguntar quando ele fica lento. Montar um PostgreSQL num contêiner, uma vez, num sábado, ensina mais do que dez páginas. Colocá-lo em produção é outra decisão.</p>
+<h2 id="regras">Três regras que atravessam as aulas</h2>
+<h3>Qualquer máquina pode sumir</h3>
+<p>O servidor quebra, o contêiner é morto, a função é encerrada. O desenho que aguenta isso guarda o que importa fora do lugar onde o programa roda e permite rodar de novo sem estragar nada. É a <a href="../orquestracao/idempotencia/">idempotência</a>, que aparece em várias aulas deste tema.</p>
+<p>Na prática, faça a pergunta a cada peça: se ela sumir agora, o que se perde e em quanto tempo volta? Uma máquina que só roda um programa versionado volta em minutos. Uma que guarda a única cópia de um arquivo não volta. A resposta separa o que precisa de cópia de segurança do que só precisa de receita.</p>
+<p>O contrário tem nome no jargão: o servidor de estimação. Alguém o batizou, ajustou à mão por anos e tem medo de reiniciar. Ninguém consegue montar outro igual.</p>
+<h3>O que está escrito pode ser conferido</h3>
+<p>A receita da imagem, a descrição do cluster e os arquivos de recursos têm a mesma vantagem: dá para comparar o que se quer com o que existe. O que foi feito por clique só existe na memória de quem clicou. Vale para coisas pequenas também. Um arquivo no repositório que lista as tarefas agendadas do servidor, com horário e dono, já permite notar a tarefa que alguém acrescentou e não contou.</p>
+<h3>Todo preço tem duas partes</h3>
+<p>A primeira está na fatura. A segunda são as horas de quem cuida. As duas andam em sentidos opostos:</p>
+<figure class="fig" aria-label="Dólares por mês por um PostgreSQL de 2 processadores e 8 GB">
+<dl class="barras"><dt>Instalado por você numa máquina alugada</dt><dd style="--p:0.329">112 dólares</dd><dt>Gerenciado pelo provedor</dt><dd style="--p:0.500">170 dólares</dd><dt>Gerenciado, com máquina reserva</dt><dd style="--p:1.000">340 dólares</dd></dl>
+<figcaption>A primeira barra não inclui as horas de instalação, atualização, cópia e plantão.</figcaption>
+</figure>
+
+<p>Comparar só a primeira parte leva a operar coisas demais. Comparar só a segunda leva a pagar por comodidade que ninguém usa. O tema <a href="../desempenho-e-custo/">Desempenho e custo</a> cuida da fatura depois que ela existe.</p>
+<h2 id="enganos">Enganos comuns</h2>
+
+<div class="etapa"><h3>Achar que a nuvem cuida de tudo</h3>
+<p>O provedor mantém o serviço no ar. A cópia de segurança que ninguém testou, a pasta aberta e a senha compartilhada continuam suas.</p></div>
+
+<div class="etapa"><h3>Montar para o tamanho que a empresa quer ter</h3>
+<p>Dimensionar para cem vezes o volume atual custa hoje, e o crescimento pode vir em outro lugar. Prefira o que dá para trocar depois. A aula <a href="../arquitetura/principios/">Princípios de arquitetura</a> chama isso de decisão reversível.</p></div>
+
+<div class="etapa"><h3>Usar a produção como ambiente de testes</h3>
+<p>Sem um segundo ambiente, toda mudança é testada em quem depende dela. Um contêiner com um banco vazio já é melhor do que nada, e o tema <a href="../dataops/ambientes/">DataOps</a> mostra os próximos passos.</p></div>
+
+<div class="etapa"><h3>Criar e nunca apagar</h3>
+<p>Todo recurso nasce com motivo e quase nenhum tem data para acabar. Uma etiqueta com o dono e a finalidade permite perguntar, um ano depois, se ainda serve.</p></div>
+
+<div class="etapa"><h3>Deixar uma pessoa só com as chaves</h3>
+<p>Enquanto ela está, tudo parece resolvido. O teste é a semana de férias.</p></div>
+
+<p>Os cinco têm a mesma origem: criar ficou fácil, e a manutenção continua do mesmo tamanho. Antes de criar um recurso, vale responder a três perguntas curtas. Quem cuida? Como se refaz? Quando se apaga?</p>
+<h2 id="decidir">Como escolher onde rodar</h2>
+<p>Para uma carga nova, siga na ordem e pare no primeiro sim:</p>
+
+<div class="passo"><h3>O banco ou o warehouse consegue fazer sozinho?</h3>
+<p>Muita transformação é SQL que roda onde os dados já estão. Não há programa para hospedar.</p></div>
+
+<div class="passo"><h3>Já existe um lugar onde a equipe roda programas?</h3>
+<p>Use-o. Um segundo lugar dobra as senhas, os avisos e as perguntas da madrugada.</p></div>
+
+<div class="passo"><h3>A tarefa é curta, rara ou chega em picos?</h3>
+<p>Uma função ou um contêiner por demanda cobra só pelo uso.</p></div>
+
+<div class="passo"><h3>Ela roda o dia todo, com volume previsível?</h3>
+<p>Uma máquina ligada, própria ou alugada, sai mais barata.</p></div>
+
+<div class="passo"><h3>São dezenas de programas, de várias equipes?</h3>
+<p>Só aqui um cluster começa a se pagar, e só com gente para cuidar dele.</p></div>
+
+<div class="nota">A maioria das equipes pequenas para na primeira ou na segunda pergunta. As outras três respondem por quase todo o conteúdo das conferências. <em>(opinião deste site)</em></div>
+
+<h3>Na empresa dos exemplos</h3>
+<p>A <strong>Distribuidora Aurora</strong>, <a href="../../aurora/">a empresa fictícia que acompanha as aulas deste site</a>, tem uma pessoa cuidando dos sistemas. O desenho dela cabe em quatro linhas:</p>
+<ul>
+<li>O ERP continua no servidor da empresa.</li>
+<li>Uma carga em sequência roda no agendador desse mesmo ambiente, lê uma <a href="../sistemas-distribuidos/replicacao/">réplica</a> e envia arquivos.</li>
+<li>Os arquivos e o warehouse gerenciado ficam em São Paulo, na mesma região.</li>
+<li>Os poucos recursos da nuvem estão descritos numa pasta do repositório.</li>
+</ul>
+<p>Ficam de fora, por enquanto, contêineres, cluster e funções. Cada aula explica o motivo e o sinal que faria mudar de ideia.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Infraestrutura é o lugar onde o pipeline roda e tudo o que o sustenta: pacote, execução, rede, recursos e a descrição deles.</li>
+<li>Diante de uma falha, descubra primeiro em qual camada ela está. A mensagem de erro costuma dizer.</li>
+<li>Escreva programas que suportem perder a máquina: nada importante guardado nela e repetição sem estrago.</li>
+<li>Some a fatura e as horas de quem cuida antes de comparar opções.</li>
+<li>Para uma carga nova, comece pelo lugar que a equipe já tem. Subir de complexidade exige um motivo atual.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga funciona no computador de quem a escreveu. No servidor, ela para com <code>ModuleNotFoundError: pyarrow</code>. Em qual camada está o problema?</legend>
+<label><input type="radio" name="e1"><span>Rede</span><small>O programa nem tentou se conectar a nada.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Empacotamento</span><small>A biblioteca existe num lugar e falta no outro. Um arquivo de versões travadas ou uma imagem resolvem.</small></label>
+<label><input type="radio" name="e1"><span>Recursos</span><small>Falta de disco ou de memória teria outra mensagem.</small></label>
+<label><input type="radio" name="e1"><span>Orquestração</span><small>A tarefa começou no horário. O que faltou foi o conteúdo dela.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma equipe de duas pessoas tem três cargas noturnas num servidor que funciona bem. Alguém propõe um cluster de Kubernetes "para crescer". Qual é a melhor pergunta?</legend>
+<label><input type="radio" name="e2"><span>Qual provedor tem o cluster mais barato?</span><small>Ela supõe que a decisão já foi tomada.</small></label>
+<label><input type="radio" name="e2"><span>Quantas cópias de cada carga teremos?</span><small>Uma carga noturna roda uma vez. Cópias são para serviços.</small></label>
+<label><input type="radio" name="e2"><span>Quanto tempo leva a instalação?</span><small>Instalar é a parte curta. O custo vem depois.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Que problema de hoje ele resolve?</span><small>Sem resposta, o cluster acrescenta atualizações e plantão para cuidar de três programas que já rodam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Quais dados podem ficar só no disco local da máquina onde a carga roda?</legend>
+<label><input type="radio" name="e3"><span>A data até onde a carga já leu</span><small>Se a máquina sumir, a próxima não sabe de onde continuar.</small></label>
+<label><input type="radio" name="e3"><span>Os arquivos recebidos que a origem não reenvia</span><small>Perdê-los é perder o dado.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Um arquivo intermediário que pode ser refeito</span><small>Se sumir, a tarefa roda de novo e o recria. Esse é o critério.</small></label>
+<label><input type="radio" name="e3"><span>O registro das falhas da semana</span><small>É o que você vai procurar justamente quando a máquina quebrar.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Escolha o lugar de cada um.</strong> Diga onde rodar, e por quê: (a) uma soma diária de vendas sobre tabelas que já estão no warehouse; (b) um aviso que chega de um site de vendas a qualquer hora, umas 50 vezes por dia; (c) um programa que lê sensores e calcula o dia inteiro, com volume constante; (d) a primeira carga de uma empresa que tem um servidor com agendador.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ul>
+<li><strong>(a)</strong> No próprio warehouse, em SQL. Tirar os dados de lá para somar em Python acrescenta transferência, memória e um programa para manter.</li>
+<li><strong>(b)</strong> Uma função que recebe o aviso e o guarda numa fila ou tabela. São 1.500 chamadas por mês, um custo próximo de zero, e nenhum servidor exposto. Ela precisa suportar o mesmo aviso duas vezes.</li>
+<li><strong>(c)</strong> Uma máquina ligada, ou um contêiner permanente num serviço gerenciado. Com uso constante, pagar por tempo de execução sai mais caro.</li>
+<li><strong>(d)</strong> No servidor que existe, com um <a href="../engenharia-de-software/ambientes-e-dependencias/">ambiente separado</a> para o programa e um aviso que saia de outra máquina. Mudar de lugar depois é fácil, se nada importante ficar guardado nele.</li>
+</ul>
+<p>Outras respostas são defensáveis. O que não pode faltar é o motivo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual máquina da sua empresa ninguém tem coragem de reiniciar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Ela guarda alguma coisa que não está escrita. Faça uma lista do que roda nela e tente montar outra igual, sem desligar a primeira.</p></details></li>
+<li>Das últimas cinco falhas dos seus pipelines, quantas estavam no código?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Separe por camada. Se a maioria for de rede, disco ou senha, melhorar o SQL não vai mudar as suas madrugadas.</p></details></li>
+<li>Que parte da infraestrutura a sua equipe mantém e poderia contratar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>E o contrário: o que é contratado e caro, e a equipe saberia manter? As duas listas mudam a cada ano, com o tamanho da equipe.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch04.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 4, sobre a escolha do lugar e das ferramentas, e apêndice B, sobre redes.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/terraform-up-and/9781098116736/">Terraform: Up and Running</a>, de Yevgeniy Brikman (O'Reilly, 3ª edição, 2022).</li>
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/table-of-contents/">Site Reliability Engineering</a>, do Google (O'Reilly, 2016), sobre operar sistemas em que máquinas falham o tempo todo.</li>
+<li><span class="tp">Curso</span><a href="https://missing.csail.mit.edu/">The Missing Semester of Your CS Education</a>, do MIT, para o terminal e as ferramentas que os outros cursos pulam.</li>
+<li><span class="tp">Vídeos</span><a href="https://www.youtube.com/playlist?list=PLdsnXVqbHDUcTGjNZuRYCVj3AZtdt6oG7">Introdução a Redes</a>, de Fabio Akita, em português.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Preços da lista pública da AWS para São Paulo, de dezembro de 2026. Tempos medidos numa máquina de quatro núcleos. Links conferidos no mesmo mês.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

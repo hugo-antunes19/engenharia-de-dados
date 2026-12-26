@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Transformação como código</title>
+<meta name="description" content="Modelos SQL guardados em arquivos, com ordem descoberta pela ferramenta, testes e documentação. O que o dbt faz por você, o que ele não faz e como começar sem ele.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Por que arquivo</a></li>
+    <li><a href="#modelo">Só um SELECT</a></li>
+    <li><a href="#ref">A função ref</a></li>
+    <li><a href="#testes">Testes</a></li>
+    <li><a href="#documentar">Documentação</a></li>
+    <li><a href="#limites">Dia a dia e limites</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Transformação · consultas que viram um projeto</div>
+<h1>Transformação como código</h1>
+<p class="lead">A consulta que monta o faturamento está salva no banco, com o nome <code>vw_fat_final_v3</code>. Ninguém sabe o que mudou da v2 para a v3, nem quem lê a v1. Programadores resolveram esse tipo de bagunça há décadas, com arquivos, histórico e testes. Transformação como código é usar as mesmas ferramentas no SQL.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">O que muda quando a consulta vira arquivo</h2>
+<p>Uma visão criada direto no banco só tem a versão atual. A anterior se perdeu. O motivo da mudança, se alguém soube, foi embora com a conversa.</p>
+<p>Guardada num arquivo de texto, dentro de um repositório, a mesma consulta ganha o que a aula <a href="../../engenharia-de-software/versionamento/">Versionamento</a> descreve: histórico, autor, motivo e a chance de alguém revisar antes. E o banco vira o <strong>resultado</strong> do código. Se ele fosse apagado, os arquivos e os dados brutos bastariam para refazer tudo.</p>
+<figure class="fig" aria-label="O repositório é a fonte, e o banco é a cópia">
+<div class="fluxo em-pe"><div class="caixa"><b>Arquivos SQL</b>no repositório, com histórico</div><div class="caixa" data-passo="lê"><b>Ferramenta</b>descobre a ordem, cria e testa</div><div class="caixa verde" data-passo="grava"><b>Tabelas e visões</b>no warehouse, prontas para uso</div></div>
+<figcaption>A seta só vai para baixo. Uma correção feita direto no banco some na próxima execução, e isso é proposital.</figcaption>
+</figure>
+
+<div class="def">Um <strong>modelo</strong>, no vocabulário do dbt, é um arquivo com um <code>SELECT</code> que descreve uma tabela ou visão. A palavra não tem relação com aprendizado de máquina, nem é exatamente a "modelagem" dos livros.</div>
+
+<p>O <strong>dbt</strong> popularizou esse jeito de trabalhar, e os exemplos daqui usam ele. Dataform, do Google, e SQLMesh seguem a mesma ideia. O conceito vale para qualquer um, e adiante há uma versão curta em Python.</p>
+<h2 id="modelo">Um modelo é só um SELECT</h2>
+<p>Num script comum, metade das linhas cuida da mecânica: apagar a tabela velha, criar a nova, inserir, conferir permissões. No dbt, você escreve a consulta, e a ferramenta cuida do resto.</p>
+<p>Este é o arquivo <code>notas.sql</code>, da camada limpa:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  nota_id,
+  pedido_id,
+  <span class="k">CAST</span>(emitida_em <span class="k">AS</span> <span class="k">DATE</span>)
+    <span class="k">AS</span> emitida_em,
+  valor
+<span class="k">FROM</span> {{ source('erp',
+               'erp_notas_fiscais') }}
+<span class="k">WHERE</span> situacao = 'emitida'</pre>
+
+<p>O nome do arquivo é o nome da tabela. As chaves duplas são <strong>Jinja</strong>, uma linguagem de modelos de texto: antes de mandar ao banco, o dbt troca aquele trecho pelo nome real da tabela de origem.</p>
+<p>Se o resultado será uma visão ou uma tabela é uma configuração à parte, chamada de <strong>materialização</strong>. Muda-se numa linha, sem tocar na consulta:</p>
+<pre class="trace">models:
+  aurora:
+    limpa:
+      +materialized: view
+    pronta:
+      +materialized: table</pre>
+
+<p>O dbt oferece visão, tabela, incremental (assunto da <a href="../modelos-incrementais/">próxima aula</a>), visão materializada e efêmera, que não cria nada e é copiada para dentro de quem a usa. O conselho da documentação é começar por visão, passar a tabela quando a leitura ficar lenta e a incremental quando a gravação ficar lenta.</p>
+<div class="nota">O filtro <code>situacao = 'emitida'</code> está na camada limpa para o exemplo caber na tela. Pela regra da aula <a href="../camadas/">Bronze, prata e ouro</a>, o lugar dele é a pronta. <em>(simplificação desta aula)</em></div>
+
+<h2 id="ref">A referência que descobre a ordem</h2>
+<p>O modelo do faturamento lê <code>notas</code> e <code>devolucoes_limpas</code>. Em vez de escrever os nomes das tabelas, ele usa <code>ref</code>:</p>
+<pre class="trace"><span class="k">WITH</span> vendas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    date_trunc('month', emitida_em)
+      <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> vendas
+  <span class="k">FROM</span> {{ ref('notas') }}
+  <span class="k">GROUP</span> <span class="k">BY</span> 1
+),
+voltas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    date_trunc('month', devolvida_em)
+      <span class="k">AS</span> mes,
+    sum(valor) <span class="k">AS</span> devolucoes
+  <span class="k">FROM</span> {{ ref('devolucoes_limpas') }}
+  <span class="k">GROUP</span> <span class="k">BY</span> 1
+)
+<span class="k">SELECT</span>
+  v.mes,
+  v.vendas,
+  coalesce(d.devolucoes, 0)
+    <span class="k">AS</span> devolucoes,
+  v.vendas - coalesce(d.devolucoes, 0)
+    <span class="k">AS</span> faturamento
+<span class="k">FROM</span> vendas v
+<span class="k">LEFT</span> <span class="k">JOIN</span> voltas d <span class="k">ON</span> d.mes = v.mes</pre>
+
+<p>Essa função pequena faz duas coisas. A primeira é o <strong>grafo</strong>. Ao ler os arquivos, a ferramenta sabe que <code>faturamento_mes</code> depende dos outros dois. Ela descobre a ordem, roda em paralelo o que pode e não deixa criar um ciclo. Ninguém mantém uma lista à parte, como explica <a href="../../orquestracao/orientada-a-dados/">Orquestração por dados</a>.</p>
+<p>A segunda é o <strong>endereço</strong>. No seu computador, <code>ref('notas')</code> vira <code>dev.main.notas</code>. Em produção, vira o nome do esquema de produção. O mesmo arquivo serve aos dois ambientes, e você testa sem encostar no que os outros usam.</p>
+<figure class="fig quadros" aria-label="O que acontece com um `dbt build`">
+<div class="palco">
+<div><p class="raia">1. Ler</p>
+<pre class="trace">notas.sql
+  não cita ninguém
+devolucoes_limpas.sql
+  não cita ninguém
+faturamento_mes.sql
+  ref('notas')
+  ref('devolucoes_limpas')</pre>
+
+<p>A ferramenta lê todos os arquivos e procura as referências. Ainda não falou com o banco.</p></div>
+<div><p class="raia">2. Ordenar</p>
+<div class="leque junta" style="--n:2"><div class="caixa"><b>notas</b>não espera nada</div><div class="caixa"><b>devolucoes_limpas</b>não espera nada</div><div class="caixa verde"><b>faturamento_mes</b>espera as duas</div></div>
+
+<p>As duas primeiras podem rodar ao mesmo tempo.</p></div>
+<div><p class="raia">3. Criar e testar, um a um</p>
+<div class="fluxo"><div class="caixa verde"><b>Criar notas</b>visão</div><div class="caixa verde" data-passo="depois"><b>Testar notas</b>sem nulo, sem repetido</div><div class="caixa" data-passo="só então"><b>Criar faturamento_mes</b>tabela</div></div>
+
+<p>Se um teste falhar, o que depende dele não é criado. O faturamento de ontem continua no lugar.</p></div>
+</div>
+<figcaption>Na nossa execução, foram 3 modelos e 5 testes, em 0,63&nbsp;segundo.</figcaption>
+</figure>
+
+<p>Para refazer só uma parte, há um jeito de pedir pela posição no grafo: <code>+faturamento_mes</code> inclui tudo de que ele depende, e <code>notas+</code> inclui tudo o que depende de <code>notas</code>. O segundo responde à pergunta "o que eu quebro se mexer aqui?".</p>
+<h3>O mesmo princípio num programa curto</h3>
+<p>Para entender o que a ferramenta faz, vale escrever o miolo dela. O programa abaixo guarda as consultas num dicionário, acha as referências, ordena e cria as visões:</p>
+<pre class="trace">import re
+import sqlite3
+from graphlib import TopologicalSorter
+
+modelos = {
+    "faturamento": """
+      SELECT n.mes,
+             n.total - d.total AS valor
+      FROM ref(notas_mes) n
+      JOIN ref(dev_mes) d
+        ON d.mes = n.mes""",
+    "notas_mes": """
+      SELECT '2025-03' AS mes,
+             100 AS total""",
+    "dev_mes": """
+      SELECT '2025-03' AS mes,
+             30 AS total""",
+}
+
+ref = re.compile(r"ref\((\w+)\)")
+grafo = {nome: ref.findall(sql)
+         for nome, sql
+         in modelos.items()}
+banco = sqlite3.connect(":memory:")
+ordem = TopologicalSorter(grafo)
+for nome in ordem.static_order():
+    sql = ref.sub(r"\1", modelos[nome])
+    banco.execute(
+        f"CREATE VIEW {nome} AS {sql}")
+    print("criou", nome)
+print(banco.execute(
+    "SELECT * FROM faturamento"
+).fetchall())</pre>
+
+<p>Ele cria <code>notas_mes</code>, <code>dev_mes</code> e, por último, <code>faturamento</code>, embora este apareça primeiro no dicionário. O resultado é <code>[('2025-03', 70)]</code>.</p>
+<p>Falta muito para um produto: testes, ambientes, paralelismo, mensagens de erro. A ideia central, porém, está inteira aí. Quem escreve a consulta diz <strong>de quem</strong> ela depende, e a ordem sai disso.</p>
+<h2 id="testes">Testes ao lado da consulta</h2>
+<p>Dois tipos de teste moram no projeto, e respondem a perguntas diferentes.</p>
+
+<div class="duo">
+<div><b>Teste de dados</b>O dado que está na tabela agora obedece ao combinado? Roda a cada carga, sobre dados de verdade.</div>
+<div><b>Teste de unidade</b>A consulta faz a conta certa? Roda sobre três linhas inventadas, quando o código muda.</div>
+</div>
+
+<p>O primeiro se declara em YAML, ao lado da descrição. O dbt traz quatro prontos: não nulo, sem repetição, valores aceitos e relação com outra tabela.</p>
+<pre class="trace">models:
+  - name: notas
+    columns:
+      - name: nota_id
+        data_tests:
+          - not_null
+          - unique</pre>
+
+<p>Para uma regra só sua, escreva uma consulta que <strong>procure o erro</strong>. Se ela devolver alguma linha, o teste falha:</p>
+<pre class="trace"><span class="k">SELECT</span> a.total, b.total <span class="k">AS</span> na_tabela
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> sum(valor) <span class="k">AS</span> total
+  <span class="k">FROM</span> {{ ref('notas') }}
+) a
+<span class="k">CROSS</span> <span class="k">JOIN</span> (
+  <span class="k">SELECT</span> sum(vendas) <span class="k">AS</span> total
+  <span class="k">FROM</span> {{ ref('faturamento_mes') }}
+) b
+<span class="k">WHERE</span> abs(a.total - b.total) &gt; 0.01</pre>
+
+<p>O segundo tipo existe no dbt desde a versão 1.8. Você dá as linhas de entrada e diz o que espera:</p>
+<pre class="trace">unit_tests:
+  - name: devolucao_desconta
+    model: faturamento_mes
+    given:
+      - input: ref('notas')
+        rows:
+          - {emitida_em: 2025-03-10,
+             valor: 100}
+      - input: ref('devolucoes_limpas')
+        rows:
+          - {devolvida_em: 2025-03-20,
+             valor: 30}
+    expect:
+      rows:
+        - {mes: 2025-03-01,
+           faturamento: 70}</pre>
+
+<p>Esse exemplo de 70 reais é a <a href="../regras-de-negocio/">regra do faturamento</a> escrita de um modo que o computador confere. O que testar primeiro e quando parar a carga estão em <a href="../../qualidade/testes-de-dados/">Testes de dados</a>.</p>
+<h2 id="documentar">Descrição que não fica para trás</h2>
+<p>A documentação envelhece quando mora longe do código. No mesmo YAML dos testes cabe a descrição de cada tabela e coluna, e a mudança das duas coisas vai na mesma revisão. A ferramenta gera um site com as descrições, o SQL e o desenho do grafo.</p>
+<p>O desenho tem um uso prático. Alguém pergunta de onde vem uma coluna, e você mostra o caminho até a origem. É uma forma de <a href="../../governanca/linhagem/">linhagem</a>, limitada ao que passa pelo projeto: o que vem antes, na ingestão, e o que vem depois, no painel, não aparece sozinho.</p>
+<p>Descrever todas as colunas de todas as tabelas é um trabalho que ninguém termina. Descreva as da camada pronta, que outras pessoas leem, e nas demais só o que surpreende. <em>(opinião deste site)</em></p>
+<h2 id="limites">O dia a dia e os limites</h2>
+<p>Uma mudança segue sempre o mesmo caminho: criar um ramo, editar o arquivo, rodar no próprio esquema, comparar o resultado com o de produção, pedir revisão. Um robô repete os testes a cada pedido, assunto de <a href="../../dataops/ci-cd/">CI/CD</a>. Depois de aprovada, a execução da noite usa a versão nova.</p>
+<p>Comparar é a parte que mais se esquece. Os testes dizem que a tabela é válida. Só a comparação diz <strong>quais números mudaram</strong>, e quem lê o relatório vai perguntar.</p>
+<h3>Nomes que contam a história</h3>
+<p>Com cinquenta arquivos na mesma pasta, o nome é o único mapa. O guia do dbt sugere uma pasta por camada e um prefixo que diz o papel do arquivo. Escolha um padrão curto e mantenha: <code>limpa/erp_notas.sql</code>, <code>pronta/<wbr>faturamento_<wbr>mes.<wbr>sql</code>. Quem lê sabe a camada, a origem e o assunto sem abrir. Nomes com <code>final</code>, <code>novo</code> ou <code>v2</code> perdem a função, porque o histórico já guarda as versões.</p>
+<h3>O que a ferramenta não faz</h3>
+<ul>
+<li><strong>Não traz dados.</strong> Ela transforma o que já está no banco. A <a href="../../ingestao/">ingestão</a> continua com você.</li>
+<li><strong>Não calcula.</strong> Quem trabalha é o warehouse, e a conta dele chega no fim do mês. Um modelo mal escrito fica mais fácil de rodar, e custa igual.</li>
+<li><strong>Não decide a modelagem.</strong> Um projeto bem organizado pode ter tabelas ruins.</li>
+<li><strong>Não substitui o orquestrador</strong>, quando há etapas fora do SQL.</li>
+</ul>
+<h3>O que ela traz de ruim</h3>
+<p>Criar um modelo ficou tão fácil que os projetos crescem sem freio. Aparecem quatrocentos arquivos, dezenas quase iguais, e ninguém apaga nenhum. Uma lista do que ninguém lê, revista a cada trimestre, ajuda.</p>
+<p>O Jinja também cobra. Com laços e condições, o SQL do arquivo deixa de se parecer com o que roda, e o erro do banco aponta para uma linha que você não escreveu. Use-o para nomes e parâmetros, e desconfie de um <code>for</code> dentro de um <code>SELECT</code>. <em>(opinião deste site)</em></p>
+<p>Sobre a escolha do produto, leia a licença antes. Em 2026, a dbt Labs se juntou à Fivetran, e o dbt ganhou um motor novo: a versão 1, usada aqui, é aberta, e a distribuição da versão 2 tem uma parte aberta e outra com licença própria. A página de licenças, nas fontes, separa as duas.</p>
+<h2 id="aurora">Na Aurora: a pasta antes da ferramenta</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, as contas do <a href="../../../aurora/#faturamento">faturamento que nunca bate</a> ficam numa tabela que é apagada e refeita toda noite. Há perto de vinte visões e tabelas a criar, e uma pessoa para cuidar delas.</p>
+<p>A decisão combina com a de não ter orquestrador por enquanto:</p>
+<div class="tw"><table>
+<tr><th>Prática</th><th>Agora</th><th>Por quê</th></tr>
+<tr><td><strong>SQL em arquivos, no repositório</strong></td><td>sim</td><td>é o que mais ajuda, e não custa nada</td></tr>
+<tr><td><strong>Ordem descoberta por <code>ref</code></strong></td><td>sim, com um programa curto</td><td>parecido com o desta aula</td></tr>
+<tr><td><strong>Testes a cada carga</strong></td><td>sim, em SQL</td><td>chave única, nulos e total</td></tr>
+<tr><td><strong>Descrição</strong></td><td>só nas tabelas prontas</td><td>são as que os outros leem</td></tr>
+<tr><td><strong>dbt</strong></td><td>ainda não</td><td>uma ferramenta a mais para uma pessoa</td></tr>
+</table></div>
+<p>O limite está escrito: com mais de trinta tabelas, ou com uma segunda pessoa escrevendo SQL, a conversa sobre o dbt reabre. A mudança seria pequena, porque os arquivos já são <code>SELECT</code> puros com <code>ref</code> no lugar dos nomes. Trocar <code>ref(notas)</code> por <code>{{ ref('notas') }}</code> se faz numa tarde.</p>
+<p>Há um argumento forte contra essa decisão. O programa próprio precisa ser mantido, e o dbt é gratuito, conhecido e documentado. Se a pessoa de dados já soubesse usá-lo, começar com ele seria o melhor. A escolha vale para quem está aprendendo as peças e tem poucas tabelas.</p>
+<p>O ganho mais imediato não depende de ferramenta nenhuma. Quando Otávio, da diretoria financeira, perguntar por que março mudou, haverá um arquivo, uma data e um nome.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O repositório é a fonte. O banco pode ser refeito a partir dele.</li>
+<li>Um modelo é um arquivo com um <code>SELECT</code>. A ferramenta cria a tabela ou visão.</li>
+<li><code>ref</code> descobre a ordem e troca o endereço conforme o ambiente.</li>
+<li>Teste de dados confere o que chegou. Teste de unidade confere a conta.</li>
+<li>Antes de publicar, compare os números novos com os de produção.</li>
+<li>A ferramenta não traz dados, não reduz o custo da consulta e não desenha as tabelas por você.</li>
+<li>Dá para começar com arquivos, uma ordem e três testes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um colega corrige um erro direto na visão do banco, com pressa. No projeto, o arquivo continua como estava. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>Nada, a correção está feita</span><small>Está, até a próxima execução.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A próxima execução recria a visão a partir do arquivo, e o erro volta</span><small>O banco é o resultado do código. A correção precisa ir para o repositório, mesmo que depois.</small></label>
+<label><input type="radio" name="e1"><span>A ferramenta copia a correção para o arquivo</span><small>Ela só escreve no banco.</small></label>
+<label><input type="radio" name="e1"><span>A ferramenta avisa que a visão mudou e para</span><small>O comum é ela recriar sem perguntar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma pessoa escreve <code>FROM producao.notas</code> em vez de <code>ref('notas')</code>. A consulta funciona. Qual é o problema?</legend>
+<label><input type="radio" name="e2"><span>A consulta fica mais lenta</span><small>O banco recebe a mesma coisa nos dois casos.</small></label>
+<label><input type="radio" name="e2"><span>O SQL deixa de ser válido</span><small>É perfeitamente válido.</small></label>
+<label><input type="radio" name="e2"><span>O teste de unicidade deixa de funcionar</span><small>Ele está ligado ao modelo <code>notas</code>, que continua lá.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A ferramenta não sabe da dependência, e o teste no ambiente próprio lê a produção</span><small>A tabela pode ser criada antes de <code>notas</code>, e a mudança em <code>notas</code> não é vista no seu ambiente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A tabela <code>clientes</code> passou nos testes de não nulo e sem repetição. O total de clientes caiu de 5.000 para 3.200 depois de uma mudança no SQL. O que faltou?</legend>
+<label><input type="radio" name="e3"><span>Mais testes de não nulo, em todas as colunas</span><small>Nenhum deles conta linhas que não estão ali.</small></label>
+<label><input type="radio" name="e3"><span>Um teste de unidade</span><small>Ajudaria se alguém tivesse previsto o caso. A comparação pega o que ninguém previu.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Comparar o resultado com o de produção antes de publicar</span><small>Os testes dizem que as linhas são válidas. Só a comparação mostra que 1.800 sumiram.</small></label>
+<label><input type="radio" name="e3"><span>Trocar a visão por uma tabela</span><small>Muda a forma de guardar, e o resultado é o mesmo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma equipe tem 12 consultas agendadas no próprio warehouse e uma dúvida: por onde começar? Qual passo traz mais ganho com menos esforço?</legend>
+<label><input type="radio" name="e4"><span>Instalar a ferramenta mais completa e migrar tudo na mesma semana</span><small>Muda tudo de uma vez, sem saber o que melhorou.</small></label>
+<label><input type="radio" name="e4"><span>Escrever a documentação de todas as colunas</span><small>Leva semanas e envelhece, sem histórico do SQL.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Pôr as 12 consultas em arquivos num repositório, com revisão</span><small>Dá histórico, autor e motivo desde o primeiro dia, e prepara para qualquer ferramenta.</small></label>
+<label><input type="radio" name="e4"><span>Transformar as 12 em uma só, para não ter ordem</span><small>Volta ao problema da consulta que faz tudo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um teste para o programa.</strong> Acrescente ao programa curto da aula um dicionário <code>testes</code>, em que cada modelo pode ter uma consulta que procura erros. Depois de criar cada visão, rode o teste dela. Se devolver alguma linha, pare com uma mensagem, antes de criar o que depende dela.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import re
+import sqlite3
+from graphlib import TopologicalSorter
+
+modelos = {
+    "notas": """
+      SELECT 1 AS id, 100 AS valor
+      UNION ALL SELECT 1, 50""",
+    "total": """
+      SELECT sum(valor) AS total
+      FROM ref(notas)""",
+}
+testes = {
+    "notas": """
+      SELECT id, count(*)
+      FROM notas GROUP BY id
+      HAVING count(*) &gt; 1""",
+}
+
+ref = re.compile(r"ref\((\w+)\)")
+grafo = {n: ref.findall(s)
+         for n, s in modelos.items()}
+banco = sqlite3.connect(":memory:")
+ordem = TopologicalSorter(grafo)
+for nome in ordem.static_order():
+    sql = ref.sub(r"\1", modelos[nome])
+    banco.execute(
+        f"CREATE VIEW {nome} AS {sql}")
+    print("criou", nome)
+    if nome in testes:
+        erros = banco.execute(
+            testes[nome]).fetchall()
+        if erros:
+            print("parou:", nome, erros)
+            break</pre>
+
+<p>Sai <code>criou notas</code> e <code>parou: notas [(1, 2)]</code>. A visão <code>total</code>, que somaria 150 com uma nota repetida, não é criada.</p>
+<p>Num programa de verdade, termine com um código de saída diferente de zero, para que o agendador saiba que falhou. E repare num detalhe: a visão com problema já existe. As ferramentas têm o mesmo limite, porque o teste roda depois da criação. Quem não pode expor o dado ruim cria com outro nome, testa e só então troca.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O que quebra?</strong> Um projeto tem estes modelos: <code>notas</code> e <code>clientes</code> leem da origem; <code>vendas</code> lê <code>notas</code> e <code>clientes</code>; <code>metas</code> lê <code>vendas</code>; <code>cadastro</code> lê <code>clientes</code>. Diga o que é refeito com <code>notas+</code>, com <code>+vendas</code> e com <code>clientes+</code>. Depois diga qual dos três comandos usar antes de mudar uma coluna de <code>clientes</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ul>
+<li><code>notas+</code>: <code>notas</code>, <code>vendas</code> e <code>metas</code>. O sinal depois do nome segue para a frente.</li>
+<li><code>+vendas</code>: <code>notas</code>, <code>clientes</code> e <code>vendas</code>. O sinal antes do nome volta até a origem.</li>
+<li><code>clientes+</code>: <code>clientes</code>, <code>vendas</code>, <code>cadastro</code> e <code>metas</code>.</li>
+</ul>
+<p>Antes de mudar <code>clientes</code>, use o terceiro, num ambiente seu. Ele refaz tudo o que pode quebrar. Fica de fora o que o projeto não enxerga, como um painel ligado direto em <code>cadastro</code>. Esses precisam de uma lista à parte ou de uma busca nas consultas do banco.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se o banco de relatórios fosse apagado hoje, o que não daria para refazer?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Liste as tabelas criadas à mão e as consultas que só existem no banco. Essa lista é a sua primeira pasta de arquivos.</p></details></li>
+<li>Quem revisa o SQL que vira número da diretoria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ninguém, comece por essas consultas. Uma segunda pessoa lendo por dez minutos encontra mais do que a maioria dos testes.</p></details></li>
+<li>Quantas tabelas do seu warehouse ninguém consulta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quase todos guardam o histórico de consultas. Procure as que não aparecem há noventa dias. Apagar também é manutenção.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/analytics-engineering-with/9781098142377/ch04.html"><em>Analytics Engineering with SQL and dbt</em></a>, de Rui Machado e Hélder Russa (O'Reilly, 2023), capítulo 4, sobre transformação com dbt.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8.</li>
+<li><span class="tp">Documentação</span>dbt: <a href="https://docs.getdbt.com/reference/dbt-jinja-functions/ref">a função ref</a>, <a href="https://docs.getdbt.com/docs/build/data-tests">testes de dados</a>, <a href="https://docs.getdbt.com/docs/build/unit-tests">testes de unidade</a> e <a href="https://docs.getdbt.com/best-practices/materializations/5-best-practices">materializações</a>.</li>
+<li><span class="tp">Documentação</span><a href="https://www.getdbt.com/licenses-faq">dbt Licensing FAQ</a>, com o que é aberto em cada versão.</li>
+<li><span class="tp">Documentação</span><a href="https://sqlmesh.readthedocs.io/en/stable/concepts/models/model_kinds/">Model kinds</a>, do SQLMesh, para comparar com outra ferramenta da mesma família.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O projeto dbt desta aula foi executado na versão 1.12.8, com DuckDB e os dados da Aurora para baixar. O programa em Python também foi executado. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Transformação</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
