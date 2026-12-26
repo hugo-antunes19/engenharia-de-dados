@@ -63,7 +63,7 @@
 <p>O Kafka tem desde a versão 4.2 os <em>share groups</em>, em que vários consumidores dividem a mesma partição e confirmam evento por evento. O número de leitores pode passar o de partições. O preço é a ordem, como em qualquer fila. A aula <a href="../filas-e-logs/">Filas e logs</a> mostra os dois lado a lado.</p>
 <h2 id="posicao">Onde cada um parou</h2>
 <p>O consumidor lê o evento 24, o 25, o 26. Se ele for desligado e voltar amanhã, de onde continua?</p>
-<p>A posição fica guardada fora do programa. No Kafka, ela mora num tópico interno do próprio servidor, por grupo e por partição. O consumidor avisa de tempos em tempos: "já terminei até a 26".</p>
+<p>A posição fica guardada fora do programa. No Kafka, ela mora num tópico interno do próprio servidor, por grupo e por partição. O consumidor avisa de tempos em tempos: "terminei a 26, a próxima é a 27".</p>
 <div class="def"><strong>Confirmar a posição</strong> (<em>commit</em>) é gravar, fora da memória do programa, até onde o grupo já processou. Quem voltar depois começa dali.</div>
 
 <p>Para um grupo chamado <code>painel-vendas</code>, o registro tem esta cara:</p>
@@ -160,13 +160,14 @@ horas: 4.0</pre>
 
 <h2 id="aurora">Na Aurora: três leitores e uma tabela</h2>
 <p>A Aurora não vai ter Kafka por enquanto. O plano para <a href="../../../aurora/#loja">os pedidos da loja, hoje digitados à mão no ERP</a>, é uma tabela de eventos no banco da própria loja. Ainda assim, tudo desta aula se aplica, porque a tabela é um log e quem lê precisa de grupo, posição e atraso.</p>
-<p>Suponha três leitores: um grava os pedidos no ERP, outro copia para o warehouse, e o terceiro confere de manhã o que divergiu. São trabalhos diferentes, portanto três grupos. Cada um tem uma linha na tabela de posições:</p>
+<p>Suponha três leitores: um grava os pedidos no ERP, outro copia para o warehouse, e o terceiro confere de manhã o que divergiu. São trabalhos diferentes, portanto três grupos. Cada um guarda a sua posição numa tabela como esta:</p>
 <pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> posicoes (
   leitor TEXT <span class="k">PRIMARY</span> <span class="k">KEY</span>,
   ultima INTEGER <span class="k">NOT</span> <span class="k">NULL</span>,
   confirmada_em TEXT <span class="k">NOT</span> <span class="k">NULL</span>
 );</pre>
 
+<p>A linha do leitor que grava no ERP fica no próprio ERP, para ser confirmada junto com o pedido, como explica <a href="../garantias-de-entrega/">Garantias de entrega</a>. As outras duas ficam no destino de cada leitor.</p>
 <p>A coluna <code>confirmada_em</code> é o que permite vigiar. A cada cinco minutos, uma consulta mostra o atraso de cada leitor em eventos e em minutos.</p>
 <div class="tw"><table>
 <tr><th>Leitor</th><th>Roda</th><th>Avisar quando</th></tr>
