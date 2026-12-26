@@ -408,6 +408,23 @@ NUMEROS_CITADOS = [
     (AULA("qualidade/qualidade-em-producao"), 'ela emitiu notas em {} dias', 'SELECT count(DISTINCT emitida_em) FROM erp_notas_fiscais'),
     (AULA("qualidade/qualidade-em-producao"), 'ela cresce entre {} e 1.691 linhas', "SELECT min(b.linhas-a.linhas) FROM cargas a JOIN cargas b ON b.dia=date(a.dia,'+1 day') WHERE a.situacao='ok' AND b.situacao='ok'"),
     (AULA("qualidade"), '24 itens, R$ {}', 'SELECT sum((i.quantidade-i.quantidade/10)*i.preco_unitario) FROM erp_itens_pedido i WHERE quantidade>4'),
+    (AULA("mensageria/filas-e-logs"), '{} leituras chegaram juntas, às 14:38', "SELECT count(*) FROM caminhao_leituras WHERE caminhao='C2' AND recebida_em='2025-11-13 14:38:00'"),
+    (AULA("mensageria/topicos-e-particoes"), 'recebeu {} pedidos da região Serra em 2025', 'SELECT count(*) FROM loja_pedidos'),
+    (AULA("mensageria/topicos-e-particoes"), 'São só {} clientes, e eles', 'SELECT count(DISTINCT cnpj) FROM loja_pedidos'),
+    (AULA("mensageria/topicos-e-particoes"), 'o maior fez {} pedidos', 'SELECT max(n) FROM (SELECT count(*) n FROM loja_pedidos GROUP BY cnpj)'),
+    (AULA("mensageria/topicos-e-particoes"), 'O dia mais cheio de 2025 na Serra teve {} pedidos', "SELECT max(n) FROM (SELECT count(*) n FROM loja_pedidos GROUP BY date(criado_em,'-3 hours'))"),
+    (AULA("mensageria/topicos-e-particoes"), 'O CNPJ dá 147, {}, 105 e 156', 'SELECT count(*) FROM loja_pedidos WHERE substr(cnpj,-4)%4=1'),
+    (AULA("mensageria/consumidores"), 'na região Serra teve {} pedidos na loja', "SELECT max(n) FROM (SELECT count(*) n FROM loja_pedidos GROUP BY date(criado_em,'-3 hours'))"),
+    (AULA("mensageria/garantias-de-entrega"), 'O resultado é {} com zero', 'SELECT count(*) FROM loja_pedidos WHERE numero NOT IN (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL)'),
+    (AULA("mensageria/garantias-de-entrega"), '{} com uma e', 'SELECT count(*) FROM (SELECT 1 FROM erp_pedidos WHERE pedido_loja IS NOT NULL GROUP BY pedido_loja HAVING count(*)=1)'),
+    (AULA("mensageria/garantias-de-entrega"), 'com uma e {} com duas', 'SELECT count(*) FROM (SELECT 1 FROM erp_pedidos WHERE pedido_loja IS NOT NULL GROUP BY pedido_loja HAVING count(*)=2)'),
+    (AULA("mensageria/esquemas-de-eventos"), 'os {} pedidos até 31 de agosto', "SELECT count(*) FROM loja_pedidos WHERE json_extract(metadata,'$.dispositivo') IS NOT NULL"),
+    (AULA("mensageria/esquemas-de-eventos"), 'Os {} a partir de 2 de setembro', "SELECT count(*) FROM loja_pedidos WHERE json_extract(metadata,'$.aparelho') IS NOT NULL"),
+    (AULA("mensageria/esquemas-de-eventos"), 'São {} pedidos pelo celular', "SELECT count(*) FROM loja_pedidos WHERE coalesce(json_extract(metadata,'$.dispositivo'),json_extract(metadata,'$.aparelho'))='celular'"),
+    (AULA("mensageria/retencao-e-releitura"), 'O teste usou as {} leituras', 'SELECT count(*) FROM caminhao_leituras'),
+    (AULA("mensageria/retencao-e-releitura"), 'com {} pedidos até o fim do ano', "SELECT count(*) FROM loja_pedidos WHERE date(criado_em,'-3 hours')>='2025-12-01'"),
+    (AULA("mensageria/mensagens-com-erro"), '{} pedidos são deles', 'SELECT count(*) FROM loja_pedidos WHERE cnpj IN (SELECT cnpj FROM erp_clientes GROUP BY cnpj HAVING count(*)>1)'),
+    (AULA("mensageria/mensagens-com-erro"), 'São {} com um código', 'SELECT count(*) FROM loja_pedidos WHERE cnpj IN (SELECT cnpj FROM erp_clientes GROUP BY cnpj HAVING count(*)=1)'),
 ]
 
 

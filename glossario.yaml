@@ -133,6 +133,13 @@
   resumo: Objeto durável produzido por uma carga, como uma tabela ou um arquivo, declarado no código com aquilo de que é feito.
   onde: [orquestracao/orientada-a-dados]
 
+- id: atraso-do-consumidor
+  termo: Atraso do consumidor
+  nome: consumer lag
+  categoria: Processamento
+  resumo: Quantos eventos já foram publicados e o grupo ainda não processou. Preocupa quando cresce.
+  onde: [mensageria/consumidores]
+
 - id: autorizacao-por-objeto
   termo: Autorização por objeto
   nome: object level authorization
@@ -207,6 +214,13 @@
   categoria: Processamento
   resumo: Junção em que a tabela pequena é copiada para todas as máquinas, e a grande não sai do lugar.
   onde: [motores-analiticos/consulta-em-paralelo]
+
+- id: broker
+  termo: Broker
+  nome: broker
+  categoria: Arquitetura
+  resumo: O servidor que recebe, guarda e entrega as mensagens entre quem publica e quem lê.
+  onde: [mensageria, mensageria/filas-e-logs]
 
 - id: buffer-pool
   termo: Buffer pool
@@ -299,6 +313,13 @@
   resumo: O identificador que as pessoas usam para uma coisa, como CNPJ ou número da nota, igual em mais de um sistema.
   onde: [modelagem/data-vault, modelagem/niveis]
 
+- id: chave-do-evento
+  termo: Chave do evento
+  nome: message key
+  categoria: Processamento
+  resumo: Campo que decide em que partição o evento cai. A mesma chave fica junta, e por isso em ordem.
+  onde: [mensageria/topicos-e-particoes]
+
 - id: chave-duravel
   termo: Chave durável
   nome: durable key
@@ -359,6 +380,13 @@
   categoria: Armazenamento
   resumo: Juntar arquivos pequenos ou antigos em arquivos maiores, descartando versões velhas. Acontece em bancos LSM e em tabelas sobre arquivos.
   onde: [internos-de-bancos/lsm, formatos-de-tabela/manutencao, formatos-de-tabela/atualizar-e-apagar]
+
+- id: compactacao-do-log
+  termo: Compactação do log
+  nome: log compaction
+  categoria: Processamento
+  resumo: Regra que guarda o evento mais recente de cada chave e apaga os anteriores. Serve para estado, e perde a história.
+  onde: [mensageria/retencao-e-releitura]
 
 - id: compartilhamento-de-dados
   termo: Compartilhamento de dados
@@ -706,7 +734,7 @@
   nome: event
   categoria: Conceito
   resumo: "Registro de algo que aconteceu, com quem, o quê e quando. Não se edita: uma correção é outro evento."
-  onde: [geracao/eventos-e-logs, padroes-de-arquitetura/orientada-a-eventos]
+  onde: [geracao/eventos-e-logs, padroes-de-arquitetura/orientada-a-eventos, mensageria]
 
 - id: exclusao-logica
   termo: Exclusão lógica
@@ -755,7 +783,14 @@
   nome: dead-letter queue
   categoria: Processamento
   resumo: Lugar separado para os eventos que não puderam ser lidos, com o motivo, para que os outros sigam.
-  onde: [ingestao/ingestao-de-eventos]
+  onde: [ingestao/ingestao-de-eventos, mensageria/mensagens-com-erro]
+
+- id: fila-de-mensagens
+  termo: Fila de mensagens
+  nome: message queue
+  categoria: Processamento
+  resumo: Canal em que cada mensagem vai para um consumidor e é apagada quando ele confirma que terminou.
+  onde: [mensageria/filas-e-logs]
 
 - id: filtro-de-bloom
   termo: Filtro de Bloom
@@ -820,6 +855,13 @@
   resumo: Função que devolve sempre a mesma saída para a mesma entrada e não mexe em mais nada, como banco ou arquivo. É a mais fácil de testar.
   onde: [engenharia-de-software/codigo-de-pipeline, engenharia-de-software/testes]
 
+- id: garantia-de-entrega
+  termo: Garantia de entrega
+  nome: delivery guarantee
+  categoria: Conceito
+  resumo: "Promessa sobre perder ou repetir mensagens numa falha: no máximo uma vez, pelo menos uma vez ou exatamente uma vez."
+  onde: [mensageria/garantias-de-entrega, streaming/exatamente-uma-vez]
+
 - id: gerador
   termo: Gerador
   nome: generator
@@ -840,6 +882,13 @@
   categoria: Processamento
   resumo: Escrever o dado novo numa área de espera, testá-lo e só então trocar a tabela oficial, de uma vez.
   onde: [qualidade/testes-de-dados]
+
+- id: grupo-de-consumidores
+  termo: Grupo de consumidores
+  nome: consumer group
+  categoria: Processamento
+  resumo: Programas que dividem a leitura de um tópico como se fossem um só. Grupos diferentes recebem tudo.
+  onde: [mensageria/consumidores]
 
 - id: grupo-pequeno
   termo: Grupo pequeno
@@ -881,7 +930,7 @@
   nome: idempotency
   categoria: Conceito
   resumo: Propriedade de um pipeline que produz exatamente o mesmo resultado mesmo se rodar duas ou mais vezes sobre a mesma entrada — sem duplicar linhas nem corromper somas.
-  onde: [orquestracao/idempotencia, ciclo-de-vida/papel, sql/merge, engenharia-de-software/codigo-de-pipeline, sistemas-distribuidos/falhas-e-relogios]
+  onde: [orquestracao/idempotencia, ciclo-de-vida/papel, sql/merge, engenharia-de-software/codigo-de-pipeline, sistemas-distribuidos/falhas-e-relogios, mensageria/garantias-de-entrega]
 
 - id: indice-secundario
   termo: Índice secundário
@@ -946,6 +995,13 @@
   resumo: O que o programa fez, em ordem, com data e hora. Serve para investigar depois, e não avisa ninguém sozinho.
   onde: [engenharia-de-software/erros-e-logs, geracao/eventos-e-logs]
 
+- id: log-de-eventos
+  termo: Log de eventos
+  nome: event log
+  categoria: Processamento
+  resumo: Canal em que ler não apaga. Cada mensagem tem uma posição, e cada leitor anota até onde foi.
+  onde: [mensageria/filas-e-logs, mensageria/retencao-e-releitura]
+
 - id: lsm
   termo: Árvore LSM
   nome: log-structured merge-tree
@@ -994,6 +1050,13 @@
   categoria: Conceito
   resumo: Medida que pode ser somada entre produtos ou contas, e não ao longo do tempo, como saldo e estoque.
   onde: [modelagem-dimensional/tipos-de-fato]
+
+- id: mensageria
+  termo: Mensageria
+  nome: messaging
+  categoria: Arquitetura
+  resumo: Troca de mensagens entre sistemas por um intermediário que as guarda até serem lidas. Um lado não precisa esperar o outro.
+  onde: [mensageria, mensageria/filas-e-logs]
 
 - id: merge-on-read
   termo: Juntar ao ler
@@ -1162,6 +1225,13 @@
   resumo: Pedaço de uma tabela separado pelo valor de uma coluna, como o mês. A consulta que filtra por essa coluna abre só os pedaços de que precisa.
   onde: [armazenamento/particoes-e-ordenacao]
 
+- id: particao-do-topico
+  termo: Partição do tópico
+  nome: topic partition
+  categoria: Processamento
+  resumo: Pedaço de um tópico, com numeração própria. A ordem dos eventos só é garantida dentro dela, e cada uma tem um leitor por grupo.
+  onde: [mensageria/topicos-e-particoes, mensageria/consumidores]
+
 - id: particao-quente
   termo: Partição quente
   nome: hot spot
@@ -1308,6 +1378,13 @@
   resumo: "Texto de uma página com o que foi decidido, por quê, o que foi descartado e o que se aceitou perder. Depois de aceito, não se edita: outro o substitui."
   onde: [arquitetura/registro-de-decisoes]
 
+- id: registro-de-esquemas
+  termo: Registro de esquemas
+  nome: schema registry
+  categoria: Gestão
+  resumo: Serviço que guarda as versões do formato de cada tópico e recusa a que quebraria quem já lê.
+  onde: [mensageria/esquemas-de-eventos, armazenamento/formatos-de-arquivo]
+
 - id: regra-de-ciclo-de-vida
   termo: Regra de ciclo de vida
   nome: lifecycle rule
@@ -1321,6 +1398,13 @@
   categoria: Gestão
   resumo: Decisão da empresa que muda o resultado de uma conta, como o mês em que uma devolução é descontada.
   onde: [transformacao/regras-de-negocio]
+
+- id: releitura
+  termo: Releitura
+  nome: replay
+  categoria: Processamento
+  resumo: Processar de novo eventos já lidos, voltando a posição do leitor.
+  onde: [mensageria/retencao-e-releitura]
 
 - id: replica
   termo: Réplica
@@ -1348,7 +1432,7 @@
   nome: retention
   categoria: Gestão
   resumo: Por quanto tempo um dado fica guardado, e o que acontece quando o prazo acaba.
-  onde: [armazenamento/quente-e-frio, privacidade/retencao-e-descarte]
+  onde: [armazenamento/quente-e-frio, privacidade/retencao-e-descarte, mensageria/retencao-e-releitura]
 
 - id: reverse-etl
   termo: Reverse ETL
@@ -1502,6 +1586,13 @@
   categoria: Conceito
   resumo: Tempo máximo de espera por uma resposta. Passado o limite, quem pediu desiste, sem saber se o pedido foi atendido.
   onde: [sistemas-distribuidos/falhas-e-relogios, orquestracao/falhas-e-tentativas]
+
+- id: topico
+  termo: Tópico
+  nome: topic
+  categoria: Processamento
+  resumo: Canal com nome, dedicado a um assunto, em que produtores publicam e consumidores leem.
+  onde: [mensageria/topicos-e-particoes]
 
 - id: trava
   termo: Trava

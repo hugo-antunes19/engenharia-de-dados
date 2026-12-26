@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Garantias de entrega</title>
+<meta name="description" content="O que acontece com uma mensagem quando algo cai no meio. No máximo uma vez, pelo menos uma vez, e o que é preciso fazer para que cada evento conte uma vez só no resultado.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#resposta">A resposta que não chega</a></li>
+    <li><a href="#tres">Três promessas</a></li>
+    <li><a href="#linhas">Duas linhas trocadas</a></li>
+    <li><a href="#repetidos">Repetir sem estragar</a></li>
+    <li><a href="#junto">Guardar a posição junto</a></li>
+    <li><a href="#exatamente">Exatamente uma vez</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Mensageria · perder ou repetir</div>
+<h1>Garantias de entrega</h1>
+<p class="lead">Quarenta mensagens, um programa que lê de dez em dez e uma queda na mensagem 25. Ao voltar, ele perdeu seis mensagens. Trocamos a ordem de duas linhas do código e repetimos a queda. Desta vez não perdeu nenhuma, e quatro foram gravadas em dobro.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="resposta">A resposta que não chega</h2>
+<p>Você manda uma mensagem e espera um "recebi". Ele não vem. O que aconteceu?</p>
+<figure class="fig quadros" aria-label="Dois casos que, para quem envia, são iguais">
+<div class="palco">
+<div><p class="raia">1. O pedido se perdeu</p>
+<div class="fluxo"><div class="caixa"><b>Produtor</b>envia m1</div><div class="caixa ambar"><b>Rede</b>perde</div><div class="caixa"><b>Canal</b>não recebeu</div></div>
+
+<p>O canal nunca viu m1. O certo é mandar de novo.</p></div>
+<div><p class="raia">2. A resposta se perdeu</p>
+<div class="fluxo"><div class="caixa"><b>Canal</b>guardou m1</div><div class="caixa ambar" data-passo="responde"><b>Rede</b>perde o recebi</div><div class="caixa"><b>Produtor</b>não sabe</div></div>
+
+<p>O canal tem m1 guardada. Mandar de novo cria uma cópia.</p></div>
+<div><p class="raia">3. O que o produtor vê</p>
+<div class="fluxo"><div class="caixa"><b>Produtor</b>enviou m1</div><div class="caixa ambar"><b>Silêncio</b>nenhuma resposta</div></div>
+
+<p>Nos dois casos, a mesma coisa. Ele precisa escolher sem saber: repetir ou desistir.</p></div>
+</div>
+<figcaption>Nenhum programa resolve essa dúvida só olhando para a rede. É a origem de todo o assunto desta aula.</figcaption>
+</figure>
+
+<p>A mesma dúvida se repete do outro lado. O consumidor leu, gravou no banco e caiu antes de avisar o canal. Quando ele voltar, o canal vai entregar a mensagem de novo, porque não tem como saber que ela já foi gravada.</p>
+<p>Há três respostas possíveis, e elas têm nomes conhecidos.</p>
+<h2 id="tres">Três promessas</h2>
+
+<div class="etapa"><h3>No máximo uma vez (at most once)</h3>
+<p>Nunca repete e pode perder. Quem não recebe resposta desiste. Serve para o que é numeroso e pouco importante, como uma métrica por segundo.</p></div>
+
+<div class="etapa"><h3>Pelo menos uma vez (at least once)</h3>
+<p>Nunca perde e pode repetir. Quem não recebe resposta tenta de novo. É o comportamento mais comum nas ferramentas e o que quase toda plataforma de dados usa.</p></div>
+
+<div class="etapa"><h3>Exatamente uma vez (exactly once)</h3>
+<p>Cada mensagem conta uma vez no resultado. Exige que o canal e o destino colaborem, e só vale dentro de um limite que precisa ser lido com cuidado.</p></div>
+
+<div class="def"><strong>Garantia de entrega</strong> é a promessa sobre quantas vezes uma mensagem pode ser processada quando há falhas. Sem falhas, os três jeitos se comportam igual.</div>
+
+<p>A última frase explica por que o problema aparece tarde. No teste, com tudo funcionando, um código que perde dados passa. Ele só se revela na primeira queda em produção, meses depois.</p>
+<h3>Perder ou repetir?</h3>
+<p>Se é preciso escolher um defeito, escolha repetir. Uma mensagem repetida ainda está ali, e dá para descartar a cópia. Uma mensagem perdida não deixa rastro. A exceção é quando repetir causa um dano no mundo, como cobrar um cartão ou mandar um SMS às 3h. Mesmo aí, o conserto é reconhecer a cópia, e a próxima metade da aula trata disso.</p>
+<h2 id="linhas">Duas linhas trocadas</h2>
+<p>O consumidor faz duas coisas com cada lote: grava o resultado e confirma a posição. A ordem entre elas define a garantia.</p>
+<pre class="trace"><span class="c"># confirma antes: pode perder</span>
+lote = consumidor.consume(10)
+consumidor.commit()
+grava(lote)</pre>
+
+<pre class="trace"><span class="c"># confirma depois: pode repetir</span>
+lote = consumidor.consume(10)
+grava(lote)
+consumidor.commit()</pre>
+
+<p>Fizemos a queda acontecer na mensagem 25, com 40 no total. O primeiro lote ia da 1 à 10, o segundo da 11 à 20 e o terceiro da 21 à 30.</p>
+<div class="tw"><table>
+<tr><th>Ordem</th><th>Perdidas</th><th>Repetidas</th></tr>
+<tr><td><strong>Confirma antes</strong></td><td>25 a 30</td><td>nenhuma</td></tr>
+<tr><td><strong>Confirma depois</strong></td><td>nenhuma</td><td>21 a 24</td></tr>
+</table></div>
+<p>No primeiro caso, o canal já tinha anotado "até a 30". O programa voltou pela 31, e seis mensagens nunca foram gravadas. No segundo, a anotação ainda era "até a 20". Ele voltou pela 21 e gravou de novo as quatro que já tinha feito.</p>
+<p>O tamanho do estrago é o tamanho do lote. Com lotes de 500, a queda repete ou perde até 500.</p>
+<div class="nota"><b>Confira o padrão da sua biblioteca.</b> A do Kafka confirma sozinha a cada cinco segundos. Se o programa guarda os eventos numa lista para gravar depois, a confirmação pode sair antes da gravação, e você tem o primeiro caso sem ter escolhido.</div>
+
+<h3>Do lado de quem publica</h3>
+<p>O produtor tem a mesma escolha. No Kafka, a configuração <code>acks</code> diz quantas confirmações esperar: <code>0</code> não espera, <code>1</code> espera a máquina principal, e <code>all</code> espera todas as cópias em dia. O padrão atual é <code>all</code>.</p>
+<p>A repetição por falta de resposta também tem solução nesse trecho. O produtor numera cada mensagem, e o servidor descarta a que já tem. Isso se chama <strong>produtor idempotente</strong> e vem ligado por padrão. Ele evita as cópias criadas pela biblioteca ao insistir. Se o <strong>seu</strong> programa publicar duas vezes, porque reiniciou e refez o trabalho, são duas mensagens diferentes para o servidor.</p>
+<h3>Some os trechos</h3>
+<p>Um evento passa por vários trechos: da loja ao canal, do canal ao programa, do programa ao banco. A garantia do caminho inteiro é a do trecho mais fraco. Um canal que nunca perde não ajuda se a loja publica e esquece, sem esperar o "recebi". Desenhe o caminho e pergunte, em cada seta, o que acontece se cair bem ali. A primeira seta é a mais ignorada, porque costuma estar no código de outra equipe.</p>
+<h2 id="repetidos">Repetir sem estragar</h2>
+<p>Aceitar "pelo menos uma vez" e tornar a repetição inofensiva é a receita mais usada na prática. Três técnicas cobrem quase tudo.</p>
+<p><strong>1. Gravar por cima.</strong> Se a mensagem traz o estado completo e uma chave, a segunda gravação dá o mesmo resultado. "O pedido W9001 está pago" pode ser gravado dez vezes. "Some R$&nbsp;50 ao total" não pode.</p>
+<p><strong>2. Uma regra de unicidade no destino.</strong> O banco recusa a cópia, e o programa segue:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> pedidos (
+  numero TEXT <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  total REAL
+);
+
+<span class="k">INSERT</span> <span class="k">INTO</span> pedidos
+<span class="k">VALUES</span> ('W9001', 120)
+<span class="k">ON</span> <span class="k">CONFLICT</span> (numero) <span class="k">DO</span> <span class="k">NOTHING</span>;
+
+<span class="k">INSERT</span> <span class="k">INTO</span> pedidos
+<span class="k">VALUES</span> ('W9001', 120)
+<span class="k">ON</span> <span class="k">CONFLICT</span> (numero) <span class="k">DO</span> <span class="k">NOTHING</span>;
+
+<span class="k">SELECT</span> count(*) <span class="k">FROM</span> pedidos;</pre>
+
+<p>O resultado é 1. A segunda linha foi ignorada sem erro.</p>
+<p><strong>3. Uma lista do que já foi visto.</strong> Quando o efeito não é uma linha com chave, guarde o identificador de cada mensagem tratada e consulte antes. A lista precisa ficar no mesmo banco do resultado e ser gravada junto com ele. Numa memória à parte, a queda entre os dois passos traz o problema de volta.</p>
+<h3>Por quanto tempo lembrar?</h3>
+<p>A lista cresce para sempre se ninguém a limpar. O prazo deve cobrir a maior demora possível entre a primeira entrega e a cópia. Se o canal guarda sete dias de mensagens, uma releitura pode trazer algo de sete dias atrás. Guardar os identificadores por um pouco mais que o prazo do canal é uma conta segura.</p>
+<p>O assunto geral, fora do mundo das mensagens, está em <a href="../../orquestracao/idempotencia/">Idempotência</a>. A limpeza de cópias que já entraram está em <a href="../../transformacao/deduplicacao/">Deduplicação</a>.</p>
+<h3>De onde vem o identificador</h3>
+<p>O identificador tem de nascer com o fato, no sistema de origem. Se o consumidor o cria ao receber, a cópia ganha outro, e a comparação não serve. A aula <a href="../../geracao/eventos-e-logs/#campos">Eventos e logs</a> traz os campos que todo evento deve ter.</p>
+<h2 id="junto">Guardar a posição junto</h2>
+<p>Há uma saída mais elegante quando o destino é um banco. A queda causa estrago porque o resultado fica num lugar e a posição em outro. Ponha os dois no mesmo, na mesma transação:</p>
+<figure class="fig" aria-label="Resultado e posição mudam juntos ou não mudam">
+<div class="fluxo"><div class="caixa"><b>Canal</b>posição 21 a 30</div><div class="caixa" data-passo="lê"><b>Programa</b>trata o lote</div><div class="caixa verde" data-passo="grava"><b>Banco</b>resultado e posição 30, na mesma transação</div></div>
+<figcaption>Se cair no meio, a transação é desfeita inteira. Ao voltar, o programa pergunta a posição ao banco, e não ao canal.</figcaption>
+</figure>
+
+<p>Repetimos a queda da mensagem 25 com esse desenho. O programa voltou pela posição 20, gravou o que faltava e terminou com <strong>40&nbsp;linhas, todas diferentes</strong>. Nenhuma perdida, nenhuma repetida.</p>
+<pre class="trace">import sqlite3
+
+b = sqlite3.connect(":memory:")
+sql = b.execute
+sql("CREATE TABLE saida (n INT)")
+sql("CREATE TABLE posicao (p INT)")
+sql("INSERT INTO posicao VALUES (0)")
+b.commit()
+
+canal = list(range(1, 41))
+
+def roda(cai_em=None):
+    p, = sql("SELECT p FROM posicao"
+             ).fetchone()
+    while p &lt; len(canal):
+        for n in canal[p:p + 10]:
+            if n == cai_em:
+                b.rollback()
+                return
+            sql("INSERT INTO saida "
+                "VALUES (?)", (n,))
+        p += 10
+        sql("UPDATE posicao SET p = ?",
+            (p,))
+        b.commit()
+
+def conta():
+    print(sql("SELECT count(*), "
+              "count(DISTINCT n) "
+              "FROM saida").fetchone())
+
+roda(cai_em=25)
+conta()
+roda()
+conta()</pre>
+
+<p>Ele imprime <code>(20, 20)</code> depois da queda e <code>(40, 40)</code> no fim. A documentação do Kafka recomenda esse caminho para gravar em sistemas externos, por ser mais simples que coordenar uma transação entre os dois.</p>
+<p>O preço é que o destino precisa ter transações e guardar uma tabela a mais. Um arquivo num armazenamento de objetos não tem. Os formatos de tabela, como o Iceberg, voltam a oferecer isso, e a aula <a href="../../formatos-de-tabela/tabela-sobre-arquivos/">Tabela sobre arquivos</a> mostra como.</p>
+<h2 id="exatamente">O que "exatamente uma vez" quer dizer</h2>
+<p>A expressão já rendeu briga entre gente séria. Em 2015, Tyler Treat escreveu que não existe entrega exatamente uma vez num sistema distribuído. Em 2017, a Confluent, empresa de autores do Kafka, publicou que a semântica de exatamente uma vez era possível e mostrou como.</p>
+<p>Os dois têm razão, porque falam de coisas diferentes. A <strong>entrega</strong> pela rede pode repetir, e ninguém evita isso: é o silêncio da primeira parte desta aula. O <strong>efeito</strong> no resultado pode acontecer uma vez só, se o sistema reconhecer as cópias ou desfizer o que ficou pela metade. O próprio Treat prefere falar em processamento.</p>
+<p>O Kafka oferece esse efeito dentro dele mesmo. Um programa lê de um tópico, calcula e escreve em outro. As escritas e a nova posição entram numa transação só. Quem lê o resultado com a opção <code>read_committed</code> não vê o que foi desfeito. O padrão, <code>read_uncommitted</code>, mostra tudo.</p>
+<p>O limite é a fronteira. Se o programa também chama uma API de pagamento ou manda um e-mail, a transação do Kafka não alcança isso. Desfazer a transação não desfaz o e-mail.</p>
+
+<div class="sinais">
+<div class="bom"><b>A promessa cobre</b><ul>
+<li>Ler de um tópico e escrever em outro.</li>
+<li>A posição do leitor, junto com o resultado.</li>
+<li>Quedas do programa e do servidor.</li>
+</ul></div>
+<div class="ruim"><b>A promessa não cobre</b><ul>
+<li>E-mail, SMS e chamadas a APIs.</li>
+<li>Um banco fora da transação.</li>
+<li>O mesmo fato publicado duas vezes pela origem.</li>
+</ul></div>
+</div>
+
+<p>Quando um produto prometer "exatamente uma vez", pergunte de onde até onde. A aula <a href="../../streaming/#exatamente-uma-vez">Exatamente uma vez</a>, de Processamento de fluxo, segue desse ponto.</p>
+<h2 id="aurora">Na Aurora: digitar também é entregar</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, distribuidora de alimentos fictícia deste site, tem uma loja online que não conversa com o ERP. Uma pessoa lê o pedido no site e digita no sistema. Visto daqui, <a href="../../../aurora/#loja">essa pessoa é um consumidor de mensagens</a>, e tem os mesmos defeitos. Na região Serra, em 2025:</p>
+<div class="tw"><table>
+<tr><th>Resultado</th><th>Pedidos da loja</th></tr>
+<tr><td><strong>Digitados uma vez</strong></td><td>656</td></tr>
+<tr><td><strong>Digitados duas vezes</strong></td><td>16</td></tr>
+<tr><td><strong>Nunca digitados</strong></td><td>14</td></tr>
+</table></div>
+<p>Os 16 em dobro têm a cara de "pelo menos uma vez": na dúvida, digita-se de novo. Os 14 perdidos têm a de "no máximo uma vez": na dúvida, segue-se em frente. O banco não diz o que houve em cada caso. Mostra que o processo tem os dois defeitos ao mesmo tempo.</p>
+<p>O programa que vai substituir a digitação lê uma tabela de eventos na loja e grava no ERP. A decisão tem duas partes.</p>
+<p><strong>Pelo menos uma vez, com unicidade no ERP.</strong> O ERP já guarda o número do pedido da loja numa coluna. Falta uma regra que impeça o mesmo número duas vezes entre os pedidos não cancelados. Com ela, uma repetição vira um aviso, e o programa segue para o próximo.</p>
+<p><strong>A posição fica no ERP, na mesma transação do pedido.</strong> O programa grava o pedido, os itens e "até qual evento cheguei" de uma vez. Se cair, volta do lugar certo.</p>
+<p>O custo está no ERP. É um sistema comprado, e criar uma regra e uma tabela nele depende do fornecedor. Suponha que ele não aceite a regra. O plano alternativo é o programa consultar antes de gravar, dentro da mesma transação, e continuar sendo o único a gravar pedidos da loja. Funciona enquanto ninguém digitar à mão ao mesmo tempo, então a digitação precisa parar no mesmo dia.</p>
+<p>E a repetição que nasce no cliente continua possível. Se uma pessoa clicar duas vezes em "comprar", a loja cria dois pedidos com números diferentes. Nenhuma garantia de entrega resolve isso. É uma regra da loja: avisar quando o mesmo CNPJ faz dois pedidos iguais em poucos minutos.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Sem resposta, quem envia não sabe se a mensagem chegou. Repetir ou desistir é uma escolha.</li>
+<li>Confirmar antes de gravar pode perder. Confirmar depois pode repetir.</li>
+<li>O estrago de uma queda tem o tamanho do lote.</li>
+<li>Prefira repetir, e torne a cópia inofensiva com chave, unicidade ou lista de vistos.</li>
+<li>Resultado e posição na mesma transação evitam as duas coisas.</li>
+<li>"Exatamente uma vez" fala do efeito no resultado e vale até uma fronteira.</li>
+<li>E-mail, pagamento e clique duplo ficam fora dela.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa lê lotes de 100, confirma a posição e depois grava. Ele cai na mensagem 250. O que se perde?</legend>
+<label><input type="radio" name="e1"><span>Nada, ele volta da 201</span><small>Ele voltaria da 201 se confirmasse depois de gravar.</small></label>
+<label><input type="radio" name="e1"><span>Só a mensagem 250</span><small>As que vinham depois dela no lote também não foram gravadas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Da 250 à 300</span><small>O lote de 201 a 300 já estava confirmado. As gravadas antes da queda vão até a 249.</small></label>
+<label><input type="radio" name="e1"><span>Da 201 à 300</span><small>As de 201 a 249 já tinham sido gravadas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas operações pode receber a mesma mensagem duas vezes sem problema?</legend>
+<label><input type="radio" name="e2"><span>Somar 1 ao contador de vendas</span><small>A segunda soma infla o total.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Gravar que o pedido W9001 está com situação "pago"</span><small>O resultado da segunda gravação é igual ao da primeira.</small></label>
+<label><input type="radio" name="e2"><span>Enviar o cupom por SMS</span><small>O cliente recebe dois.</small></label>
+<label><input type="radio" name="e2"><span>Inserir uma linha com número automático</span><small>Cada repetição cria uma linha nova.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O produtor idempotente do Kafka está ligado. Seu programa cai depois de publicar, reinicia e publica o mesmo pedido de novo. O que acontece?</legend>
+<label><input type="radio" name="e3"><span>O servidor descarta a segunda</span><small>Ele reconhece a insistência da biblioteca, e não um trabalho refeito pelo programa.</small></label>
+<label><input type="radio" name="e3"><span>A publicação dá erro</span><small>Para o servidor, é uma mensagem nova e válida.</small></label>
+<label><input type="radio" name="e3"><span>A primeira é substituída</span><small>Num log, o que entrou não muda.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>As duas ficam no tópico</span><small>Quem lê precisa reconhecer a cópia pelo identificador do pedido.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma ferramenta promete "exatamente uma vez" de um tópico a outro. Seu programa, no meio, chama a API que emite a nota fiscal. O que fazer?</legend>
+<label><input type="radio" name="e4"><span>Nada, a promessa cobre o programa inteiro</span><small>Ela cobre os dois tópicos e a posição.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Mandar para a API um código que identifique o pedido, para ela recusar cópias</span><small>A promessa não alcança a API. Ela precisa reconhecer a repetição por conta própria.</small></label>
+<label><input type="radio" name="e4"><span>Trocar para "no máximo uma vez"</span><small>Algumas notas nunca seriam emitidas.</small></label>
+<label><input type="radio" name="e4"><span>Emitir a nota antes de ler a mensagem</span><small>Sem a mensagem, não há o que emitir.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Conte as duas falhas.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, compare <code>loja_pedidos</code> com <code>erp_pedidos</code> pela coluna <code>pedido_loja</code> e conte quantos pedidos da loja foram digitados zero, uma e duas vezes.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> vezes <span class="k">AS</span> (
+  <span class="k">SELECT</span> l.numero,
+         count(e.pedido_id) <span class="k">AS</span> n
+  <span class="k">FROM</span> loja_pedidos l
+  <span class="k">LEFT</span> <span class="k">JOIN</span> erp_pedidos e
+    <span class="k">ON</span> e.pedido_loja = l.numero
+  <span class="k">GROUP</span> <span class="k">BY</span> l.numero
+)
+<span class="k">SELECT</span> n, count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> vezes
+<span class="k">GROUP</span> <span class="k">BY</span> n
+<span class="k">ORDER</span> <span class="k">BY</span> n;</pre>
+
+<p>O resultado é 14 com zero, 656 com uma e 16 com duas. O <code>LEFT JOIN</code> é o que faz aparecer o zero, e contar <code>e.pedido_id</code> em vez de <code>*</code> evita que um pedido sem par conte como 1.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A catraca do ônibus.</strong> A catraca lê o cartão, desconta a passagem e manda o evento para a central, que soma o faturamento. A conexão cai muito. Desenhe a entrega: que garantia usar, o que identifica o evento e o que a central faz com cópias.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Garantia:</strong> pelo menos uma vez. A catraca guarda o evento na memória própria e reenvia até receber resposta. Perder significaria perder receita sem saber.</li>
+<li><strong>Identificador:</strong> o número da catraca com um contador que só cresce, criado na hora da leitura. A hora sozinha não serve, porque duas pessoas podem passar no mesmo segundo e o relógio pode ser ajustado.</li>
+<li><strong>Na central:</strong> gravar cada passagem como uma linha com esse identificador como chave, recusando cópias. O faturamento é a soma das linhas. Somar direto num contador faria cada reenvio contar de novo.</li>
+</ul>
+<p>O contador traz um bônus: se chegarem os números 1, 2 e 4, a central sabe que falta o 3.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No seu sistema, o que acontece se o processo morrer entre gravar e confirmar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Leia o código procurando a ordem das duas linhas. Se a biblioteca confirma sozinha, descubra quando. A resposta "nunca aconteceu" em geral significa "ninguém percebeu".</p></details></li>
+<li>Que efeito do seu processo não pode ser desfeito?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pagamento, mensagem para cliente e emissão de documento são os mais comuns. Esses precisam de um código de identificação aceito pelo outro lado, ou de uma pessoa no caminho.</p></details></li>
+<li>Você saberia dizer quantas mensagens repetidas recebe por dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte as que são descartadas. Um salto nesse número indica que as respostas não estão chegando a quem envia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/kafka-the-definitive/9781492043072/ch07.html">Kafka: The Definitive Guide</a>, 2ª edição, de Gwen Shapira e outros (O'Reilly, 2021), capítulos 7, sobre entrega confiável, e 8, sobre exatamente uma vez.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch04.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 4, sobre idempotência.</li>
+<li><span class="tp">Documentação</span><a href="https://kafka.apache.org/documentation/#semantics">Semântica de entrega do Kafka</a>, com as três garantias e o conselho de guardar a posição junto com o resultado.</li>
+<li><span class="tp">Artigo</span><a href="https://bravenewgeek.com/you-cannot-have-exactly-once-delivery/">You Cannot Have Exactly-Once Delivery</a>, de Tyler Treat (2015).</li>
+<li><span class="tp">Artigo</span><a href="https://www.confluent.io/blog/exactly-once-semantics-are-possible-heres-how-apache-kafka-does-it/">Exactly-Once Semantics Are Possible</a>, da Confluent (2017). A empresa vende serviços de Kafka.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As quedas foram provocadas num Kafka 4.3.0, numa máquina só. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Mensageria</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
