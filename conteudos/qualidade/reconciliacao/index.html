@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reconciliação</title>
+<meta name="description" content="Como provar que o destino tem o que a origem tem. Contar, somar, comparar por período e por chave, explicar a diferença em partes e decidir quanto dela é aceitável.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#comparar">Comparar com quem sabe</a></li>
+    <li><a href="#niveis">Quatro níveis</a></li>
+    <li><a href="#chave">Por chave</a></li>
+    <li><a href="#ponte">A ponte</a></li>
+    <li><a href="#relogio">O relógio</a></li>
+    <li><a href="#tolerancia">Tolerância</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Qualidade · os dois lados batem?</div>
+<h1>Reconciliação</h1>
+<p class="lead">Em novembro, a loja online vendeu R$&nbsp;46.515,12. O sistema de vendas registrou R$&nbsp;46.582,40 desses pedidos. A diferença é de R$&nbsp;67,28, e qualquer pessoa diria que bateu. Dentro dela há dois pedidos esquecidos, dois digitados em dobro e dois com valor errado. Os erros se anularam, e o total ficou bonito.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="comparar">Comparar com quem sabe</h2>
+<p>Um <a href="../testes-de-dados/">teste de dados</a> olha para uma tabela e pergunta se ela faz sentido. Há erros que fazem todo o sentido: um pedido que nunca foi digitado não deixa linha estranha, deixa <strong>ausência</strong>. Só se percebe olhando o outro lado.</p>
+<div class="def"><strong>Reconciliação</strong> é a comparação sistemática entre dois lugares que deveriam contar a mesma história, com uma explicação para cada diferença.</div>
+
+<p>A palavra vem da contabilidade. A conciliação bancária funciona assim: o extrato do banco de um lado, o livro da empresa do outro, e uma lista do que explica a diferença, como um cheque ainda não descontado.</p>
+<p>Em dados, há duas situações, e elas se confundem:</p>
+
+<div class="duo">
+<div><b>Cópia</b>O warehouse copiou a tabela do ERP. Os dois lados deveriam ser <strong>idênticos</strong>. Qualquer diferença é defeito da carga.</div>
+<div><b>Dois registros do mesmo fato</b>A loja e o ERP anotam o mesmo pedido, cada um do seu jeito. Pode haver diferença legítima, e é preciso saber qual lado manda.</div>
+</div>
+
+<p>Na primeira, busca-se zero. Na segunda, busca-se uma diferença <strong>explicada</strong>.</p>
+<h2 id="niveis">Quatro níveis de comparação</h2>
+<p>Cada nível pega o que o anterior deixa passar, e custa mais.</p>
+<figure class="fig quadros" aria-label="Os pedidos da loja contra o sistema de vendas">
+<div class="palco">
+<div><p class="raia">1. Contar</p>
+<dl class="barras"><dt>Loja</dt><dd style="--p:0.997">686 pedidos</dd><dt>Sistema de vendas</dt><dd style="--p:1.000">688 pedidos</dd></dl>
+
+<p>Dois a mais. Parece um detalhe, e esconde trinta problemas.</p></div>
+<div><p class="raia">2. Somar</p>
+<dl class="barras"><dt>Loja</dt><dd style="--p:0.932">562825 reais</dd><dt>Sistema de vendas</dt><dd style="--p:1.000">603568 reais</dd></dl>
+
+<p>São R$&nbsp;40.743,84 de diferença, ou 7%. A soma mostra que há algo grande e não diz onde.</p></div>
+<div><p class="raia">3. Separar por período</p>
+<pre class="trace">mês    loja        sistema
+maio   37.454,70   32.245,88
+junho  52.962,92   65.325,94
+nov.   46.515,12   46.582,40</pre>
+
+<p>Maio fica abaixo, junho acima. Novembro parece perfeito.</p></div>
+<div><p class="raia">4. Comparar por chave</p>
+<pre class="trace">não digitados          14
+digitados em dobro     16
+valor diferente        22
+iguais                634</pre>
+
+<p>Pedido por pedido, aparece cada caso, com número para investigar.</p></div>
+</div>
+<figcaption>De 686 pedidos, 52 têm algum problema. A contagem sugeria dois.</figcaption>
+</figure>
+
+<h3>Por que contar engana</h3>
+<p>Faltaram 14 e sobraram 16. A conta dá 2. Contagens e somas são <strong>saldos</strong>, e saldos escondem erros de sinais opostos. Quanto maior o período, mais eles se cancelam.</p>
+<p>Isso não torna a contagem inútil. Ela custa quase nada, e numa cópia pura costuma bastar: se a origem tem 2.900 notas e o destino tem 2.900, com a mesma soma, é difícil estar errado. O problema é parar nela quando os dois lados são digitados por pessoas diferentes.</p>
+<h3>Que colunas somar</h3>
+<p>Some tudo o que tiver valor de negócio, e não só o dinheiro. Quantidade de caixas, peso, número de clientes diferentes. Cada soma é uma chance a mais de notar um erro que as outras esconderam. Uma troca entre as colunas <code>valor</code> e <code>desconto</code>, por exemplo, deixa a contagem igual e altera as duas somas.</p>
+<p>Para textos e datas, some algo derivado: quantas linhas têm a cidade vazia, qual é a menor e a maior data. Se a carga cortou os nomes em 20 letras, a soma do comprimento dos nomes mostra.</p>
+<h2 id="chave">A comparação por chave</h2>
+<p>É preciso ver os três casos de uma vez: só na origem, só no destino, nos dois com valor diferente. A junção que mostra tudo é a completa, <code>FULL JOIN</code>:</p>
+<pre class="trace"><span class="k">WITH</span> erp <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    pedido_loja <span class="k">AS</span> numero,
+    count(*) <span class="k">AS</span> vezes,
+    sum(valor) <span class="k">AS</span> valor
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> canal = 'loja online'
+  <span class="k">GROUP</span> <span class="k">BY</span> pedido_loja
+)
+<span class="k">SELECT</span>
+  <span class="k">CASE</span>
+    <span class="k">WHEN</span> e.numero <span class="k">IS</span> <span class="k">NULL</span>
+      <span class="k">THEN</span> 'não digitado'
+    <span class="k">WHEN</span> l.numero <span class="k">IS</span> <span class="k">NULL</span>
+      <span class="k">THEN</span> 'só no sistema'
+    <span class="k">WHEN</span> e.vezes &gt; 1
+      <span class="k">THEN</span> 'em dobro'
+    <span class="k">WHEN</span> abs(e.valor - l.total) &gt; 0.01
+      <span class="k">THEN</span> 'valor diferente'
+    <span class="k">ELSE</span> 'igual'
+  <span class="k">END</span> <span class="k">AS</span> caso,
+  count(*) <span class="k">AS</span> pedidos
+<span class="k">FROM</span> loja_pedidos l
+<span class="k">FULL</span> <span class="k">JOIN</span> erp e <span class="k">ON</span> e.numero = l.numero
+<span class="k">GROUP</span> <span class="k">BY</span> caso;</pre>
+
+<p>Três cuidados estão escondidos aí. <strong>Agrupe antes de juntar.</strong> Se um pedido aparece duas vezes de um lado, a junção direta o multiplica. O <code>GROUP BY</code> na primeira parte garante uma linha por chave.</p>
+<p><strong>Um caso por linha.</strong> A ordem do <code>CASE</code> decide. Um pedido em dobro e com valor errado conta como "em dobro".</p>
+<p><strong>Uma tolerância mínima.</strong> A diferença de um centavo existe por arredondamento, como em qualquer conta com casas decimais.</p>
+<p>Nenhum pedido caiu em "só no sistema". É uma boa notícia: ninguém inventou pedido da loja.</p>
+<h3>Quando a tabela é enorme</h3>
+<p>Comparar bilhões de linhas entre dois bancos exigiria transportar tudo. Há um atalho: dividir em faixas de chave e calcular um <strong>resumo</strong> (<em>hash</em>) de cada faixa nos dois lados. Faixas com resumo igual são iguais e saem da conta. As diferentes são divididas de novo, até sobrar um punhado de linhas para comparar uma a uma. A ferramenta de código aberto <code>data-diff</code> ficou conhecida por esse método.</p>
+<figure class="fig" aria-label="Dividir para achar a diferença">
+<div class="fluxo em-pe"><div class="caixa"><b>1 a 1.000.000</b>resumos diferentes</div><div class="caixa" data-passo="divide"><b>500.001 a 1.000.000</b>diferentes, e a outra metade bate</div><div class="caixa" data-passo="divide"><b>500.001 a 750.000</b>diferentes, e o resto bate</div><div class="caixa ambar" data-passo="repete"><b>742.118</b>a linha que faltava</div></div>
+<figcaption>Com vinte divisões ao meio chega-se a uma linha entre um milhão. Só os resumos atravessam a rede até o fim.</figcaption>
+</figure>
+
+<h2 id="ponte">Explicar a diferença</h2>
+<p>Saber que sobram R$&nbsp;40.743,84 não ajuda quem vai decidir. O que ajuda é uma <strong>ponte</strong>: sair de um total e chegar ao outro, com cada degrau nomeado.</p>
+<div class="tw"><table>
+<tr><th>Degrau</th><th>Valor (em R$)</th></tr>
+<tr><td><strong>Vendido na loja</strong></td><td>562.824,58</td></tr>
+<tr><td><strong>Pedidos não digitados</strong></td><td>−14.475,74</td></tr>
+<tr><td><strong>Segunda digitação de 16 pedidos</strong></td><td>+15.456,86</td></tr>
+<tr><td><strong>Zeros a mais</strong></td><td>+39.762,72</td></tr>
+<tr><td><strong>No sistema de vendas</strong></td><td>603.568,42</td></tr>
+</table></div>
+<p>A conta fecha no centavo. Agora há três problemas com tamanho, e fica claro qual deles vem primeiro. O zero a mais responde por quase toda a diferença. Os não digitados e os dobrados quase se cancelam, e são os que irritam clientes: quem comprou e não recebeu, quem recebeu duas vezes.</p>
+<div class="nota">Uma ponte que não fecha tem um degrau "diferença não explicada". Deixe-o escrito. Distribuí-lo entre os outros para a tabela ficar elegante é a forma mais comum de perder a confiança do financeiro.</div>
+
+<p>A mesma técnica liga o que o comercial chama de venda ao que o financeiro chama de faturamento. Os degraus ali são outros, como notas emitidas em outro mês e devoluções, e estão em <a href="../../transformacao/regras-de-negocio/">Regras de negócio</a>.</p>
+<h2 id="relogio">Quando a diferença é só o relógio</h2>
+<p>A comparação por dia parece a mais precisa. Experimente: dos 311&nbsp;dias em que a loja vendeu, <strong>300 têm valor diferente</strong> no sistema de vendas. Quase tudo é falso alarme. O pedido de sábado é digitado na segunda, e cada lado o conta no seu dia.</p>
+<p>Três causas de diferença que vêm do tempo:</p>
+
+<div class="etapa"><h3>Datas diferentes para o mesmo fato</h3>
+<p>A loja guarda a hora da compra. O sistema, o dia da digitação. Compare pela chave, ou use a data de um lado só para os dois.</p></div>
+
+<div class="etapa"><h3>Fuso horário</h3>
+<p>A loja grava em UTC. Uma compra das 22h em Brasília vira o dia seguinte, e a virada do mês muda junto. Veja <a href="../../sql/datas-e-fusos/">Datas e fusos</a>.</p></div>
+
+<div class="etapa"><h3>Fotos tiradas em horas diferentes</h3>
+<p>A origem é contada às 9h, o destino foi carregado às 2h. As vendas da manhã aparecem como "faltando".</p></div>
+
+<p>Para a terceira, feche o período nos dois lados: compare <strong>até ontem, meia-noite</strong>. Melhor ainda, conte a origem no mesmo instante em que copia, guarde o número e compare o destino com ele.</p>
+<p>Guardar o número junto com a cópia tem outra vantagem: a conferência continua possível meses depois, quando a origem já mudou. Sem esse registro, só resta comparar com a origem de hoje.</p>
+<h3>Dê um prazo às diferenças</h3>
+<p>Um pedido da loja que não está no sistema às 10h de hoje pode estar às 11h. Depois de três dias, não estará. Uma regra com prazo separa atraso de perda: até três dias, "aguardando"; depois, "não digitado". O relatório encolhe, e o que resta merece uma ligação.</p>
+<h2 id="tolerancia">Quanto de diferença é aceitável</h2>
+<p>Depende de qual das duas situações você tem, a cópia ou os dois registros do mesmo fato.</p>
+<ul>
+<li><strong>Cópia:</strong> zero. Uma linha faltando significa que a carga tem um defeito, e ele crescerá.</li>
+<li><strong>Dois registros digitados por pessoas:</strong> um limite combinado. Zero é impossível, e perseguir R$&nbsp;3 custa mais que R$&nbsp;3.</li>
+</ul>
+<p>O limite tem de ser combinado com quem responde pelo número, antes de a diferença aparecer. Duas medidas juntas funcionam melhor que uma: um percentual do total <strong>e</strong> um valor por caso. "Até 0,5% do mês, e nenhum pedido isolado acima de R$&nbsp;500" pega tanto o acúmulo quanto o caso grave.</p>
+<p>Cuidado ao olhar só o saldo. Em novembro ele é de 0,1%, e passaria em qualquer limite. A soma das diferenças <strong>sem o sinal</strong>, nos seis pedidos com problema, é de R$&nbsp;7.397,92, ou 16% do mês. Reconciliação séria mede as duas.</p>
+<p>Registre o resultado de cada comparação, inclusive as que passaram. Uma diferença de 0,3% todo mês é um processo estável. Uma de 0,1% que vira 0,2% e depois 0,4% está dentro do limite nas três vezes e conta uma história bem diferente.</p>
+<h3>Quem está certo?</h3>
+<p>A comparação não responde. No caso da loja, a resposta vem do processo: o cliente escreveu o pedido lá, e alguém o copiou. O original manda. Entre o ERP e a planilha de devoluções não é tão claro, e a decisão precisa ser escrita: para o valor, vale a nota fiscal; para o motivo, a planilha.</p>
+<h2 id="aurora">Na Aurora: a lista das 7h</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a distribuidora de alimentos fictícia dos exemplos deste site. <a href="../../../aurora/#loja">Os pedidos da loja online</a> chegam num sistema e são digitados em outro, à mão. Ligar os dois resolveria a causa, e depende da agência e do fornecedor do ERP. A reconciliação pode começar nesta semana.</p>
+<p>O desenho tem duas partes. <strong>Todo dia, por chave.</strong> Às 7h, uma consulta compara os pedidos dos últimos sete dias e manda a Renato, o gerente comercial, só os casos com problema. Em 2025 foram 52 no ano, <strong>um por semana</strong>, na região Serra. A empresa inteira terá bem mais, e a lista provavelmente será dividida por região.</p>
+<div class="tw"><table>
+<tr><th>Caso</th><th>O que fazer</th></tr>
+<tr><td><strong>Não digitado há mais de 1&nbsp;dia</strong></td><td>digitar hoje</td></tr>
+<tr><td><strong>Em dobro</strong></td><td>cancelar um, antes da nota</td></tr>
+<tr><td><strong>Valor diferente</strong></td><td>corrigir antes de separar a carga</td></tr>
+</table></div>
+<p><strong>Todo mês, por ponte.</strong> Para <a href="../../../aurora/#faturamento">a reunião de fechamento</a>, a ponte liga o que foi vendido ao que foi faturado. Sônia, a analista financeira, valida os degraus. O combinado é que o degrau "não explicado" fique abaixo de R$&nbsp;100. Acima disso, a ponte sai com o degrau à mostra.</p>
+<p>O horário é uma decisão. Uma lista mensal contaria o prejuízo com precisão. A das 7h chega enquanto a mercadoria ainda está no depósito, e os R$&nbsp;39.762,72 em zeros a mais eram quase todos evitáveis.</p>
+<p>O custo é uns quinze minutos de alguém por dia, e aceitar que se está remediando. Se a digitação acabar um dia, a comparação continua, agora como prova de que a integração não perde pedidos. Entre o ERP e o warehouse, outra conferência, automática, compara contagem e soma das notas por mês. Ali a tolerância é zero.</p>
+<p>O que fica fora do alcance é um erro igual dos dois lados. Se o cliente pediu 30 querendo 3, a loja e o sistema concordam.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Reconciliar é comparar dois lugares e explicar cada diferença.</li>
+<li>Contagem e soma são saldos: erros opostos se anulam.</li>
+<li>A comparação por chave mostra o que falta, o que sobra e o que mudou.</li>
+<li>Agrupe por chave antes de juntar os dois lados.</li>
+<li>A ponte transforma uma diferença em partes com nome e tamanho.</li>
+<li>Feche o mesmo período, no mesmo fuso, e dê prazo ao atraso.</li>
+<li>Cópia pede zero. Registros de pessoas diferentes pedem um limite combinado.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A origem tem 10.000&nbsp;linhas, e o destino também. O que se pode afirmar?</legend>
+<label><input type="radio" name="e1"><span>Que a carga está certa</span><small>Podem faltar 50 e sobrar 50 repetidas.</small></label>
+<label><input type="radio" name="e1"><span>Que não há linhas repetidas</span><small>A contagem não diz isso.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Que a diferença líquida é zero, e falta conferir soma e chaves</span><small>Contagem igual é um bom sinal e uma prova fraca.</small></label>
+<label><input type="radio" name="e1"><span>Que o conteúdo é igual</span><small>As linhas podem ter valores diferentes.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você junta as duas tabelas com <code>INNER JOIN</code> pelo número do pedido e compara os valores. Todos batem. Que problema continua invisível?</legend>
+<label><input type="radio" name="e2"><span>Os valores arredondados</span><small>A comparação os mostraria.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Os pedidos que existem de um lado só</span><small>A junção interna descarta quem não tem par, que é o caso mais importante.</small></label>
+<label><input type="radio" name="e2"><span>Os pedidos cancelados</span><small>Eles aparecem, se estiverem nos dois lados.</small></label>
+<label><input type="radio" name="e2"><span>Os pedidos de outro mês</span><small>A chave é a mesma, qualquer que seja o mês.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A comparação entre dois sistemas acusa diferença todos os dias entre 21h e meia-noite, e nunca de manhã. Qual é a hipótese mais forte?</legend>
+<label><input type="radio" name="e3"><span>Alguém digita errado à noite</span><small>As diferenças teriam horários e tamanhos mais variados.</small></label>
+<label><input type="radio" name="e3"><span>O servidor fica lento</span><small>Lentidão atrasa, e não muda o dia.</small></label>
+<label><input type="radio" name="e3"><span>A tolerância está apertada</span><small>Isso afetaria todos os horários.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Um dos lados grava a hora em UTC</span><small>Três horas de diferença jogam o fim da noite para o dia seguinte.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A ponte entre vendas e faturamento tem um degrau "não explicado" de R$&nbsp;8&nbsp;mil, em R$&nbsp;2&nbsp;milhões. O que fazer na reunião?</legend>
+<label><input type="radio" name="e4"><span>Somar ao degrau de devoluções, que é o maior</span><small>Alguém vai conferir as devoluções e achar R$&nbsp;8&nbsp;mil a mais.</small></label>
+<label><input type="radio" name="e4"><span>Cancelar a apresentação</span><small>A ponte explica 99,6%, e isso já é útil.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Mostrar o degrau, com o que já foi descartado e um prazo</span><small>Quem lê sabe o tamanho da dúvida e confia no resto.</small></label>
+<label><input type="radio" name="e4"><span>Tirar a linha, porque é 0,4%</span><small>A soma deixaria de fechar, e a pergunta viria do mesmo jeito.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Novembro por dentro.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, liste os pedidos feitos na loja em novembro de 2025 (horário de Brasília) que não foram digitados, foram digitados em dobro ou têm valor diferente. Mostre o número, o total na loja, quantas vezes foi digitado e o valor somado no sistema.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> erp <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    pedido_loja,
+    count(*) <span class="k">AS</span> vezes,
+    sum(valor) <span class="k">AS</span> valor
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> canal = 'loja online'
+  <span class="k">GROUP</span> <span class="k">BY</span> pedido_loja
+)
+<span class="k">SELECT</span>
+  l.numero,
+  l.total,
+  coalesce(e.vezes, 0) <span class="k">AS</span> vezes,
+  round(coalesce(e.valor, 0), 2)
+    <span class="k">AS</span> no_sistema
+<span class="k">FROM</span> loja_pedidos l
+<span class="k">LEFT</span> <span class="k">JOIN</span> erp e
+  <span class="k">ON</span> e.pedido_loja = l.numero
+<span class="k">WHERE</span> date(l.criado_em, '-3 hours')
+    <span class="k">BETWEEN</span> '2025-11-01'
+        <span class="k">AND</span> '2025-11-30'
+  <span class="k">AND</span> (e.vezes <span class="k">IS</span> <span class="k">NULL</span>
+    <span class="k">OR</span> e.vezes &gt; 1
+    <span class="k">OR</span> abs(e.valor - l.total) &gt; 0.01)
+<span class="k">ORDER</span> <span class="k">BY</span> l.numero;</pre>
+
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Na loja</th><th>Vezes</th><th>No sistema</th></tr>
+<tr><td><strong>W2571</strong></td><td>936,00</td><td>0</td><td>0,00</td></tr>
+<tr><td><strong>W2593</strong></td><td>1.487,76</td><td>1</td><td>3.719,76</td></tr>
+<tr><td><strong>W2599</strong></td><td>989,64</td><td>2</td><td>1.979,28</td></tr>
+<tr><td><strong>W2605</strong></td><td>442,00</td><td>1</td><td>1.774,00</td></tr>
+<tr><td><strong>W2609</strong></td><td>680,64</td><td>2</td><td>1.361,28</td></tr>
+<tr><td><strong>W2616</strong></td><td>1.227,64</td><td>0</td><td>0,00</td></tr>
+</table></div>
+<p>São seis em 53 pedidos. O total do mês, comparado de longe, diferia em R$&nbsp;67,28.</p>
+<p>Parte da coincidência vem do calendário: pedidos do fim de outubro foram digitados em novembro, e os do fim de novembro, em dezembro. A comparação por chave não se importa com isso.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A conciliação do restaurante.</strong> Um restaurante recebe por cartão. O sistema do caixa diz R$&nbsp;48.200 em vendas no mês. A operadora depositou R$&nbsp;46.754. Monte uma ponte com degraus possíveis, diga de onde viria cada número e qual diferença preocuparia você.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma ponte possível, com valores inventados:</p>
+<div class="tw"><table>
+<tr><th>Degrau</th><th>Valor (em R$)</th></tr>
+<tr><td><strong>Vendas no caixa</strong></td><td>48.200</td></tr>
+<tr><td><strong>Taxa da operadora, 2%</strong></td><td>−964</td></tr>
+<tr><td><strong>Vendas do fim do mês, pagas no mês seguinte</strong></td><td>−900</td></tr>
+<tr><td><strong>Vendas do mês anterior, pagas neste</strong></td><td>+610</td></tr>
+<tr><td><strong>Compras contestadas</strong></td><td>−120</td></tr>
+<tr><td><strong>Não explicado</strong></td><td>−72</td></tr>
+<tr><td><strong>Depositado</strong></td><td>46.754</td></tr>
+</table></div>
+<p>A taxa vem do contrato. As vendas que cruzam o mês vêm das datas de cada transação. As contestações, do relatório da operadora.</p>
+<p>O que preocupa é um "não explicado" que <strong>cresce</strong> ou tem sempre o mesmo sinal. R$&nbsp;72 num mês pode ser uma venda cancelada só de um lado. R$&nbsp;72 todo mês é um processo com defeito, ou alguém.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais dois sistemas da sua empresa anotam o mesmo fato?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare só a contagem do mês passado. Se der diferente, escolha uma semana e desça até a chave. A primeira lista costuma surpreender os donos dos dois lados.</p></details></li>
+<li>Alguém já faz uma reconciliação à mão, todo mês?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Provavelmente no financeiro, numa planilha com abas. Peça para ver. Ela contém os degraus da ponte, descobertos ao longo de anos.</p></details></li>
+<li>Se a carga perdesse 1% das linhas a partir de hoje, quando você descobriria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "não sei", compare contagem e soma por mês entre origem e destino, toda noite. São duas consultas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch08.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 8, sobre validar os dados dentro do pipeline.</li>
+<li><span class="tp">Documentação</span><a href="https://data-diff.readthedocs.io/en/latest/technical-explanation.html">Technical explanation</a>, do data-diff, com a divisão em faixas e os resumos.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch13.html"><em>Designing Data-Intensive Applications</em></a>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026), capítulo 13, que defende conferir os dados em vez de confiar que nada se perdeu.</li>
+<li><span class="tp">Livro</span><em>DAMA-DMBOK</em>, da DAMA International (2ª edição, 2017), capítulo 13, sobre qualidade de dados.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Todos os valores vêm do banco da Aurora para baixar, só com a região Serra em 2025. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Qualidade de dados</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

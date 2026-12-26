@@ -1,0 +1,332 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Perfil dos dados</title>
+<meta name="description" content="Como conhecer uma tabela antes de confiar nela. Contar linhas, vazios e valores diferentes, olhar os extremos e os formatos, procurar relações e transformar o que se achou em regras.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Olhar antes de somar</a></li>
+    <li><a href="#coluna">Uma coluna por vez</a></li>
+    <li><a href="#disfarce">Vazios disfarçados</a></li>
+    <li><a href="#relacoes">Relações</a></li>
+    <li><a href="#tempo">Perfil ao longo do tempo</a></li>
+    <li><a href="#como">Como fazer</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Qualidade · conhecer antes de usar</div>
+<h1>Perfil dos dados</h1>
+<p class="lead">A temperatura média do caminhão C1 é de 7 graus negativos. Para um baú que leva iogurte, seria um desastre. O caminhão está ótimo: três leituras valem −999, o jeito de o sensor dizer "não sei". Quem calculou a média não olhou os dados antes. Meia hora de perfil teria mostrado.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">Olhar antes de somar</h2>
+<p>Toda tabela nova chega com uma descrição, quando chega. A descrição conta como o dado <strong>deveria</strong> ser. O perfil conta como ele <strong>é</strong>.</p>
+<div class="def"><strong>Perfil dos dados</strong> (<em>data profiling</em>) é um resumo do conteúdo de uma tabela: quantas linhas, quantos vazios, quais valores, que formatos e que relações existem de fato.</div>
+
+<p>É o equivalente ao exame de rotina. Não trata nada, e diz onde olhar.</p>
+<pre class="trace"><span class="k">SELECT</span>
+  caminhao,
+  count(*) <span class="k">AS</span> leituras,
+  round(avg(temperatura), 2) <span class="k">AS</span> media,
+  min(temperatura) <span class="k">AS</span> menor,
+  max(temperatura) <span class="k">AS</span> maior
+<span class="k">FROM</span> caminhao_leituras
+<span class="k">GROUP</span> <span class="k">BY</span> caminhao;</pre>
+
+<p>O banco é o da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia que serve de exemplo neste site. O resultado:</p>
+<div class="tw"><table>
+<tr><th>Caminhão</th><th>Média</th><th>Menor</th><th>Maior</th></tr>
+<tr><td><strong>C1</strong></td><td>−7,18</td><td>−999</td><td>3,7</td></tr>
+<tr><td><strong>C2</strong></td><td>3,68</td><td>1,8</td><td>16,3</td></tr>
+</table></div>
+<p>A média, sozinha, levaria a uma conclusão errada. A coluna <strong>menor</strong> desfaz o engano na hora. Sem os três valores falsos, a média do C1 é 2,71.</p>
+<p>Repare também no C2. O máximo de 16,3 graus é real: a refrigeração falhou numa subida. Os dois extremos parecem erros, e só um é. O perfil mostra os casos, e quem conhece o assunto decide.</p>
+<h2 id="coluna">O roteiro de uma coluna</h2>
+<p>Para cada coluna, sete perguntas:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>O que costuma revelar</th></tr>
+<tr><td><strong>Quantos vazios?</strong></td><td>campo que ninguém preenche</td></tr>
+<tr><td><strong>Quantos valores diferentes?</strong></td><td>se é código, categoria ou texto livre</td></tr>
+<tr><td><strong>Quais os mais comuns?</strong></td><td>valor padrão, "não sei" disfarçado</td></tr>
+<tr><td><strong>Quais os mais raros?</strong></td><td>erro de digitação</td></tr>
+<tr><td><strong>Menor e maior?</strong></td><td>data em 1900, −999, zero a mais</td></tr>
+<tr><td><strong>Que formatos?</strong></td><td>três jeitos de escrever a data</td></tr>
+<tr><td><strong>Muda com o tempo?</strong></td><td>o dia em que a origem mudou</td></tr>
+</table></div>
+<h3>A forma do valor</h3>
+<p>Para textos, troque cada número por <code>9</code> e cada letra por <code>a</code>. O que sobra é o desenho do valor, e há bem menos desenhos do que valores.</p>
+<pre class="trace">import re
+import sqlite3
+from collections import Counter
+
+banco = sqlite3.connect("aurora.db")
+linhas = banco.execute(
+    "SELECT data, nota, valor "
+    "FROM planilha_devolucoes"
+).fetchall()
+
+def forma(texto):
+    t = re.sub("[0-9]", "9", texto)
+    return re.sub("[A-Za-z]", "a", t)
+
+for i, coluna in enumerate(
+        ["data", "nota", "valor"]):
+    formas = Counter(
+        forma(l[i]) for l in linhas)
+    print(coluna, formas.most_common(3))</pre>
+
+<p>A coluna <code>data</code> tem 87&nbsp;linhas e três formas: <code>99/99/9999</code>, <code>9999-99-99</code> e <code>99/99/99</code>. A coluna <code>nota</code> também tem três: o número puro, <code>aa 99999</code> e <code>aa-99999</code>. São os "NF" que alguém digitou antes do número.</p>
+<p>O interessante é que o programa não sabe o que é uma data. Ele serve para placa, telefone, código de produto e CEP sem mudar uma linha.</p>
+<p>Leia a lista de formas <strong>de baixo para cima</strong>. As mais comuns você já conhece. As que aparecem uma ou duas vezes são os casos que vão derrubar a conversão às 2h da manhã. Uma forma como <code>aaaa</code> numa coluna de datas quer dizer que alguém escreveu "hoje".</p>
+<h3>O histograma conta uma história</h3>
+<figure class="fig quadros" aria-label="A quantidade de caixas por item">
+<div class="palco">
+<div><p class="raia">1. O que se espera</p>
+<pre class="trace">quantidade   itens
+1            3.579
+2            3.545
+3            1.699
+4            1.683</pre>
+
+<p>Quase todo pedido leva de uma a quatro caixas de cada produto.</p></div>
+<div><p class="raia">2. O que aparece depois</p>
+<pre class="trace">10               8
+20               8
+30               3
+40               5</pre>
+
+<p>Nada entre 4 e 10. Depois, só múltiplos de dez.</p></div>
+<div><p class="raia">3. O que isso sugere</p>
+<pre class="trace">10 = 1 e um zero
+20 = 2 e um zero
+30 = 3 e um zero
+40 = 4 e um zero</pre>
+
+<p>Alguém digitou um zero a mais. São 24 itens, todos de pedidos da loja online.</p></div>
+</div>
+<figcaption>A média de caixas mal se mexe com 24 itens em 10.530. O buraco entre 4 e 10 é o que denuncia.</figcaption>
+</figure>
+
+<p>Um cliente poderia comprar 40 caixas de verdade. O que torna a hipótese forte é o conjunto: o vazio no meio, os múltiplos exatos e uma origem só. A confirmação vem de comparar com o pedido original, na <a href="../reconciliacao/">Reconciliação</a>.</p>
+<h2 id="disfarce">O que falta sem parecer que falta</h2>
+<p>O vazio nem sempre é nulo. Sistemas antigos exigiam um valor, e as pessoas inventaram:</p>
+<ul>
+<li>números impossíveis: <code>-999</code>, <code>0</code>, <code>999999</code>;</li>
+<li>datas de enfeite: <code>1900-01-01</code>, <code>1970-01-01</code>, <code>2099-12-31</code>;</li>
+<li>textos: <code>N/A</code>, <code>-</code>, <code>.</code>, <code>não informado</code>, um espaço;</li>
+<li>valores plausíveis demais: todos os clientes nascidos em 1º de janeiro.</li>
+</ul>
+<p>O último é o mais difícil. A pista é a <strong>frequência</strong>: um valor que aparece muito mais que os vizinhos merece uma pergunta. Se 8% dos clientes têm o mesmo telefone, é o da loja.</p>
+<p class="tambem">Zero merece atenção especial. "Desconto 0" e "desconto não informado" são coisas diferentes, e muitos sistemas gravam as duas do mesmo jeito. A diferença entre nulo, zero e texto vazio está em <a href="../../sql/nulos-e-tipos/">Nulos e tipos</a>.</p>
+
+<p>Anote cada disfarce encontrado. Na limpeza, ele vira nulo de verdade, e a contagem de vazios passa a ser honesta.</p>
+<h2 id="relacoes">Relações entre colunas e tabelas</h2>
+<p>Perfil de coluna acha valores estranhos. Perfil de relação acha <strong>mentiras sobre a estrutura</strong>.</p>
+
+<div class="etapa"><h3>Isto é uma chave?</h3>
+<p>Compare <code>count(*)</code> com <code>count(DISTINCT coluna)</code>. Se forem iguais, a coluna identifica a linha, por enquanto. Se quase forem, você achou repetições.</p></div>
+
+<div class="etapa"><h3>Este código existe do outro lado?</h3>
+<p>Conte os valores que não têm par na outra tabela. São os <strong>órfãos</strong>, que somem num <code>INNER JOIN</code>.</p></div>
+
+<div class="etapa"><h3>Uma coluna determina a outra?</h3>
+<p>O mesmo CNPJ sempre tem a mesma cidade? O mesmo produto sempre tem a mesma categoria? Quando não, uma das duas está errada ou mudou.</p></div>
+
+<div class="etapa"><h3>As datas estão em ordem?</h3>
+<p>A nota sai depois do pedido, a devolução depois da nota. Conte quantas linhas violam.</p></div>
+
+<p>A pesquisa acadêmica chama a terceira de <em>dependência funcional</em>, e há programas que procuram todas sozinhos. Um levantamento de 2015, de Abedjan, Golab e Naumann, organiza essas técnicas. Numa tabela larga, a busca automática devolve centenas de relações, a maioria coincidência. Procure as que o negócio diz que deveriam existir.</p>
+<p>Uma quinta relação é menos óbvia: <strong>duas colunas que dizem a mesma coisa</strong>. Uma tabela com <code>valor</code>, <code>valor_total</code> e <code>valor_liquido</code> pede uma conferência. Se duas são iguais em todas as linhas, uma está sobrando. Se diferem em 3% delas, esses 3% explicam para que a outra existe, e quem escolher a errada terá um relatório quase certo.</p>
+<h3>O que se repete na Aurora</h3>
+<p>Um teste rápido em cadastros: quantos códigos de cliente existem para cada CNPJ?</p>
+<pre class="trace"><span class="k">SELECT</span> cnpj, count(*) <span class="k">AS</span> codigos
+<span class="k">FROM</span> erp_clientes
+<span class="k">GROUP</span> <span class="k">BY</span> cnpj
+<span class="k">HAVING</span> count(*) &gt; 1;</pre>
+
+<p>A consulta devolve seis linhas. São 120 cadastros para 114 empresas. Quem usasse <code>cliente_id</code> como sinônimo de cliente contaria seis a mais, e foi o que o painel de clientes ativos fez.</p>
+<h2 id="tempo">O perfil também tem data</h2>
+<p>Uma foto só mostra como o dado está hoje. Repita o perfil por mês, e a história aparece.</p>
+<p>Os pedidos da loja online trazem um campo com o aparelho usado na compra. No ano inteiro, ele se chama <code>dispositivo</code> em 457 pedidos e <code>aparelho</code> em 229. Parece bagunça. Separando por mês:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  substr(criado_em, 1, 7) <span class="k">AS</span> mes,
+  sum(json_extract(metadata,
+    '$.dispositivo') <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>)
+    <span class="k">AS</span> dispositivo,
+  sum(json_extract(metadata,
+    '$.aparelho') <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>)
+    <span class="k">AS</span> aparelho
+<span class="k">FROM</span> loja_pedidos
+<span class="k">GROUP</span> <span class="k">BY</span> mes
+<span class="k">HAVING</span> mes <span class="k">BETWEEN</span> '2025-08'
+  <span class="k">AND</span> '2025-10';</pre>
+
+<p>Agosto tem 55 e 0. Setembro, 0 e 51. Outubro, 0 e 58.</p>
+<p>O nome mudou em 2 de setembro. É uma mudança da agência que cuida da loja, com dia marcado. Sabendo disso, a limpeza é uma linha: o primeiro que não for nulo. Sem isso, um relatório de uso por aparelho mostraria o celular desaparecendo em setembro.</p>
+<p>Agrupar por mês também mostra quando um campo começou a ser preenchido. Se o motivo da devolução só existe a partir de abril, qualquer comparação com janeiro é inútil, e é melhor saber antes de fazê-la.</p>
+<h2 id="como">Amostra, base inteira e ferramenta</h2>
+<p>Em tabelas de bilhões de linhas, contar valores diferentes custa caro. Três economias:</p>
+<ul>
+<li><strong>Amostra</strong> para formatos e valores comuns. Dez mil linhas sorteadas bastam. Só não use as <strong>primeiras</strong> dez mil, que podem ser todas do mesmo dia.</li>
+<li><strong>Base inteira</strong> para mínimos, máximos e chaves. O −999 aparece em 3 de 611 leituras, e uma amostra pequena pode não pegá-lo.</li>
+<li><strong>Contagem aproximada</strong> para valores diferentes. Muitos warehouses têm uma função para isso, com erro de poucos por cento.</li>
+</ul>
+<p>Ferramentas de perfil geram um relatório completo com um comando, e a do Google e a da Amazon vão além: sugerem regras a partir do que viram. A sugestão descreve o dado como ele é, inclusive os erros. Uma ferramenta que visse <code>quantidade</code> até 40 sugeriria "no máximo 40", e o zero a mais viraria regra. Leia cada sugestão com alguém que conheça o assunto.</p>
+<h3>O que registrar</h3>
+<p>Guarde o perfil num arquivo de texto, ao lado do código que carrega a tabela. Quatro partes bastam: a data e o tamanho da tabela; uma linha por coluna, com vazios, valores diferentes e extremos; os disfarces encontrados; e as perguntas, com a resposta e o nome de quem respondeu. Daqui a um ano, alguém vai perguntar por que o código troca −999 por nulo, e a explicação estará a um arquivo de distância.</p>
+<h3>Perfil é conversa</h3>
+<p>O relatório não termina o trabalho. Leve cinco perguntas a quem gera o dado:</p>
+<blockquote>
+<p>"Achei três leituras de −999 no C1. O que o aparelho quer dizer com isso?"</p>
+</blockquote>
+<p>A resposta pode ser "sem sinal", "porta aberta" ou "sensor quebrado", e cada uma pede um tratamento. Uma tabela com exemplos concretos rende mais do que "os dados estão estranhos". E quem gera costuma contar, de graça, outros três problemas que você não viu.</p>
+<div class="nota">O perfil mostra valores reais, e pode expor nome, telefone e CPF. Guarde contagens e formas no relatório, e deixe os exemplos com dados pessoais de fora.</div>
+
+<h2 id="aurora">Na Aurora: meio dia por origem</h2>
+<p>A Aurora tem seis origens de dados. O projeto do warehouse começa pelas vendas, e a pressão é para carregar logo. A decisão é gastar <strong>meio dia de perfil em cada origem antes de escrever a carga</strong>, na ordem em que elas entram.</p>
+<p>A primeira vítima é <a href="../../../aurora/#caminhao">a leitura dos caminhões</a>, onde o perfil mudou o plano:</p>
+<div class="tw"><table>
+<tr><th>Achado</th><th>O que muda</th></tr>
+<tr><td><strong>−999 em três leituras</strong></td><td>vira nulo, e o alarme ignora</td></tr>
+<tr><td><strong>16,3 graus no C2</strong></td><td>é real e fica</td></tr>
+<tr><td><strong>leituras a cada 2&nbsp;minutos</strong></td><td>um buraco maior que 6 é silêncio</td></tr>
+<tr><td><strong>20 leituras recebidas juntas</strong></td><td>guardar as duas horas, a lida e a recebida</td></tr>
+</table></div>
+<p>Sem o primeiro achado, um alarme de "temperatura fora da faixa" tocaria com o −999. Sem o quarto, a carga descartaria as 20 leituras atrasadas por parecerem repetidas, e o único registro da falha se perderia.</p>
+<p>O produto de cada meio dia é um arquivo de uma página no repositório, com data, contagens, formas, disfarces e perguntas feitas. Um programa repete as contagens <strong>uma vez por mês</strong> e mostra só o que mudou. É ele que teria avisado sobre <code>aparelho</code> em outubro, em vez de alguém descobrir no fim do ano.</p>
+<p>O custo são três dias no total, num projeto apertado. Em troca, os defeitos aparecem antes de existir um painel com número errado. O que não se faz é perfil de tudo: as tabelas do ERP que ninguém pediu, e são muitas, ficam para o dia em que alguém pedir.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O perfil diz como o dado é. A documentação diz como deveria ser.</li>
+<li>Por coluna: vazios, diferentes, comuns, raros, extremos, formatos e mudança no tempo.</li>
+<li>Trocar números por 9 e letras por a revela os formatos em segundos.</li>
+<li>Procure o vazio disfarçado: −999, 1900, "N/A" e o valor repetido demais.</li>
+<li>Teste chaves, órfãos e ordem das datas.</li>
+<li>Repita o perfil por mês para ver quando algo mudou.</li>
+<li>Leve os achados a quem gera o dado e transforme as respostas em regras.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma coluna "idade" tem média 38, mínimo 0 e máximo 217. Qual é o próximo passo?</legend>
+<label><input type="radio" name="e1"><span>Apagar as linhas com 0 e 217</span><small>Pode haver bebês com 0, e o motivo do 217 ainda é desconhecido.</small></label>
+<label><input type="radio" name="e1"><span>Trocar os extremos pela média</span><small>Inventa um valor e esconde o defeito.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Ver quantas linhas têm valores nas pontas e de onde elas vêm</span><small>Uma linha com 217 é digitação. Cem, todas do mesmo sistema, são outra coisa.</small></label>
+<label><input type="radio" name="e1"><span>Usar a mediana e seguir em frente</span><small>A mediana resiste aos extremos, e os defeitos continuariam na tabela para o próximo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você tira uma amostra com <code>LIMIT 1000</code> e conclui que o campo "cupom" está sempre preenchido. Na base inteira, falta em 60%. O que aconteceu?</legend>
+<label><input type="radio" name="e2"><span>O banco ignorou os nulos na amostra</span><small><code>LIMIT</code> não filtra nulos.</small></label>
+<label><input type="radio" name="e2"><span>A amostra foi pequena demais</span><small>Mil linhas sorteadas mostrariam uma falta de 60% com folga.</small></label>
+<label><input type="radio" name="e2"><span>A base mudou entre as duas consultas</span><small>Seria coincidência demais.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>As mil primeiras linhas vieram de um mesmo trecho, talvez de uma promoção</span><small><code>LIMIT</code> devolve as que estiverem mais à mão. Sorteie.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A coluna <code>codigo_loja</code> tem 412 valores diferentes numa rede de 40 lojas. As formas são <code>99</code>, <code>a99</code> e <code>aaa-99</code>. O que isso sugere?</legend>
+<label><input type="radio" name="e3"><span>A rede tem 412 lojas e o cadastro está velho</span><small>Seria possível, se as formas fossem iguais.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Pelo menos três sistemas escrevem o código de jeitos diferentes</span><small>As formas separam as origens. Será preciso uma tabela que ligue os três códigos.</small></label>
+<label><input type="radio" name="e3"><span>São 372 erros de digitação</span><small>Erros de digitação não formam três desenhos regulares.</small></label>
+<label><input type="radio" name="e3"><span>A coluna deveria ser numérica</span><small>Converter perderia as letras e misturaria as lojas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma ferramenta analisou os pedidos e sugeriu a regra "<code>desconto</code> entre 0 e 0,95". O maior desconto permitido na empresa é 30%. O que fazer com a sugestão?</legend>
+<label><input type="radio" name="e4"><span>Aceitar, porque ela veio dos dados</span><small>Veio dos dados com os erros dentro.</small></label>
+<label><input type="radio" name="e4"><span>Descartar a ferramenta</span><small>Ela fez o que podia. O limite da empresa não está escrito na tabela.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Usar 0,30 e investigar as linhas acima disso</span><small>A regra vem do negócio, e a distância entre as duas aponta os defeitos.</small></label>
+<label><input type="radio" name="e4"><span>Usar a média entre 0,30 e 0,95</span><small>Não corresponde a nenhuma regra.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. O perfil de uma coluna.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, faça o perfil da coluna <code>cidade</code> do CRM: liste os valores, com quantos contatos cada um, e marque os que não existem no cadastro do ERP.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  cidade,
+  count(*) <span class="k">AS</span> contatos,
+  cidade <span class="k">NOT</span> <span class="k">IN</span> (
+    <span class="k">SELECT</span> cidade <span class="k">FROM</span> erp_clientes)
+    <span class="k">AS</span> estranha
+<span class="k">FROM</span> crm_clientes
+<span class="k">GROUP</span> <span class="k">BY</span> cidade
+<span class="k">ORDER</span> <span class="k">BY</span> estranha, contatos <span class="k">DESC</span>;</pre>
+
+<p>Cinco cidades existem no cadastro: Santa Lívia, com 43 contatos, Alto Cedro, 25, Vale do Sino, 21, Pedra Miúda e São Brás da Serra, 9 cada. As estranhas são <code>Sta. Lívia</code> (7), <code>Alto Cedro - Centro</code> (3), <code>Pedra Miuda</code> (3) e <code>V. do Sino</code> (1).</p>
+<p>São nove grafias para cinco cidades. As quatro estranhas somam 14 contatos. São abreviações, um acento que falta e um bairro escrito junto. Uma tabela de-para resolve, como em <a href="../../transformacao/limpeza/">Limpeza e padronização</a>.</p>
+<p>Se aparecesse uma cidade que ninguém reconhece, ela não poderia ir para o de-para. Alguém precisaria perguntar ao vendedor.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Datas fora de ordem.</strong> Escreva as verificações de ordem para o caminho pedido, nota e devolução no banco da Aurora: notas emitidas antes do pedido, devoluções antes da nota e devoluções lançadas antes de acontecerem. O que o resultado permite concluir?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  (<span class="k">SELECT</span> count(*)
+   <span class="k">FROM</span> erp_notas_fiscais n
+   <span class="k">JOIN</span> erp_pedidos p
+     <span class="k">ON</span> p.pedido_id = n.pedido_id
+   <span class="k">WHERE</span> n.emitida_em &lt; p.feito_em)
+    <span class="k">AS</span> nota_antes,
+  (<span class="k">SELECT</span> count(*)
+   <span class="k">FROM</span> devolucoes d
+   <span class="k">JOIN</span> erp_notas_fiscais n
+     <span class="k">ON</span> n.nota_id = d.nota_id
+   <span class="k">WHERE</span> d.devolvida_em &lt; n.emitida_em)
+    <span class="k">AS</span> devolucao_antes,
+  (<span class="k">SELECT</span> count(*)
+   <span class="k">FROM</span> devolucoes
+   <span class="k">WHERE</span> lancada_em &lt; devolvida_em)
+    <span class="k">AS</span> lancada_antes;</pre>
+
+<p>As três dão zero. A ordem está certa <strong>até hoje</strong>, e por isso as três consultas podem virar testes que rodam a cada carga.</p>
+<p>O zero não prova que as datas são corretas. Uma devolução de março digitada como abril continua em ordem. Ele elimina um tipo de erro, e só esse.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual foi a última tabela que você usou sem olhar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Rode mínimo, máximo e contagem de vazios nas colunas que entraram na sua conta. Leva cinco minutos, e muda a confiança que você tem no resultado, para mais ou para menos.</p></details></li>
+<li>Que valor o seu sistema usa para dizer "não sei"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte a quem cuida dele há mais tempo. Em sistemas antigos costuma haver mais de um, e cada um nasceu em uma época.</p></details></li>
+<li>O que mudou na sua principal fonte no último ano?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ninguém sabe responder, agrupe por mês e conte vazios e valores diferentes. As datas de mudança aparecem sozinhas.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://dspace.mit.edu/handle/1721.1/106176">Profiling relational data: a survey</a>, de Ziawasch Abedjan, Lukasz Golab e Felix Naumann (<em>The VLDB Journal</em>, 2015), um mapa das técnicas de perfil.</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol11/p1781-schelter.pdf">Automating Large-Scale Data Quality Verification</a>, de Sebastian Schelter e colegas da Amazon (VLDB, 2018), base da ferramenta Deequ.</li>
+<li><span class="tp">Artigo</span><a href="https://research.google/pubs/data-validation-for-machine-learning/">Data Validation for Machine Learning</a>, do Google, sobre gerar um esquema a partir dos dados e revisá-lo com uma pessoa.</li>
+<li><span class="tp">Livro</span><em>DAMA-DMBOK</em>, da DAMA International (2ª edição, 2017), capítulo 13, sobre qualidade de dados.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-quality-fundamentals/9781098112035/ch03.html"><em>Data Quality Fundamentals</em></a>, de Barr Moses, Lior Gavish e Molly Vorwerck (O'Reilly, 2022), capítulo 3. Os autores vendem uma ferramenta do ramo.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Todas as contagens vêm do banco da Aurora para baixar. O roteiro e o programa de perfil são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Qualidade de dados</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

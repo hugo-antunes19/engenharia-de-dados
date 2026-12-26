@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contratos de dados</title>
+<meta name="description" content="O acordo entre quem gera e quem usa, escrito num arquivo que um programa confere. O que entra, onde a conferência acontece, como mudar sem quebrar ninguém e quando não vale a pena.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#arquivo">Do acordo ao arquivo</a></li>
+    <li><a href="#o-que">O que entra</a></li>
+    <li><a href="#conferir">Conferir</a></li>
+    <li><a href="#onde">Onde conferir</a></li>
+    <li><a href="#mudar">Mudar o contrato</a></li>
+    <li><a href="#padrao">Um padrão</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Qualidade · a promessa que um programa confere</div>
+<h1>Contratos de dados</h1>
+<p class="lead">Numa sexta de julho, a transportadora trocou a vírgula por ponto e vírgula e mudou o nome de uma coluna. Do lado dela, pode ter sido uma melhoria. Do outro, a carga deixou de entender o arquivo. Um contrato de dados é o combinado entre as duas empresas escrito num arquivo, com um programa que o lê toda semana.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="arquivo">Do acordo ao arquivo</h2>
+<p>Na aula <a href="../../geracao/acordo-com-a-origem/">Acordo com a origem</a>, o assunto foi a conversa: quem fala com quem, o que perguntar, como avisar. Aquilo cabe numa página, e pessoas a leem. Aqui a página ganha uma versão que <strong>máquinas</strong> leem.</p>
+<div class="def"><strong>Contrato de dados</strong> é um arquivo que descreve o que um conjunto de dados promete (estrutura, significado, qualidade, prazo e dono) e que é conferido por um programa a cada entrega ou mudança.</div>
+
+<p>A diferença entre documentação e contrato está na segunda metade da frase. Documentação que ninguém confere envelhece em silêncio. Um contrato que deixa de ser verdade <strong>falha</strong>, e alguém fica sabendo.</p>
+
+<div class="duo">
+<div><b>Documentação</b>Diz como o dado era quando alguém escreveu. Ninguém percebe quando deixa de ser assim.</div>
+<div><b>Contrato</b>Diz como o dado precisa ser. A entrega que não obedece é recusada ou gera um aviso.</div>
+</div>
+
+<p>Andrew Jones, que escreveu o livro <em>Driving Data Quality with Data Contracts</em>, coloca o peso em outro lugar: o contrato serve para que <strong>quem gera</strong> assuma a responsabilidade pelo que entrega. O arquivo é o meio. Sem alguém que se comprometa, ele é só uma validação feita por quem recebe.</p>
+<h2 id="o-que">O que entra</h2>
+<p>Cinco grupos de informação, do mais fácil ao mais difícil de conferir:</p>
+<div class="tw"><table>
+<tr><th>Grupo</th><th>Responde a</th><th>Dá para conferir?</th></tr>
+<tr><td><strong>Estrutura</strong></td><td>que colunas, de que tipo?</td><td>sim, sempre</td></tr>
+<tr><td><strong>Regras</strong></td><td>que valores são aceitos?</td><td>sim</td></tr>
+<tr><td><strong>Prazo</strong></td><td>quando chega, até quando vale?</td><td>sim, com relógio</td></tr>
+<tr><td><strong>Significado</strong></td><td>o que é "valor do frete"?</td><td>só por gente</td></tr>
+<tr><td><strong>Responsável</strong></td><td>quem avisa, quem atende?</td><td>só por gente</td></tr>
+</table></div>
+<p>Os três primeiros são o que o programa lê. Os dois últimos evitam a maior parte das brigas. "Valor do frete" inclui o pedágio? A coluna tem o tipo certo nas duas interpretações, e a conta fica errada em uma delas.</p>
+<p>Comece pelo pouco que você usa. O arquivo da transportadora pode ter vinte colunas, e a Aurora lê quatro. Prometer as vinte prende a transportadora a detalhes que não importam a ninguém, e cada mudança neles vira um alarme inútil.</p>
+<h3>Um contrato pequeno</h3>
+<p>Este é o começo do contrato do arquivo de frete da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. Uma transportadora manda um CSV por semana, com a entrega de cada nota:</p>
+<pre class="trace">dado: frete semanal
+quem_gera: transportadora
+quem_usa: [logistica, financeiro]
+avisar: 15 dias antes de mudar
+versoes:
+  - versao: 1
+    desde: "2025-01-01"
+    separador: ","
+    decimal: "."
+    data: "%Y-%m-%d"
+    colunas:
+      nota: nota
+      cidade: cidade
+      entregue_em: dia
+      valor_frete: valor
+regras:
+  valor: [10, 60]
+  nota: unica</pre>
+
+<p>Leia o bloco <code>colunas</code> como "a coluna que chega se chama X, e nós a chamamos de Y". Assim, uma troca de nome na origem muda uma linha do contrato e nenhuma linha do código que vem depois.</p>
+<p>A faixa de 10 a 60 saiu do <a href="../perfil-dos-dados/">perfil</a>: em 2025, o menor frete foi de R$&nbsp;18,24, e o maior, de R$&nbsp;46,40. Ela tem folga para um reajuste e não tem para um valor em centavos.</p>
+<h2 id="conferir">O programa que confere</h2>
+<p>Guarde o contrato num arquivo e escreva um programa que o leia. Para caber numa página só, as três versões estão aqui dentro do próprio programa. No repositório, elas ficariam no YAML:</p>
+<pre class="trace">from datetime import datetime
+from pathlib import Path
+
+VERSOES = [
+    ("2025-01-01", ",", ".", "%Y-%m-%d",
+     ["nota", "cidade", "entregue_em",
+      "valor_frete"]),
+    ("2025-07-04", ";", ",", "%d/%m/%Y",
+     ["nota", "cidade", "entregue_em",
+      "vl_frete"]),
+    ("2025-10-03", ";", ",", "%d/%m/%Y",
+     ["nf", "cidade", "peso_kg",
+      "entregue_em", "vl_frete"]),
+]
+
+def confere(nome, texto, versoes):
+    dia = nome[:10]
+    vale = [v for v in versoes
+            if v[0] &lt;= dia][-1]
+    _, sep, dec, data, colunas = vale
+    linhas = texto.splitlines()
+    if linhas[0].split(sep) != colunas:
+        return "estrutura mudou"
+    notas = set()
+    onde = colunas.index("entregue_em")
+    for n, linha in enumerate(linhas):
+        if n == 0:
+            continue
+        aqui = f"linha {n + 1}: "
+        c = linha.split(sep)
+        try:
+            datetime.strptime(
+                c[onde], data)
+            v = float(
+                c[-1].replace(dec, "."))
+        except ValueError:
+            return aqui + "formato"
+        if not 10 &lt;= v &lt;= 60:
+            return f"{aqui}valor {v}"
+        if c[0] in notas:
+            return aqui + "repetida"
+        notas.add(c[0])
+    return "ok"
+
+def resumo(versoes):
+    certos = 0
+    pasta = Path("frete")
+    for a in sorted(pasta.iterdir()):
+        texto = a.read_text("utf-8")
+        r = confere(
+            a.name, texto, versoes)
+        certos += r == "ok"
+    return certos
+
+print("só a versão 1:",
+      resumo(VERSOES[:1]))
+print("as três:", resumo(VERSOES))
+
+ruim = ("nf;cidade;peso_kg;"
+        "entregue_em;vl_frete\n"
+        "90001;Alto Cedro;20;"
+        "29/12/2025;2002")
+print(confere("2026-01-09.csv",
+              ruim, VERSOES))</pre>
+
+<p>A saída:</p>
+<pre class="trace">só a versão 1: 25
+as três: 52
+linha 2: valor 2002.0</pre>
+
+<p>Com a primeira versão, 25 dos 52 arquivos passam, e o primeiro a falhar é o de 4 de julho. É o aviso no dia certo. Com as três versões, todos passam, e o histórico inteiro pode ser recarregado sem gambiarras.</p>
+<p>O último teste é de um arquivo inventado com o valor em centavos. As colunas estão certas, a data está certa, e o conferidor da aula anterior deixaria passar. A <strong>regra</strong> é que pega.</p>
+<p class="tambem">O programa para no primeiro defeito, o que basta para recusar um arquivo. Se a ideia for mandar à transportadora uma lista do que corrigir, junte todos os defeitos antes de responder.</p>
+
+<h2 id="onde">Onde a conferência acontece</h2>
+<p>O mesmo contrato pode ser lido em três momentos, e quanto mais cedo, melhor.</p>
+<figure class="fig quadros" aria-label="A mesma mudança, três destinos">
+<div class="palco">
+<div><p class="raia">1. Conferida por quem gera</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Desenvolvedor</b>renomeia a coluna</div><div class="caixa ambar" data-passo="envia"><b>Teste do sistema</b>lê o contrato</div></div>
+
+<p>A mudança é barrada antes de existir. Quem fez descobre em minutos, com o código ainda aberto.</p></div>
+<div><p class="raia">2. Conferida na entrega</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Origem</b>já mudou</div><div class="caixa ambar" data-passo="envia"><b>Entrada</b>recusa o arquivo</div></div>
+
+<p>O dado ruim não entra. A origem precisa ser avisada e corrigir algo que já foi publicado.</p></div>
+<div><p class="raia">3. Conferida no uso</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Origem</b>já mudou</div><div class="caixa" data-passo="envia"><b>Warehouse</b>já carregou</div><div class="caixa ambar" data-passo="lê"><b>Painel</b>alguém estranha</div></div>
+
+<p>O defeito já se espalhou. Será preciso limpar, recarregar e explicar.</p></div>
+</div>
+<figcaption>O contrato só chega ao primeiro quadro se quem gera aceitar rodá-lo.</figcaption>
+</figure>
+
+<p>O primeiro momento exige que a origem seja da casa, ou uma parceira disposta. Um time de sistemas pode pôr o contrato no repositório e rodar a conferência junto com os outros testes. A tentativa de apagar uma coluna usada pelo financeiro falha <strong>na revisão</strong>, com o nome de quem usa.</p>
+<p>Com fornecedores externos, quase sempre sobra o segundo. Ainda vale muito. A diferença entre descobrir na entrada e descobrir no painel, dois meses depois, é a diferença entre um e-mail e uma semana de conserto.</p>
+<p>Entre os dois há um meio-termo que funciona bem com parceiros pequenos: um <strong>arquivo de teste</strong>. Antes de mudar qualquer coisa, a transportadora manda um exemplo no formato novo. O mesmo programa o confere e responde o que quebraria. Ninguém do outro lado precisa instalar nada nem saber o que é YAML.</p>
+<h3>Contrato não substitui conversa</h3>
+<p>Um contrato escrito só pelo time de dados, sem que a origem saiba, é uma lista de desejos com verificação. Ele avisa, e não evita. A assinatura que importa é a de alguém que vai se lembrar do contrato na hora de mudar. <em>(opinião deste site)</em></p>
+<h2 id="mudar">Mudar sem quebrar</h2>
+<p>Contratos mudam. A pergunta a cada mudança é: <strong>quem lê hoje continua funcionando?</strong></p>
+
+<div class="duo">
+<div><b>Compatível</b>Coluna nova e opcional. Valor aceito a mais, se ninguém depende da lista fechada. Prazo mais cedo. Publique e avise.</div>
+<div><b>Quebra</b>Apagar ou renomear coluna. Mudar tipo, unidade ou significado. Prazo mais tarde. Exige versão nova e convivência.</div>
+</div>
+
+<p>A quebra mais traiçoeira é a de <strong>significado</strong>. Se <code>valor_frete</code> passa a incluir o pedágio, a estrutura é a mesma, os valores sobem 8% e nenhum programa reclama. O melhor é dar outro nome à coluna: <code>valor_com_pedagio</code>. A mudança passa a ser de estrutura, e o contrato a pega.</p>
+<p>Uma quebra bem feita tem três passos: publicar a versão nova <strong>ao lado</strong> da antiga, dar um prazo para cada leitor migrar e só então desligar a antiga. É o mesmo cuidado de <a href="../../ingestao/mudanca-de-esquema/">Mudança de esquema</a> e de quem entrega um <a href="../../disponibilizacao/produto-de-dados/">dado como produto</a>. Em fluxos de eventos, um serviço guarda as versões e recusa as incompatíveis, como se vê em <a href="../../mensageria/#esquemas-de-eventos">Esquemas de eventos</a>.</p>
+<h3>Versões antigas ficam</h3>
+<p>Não apague a versão 1 quando a 2 entrar. Os arquivos antigos continuam no formato antigo, e um dia será preciso relê-los. O campo <code>desde</code> resolve: cada arquivo é conferido pela versão que valia na sua data.</p>
+<h2 id="padrao">Um padrão para o arquivo</h2>
+<p>Existe um formato aberto para contratos, o <strong>Open Data Contract Standard</strong> (ODCS), mantido pelo projeto Bitol, da LF AI &amp; Data. É um YAML com nomes fixos. O nosso contrato, no padrão, começaria assim:</p>
+<pre class="trace">apiVersion: v3.2.0
+kind: DataContract
+id: frete-semanal
+version: 3.0.0
+status: active
+schema:
+  - name: frete
+    properties:
+      - name: nf
+        logicalType: integer
+        required: true
+        unique: true
+      - name: vl_frete
+        logicalType: number
+        required: true
+slaProperties:
+  - property: frequency
+    value: 7
+    unit: d</pre>
+
+<p>A vantagem é que ferramentas diferentes o entendem: uma gera a documentação, outra os testes, outra confere a tabela. Com um contrato e um programa de quarenta linhas, o padrão é opcional. Com cinquenta contratos em cinco times, inventar um formato próprio vira um projeto por si só.</p>
+<p>O padrão também evolui, e os textos sobre ele discordam da versão atual. Escolha uma, escreva-a em <code>apiVersion</code> e siga em frente.</p>
+<h3>Quando não fazer</h3>
+<p>Contrato custa manutenção. Não vale a pena para:</p>
+<ul>
+<li>dado que só o próprio time lê;</li>
+<li>exploração, que muda toda semana;</li>
+<li>origem que não tem com quem falar, como um site público: ali, confira a entrada e aceite que vai quebrar.</li>
+</ul>
+<p>A regra prática: faça contrato onde a quebra <strong>já doeu</strong> ou onde há dinheiro na conta. Cobrir tudo antes de provar que funciona é a receita para uma pasta de YAMLs desatualizados. <em>(opinião deste site)</em></p>
+<h2 id="aurora">Na Aurora: dois contratos em seis origens</h2>
+<p>A Aurora tem seis origens de dados. A decisão é escrever contratos para <strong>duas</strong>.</p>
+<p><a href="../../../aurora/#frete">O arquivo de frete</a> já mudou duas vezes em um ano, em julho e em outubro, sem aviso. O contrato fica no repositório <code>aurora-dados</code>, com três versões. A transportadora não vai ler YAML, e recebe a mesma informação numa página simples, com o arquivo de exemplo. Tânia, da logística, é quem fala com ela.</p>
+<p>A <strong>loja online</strong>, da agência, trocou o nome de um campo em setembro. Aqui há uma chance de conferir antes da mudança, porque a agência tem desenvolvedores. O pedido é que o teste deles leia o contrato. Se não aceitarem, a conferência fica na carga da Aurora, e o aviso continua chegando depois da mudança.</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Contrato?</th><th>Motivo</th></tr>
+<tr><td><strong>Frete</strong></td><td>sim</td><td>muda sem aviso, entra em custo</td></tr>
+<tr><td><strong>Loja online</strong></td><td>sim</td><td>tem equipe do outro lado</td></tr>
+<tr><td><strong>ERP</strong></td><td>não</td><td>muda pouco, e Nelson avisa</td></tr>
+<tr><td><strong>Planilha</strong></td><td>não</td><td>uma validação na própria planilha resolve</td></tr>
+<tr><td><strong>CRM</strong></td><td>não</td><td>quatro colunas, uma vez por mês</td></tr>
+<tr><td><strong>Caminhões</strong></td><td>não</td><td>ainda em avaliação</td></tr>
+</table></div>
+<p>Quando o frete chega fora do contrato, o arquivo é recusado e o resto da carga segue. O painel mostra até que semana o custo vai, e Tânia recebe o motivo em uma linha.</p>
+<p>A conta é de um dia por contrato e umas duas horas a cada mudança. O que não se ganha é a garantia de que a transportadora avisará. O campo "15&nbsp;dias antes" está escrito, e a única forma de cobrá-lo é a próxima renovação do contrato de verdade, o de papel. Vale pedir que a cláusula entre.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Contrato de dados é o acordo escrito num arquivo que um programa confere.</li>
+<li>Estrutura, regras e prazo a máquina verifica. Significado e responsável são para gente.</li>
+<li>Quanto mais perto de quem gera, mais barato é descobrir a quebra.</li>
+<li>Sem o compromisso de quem gera, é só validação na entrada.</li>
+<li>Mudança que quebra pede versão nova ao lado da antiga, com prazo.</li>
+<li>Mude o nome da coluna quando mudar o significado.</li>
+<li>Comece onde a quebra já doeu.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma coluna <code>peso</code> passa de quilos para gramas. O nome e o tipo continuam iguais. O que um contrato pode fazer?</legend>
+<label><input type="radio" name="e1"><span>Nada, porque a estrutura não mudou</span><small>As regras de valor existem para isso.</small></label>
+<label><input type="radio" name="e1"><span>Barrar pelo tipo da coluna</span><small>O tipo é o mesmo.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Barrar, se houver uma faixa de valores esperada</span><small>Pesos mil vezes maiores saem da faixa. O certo seria a coluna se chamar <code>peso_g</code>.</small></label>
+<label><input type="radio" name="e1"><span>Converter sozinho para quilos</span><small>O contrato descreve e confere. Adivinhar a conversão seria perigoso.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas mudanças pode ser publicada sem versão nova?</legend>
+<label><input type="radio" name="e2"><span>Trocar <code>cliente</code> por <code>id_cliente</code></span><small>Quem lê <code>cliente</code> para de funcionar.</small></label>
+<label><input type="radio" name="e2"><span>Entregar às 9h em vez das 6h</span><small>Quem abre o painel às 8h fica sem o dado.</small></label>
+<label><input type="radio" name="e2"><span>Passar a aceitar valores vazios no CNPJ</span><small>Junções e contagens que contavam com ele mudam de resultado.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Acrescentar uma coluna opcional no fim</span><small>Quem não a conhece continua lendo as outras. Só cuide de quem lê por posição, e não por nome.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O time de dados escreveu trinta contratos sozinho e os guardou no próprio repositório. Seis meses depois, as origens continuam quebrando as cargas. Qual é a explicação mais provável?</legend>
+<label><input type="radio" name="e3"><span>Os contratos estão num formato antigo</span><small>O formato não muda quem os conhece.</small></label>
+<label><input type="radio" name="e3"><span>Faltam contratos para as outras tabelas</span><small>Mais arquivos do mesmo tipo dariam o mesmo resultado.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Quem gera os dados nunca se comprometeu com eles</span><small>Os arquivos avisam depois. Para evitar, a conferência precisa estar onde a mudança é feita.</small></label>
+<label><input type="radio" name="e3"><span>As conferências rodam pouco</span><small>Rodar mais vezes só avisa mais cedo que já quebrou.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um arquivo de 2024 precisa ser recarregado, e o contrato está na versão 4. O que torna isso possível?</legend>
+<label><input type="radio" name="e4"><span>Converter os arquivos antigos à mão para o formato novo</span><small>Trabalhoso, e altera o original.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Manter as versões antigas, com a data desde quando cada uma vale</span><small>Cada arquivo é lido pela regra da sua época.</small></label>
+<label><input type="radio" name="e4"><span>Afrouxar as regras da versão 4</span><small>O arquivo novo com defeito também passaria.</small></label>
+<label><input type="radio" name="e4"><span>Pedir o arquivo de novo à origem</span><small>Ela pode não ter mais, ou mandar no formato novo com os valores de hoje.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Um contrato para a planilha.</strong> Escreva em YAML um contrato para a planilha de devoluções da Aurora, que tem as colunas data, nota, cliente, valor e motivo. Inclua estrutura, três regras, prazo e responsáveis. Olhe a tabela <code>planilha_devolucoes</code> no <a href="../../../aurora/#banco">banco</a> antes de decidir as regras.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<pre class="trace">dado: devoluções digitadas
+quem_gera: financeiro
+quem_usa: [financeiro, comercial]
+avisar: na semana anterior
+prazo: segunda-feira, 18h
+colunas:
+  data: {formato: dd/mm/aaaa}
+  nota: {tipo: inteiro}
+  cliente: {tipo: texto}
+  valor: {tipo: decimal, em: reais}
+  motivo: {tipo: texto, vazio: sim}
+regras:
+  - nota existe no ERP
+  - valor &lt;= valor da nota
+  - nota, data e valor nao se repetem</pre>
+
+<p>Três escolhas merecem defesa:</p>
+<ul>
+<li><code>motivo</code> aceita vazio. Quatro linhas não têm, e exigir levaria alguém a inventar.</li>
+<li><code>valor &lt;= valor da nota</code> pega zeros a mais, e o ERP já tem a informação.</li>
+<li>O prazo está escrito porque o painel de terça depende dele.</li>
+</ul>
+<p>O campo <code>cliente</code> não tem regra. É um nome digitado à mão, e o código verdadeiro vem da nota. Uma pergunta melhor seria por que ele é digitado.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Compatível ou quebra?</strong> Uma API de clima muda: (a) <code>temp</code> passa a ter uma casa decimal; (b) <code>chuva</code> passa a vir vazio quando não há medição, em vez de 0; (c) aparece <code>vento</code>; (d) <code>cidade</code> passa a usar o código do IBGE. Classifique cada uma e diga quem sofreria.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ul>
+<li><strong>(a) Quase sempre compatível.</strong> Quebra quem guardou em coluna de número inteiro, que vai arredondar ou falhar.</li>
+<li><strong>(b) Quebra, e de significado.</strong> É uma melhoria, porque 0 e "não medido" são diferentes. Mas as médias mudam, já que o vazio sai da conta, e o histórico antigo continua com os zeros falsos.</li>
+<li><strong>(c) Compatível.</strong> Desde que os leitores usem o nome das colunas.</li>
+<li><strong>(d) Quebra.</strong> Toda junção por nome de cidade para de achar par, e em silêncio, se for <code>LEFT JOIN</code>. O melhor seria acrescentar <code>cidade_ibge</code> e manter <code>cidade</code> por um tempo.</li>
+</ul>
+<p>O caso (b) é o mais fácil de aprovar sem pensar, e o que muda números já publicados.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual foi a última mudança de origem que quebrou algo seu?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva a linha de contrato que a teria barrado. Depois pergunte: quem fez a mudança teria visto essa linha antes?</p></details></li>
+<li>Você sabe quem lê os dados que você produz?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sem essa lista, toda mudança é uma aposta. Os registros de acesso do banco costumam responder em uma consulta.</p></details></li>
+<li>Que coluna mudou de significado sem mudar de nome?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte a quem está há mais tempo. Se houver uma, escreva a data da mudança na descrição da coluna, hoje.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.packtpub.com/en-us/product/driving-data-quality-with-data-contracts-9781837635009"><em>Driving Data Quality with Data Contracts</em></a>, de Andrew Jones (Packt, 2023), sobre a responsabilidade de quem gera os dados.</li>
+<li><span class="tp">Padrão</span><a href="https://bitol-io.github.io/open-data-contract-standard/latest/home">Open Data Contract Standard</a>, do projeto Bitol (LF AI &amp; Data).</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch09.html"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 9, sobre manter esquema e regras ao longo do tempo.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 5, sobre a relação com quem cuida das origens.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O contrato e o conferidor são deste site e foram rodados sobre os 52 arquivos de frete da Aurora. Os campos do padrão ODCS foram conferidos na versão 3.2.0. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Qualidade de dados</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

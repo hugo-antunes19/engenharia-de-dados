@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Testes de dados</title>
+<meta name="description" content="Conferências que rodam a cada carga e perguntam se o que chegou é aceitável. O que testar primeiro, como escolher o limite, quando parar a carga e quando só avisar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#consulta">Procurar o erro</a></li>
+    <li><a href="#o-que">O que testar</a></li>
+    <li><a href="#limite">Escolher o limite</a></li>
+    <li><a href="#parar">Parar ou avisar</a></li>
+    <li><a href="#wap">Antes de publicar</a></li>
+    <li><a href="#cuidar">Cuidar dos testes</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Qualidade · conferir a cada carga</div>
+<h1>Testes de dados</h1>
+<p class="lead">A carga terminou sem erro, às 2h27. O painel abriu com metade das vendas, porque a origem mandou metade das vendas. Nenhuma linha do código falhou. Um teste de dados é a pergunta que faltou fazer antes de publicar: isto que chegou faz sentido?</p>
+
+<!-- prerequisitos -->
+
+<h2 id="consulta">Um teste é uma consulta que procura o erro</h2>
+<div class="def"><strong>Teste de dados</strong> é uma conferência automática sobre o conteúdo de uma tabela, que roda a cada carga e tem uma resposta clara: passou ou não passou.</div>
+
+<p>Ele é parente do <a href="../../engenharia-de-software/testes/">teste de código</a>, com uma diferença: aquele usa dados inventados e roda quando o código muda. Este usa os dados do dia e roda <strong>quando o dado muda</strong>, ou seja, sempre.</p>
+<p>A forma mais prática é escrever uma consulta que devolve as linhas <strong>erradas</strong>. Se não vier nada, passou.</p>
+<pre class="trace"><span class="k">SELECT</span> nota_id, count(*) <span class="k">AS</span> vezes
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">GROUP</span> <span class="k">BY</span> nota_id
+<span class="k">HAVING</span> count(*) &gt; 1;</pre>
+
+<p>Esse formato tem uma vantagem sobre um simples "sim ou não": quando falha, a resposta já traz os casos. Quem for investigar começa com uma lista na mão.</p>
+<figure class="fig" aria-label="Onde o teste entra">
+<div class="fluxo em-pe"><div class="caixa"><b>Carga</b>grava numa área de espera</div><div class="caixa" data-passo="confere"><b>Testes</b>procuram linhas erradas</div><div class="caixa verde" data-passo="publica"><b>Tabela oficial</b>recebe a versão nova</div></div>
+<figcaption>Se os testes falham, a seta de baixo não acontece. O painel continua com o dado de ontem, que está velho e certo.</figcaption>
+</figure>
+
+<h2 id="o-que">O que testar primeiro</h2>
+<p>Dá para inventar cem testes por tabela. Comece pelos que pegam os erros mais comuns com menos trabalho.</p>
+
+<div class="etapa"><h3>Chegou alguma coisa?</h3>
+<p>A tabela tem linhas do dia. É o teste mais simples e o que pega mais falhas.</p></div>
+
+<div class="etapa"><h3>A chave é chave?</h3>
+<p>Sem repetição e sem vazio na coluna que identifica a linha.</p></div>
+
+<div class="etapa"><h3>Os pares existem?</h3>
+<p>Todo item aponta para um pedido que existe. Todo pedido, para um cliente.</p></div>
+
+<div class="etapa"><h3>Os valores são possíveis?</h3>
+<p>A situação está na lista combinada, a quantidade é maior que zero, a data não é do futuro.</p></div>
+
+<div class="etapa"><h3>As partes somam o todo?</h3>
+<p>A soma dos itens dá o valor da nota.</p></div>
+
+<p>As ferramentas trazem os primeiros prontos. O dbt chama os seus de <code>unique</code>, <code>not_null</code>, <code>relationships</code> e <code>accepted_values</code>. O quinto é escrito à mão, e costuma ser o mais valioso, porque depende de conhecer o negócio.</p>
+<h3>Cada teste protege uma conta</h3>
+<p>Vale saber o que quebra quando cada um falha. Uma chave repetida faz a soma sair maior depois da primeira junção. Um par que falta faz a linha sumir, e a soma sai menor. Um valor fora da lista cria uma fatia nova no gráfico, com um nome estranho. Se você não consegue dizer que número ficaria errado, o teste provavelmente não vale a manutenção.</p>
+<p>Isso também ajuda a escolher <strong>onde</strong> testar. A chave de uma tabela intermediária, lida só pela etapa seguinte, importa menos que a da tabela que alimenta três painéis. Comece pela última tabela do caminho e volte em direção à origem conforme os defeitos aparecerem. Um teste perto da origem diz melhor a causa. Um perto do painel protege contra mais causas.</p>
+<h3>Um programa pequeno</h3>
+<p>Para começar, basta um dicionário de consultas e um laço:</p>
+<pre class="trace">import sqlite3
+
+TESTES = {
+    "nota repetida": """
+        SELECT nota_id
+        FROM erp_notas_fiscais
+        GROUP BY nota_id
+        HAVING count(*) &gt; 1""",
+    "item sem pedido": """
+        SELECT i.pedido_id
+        FROM erp_itens_pedido i
+        LEFT JOIN erp_pedidos p
+          ON p.pedido_id = i.pedido_id
+        WHERE p.pedido_id IS NULL""",
+    "pedido da loja em dobro": """
+        SELECT pedido_loja
+        FROM erp_pedidos
+        WHERE pedido_loja IS NOT NULL
+        GROUP BY pedido_loja
+        HAVING count(*) &gt; 1""",
+}
+
+banco = sqlite3.connect("aurora.db")
+for nome, sql in TESTES.items():
+    ruins = list(banco.execute(sql))
+    if ruins:
+        print("FALHOU", nome,
+              len(ruins))
+    else:
+        print("ok", nome)</pre>
+
+<p>No banco da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, os dois primeiros passam e o terceiro falha com 16. São pedidos da loja digitados duas vezes no sistema de vendas. A tabela tem chave única, os pares existem, e ainda assim o dado está errado. Testes genéricos cuidam da estrutura. O erro de negócio só cai num teste que conheça o negócio.</p>
+<h2 id="limite">Escolher o limite</h2>
+<p>"Sem repetição" não tem meio-termo. Já "a quantidade não pode ser absurda" pede um número, e o número decide se o teste presta.</p>
+<p>A Aurora tem 24 itens em que alguém digitou um zero a mais. Vamos procurá-los de duas maneiras, nas 2.862 notas emitidas:</p>
+<div class="tw"><table>
+<tr><th>Regra</th><th>Alarmes</th><th>Acertos</th><th>Escaparam</th></tr>
+<tr><td><strong>Nota muito acima da média</strong></td><td>23</td><td>11</td><td>12</td></tr>
+<tr><td><strong>Mais de 4 caixas no item</strong></td><td>23</td><td>23</td><td>0</td></tr>
+</table></div>
+<p>A primeira regra é a receita que todo mundo aprende: avisar quando o valor passa da média mais três desvios. Ela deu 23 alarmes. Em 12 deles não havia zero a mais: eram compras grandes e legítimas. E deixou passar 12 notas com o defeito, porque uma caixa de café virando dez não faz a nota parecer enorme.</p>
+<p>A segunda veio do <a href="../perfil-dos-dados/">perfil</a>. Alguém olhou a coluna, viu que quase todo item tem de uma a quatro caixas e que depois disso só há dezenas redondas.</p>
+<div class="nota">A regra das 4 caixas acerta tudo <b>neste banco</b>. Um cliente novo que compre 12 caixas fará o teste apitar, e com razão: alguém deve olhar. Um limite descreve o que é comum, e não o que é permitido.</div>
+
+<h3>Dois tipos de erro do próprio teste</h3>
+<p>Todo teste com limite erra para um dos lados. O <strong>alarme falso</strong> gasta o tempo de quem olha. O <strong>erro que escapa</strong> chega ao painel. Apertar o limite troca um pelo outro.</p>
+<p>Para decidir, compare os preços. Se conferir um alarme custa dois minutos e um zero a mais custa uma viagem de caminhão, aceite muitos alarmes falsos. Se são duzentos por dia, ninguém vai conferir, e o teste deixa de existir na prática.</p>
+<h2 id="parar">Parar ou avisar</h2>
+<p>O teste falhou às 3h. O que acontece com a carga?</p>
+
+<div class="duo">
+<div><b>Parar</b>A tabela nova não é publicada. Quem abrir o painel vê o dado de ontem, com a data.</div>
+<div><b>Avisar</b>A tabela é publicada. Alguém recebe uma mensagem e olha de manhã.</div>
+</div>
+
+<p>A pergunta que decide: <strong>é pior mostrar o dado novo com defeito ou o dado velho sem defeito?</strong></p>
+<ul>
+<li>Chave repetida para a carga, porque toda soma vai sair maior.</li>
+<li>Tabela vazia para.</li>
+<li>Uma cidade desconhecida avisa. O total continua certo.</li>
+<li>Três quantidades estranhas entre mil avisam.</li>
+</ul>
+<p>Entre os dois existe um meio-termo: parar só quando o defeito passa de um tamanho. No dbt, isso se escreve com dois limites, <code>warn_if</code> e <code>error_if</code>:</p>
+<pre class="trace">data_tests:
+  - relationships:
+      arguments:
+        to: ref('clientes')
+        field: cliente_id
+      config:
+        warn_if: "&gt;0"
+        error_if: "&gt;50"</pre>
+
+<p>Um pedido sem cliente gera um aviso. Mais de cinquenta indicam que a tabela de clientes não carregou, e publicar seria um erro.</p>
+<h3>Quando a tabela tem partes independentes</h3>
+<p>Parar tudo por causa de um pedaço pode ser exagero. Se as vendas de uma cidade falharam na conferência, as outras quatro continuam boas. Duas saídas: publicar por partes, cada uma com a sua data, ou manter a tabela inteira de ontem. A primeira só funciona se quem lê enxergar que as datas são diferentes. Um total que mistura cidades de hoje com uma de ontem não corresponde a dia nenhum.</p>
+<h3>Comece avisando</h3>
+<p>Um teste novo ainda não provou que é bom. Deixe-o duas semanas só avisando e anote quantas vezes acertou. Depois promova a "parar" os que nunca deram alarme falso. Fazer o contrário, bloquear tudo no primeiro dia, ensina o time a desligar os testes na primeira madrugada ruim. <em>(opinião deste site)</em></p>
+<h2 id="wap">Conferir antes de publicar</h2>
+<p>De nada adianta testar uma tabela que o painel já está lendo. O arranjo que resolve tem nome, <strong>gravar, conferir, publicar</strong> (<em>write-audit-publish</em>).</p>
+<figure class="fig quadros" aria-label="Uma noite com defeito">
+<div class="palco">
+<div><p class="raia">1. Gravar</p>
+<pre class="trace">vendas            30/12   oficial
+vendas_nova       31/12   espera</pre>
+
+<p>A carga escreve numa tabela ao lado. Ninguém a lê.</p></div>
+<div><p class="raia">2. Conferir</p>
+<pre class="trace">vendas_nova
+  tem linhas do dia       ok
+  chave sem repetição     FALHOU</pre>
+
+<p>Os testes rodam sobre a tabela de espera. Um deles encontra repetições.</p></div>
+<div><p class="raia">3. Não publicar</p>
+<pre class="trace">vendas            30/12   oficial
+vendas_nova       31/12   guardada</pre>
+
+<p>A oficial fica como estava. A outra permanece para investigação.</p></div>
+</div>
+<figcaption>Se tudo passasse, a troca de nome publicaria a tabela nova de uma vez, sem um instante em que ela estivesse pela metade.</figcaption>
+</figure>
+
+<p>A troca precisa ser <strong>uma operação só</strong>. Em bancos, é renomear dentro de uma transação. No Apache Iceberg, a carga grava num ramo separado da tabela, e publicar é avançar o ramo principal até ele, sem copiar arquivo. A aula <a href="../../orquestracao/idempotencia/">Idempotência</a> mostra outras formas de trocar.</p>
+<p>Bartosz Konieczny, em <em>Data Engineering Design Patterns</em>, acrescenta uma conferência <strong>antes</strong> da transformação: não vale gastar uma hora processando um arquivo que chegou vazio. São duas portas, uma na entrada e outra na saída.</p>
+<h2 id="cuidar">Cuidar dos testes</h2>
+<p>Teste é código que envelhece. A lista de situações ganhou um valor novo, a empresa abriu numa cidade nova, e o teste apita todo dia por um motivo que não é defeito.</p>
+<ul>
+<li><strong>Dê um nome que explique.</strong> "vendas_teste_7 falhou" não diz nada às 3h. "pedido da loja em dobro" diz.</li>
+<li><strong>Escreva o que fazer.</strong> Uma linha ao lado: "avisar Renato, que cancela um dos dois".</li>
+<li><strong>Conte os alarmes.</strong> Teste que falha todo dia e ninguém trata deve ser consertado ou apagado.</li>
+<li><strong>Aprenda com os sustos.</strong> Cada erro que chegou ao painel vira um teste, no mesmo dia.</li>
+</ul>
+<h3>Quanto tempo eles podem levar</h3>
+<p>Testes consultam as mesmas tabelas da carga e disputam a mesma máquina. Contar repetições numa tabela de anos, toda noite, relê tudo para conferir um dia. Restrinja ao que é novo: os testes da noite olham os últimos dias, e uma vez por semana a tabela inteira é conferida. O defeito antigo, se houver, espera até domingo. Junte também os testes que leem a mesma tabela numa só consulta, com uma coluna para cada contagem.</p>
+<h3>O que nenhum teste pega</h3>
+<p>Um pedido digitado com o cliente errado passa por tudo. O valor é possível, o cliente existe, a soma fecha. Só comparando com outra fonte se descobre, e esse é o assunto da aula <a href="../reconciliacao/">Reconciliação</a>.</p>
+<p>E há o erro na regra. Se o teste confere que faturamento é a soma das notas, e a diretoria esperava o desconto das devoluções, o verde do teste só confirma o engano.</p>
+<h2 id="aurora">Na Aurora: oito testes</h2>
+<p>A carga da Aurora não tem teste nenhum. Em 2025 ela falhou 54 vezes, e quem percebeu, quase sempre, foi alguém com o painel aberto. Há ainda as noites em que ela terminou bem com dado ruim, e dessas não há registro.</p>
+<p>A escolha são <strong>oito testes</strong>, e nenhum a mais no primeiro mês:</p>
+<div class="tw"><table>
+<tr><th>Teste</th><th>Se falhar</th></tr>
+<tr><td><strong>tem notas do último dia útil</strong></td><td>para</td></tr>
+<tr><td><strong>nota sem repetição</strong></td><td>para</td></tr>
+<tr><td><strong>item com pedido existente</strong></td><td>para</td></tr>
+<tr><td><strong>soma dos itens igual à nota</strong></td><td>para</td></tr>
+<tr><td><strong>situação dentro da lista</strong></td><td>para</td></tr>
+<tr><td><strong>pedido da loja em dobro</strong></td><td>avisa</td></tr>
+<tr><td><strong>item com mais de 4 caixas</strong></td><td>avisa</td></tr>
+<tr><td><strong>devolução com nota existente</strong></td><td>avisa</td></tr>
+</table></div>
+<p>Os cinco primeiros passam hoje, em todas as linhas do banco. Eles protegem contra o dia em que deixarem de passar. Os três últimos já começam falhando, e por isso não podem bloquear: a carga nunca mais rodaria.</p>
+<p>O aviso das quantidades vai para o comercial <strong>às 7h, antes de o caminhão sair</strong>. É aí que o teste paga o próprio custo. Descobrir o zero a mais num relatório mensal ajuda a contar o prejuízo. Descobrir antes da entrega evita a viagem.</p>
+<p>O último da lista cuida <a href="../../../aurora/#planilha">da planilha de devoluções</a>, em que duas linhas citam notas que não existem.</p>
+<p>A conta do trabalho: um dia para escrever os oito e uns minutos por semana para revisar. O que fica de fora é o teste de "vendas muito abaixo do normal". Ele exige saber o que é normal numa quinta-feira, e a aula <a href="../qualidade-em-producao/">Qualidade em produção</a> mostra por que isso é mais difícil do que parece.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Teste de dados roda a cada carga, sobre o dado do dia.</li>
+<li>Escreva a consulta que procura o erro: se vier vazia, passou.</li>
+<li>Comece por volume, chave, pares, valores possíveis e soma das partes.</li>
+<li>Limites tirados do perfil dos dados acertam mais que a regra geral dos três desvios.</li>
+<li>Pare quando publicar for pior do que atrasar. Nos outros casos, avise.</li>
+<li>Grave ao lado, confira e só então publique, numa troca única.</li>
+<li>Cada teste tem nome claro, destino e instrução. Os que ninguém trata saem.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela de matrículas tem um teste "nenhum aluno sem turma". Ele falha toda segunda, porque as turmas novas só são criadas ao meio-dia. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Apagar o teste</span><small>Ele pega um problema real nos outros dias.</small></label>
+<label><input type="radio" name="e1"><span>Avisar o time para ignorar às segundas</span><small>Em um mês, o time ignora todos os dias.</small></label>
+<label><input type="radio" name="e1"><span>Aumentar o limite para 500 alunos</span><small>Um defeito de verdade com 400 passaria despercebido.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Rodar às segundas depois do meio-dia, ou excluir as matrículas do próprio dia</span><small>O teste passa a descrever o processo como ele é, e volta a significar algo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Às 3h, um teste acha 2 clientes com cidade vazia entre 80&nbsp;mil. A tabela alimenta o painel das 8h. Qual é a melhor reação?</legend>
+<label><input type="radio" name="e2"><span>Parar a carga até alguém corrigir</span><small>O painel ficaria com dado velho por causa de dois cadastros.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Publicar e avisar quem cuida do cadastro</span><small>O total não muda, e o conserto acontece na origem.</small></label>
+<label><input type="radio" name="e2"><span>Preencher com a cidade mais comum</span><small>Inventa um dado e apaga a pista.</small></label>
+<label><input type="radio" name="e2"><span>Remover os dois clientes</span><small>As vendas deles sumiriam do total.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um teste confere que <code>valor</code> é maior que zero. Chegou um arquivo com os valores em centavos: 2689 no lugar de 26,89. O teste passou. Qual teste teria pegado?</legend>
+<label><input type="radio" name="e3"><span><code>valor</code> não pode ser nulo</span><small>Está preenchido.</small></label>
+<label><input type="radio" name="e3"><span><code>valor</code> deve ser número</span><small>É um número.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A média do arquivo precisa ficar perto da média dos anteriores</span><small>Ela ficaria cem vezes maior. Uma faixa de valores comuns também serviria.</small></label>
+<label><input type="radio" name="e3"><span>Não pode haver linhas repetidas</span><small>Nada se repetiu.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A equipe testa a tabela oficial logo depois de gravá-la. Num dia ruim, o teste falhou às 6h05, e um relatório automático já tinha saído às 6h. O que mudar?</legend>
+<label><input type="radio" name="e4"><span>Rodar o teste mais rápido</span><small>Reduz a janela e não a fecha.</small></label>
+<label><input type="radio" name="e4"><span>Atrasar o relatório para as 7h</span><small>Funciona até a carga atrasar também.</small></label>
+<label><input type="radio" name="e4"><span>Pedir que ignorem o relatório</span><small>Alguém já o usou.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Gravar numa tabela de espera, testar e só então trocar</span><small>O relatório nunca lê um dado que ainda não foi conferido.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Dois limites para o mesmo erro.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte quantas notas emitidas passam de R$&nbsp;2.292,20 (a média mais três desvios) e quantas têm algum item com mais de 4 caixas. Depois conte quantas estão nos dois grupos.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> caras <span class="k">AS</span> (
+  <span class="k">SELECT</span> nota_id
+  <span class="k">FROM</span> erp_notas_fiscais
+  <span class="k">WHERE</span> situacao = 'emitida'
+    <span class="k">AND</span> valor &gt; 2292.20
+),
+muitas <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span> i.nota_id
+  <span class="k">FROM</span> erp_itens_pedido i
+  <span class="k">JOIN</span> erp_notas_fiscais n
+    <span class="k">ON</span> n.nota_id = i.nota_id
+  <span class="k">WHERE</span> n.situacao = 'emitida'
+    <span class="k">AND</span> i.quantidade &gt; 4
+)
+<span class="k">SELECT</span>
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> caras)
+    <span class="k">AS</span> caras,
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> muitas)
+    <span class="k">AS</span> muitas,
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> caras
+   <span class="k">WHERE</span> nota_id <span class="k">IN</span> (
+     <span class="k">SELECT</span> nota_id <span class="k">FROM</span> muitas))
+    <span class="k">AS</span> nos_dois;</pre>
+
+<p>O resultado é 23, 23 e 11. A regra do valor alto acertou menos da metade dos seus alarmes, e os outros doze incomodariam clientes bons.</p>
+<p>O desvio padrão ainda tem um defeito escondido: os próprios erros entram na conta e <strong>alargam</strong> o limite. Quanto mais zeros a mais, mais difícil fica pegá-los.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. As partes e o todo.</strong> Escreva o teste "a soma dos itens é igual ao valor da nota" para o banco da Aurora, com tolerância de um centavo, devolvendo só as notas com problema. Por que a tolerância?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  n.nota_id,
+  n.valor,
+  round(sum(i.quantidade
+    * i.preco_unitario), 2) <span class="k">AS</span> itens
+<span class="k">FROM</span> erp_notas_fiscais n
+<span class="k">LEFT</span> <span class="k">JOIN</span> erp_itens_pedido i
+  <span class="k">ON</span> i.nota_id = n.nota_id
+<span class="k">WHERE</span> n.situacao = 'emitida'
+<span class="k">GROUP</span> <span class="k">BY</span> n.nota_id
+<span class="k">HAVING</span> abs(n.valor - coalesce(
+  sum(i.quantidade
+    * i.preco_unitario), 0)) &gt; 0.01;</pre>
+
+<p>Não devolve nenhuma linha: as 2.862 notas emitidas fecham.</p>
+<p>A tolerância existe porque o banco guarda esses valores com casas binárias, e 0,1 + 0,2 não dá exatamente 0,3. Sem ela, o teste acusaria diferenças de bilionésimos. Um centavo é o menor erro que importa.</p>
+<p>O <code>LEFT JOIN</code> com <code>coalesce</code> é o que pega a nota <strong>sem nenhum item</strong>. Com <code>JOIN</code>, ela sumiria da consulta, e o teste passaria justamente no pior caso.</p>
+<p>Tire o filtro <code>situacao</code> e aparecem 38 notas sem itens. São as canceladas: quando a nota é refeita, os itens passam a apontar para a nova. O teste estava certo, e quem não conhecia essa regra era quem o escreveu. Primeira falha de um teste novo costuma ser assim.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual foi o último número errado que chegou a alguém importante?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva a consulta que o teria pegado. Se ela couber em cinco linhas, você já tem o primeiro teste e um bom argumento para os próximos.</p></details></li>
+<li>Que alertas você recebe e não abre mais?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Cada um é um teste que já morreu. Conserte o limite, mude o destinatário ou apague. Um alerta ignorado esconde os que importam.</p></details></li>
+<li>O que seria pior na sua empresa: o painel atrasado ou o painel errado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A resposta muda por tabela e por dia do mês. Pergunte a quem usa, porque a intuição de quem carrega costuma ser diferente.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch09.html"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 9, sobre conferir antes de publicar.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch08.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 8, com um validador simples dentro do pipeline.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/docs/build/data-tests">Data tests</a> e <a href="https://docs.getdbt.com/reference/resource-configs/severity">severity</a>, do dbt, sobre os testes prontos e os dois limites.</li>
+<li><span class="tp">Documentação</span><a href="https://iceberg.apache.org/docs/latest/branching/">Branching and Tagging</a>, do Apache Iceberg, com o ramo de conferência.</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol11/p1781-schelter.pdf">Automating Large-Scale Data Quality Verification</a>, de Sebastian Schelter e colegas da Amazon (VLDB, 2018).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os resultados dos testes foram obtidos no banco da Aurora para baixar. A ordem sugerida é deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Qualidade de dados</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

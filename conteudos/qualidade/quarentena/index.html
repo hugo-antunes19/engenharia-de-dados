@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quarentena</title>
+<meta name="description" content="O que fazer com as linhas que não passam na conferência. Separar sem perder, guardar o motivo, mostrar o que falta, devolver o que foi corrigido e saber quando parar tudo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#destinos">Três destinos</a></li>
+    <li><a href="#tabela">O que guardar</a></li>
+    <li><a href="#separar">Na prática</a></li>
+    <li><a href="#mostrar">Mostrar o que falta</a></li>
+    <li><a href="#voltar">Voltar</a></li>
+    <li><a href="#parar">Quando parar tudo</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Qualidade · separar sem perder</div>
+<h1>Quarentena</h1>
+<p class="lead">A planilha tem 87&nbsp;linhas, e duas citam notas que não existem. Há duas saídas ruins: recusar o arquivo inteiro e ficar sem nenhuma devolução, ou descartar as duas linhas e ninguém nunca mais ouvir falar delas. A quarentena é a terceira. As boas seguem, e as ruins esperam num lugar à vista.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="destinos">Três destinos para uma linha ruim</h2>
+<p>Quando um teste encontra um defeito, a carga pode reagir de três jeitos.</p>
+
+<div class="etapa"><h3>Parar tudo</h3>
+<p>Nada é publicado. Serve quando o defeito contamina o resto: o arquivo está cortado, a chave se repete.</p></div>
+
+<div class="etapa"><h3>Separar a linha</h3>
+<p>As boas entram, e a ruim vai para uma tabela à parte. Serve quando o defeito é só daquela linha.</p></div>
+
+<div class="etapa"><h3>Marcar e deixar passar</h3>
+<p>A linha entra com um aviso ao lado. Serve quando o defeito não atrapalha a conta principal.</p></div>
+
+<div class="def"><strong>Quarentena</strong> é uma tabela com as linhas que não passaram na conferência, guardadas como chegaram, com o motivo e a data, à espera de decisão.</div>
+
+<p>O nome é bom. Quarentena não é lixo: o que entra tem data para sair, corrigido ou descartado por alguém.</p>
+<figure class="fig" aria-label="As linhas que chegam se dividem">
+<div class="leque" style="--n:2"><div class="caixa"><b>Planilha</b>87&nbsp;linhas</div><div class="caixa verde"><b>Tabela limpa</b>as que passam</div><div class="caixa ambar"><b>Quarentena</b>as que não passam, com motivo</div></div>
+<figcaption>A soma dos dois lados tem de dar o que chegou. É a primeira coisa a conferir.</figcaption>
+</figure>
+
+<p>Há uma crítica séria a esse arranjo: linha separada costuma ser esquecida, e o total publicado fica menor sem que ninguém saiba. Boa parte desta aula é sobre como evitar isso.</p>
+<h2 id="tabela">O que a tabela guarda</h2>
+<p>Uma quarentena útil responde a quatro perguntas: o que chegou, de onde, por que não passou e o que foi feito.</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> quarentena (
+  id INTEGER <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  origem TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  linha INTEGER,
+  original TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  motivo TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  entrou_em TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  resolvida_em TEXT,
+  resolucao TEXT
+);</pre>
+
+<p>Três decisões estão nesse desenho. <strong>O original vai como texto.</strong> Se a coluna <code>valor</code> fosse numérica, a linha com "R$&nbsp;3.186,00" não caberia nem na quarentena. Guarde a linha inteira num campo só, em JSON, exatamente como chegou.</p>
+<p><strong>O número da linha vai junto.</strong> "A linha 20 da planilha" é uma informação que a pessoa consegue usar. "Uma das devoluções de abril", não.</p>
+<p><strong>A linha resolvida não é apagada.</strong> Ela ganha data e resolução. Depois de seis meses, esse histórico mostra quais defeitos se repetem e quanto tempo cada um leva.</p>
+<p>Vale acrescentar uma quarta coisa quando houver muitas origens: <strong>a versão da regra</strong> que separou a linha. Regras mudam, e uma linha separada em março por uma regra que já não existe pode ser liberada sem ninguém olhar.</p>
+<h3>O motivo precisa ser lido por gente</h3>
+<p>Compare "ValueError: time data" com "a data 09/05/25 tem ano com dois dígitos". O segundo diz o que fazer. Se uma linha tem dois defeitos, liste os dois: descobrir o segundo só depois de consertar o primeiro irrita com razão.</p>
+<h2 id="separar">Separar na prática</h2>
+<p>O programa abaixo confere a planilha de devoluções da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. A planilha é digitada à mão, uma vez por semana.</p>
+<pre class="trace">import re
+import sqlite3
+from collections import Counter
+
+banco = sqlite3.connect("aurora.db")
+notas = {str(n) for (n,) in
+         banco.execute(
+    "SELECT nota_id "
+    "FROM erp_notas_fiscais")}
+linhas = banco.execute("""
+    SELECT linha, data, nota,
+           valor, motivo
+    FROM planilha_devolucoes
+    ORDER BY linha""").fetchall()
+
+DATAS = [r"\d\d/\d\d/\d{4}",
+         r"\d{4}-\d\d-\d\d"]
+
+def defeitos(data, nota, valor, motivo,
+             vistas):
+    lista = []
+    if not any(re.fullmatch(f, data)
+               for f in DATAS):
+        lista.append(
+            "data desconhecida")
+    if nota not in notas:
+        lista.append("nota inexistente")
+    if (nota, data, valor) in vistas:
+        lista.append("linha repetida")
+    if motivo is None:
+        lista.append("sem motivo")
+    return lista
+
+boas, separadas, vistas = [], [], set()
+for linha in linhas:
+    n, data, nota, valor, mot = linha
+    nota = re.sub(r"\D", "", nota)
+    ruim = defeitos(
+        data, nota, valor, mot, vistas)
+    vistas.add((nota, data, valor))
+    if ruim:
+        separadas.append((n, ruim))
+    else:
+        boas.append(n)
+
+print(len(linhas), len(boas),
+      len(separadas))
+print(Counter(
+    d for _, r in separadas for d in r))</pre>
+
+<p>Das 87&nbsp;linhas, 69 passam e 18 são separadas: nove com data desconhecida, quatro sem motivo, três repetidas e duas com nota inexistente.</p>
+<p>Dezoito em 87 é muito: <strong>uma em cada cinco</strong>. As linhas separadas somam R$&nbsp;12.673,92, um quarto do valor da planilha. Se o relatório saísse assim, as devoluções do ano pareceriam 25% menores.</p>
+<h3>A regra também pode estar errada</h3>
+<p>Antes de cobrar quem digitou, leia os motivos. Eles contam tanto sobre os dados quanto sobre quem escreveu a conferência.</p>
+<figure class="fig quadros" aria-label="De 18 para 5">
+<div class="palco">
+<div><p class="raia">1. A primeira rodada</p>
+<pre class="trace">data desconhecida     9
+sem motivo            4
+linha repetida        3
+nota inexistente      2
+separadas            18</pre>
+
+<p>Metade tem o mesmo motivo. Um defeito tão repetido costuma ser da regra.</p></div>
+<div><p class="raia">2. As datas</p>
+<pre class="trace">09/05/25   15/05/25   16/09/25</pre>
+
+<p>É um formato que a regra não previa, com ano de dois dígitos. Acrescentado à lista, as nove passam.</p></div>
+<div><p class="raia">3. Os sem motivo</p>
+<pre class="trace">linha 33   nota 51174   sem motivo</pre>
+
+<p>A devolução aconteceu, e o valor está certo. A linha entra com "não informado" no motivo, e as quatro passam.</p></div>
+<div><p class="raia">4. O que sobra</p>
+<pre class="trace">linha repetida        3
+nota inexistente      2
+separadas             5</pre>
+
+<p>Cinco linhas que precisam mesmo de uma pessoa ou de uma decisão.</p></div>
+</div>
+<figcaption>Nenhuma linha foi corrigida até aqui. O que mudou foi a compreensão de quem escreveu a regra.</figcaption>
+</figure>
+
+<p>As três repetidas têm nota, data e valor iguais a uma linha anterior. A regra pode descartá-las sozinha, desde que a decisão fique registrada na coluna <code>resolucao</code>. Restam duas, com notas <code>90718</code> e <code>92207</code>. Pela sequência das outras, o começo deveria ser 50 e 52. Parece óbvio, e ainda assim quem confirma é quem digitou.</p>
+<h2 id="mostrar">Mostrar o que falta</h2>
+<p>O perigo da quarentena é o silêncio. A tabela limpa parece completa, e o total está menor. Três hábitos evitam isso.</p>
+<p><strong>Publique a contagem ao lado do número.</strong> No painel: "Devoluções: R$&nbsp;47.836,38. Há 2&nbsp;linhas em conferência, no valor de R$&nbsp;192,04." Quem lê decide se a diferença importa.</p>
+<p><strong>Confira a conta.</strong> O que chegou é igual ao que entrou, mais o que foi separado, mais o que foi descartado. Se não fechar, a carga perdeu linhas pelo caminho, e isso é grave.</p>
+<pre class="trace">chegaram        87
+entraram        82
+descartadas      3
+separadas        2
+diferença        0</pre>
+
+<p><strong>Ponha o valor em dinheiro.</strong> "Duas linhas" parece pouco sempre. Uma linha de R$&nbsp;40&nbsp;mil é outra conversa, e só o valor mostra.</p>
+<p>Mostrar também cria um incentivo bom. Enquanto a lista mora numa tabela que só o time de dados abre, ela é problema do time de dados. Quando aparece embaixo do total, em reais, quem usa o número começa a perguntar pelas linhas, e a correção acontece mais rápido.</p>
+<h3>Uma saída honesta para a chave que falta</h3>
+<p>Às vezes a linha é boa, e só falta o par: chegou a venda de um cliente que ainda não está no cadastro. Separá-la tiraria a venda do total. É melhor deixá-la entrar ligada a um cliente "ainda não informado", como mostra a aula de <a href="../../modelagem-dimensional/dimensoes/">Dimensões</a>. O total fica certo, e o detalhe chega depois.</p>
+<p>A pergunta que separa os casos: <strong>a linha pode ser somada?</strong> Se pode, marque e deixe entrar. Se o valor ou a identidade está em dúvida, separe.</p>
+<h2 id="voltar">Voltar da quarentena</h2>
+<p>A correção pode ser feita em dois lugares, e a escolha importa.</p>
+
+<div class="duo">
+<div><b>Na origem</b>A pessoa conserta a planilha. Na próxima carga, a linha chega certa e passa sozinha. A antiga é marcada como resolvida.</div>
+<div><b>Na quarentena</b>Alguém corrige a cópia. A origem continua errada, e a linha volta a ser separada amanhã.</div>
+</div>
+
+<p>Prefira a origem sempre que houver alguém lá. A segunda é para arquivos antigos, que ninguém vai mandar de novo. Nesse caso, guarde a correção numa tabela própria, com quem decidiu e por quê, e aplique-a a cada carga.</p>
+<p>Quando uma linha corrigida volta, ela passa <strong>pelas mesmas conferências</strong> e entra pelo mesmo caminho. Um atalho que insere direto na tabela limpa será usado às pressas um dia, e trará um defeito novo.</p>
+<p>Cuidado com a volta tardia. Uma devolução de abril liberada em julho muda um mês que já foi fechado. A regra para isso está em <a href="../../orquestracao/reprocessamento/">Reprocessamento</a>.</p>
+<h3>Liberar muitas de uma vez</h3>
+<p>Quando a regra estava errada, como no caso das datas, não há nada a corrigir nas linhas. Conserte a regra e <strong>passe a quarentena inteira de novo</strong> pela conferência. As que agora passam entram, e a coluna <code>resolucao</code> registra "regra corrigida em tal dia". Por isso o original é guardado sem mexer: sem ele, não haveria o que conferir outra vez.</p>
+<h3>Prazo e dono</h3>
+<p>Toda quarentena precisa de uma pessoa que a esvazie. Sem ela, a tabela só cresce, e em um ano há 40&nbsp;mil linhas que ninguém vai abrir. Combine:</p>
+<ul>
+<li>quem recebe a lista, e quando;</li>
+<li>quanto tempo uma linha pode esperar;</li>
+<li>o que acontece no fim do prazo.</li>
+</ul>
+<p>"Depois de 30&nbsp;dias, vira perda registrada, com o valor" é uma regra feia e melhor do que nenhuma.</p>
+<h2 id="parar">Quando parar tudo</h2>
+<p>Se 80% das linhas foram para a quarentena, o problema não está nas linhas. O arquivo mudou, e publicar os 20% restantes seria enganar todo mundo.</p>
+<p>Por isso há um <strong>limite por lote</strong>: acima dele, a carga para. O valor sai do histórico. Se o normal é 2%, um limite de 10% dá folga para uma semana ruim e pega a mudança de formato no primeiro dia.</p>
+<div class="nota">Meça o limite em linhas <b>e</b> em valor. Um lote com 1% de linhas ruins pode ter metade do dinheiro nelas.</div>
+
+<p>A transportadora da Aurora mudou o cabeçalho do arquivo em julho. Com uma quarentena por linha e sem limite, as linhas daquele arquivo inteiro teriam sido separadas, uma por uma, com o mesmo motivo. O certo é recusar o <strong>arquivo</strong>, com um aviso só. Defeito de estrutura se trata por arquivo. Defeito de conteúdo, por linha.</p>
+<h3>E em eventos?</h3>
+<p>Em filas de mensagens, a mesma ideia se chama <em>dead letter queue</em>, a fila das mensagens que não puderam ser processadas. Muda a urgência: uma mensagem ruim no começo da fila pode travar todas as seguintes. O assunto continua em <a href="../../mensageria/#mensagens-com-erro">Mensagens com erro</a>.</p>
+<h2 id="aurora">Na Aurora: a lista de Sônia</h2>
+<p><a href="../../../aurora/#planilha">A planilha de devoluções</a> é digitada por Sônia, a analista financeira, às segundas-feiras. A carga roda na segunda à noite. O desenho escolhido:</p>
+<ul>
+<li>as três regras aprendidas acima, com os três formatos de data;</li>
+<li>repetidas são descartadas sozinhas e registradas;</li>
+<li>"sem motivo" entra marcada, porque o valor é bom;</li>
+<li>o resto vai para a quarentena, e Sônia recebe a lista na terça de manhã, com o <strong>número da linha</strong> e o motivo;</li>
+<li>ela corrige na planilha, e a carga seguinte resolve;</li>
+<li>acima de 20% de linhas separadas, nada é publicado.</li>
+</ul>
+<p>Com essas regras, o ano de 2025 teria mandado <strong>duas linhas</strong> para Sônia. É uma lista que cabe num e-mail. As 18 da primeira versão, com datas que ela considera corretas, teriam custado a boa vontade logo no primeiro mês.</p>
+<p>O painel mostra a linha "em conferência" só quando ela existe. O custo é o atraso: uma devolução separada na segunda só entra na carga da outra semana. Como o valor aparece ao lado, quem lê o relatório sabe o tamanho da diferença, e ninguém precisa corrigir às pressas.</p>
+<p>O que essa escolha não resolve é o erro que passa por todas as regras. Sônia pode digitar 184,54 no lugar de 148,54. A nota existe, a data é boa, e o valor é menor que o da nota. Para pegá-lo, seria preciso comparar com a contagem física do depósito, e hoje ela não é anotada.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Para uma linha ruim, há três destinos: parar tudo, separar ou marcar.</li>
+<li>A quarentena guarda o original, a origem, o motivo e a resolução.</li>
+<li>Um motivo que se repete muito costuma indicar regra errada.</li>
+<li>Chegaram = entraram + descartadas + separadas. Confira sempre.</li>
+<li>Mostre o que está em espera, em linhas e em dinheiro.</li>
+<li>Corrija na origem. O que volta passa pelas mesmas conferências.</li>
+<li>Tenha dono, prazo e um limite que pare o lote.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga de 10&nbsp;mil matrículas separa 3&nbsp;linhas com data de nascimento no futuro. O que fazer com as outras 9.997?</legend>
+<label><input type="radio" name="e1"><span>Esperar a correção das três</span><small>Atrasa todos por um defeito que não os afeta.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Publicar, com o aviso de três em conferência</span><small>O defeito é de cada linha, e o total mostra o que falta.</small></label>
+<label><input type="radio" name="e1"><span>Publicar sem avisar, porque três é pouco</span><small>Um dia serão trezentas, e o hábito de não avisar continuará.</small></label>
+<label><input type="radio" name="e1"><span>Trocar as três datas por nulo e publicar todas</span><small>Possível se a idade não for usada. Mas alguém precisa saber que foi feito.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Há seis meses, 40% das linhas da quarentena têm o motivo "CEP com 7 dígitos". O que isso indica?</legend>
+<label><input type="radio" name="e2"><span>Que os clientes erram muito o CEP</span><small>Erros de digitação variam. Este é sempre igual.</small></label>
+<label><input type="radio" name="e2"><span>Que a quarentena funciona bem</span><small>Ela separa, e ninguém está aprendendo com ela.</small></label>
+<label><input type="radio" name="e2"><span>Que o limite por lote está baixo</span><small>O limite define quando parar, e não a causa do defeito.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Que alguma etapa trata CEP como número e perde o zero à esquerda</span><small>Um motivo tão regular costuma ser do sistema. Conserte a etapa e reprocesse.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma venda chegou com o código de um produto que ainda não foi cadastrado. O valor e a data estão certos. Qual é o melhor destino?</legend>
+<label><input type="radio" name="e3"><span>Quarentena, até o produto ser cadastrado</span><small>O total de vendas do dia ficaria menor.</small></label>
+<label><input type="radio" name="e3"><span>Descarte, porque o código é inválido</span><small>A venda aconteceu.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Entrar ligada a um produto "ainda não informado"</span><small>O total fica certo, e o nome aparece quando o cadastro chegar.</small></label>
+<label><input type="radio" name="e3"><span>Entrar no produto mais parecido</span><small>Inventa uma venda de outro produto.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A tabela limpa tem 9.700&nbsp;linhas, a quarentena tem 200, e o arquivo tinha 10.000. O que concluir?</legend>
+<label><input type="radio" name="e4"><span>Está normal, porque alguma perda acontece</span><small>Perda sem motivo registrado é o que a quarentena existe para evitar.</small></label>
+<label><input type="radio" name="e4"><span>O arquivo tinha 100&nbsp;linhas de cabeçalho</span><small>Um arquivo tem um cabeçalho, ou poucos.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Cem linhas sumiram sem registro, e a carga tem um defeito</span><small>Procure uma junção que elimina linhas ou um erro ignorado no código.</small></label>
+<label><input type="radio" name="e4"><span>As 100 foram resolvidas</span><small>Então estariam na limpa ou marcadas na quarentena.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. A sua quarentena.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, monte em SQL a separação da planilha só para a regra "nota inexistente". Limpe o prefixo "NF" antes de comparar. Mostre o número da linha, a nota e o valor, e confira que o que passou mais o que foi separado dá 87.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> conferida <span class="k">AS</span>
+<span class="k">SELECT</span>
+  linha, valor,
+  replace(replace(upper(nota),
+    'NF', ''), '-', '') <span class="k">AS</span> nota
+<span class="k">FROM</span> planilha_devolucoes;
+
+<span class="k">UPDATE</span> conferida <span class="k">SET</span> nota = trim(nota);
+
+<span class="k">SELECT</span> linha, nota, valor
+<span class="k">FROM</span> conferida
+<span class="k">WHERE</span> <span class="k">CAST</span>(nota <span class="k">AS</span> INTEGER) <span class="k">NOT</span> <span class="k">IN</span> (
+  <span class="k">SELECT</span> nota_id
+  <span class="k">FROM</span> erp_notas_fiscais);
+
+<span class="k">SELECT</span>
+  sum(<span class="k">CAST</span>(nota <span class="k">AS</span> INTEGER) <span class="k">IN</span> (
+    <span class="k">SELECT</span> nota_id
+    <span class="k">FROM</span> erp_notas_fiscais))
+    <span class="k">AS</span> passou,
+  sum(<span class="k">CAST</span>(nota <span class="k">AS</span> INTEGER) <span class="k">NOT</span> <span class="k">IN</span> (
+    <span class="k">SELECT</span> nota_id
+    <span class="k">FROM</span> erp_notas_fiscais))
+    <span class="k">AS</span> separada
+<span class="k">FROM</span> conferida;</pre>
+
+<p>A primeira consulta mostra as linhas 20, com a nota 90718 e o valor 96,00, e 66, com a nota 92207 e o valor 96,04. A segunda devolve 85 e 2.</p>
+<p>Se a limpeza do prefixo fosse esquecida, onze linhas boas iriam para a quarentena. A ordem importa: primeiro limpe o que tem regra segura, depois confira.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. As regras da casa.</strong> Um hospital recebe resultados de exames de três laboratórios. Para cada defeito, escolha entre parar o lote, separar a linha ou marcar e deixar passar: (a) exame sem o nome do médico; (b) exame com CPF que não existe no hospital; (c) arquivo com o dobro de colunas; (d) resultado com valor cem vezes acima do possível.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>(a) Sem médico: marcar.</strong> O resultado é útil para o paciente. Falta uma informação de apoio.</li>
+<li><strong>(b) CPF desconhecido: separar, com prazo de horas.</strong> Não se pode ligar o exame à pessoa errada. Alguém confere com o laboratório no mesmo dia.</li>
+<li><strong>(c) Colunas em dobro: parar o lote.</strong> O formato mudou, e nada ali pode ser lido com segurança.</li>
+<li><strong>(d) Valor impossível: separar e avisar já.</strong> Pode ser unidade trocada, ou um caso grave. Descartar seria perigoso.</li>
+</ul>
+<p>Em saúde, o prazo da quarentena é tão importante quanto a separação. Uma lista vista na segunda-feira seguinte não serve.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O que acontece hoje, no seu trabalho, com a linha que não converte?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure no código um <code>except</code> vazio, um <code>ON CONFLICT DO NOTHING</code> ou uma conversão que devolve nulo. Cada um é um descarte sem registro.</p></details></li>
+<li>Se houvesse uma quarentena, quem a esvaziaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não houver um nome, comece pela conversa e não pela tabela. A pessoa certa costuma ser quem gera o dado e nunca soube que ele chegava com defeito.</p></details></li>
+<li>Que total você publica sem dizer que falta algo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Descubra quantas linhas são filtradas antes da soma. Escreva essa contagem embaixo do número por uma semana e veja quem pergunta.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://www.kimballgroup.com/2007/10/white-paper-an-architecture-for-data-quality/">An Architecture for Data Quality</a>, de Ralph Kimball (2007), sobre as conferências durante a carga e o registro de cada erro.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/the-data-warehouse/9780764567575/ch04.html"><em>The Data Warehouse ETL Toolkit</em></a>, de Ralph Kimball e Joe Caserta (Wiley, 2004), capítulo 4, sobre limpeza e padronização.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulos 3 e 9, sobre registros que não podem ser processados e conferência de qualidade.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/reference/resource-configs/store_failures">store_failures</a>, do dbt, que grava numa tabela as linhas reprovadas por um teste.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As regras foram aplicadas à planilha de devoluções do banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Qualidade de dados</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
