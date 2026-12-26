@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Serverless</title>
+<meta name="description" content="Executar sem cuidar de servidor e pagar pelo tempo de uso. O que acontece quando o código acorda, quanto custa de verdade, onde estão os limites e por que o mesmo evento pode chegar duas vezes.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ideia">O que é</a></li>
+    <li><a href="#vida">A vida de uma função</a></li>
+    <li><a href="#conta">A conta</a></li>
+    <li><a href="#limites">Limites</a></li>
+    <li><a href="#repetir">Duas vezes</a></li>
+    <li><a href="#criticas">Onde encaixa mal</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Nuvem e infraestrutura · pagar só enquanto roda</div>
+<h1>Serverless</h1>
+<p class="lead">Uma carga de quatro minutos por noite, com 1&nbsp;GB de memória, custa 12 centavos de dólar por mês numa função na nuvem. A menor máquina que usamos nas contas deste tema custa 39 dólares ligada o mês inteiro. Se a mesma função ficasse ocupada o dia todo, com a memória daquela máquina, custaria 175.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ideia">O servidor que não é da sua conta</h2>
+<div class="def"><strong>Serverless</strong> ("sem servidor") é um jeito de contratar computação em que você entrega o código ou a consulta, o provedor arranja a máquina, e a cobrança segue o uso. Parado, custa zero ou perto disso.</div>
+
+<p>O servidor existe. O nome quer dizer que ele não aparece para você: não há tamanho de máquina para escolher, sistema para atualizar nem processo para reiniciar.</p>
+<p>Um serviço merece o nome quando passa em quatro perguntas:</p>
+
+<div class="passo"><h3>Existe alguma máquina que eu preciso escolher ou atualizar?</h3>
+<p>A resposta deve ser não.</p></div>
+
+<div class="passo"><h3>Ele cresce sozinho quando chega mais trabalho?</h3>
+<p>E sem alguém mudar um número.</p></div>
+
+<div class="passo"><h3>Ele encolhe até zero?</h3>
+<p>Alguns produtos se dizem serverless e cobram um mínimo por hora. Leia essa linha da tabela de preços.</p></div>
+
+<div class="passo"><h3>A conta acompanha o trabalho feito?</h3>
+<p>Por tempo de execução, por pedido ou por dado lido.</p></div>
+
+<h3>Três formas em engenharia de dados</h3>
+<figure class="fig" aria-label="O que você entrega em cada uma">
+<div class="leque" style="--n:3"><div class="caixa"><b>Serverless</b>o provedor arranja a máquina</div><div class="caixa verde"><b>Função</b>um pedaço de código que responde a um evento</div><div class="caixa verde"><b>Contêiner por demanda</b>uma imagem que roda até terminar</div><div class="caixa verde"><b>Consulta</b>um SQL sobre arquivos ou tabelas</div></div>
+<figcaption>AWS Lambda e Cloud Functions são funções. Fargate e Cloud Run rodam contêineres. Athena e BigQuery, no modo por consulta, cobram pelo que foi lido.</figcaption>
+</figure>
+
+<p>Este tema é um passo além do <a href="../modelos-de-nuvem/">serviço gerenciado</a>. No gerenciado comum, o provedor cuida da máquina que você escolheu. Aqui, nem a escolha existe.</p>
+<h2 id="vida">A vida de uma função</h2>
+<p>Uma função fica guardada até que algo a chame: um arquivo que chegou, um horário, uma mensagem numa fila, um pedido pela internet. Esse algo é o <strong>evento</strong>. O provedor prepara um ambiente, carrega o código e entrega o evento.</p>
+<figure class="fig quadros" aria-label="Três chamadas à mesma função">
+<div class="palco">
+<div><p class="raia">1. A primeira</p>
+<div class="fluxo"><div class="caixa"><b>Evento</b>arquivo chegou</div><div class="caixa ambar"><b>Preparar</b>ambiente, linguagem e bibliotecas</div><div class="caixa verde"><b>Executar</b>o seu código</div></div>
+
+<p>Ninguém tinha usado a função há um tempo. A preparação entra na espera. Isso se chama <strong>partida a frio</strong> (<em>cold start</em>).</p></div>
+<div><p class="raia">2. Logo depois</p>
+<div class="fluxo"><div class="caixa"><b>Evento</b>outro arquivo</div><div class="caixa verde"><b>Executar</b>no ambiente que já estava pronto</div></div>
+
+<p>O provedor guarda o ambiente por um tempo, sem prometer quanto. A preparação não se repete.</p></div>
+<div><p class="raia">3. Vinte de uma vez</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Vinte eventos</b>no mesmo segundo</div><div class="caixa verde"><b>Ambiente pronto</b>atende 1</div><div class="caixa ambar"><b>19 ambientes novos</b>cada um se prepara</div></div>
+
+<p>Na Lambda comum, cada ambiente atende um evento por vez. Vinte eventos pedem vinte ambientes.</p></div>
+</div>
+<figcaption>A partida a frio acontece na primeira chamada e a cada vez que o movimento cresce.</figcaption>
+</figure>
+
+<p>A AWS publica que a partida a frio leva de menos de 100 milissegundos a mais de 1&nbsp;segundo e aparece em menos de 1% das chamadas de produção. A porcentagem engana quem trabalha com dados. Ela vale para funções chamadas o tempo todo. Uma função que roda uma vez por noite parte a frio <strong>toda</strong> noite.</p>
+<p>O que pesa na partida é o que ela carrega. Num <a href="../conteineres/">contêiner comum, no nosso computador</a>, abrir o Python levou 258 milissegundos, e abrir com o pandas levou 663. Para uma carga noturna, meio segundo não importa. Para uma tela que espera a resposta, importa.</p>
+<h3>O que fazer uma vez só</h3>
+<p>O código fora da função principal roda na preparação e é aproveitado depois. Abrir a conexão ali evita abri-la a cada evento:</p>
+<pre class="trace">banco = abrir_conexao()
+
+def tratar(evento, contexto):
+    linhas = ler(evento["arquivo"])
+    gravar(banco, linhas)</pre>
+
+<p>A mesma facilidade cria um erro clássico. Uma lista global que recebe linhas a cada chamada guarda as da anterior, porque o ambiente é o mesmo. O teste passa no computador, onde cada execução começa do zero, e a produção grava linhas repetidas.</p>
+<h2 id="conta">A conta</h2>
+<p>A Lambda cobra duas coisas: cada chamada e o tempo multiplicado pela memória. A unidade é o <strong>gigabyte-segundo</strong>: 1&nbsp;GB reservado por 1&nbsp;segundo. Em São Paulo, 1&nbsp;milhão deles custa 16,67 dólares, e 1&nbsp;milhão de chamadas custa 20 centavos.</p>
+<pre class="trace">def mensal(vezes, segundos, gb):
+    uso = vezes * segundos * gb
+    return (uso * 0.0000166667
+            + vezes * 0.0000002)
+
+noite = mensal(30, 240, 1)
+print(round(noite, 2))
+print(round(mensal(864000, .2, .5), 2))
+sempre = 730 * 3600
+print(round(sempre * 4
+            * 0.0000166667, 2))</pre>
+
+<p>As saídas são 0,12, 1,61 e 175,2. A primeira é a carga da abertura. A segunda são 864&nbsp;mil chamadas curtas por mês. A terceira é o equivalente a manter 4&nbsp;GB ocupados sem parar.</p>
+<figure class="fig" aria-label="Dólares por mês, para 4 GB de memória">
+<dl class="barras"><dt>Função usada 1&nbsp;hora por dia</dt><dd style="--p:0.080">7 dólares</dd><dt>Função usada 4&nbsp;horas por dia</dt><dd style="--p:0.330">29 dólares</dd><dt>Máquina ligada sempre</dt><dd style="--p:0.443">39 dólares</dd><dt>Função usada 12&nbsp;horas por dia</dt><dd style="--p:1.000">88 dólares</dd></dl>
+<figcaption>As duas opções empatam perto de 22% de uso, cerca de 5&nbsp;horas e 20&nbsp;minutos por dia.</figcaption>
+</figure>
+
+<p>Abaixo do empate, a função ganha, e a diferença é maior do que parece, porque a máquina ainda pede atualização e vigilância. Acima dele, a máquina ganha, desde que alguém cuide dela. O ponto muda com o tamanho da máquina e com descontos, então refaça a conta com os seus números.</p>
+<div class="nota"><b>Pagar pelo uso inclui o uso por engano.</b> Um programa que chama a si mesmo num laço, ou uma consulta que lê a tabela inteira a cada minuto, cobra sem reclamar. Ponha um teto de execuções simultâneas e um aviso de gasto antes da primeira publicação. <em>(opinião deste site)</em></div>
+
+<h3>O que fica fora da conta</h3>
+<p>O preço da função costuma ser a menor parte. O evento que a chama, a fila, os registros que ela escreve e os <a href="../redes/">dados que ela transfere</a> são cobrados à parte. Uma função que custa 1 dólar pode gerar 10 em registros, se escrever uma linha para cada leitura.</p>
+<h2 id="limites">Limites que mudam o desenho</h2>
+<p>Uma função troca liberdade por comodidade. Na Lambda, os limites de dezembro de 2026 são estes:</p>
+<div class="tw"><table>
+<tr><th>Limite</th><th>Valor</th></tr>
+<tr><td><strong>Duração de uma chamada comum</strong></td><td>30&nbsp;minutos (eram 15 até novembro de 2026)</td></tr>
+<tr><td><strong>Memória</strong></td><td>de 128&nbsp;MB a 10&nbsp;GB</td></tr>
+<tr><td><strong>Imagem de contêiner</strong></td><td>10&nbsp;GB</td></tr>
+<tr><td><strong>Chamadas ao mesmo tempo</strong></td><td>1.000 por região, no começo</td></tr>
+</table></div>
+<p>O provedor muda esses números. O que permanece é existir um teto, e o seu programa precisa saber o que fazer ao chegar perto dele.</p>
+<p><strong>Tempo.</strong> Uma recarga de três anos não cabe em 30&nbsp;minutos. A saída é dividir: uma chamada por mês de dados, cada uma <a href="../../orquestracao/idempotencia/">segura para repetir</a>. Se um único pedaço passa do teto, o contêiner por demanda é o degrau certo.</p>
+<p><strong>Nada fica.</strong> O disco local some com o ambiente. A posição da carga, os arquivos intermediários e a contagem vão para fora.</p>
+<p><strong>Muita gente na porta do banco.</strong> Este derruba sistemas. Mil arquivos chegam juntos, mil funções acordam, e cada uma abre uma conexão. Um PostgreSQL aceita 100 no padrão. As outras 900 recebem erro, e quem estava usando o banco para outra coisa também.</p>
+<figure class="fig" aria-label="Pôr uma fila e um teto no meio">
+<div class="fluxo"><div class="caixa"><b>Mil arquivos</b>de uma vez</div><div class="caixa"><b>Fila</b>guarda e espera</div><div class="caixa verde"><b>Cinco funções</b>o teto que você define</div><div class="caixa"><b>Banco</b>cinco conexões</div></div>
+<figcaption>O trabalho demora mais e termina. Sem o teto, ele começa todo e falha quase todo.</figcaption>
+</figure>
+
+<p>A função cresce sozinha, e o que está atrás dela não. Definir o máximo de execuções simultâneas é parte do desenho.</p>
+<h2 id="repetir">O mesmo evento, duas vezes</h2>
+<p>Quando uma função chamada em segundo plano falha, a Lambda tenta de novo, por padrão, até duas vezes. E a documentação avisa que o mesmo evento pode ser entregue mais de uma vez mesmo sem falha. É a entrega "ao menos uma vez" que você já viu em <a href="../../mensageria/garantias-de-entrega/">Garantias de entrega</a>.</p>
+<p>Imagine a função que carrega um arquivo e morre depois de gravar, antes de avisar que terminou. O provedor chama de novo. Se ela só acrescenta linhas, o arquivo entra em dobro.</p>
+<p>O remédio é o de sempre: gravar de um jeito que a repetição não mude o resultado. Para arquivos, uma tabela com a impressão digital de cada um resolve:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> arquivos_lidos (
+  sha256 TEXT <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  nome TEXT,
+  lido_em <span class="k">TIMESTAMP</span>
+);</pre>
+
+<p>A função registra a impressão digital e grava as linhas <strong>na mesma transação</strong>. Na segunda chamada, a chave primária recusa o registro, a transação inteira é desfeita, e nada entra em dobro. A aula <a href="../../ingestao/ingestao-de-arquivos/">Ingestão de arquivos</a> constrói essa tabela passo a passo.</p>
+<p>E se ela falhar as três vezes? O evento é descartado, a menos que você tenha dito para onde ele vai. Configure um destino para as falhas e alguém que olhe para ele. É a <a href="../../mensageria/mensagens-com-erro/">lista de erros</a> de novo.</p>
+<h2 id="criticas">Onde a ideia encaixa mal</h2>
+<p>Em 2019, Joseph Hellerstein e colegas da Universidade de Berkeley publicaram uma crítica com um título claro: um passo à frente, dois para trás. O passo à frente é crescer sozinho. Os dois para trás interessam a quem trabalha com dados.</p>
+<p>O primeiro é que a função leva o dado até o código. Um banco analítico faz o contrário: roda o filtro perto dos arquivos e traz só o resultado. Uma função que baixa 5&nbsp;GB para somar uma coluna passa o tempo pago esperando a rede. O segundo é que as funções não conversam entre si diretamente. Uma <a href="../../processamento-distribuido/shuffle/">junção entre pedaços</a> teria de passar por um armazenamento no meio.</p>
+<p>O artigo fala das funções de 2018, e parte dos limites melhorou. O princípio ficou: <strong>use função para mover e avisar, e use o banco para juntar e somar.</strong></p>
+
+<div class="sinais">
+<div class="bom"><b>Encaixa bem</b>Reagir a um arquivo que chega; receber um aviso de outro sistema; uma tarefa curta de hora em hora; trabalho raro ou com picos.</div>
+<div class="ruim"><b>Encaixa mal</b>Processamento constante o dia inteiro; junção de tabelas grandes; tarefa de horas; programa que precisa responder em milissegundos sempre.</div>
+</div>
+
+<h3>Funções demais</h3>
+<p>Há outro custo, que cresce sem ninguém decidir. Uma função é fácil de criar, então cada necessidade vira uma. Um ano depois são quarenta, cada uma com a sua permissão, a sua versão da linguagem e o seu alarme, e ninguém consegue desenhar o caminho de um dado. <em>Fundamentals of Data Engineering</em> recomenda, no capítulo 4, medir e comparar antes de escolher, com atenção à frequência e à duração das execuções.</p>
+<p>O provedor também aposenta versões da linguagem. Você não atualiza o servidor, e ainda assim precisa atualizar o código quando a versão dele sai de linha.</p>
+<p>Depurar exige mais do que num programa só. Não há máquina em que entrar para olhar. Tudo o que você saberá é o que a função escreveu, e por isso o <a href="../../engenharia-de-software/erros-e-logs/">registro</a> precisa trazer o arquivo, o evento e o número da tentativa.</p>
+<h2 id="aurora">Na Aurora: o arquivo de frete</h2>
+<p>As transportadoras da <strong>Distribuidora Aurora</strong> (<a href="../../../aurora/">empresa fictícia deste site, que vende alimentos no atacado</a>) mandam uma planilha por semana. <a href="../../../aurora/#frete">O formato já mudou duas vezes, em julho e em outubro de 2025</a>. Parece o caso de manual para uma função: um arquivo chega, algo acorda, confere e grava.</p>
+<p>O desenho seria este:</p>
+<figure class="fig" aria-label="A versão com função">
+<div class="leque" style="--n:2"><div class="caixa verde"><b>Função</b>acorda com o arquivo e confere o cabeçalho</div><div class="caixa"><b>Frete</b>tabela no warehouse, se o cabeçalho é conhecido</div><div class="caixa ambar"><b>Recusados</b>pasta à parte, se é estranho</div></div>
+<figcaption>Cada arquivo vai para um dos dois lugares.</figcaption>
+</figure>
+
+<p>O custo seria quase nenhum. Quatro ou cinco arquivos por mês, alguns segundos cada, somam menos de 1 centavo de dólar. O preço não ajuda a decidir.</p>
+<p>O que decide é o que já existe. O plano da Aurora já tem um programa de carga, num repositório, com testes, uma tabela <code>execucoes</code> e um aviso às 6h. Ele já sabe reconhecer as três versões do arquivo e recusar uma quarta. A função seria um segundo lugar para publicar código, com outra permissão, outro registro e outro aviso, para um arquivo por semana. Nelson, que cuida dos sistemas, teria de saber em qual dos dois procurar.</p>
+<p><strong>A decisão:</strong> o frete fica no programa que já existe. Ele olha a pasta de recebidos algumas vezes por dia e trata o que for novo. Na sexta ao meio-dia, se nada chegou, Tânia, da logística, recebe um aviso. Uma função acordaria com a chegada do arquivo, e para perceber que ele <strong>não</strong> chegou ainda seria preciso um relógio.</p>
+<p><strong>Onde a Aurora já usa serverless:</strong> o warehouse. Ele liga quando chega uma consulta, se suspende depois de 5&nbsp;minutos parado e cobra pelo tempo ligado, com um <a href="../../motores-analiticos/computacao-separada/">teto de gasto</a>.</p>
+<p><strong>O que custa:</strong> o arquivo espera até a próxima olhada, e não entra no segundo em que chega. Para um relatório semanal de frete, ninguém percebe. <strong>O sinal para voltar ao assunto</strong> é a loja online. O plano prevê que ela passe a <a href="../../geracao/apis/">avisar a cada pedido</a> em vez de esperar a leitura da noite. Receber avisos a qualquer hora, sem deixar um servidor da empresa exposto à internet, é o que uma função faz melhor.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Em serverless, você entrega código, imagem ou consulta. O provedor arranja a máquina e cobra pelo uso.</li>
+<li>A primeira chamada paga a preparação. Um programa que roda uma vez por noite sempre parte a frio, e quase nunca isso importa.</li>
+<li>A função é barata em uso raro e cara em uso constante. Na nossa conta, empatou com a máquina perto de 5&nbsp;horas por dia.</li>
+<li>Ela cresce sozinha, e o banco atrás dela não. Defina um teto de execuções.</li>
+<li>O evento pode chegar duas vezes. Grave de modo que a repetição não mude nada, e dê um destino às falhas.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma função recebe arquivos e acrescenta linhas a uma tabela. Alguns arquivos aparecem em dobro, sem nenhum erro nos registros. Qual é a causa mais provável?</legend>
+<label><input type="radio" name="e1"><span>A partida a frio executou o código duas vezes</span><small>A preparação roda uma vez e só a parte de fora da função principal.</small></label>
+<label><input type="radio" name="e1"><span>A memória era pouca</span><small>Falta de memória derrubaria a chamada, com erro.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O mesmo evento foi entregue mais de uma vez</span><small>A entrega é "ao menos uma vez". Registre a impressão digital do arquivo na mesma transação das linhas.</small></label>
+<label><input type="radio" name="e1"><span>A tabela está sem índice</span><small>O índice comum acelera a busca, e não impede repetição.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Mil arquivos chegam juntos e cada um acorda uma função que grava num PostgreSQL. A maioria falha com erro de conexão. O que resolve?</legend>
+<label><input type="radio" name="e2"><span>Dar mais memória às funções</span><small>Elas nem chegaram a processar.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Pôr uma fila e um teto de execuções simultâneas</span><small>Poucas funções gravam por vez, e o resto espera na fila.</small></label>
+<label><input type="radio" name="e2"><span>Aumentar o tempo máximo de cada função</span><small>O banco recusou a conexão na hora.</small></label>
+<label><input type="radio" name="e2"><span>Aumentar o número de novas tentativas</span><small>Mais tentativas ao mesmo tempo pioram a disputa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma tarefa lê uma fila sem parar, dia e noite, e ocupa um processador em 90% do tempo. Ela roda numa função e custa caro. Qual é o motivo?</legend>
+<label><input type="radio" name="e3"><span>A partida a frio de cada mensagem</span><small>Com uso contínuo, o ambiente quase nunca esfria.</small></label>
+<label><input type="radio" name="e3"><span>O provedor errou a cobrança</span><small>Ele cobrou o tempo de uso, que é quase o mês inteiro.</small></label>
+<label><input type="radio" name="e3"><span>As mensagens são grandes</span><small>O tamanho afeta o tempo, mas a tarefa seria cara de qualquer jeito.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O uso constante passa do ponto de empate</span><small>Acima de cerca de um quinto do tempo, a máquina ligada saiu mais barata na nossa conta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma função guarda numa lista global as linhas a gravar. No computador funciona. Na nuvem, linhas do arquivo anterior aparecem no seguinte. Por quê?</legend>
+<label><input type="radio" name="e4"><span>A nuvem processa dois arquivos na mesma chamada</span><small>Cada chamada recebe o próprio evento.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>O ambiente é reaproveitado, e a lista global continua cheia</span><small>Crie a lista dentro da função. Fora dela, deixe só o que pode ser reutilizado, como a conexão.</small></label>
+<label><input type="radio" name="e4"><span>O banco devolveu as linhas antigas</span><small>A função grava, e não lê.</small></label>
+<label><input type="radio" name="e4"><span>A lista global é apagada entre as chamadas</span><small>Se fosse, o problema não existiria.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Ache o seu ponto de empate.</strong> Escreva uma função que receba o preço por hora de uma máquina e a memória dela em GB e devolva quantas horas por dia de uso igualam o custo da Lambda em São Paulo. Teste com 0,0536 dólar e 4&nbsp;GB, e com 0,1301 dólar e 8&nbsp;GB. O que a conta deixa de fora?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">GB_S = 0.0000166667
+
+def empate(preco_hora, gb):
+    hora_funcao = gb * GB_S * 3600
+    return 24 * preco_hora / hora_funcao
+
+print(round(empate(0.0536, 4), 1))
+print(round(empate(0.1301, 8), 1))</pre>
+
+<p>As saídas são 5,4 e 6,5&nbsp;horas por dia.</p>
+<p>A conta deixa de fora, a favor da função, as horas de quem atualiza e vigia a máquina e a folga que ela mantém para o pico. A favor da máquina, deixa de fora os descontos por compromisso e o fato de ela rodar vários programas na mesma memória. Supõe também que os dois processam na mesma velocidade, o que só um teste com o seu programa confirma.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Provoque a repetição.</strong> Com <code>sqlite3</code>, escreva uma função que grave as linhas de um arquivo e registre a impressão digital dele na mesma transação. Chame-a duas vezes com o mesmo conteúdo e mostre que nada se repete. Depois explique o que muda se o registro for feito em outra transação.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import hashlib
+import sqlite3
+
+db = sqlite3.connect(":memory:")
+db.execute("""create table lidos
+  (sha text primary key)""")
+db.execute("""create table frete
+  (v real)""")
+
+def tratar(conteudo):
+    sha = hashlib.sha256(
+        conteudo.encode()).hexdigest()
+    try:
+        with db:
+            db.execute(
+                "insert into lidos "
+                "values (?)", (sha,))
+            for v in conteudo.split():
+                db.execute(
+                    "insert into frete "
+                    "values (?)", (v,))
+        return "gravado"
+    except sqlite3.IntegrityError:
+        return "repetido"
+
+print(tratar("10 20 30"))
+print(tratar("10 20 30"))
+print(db.execute(
+    "select count(*), sum(v) "
+    "from frete").fetchone())</pre>
+
+<p>As saídas são <code>gravado</code>, <code>repetido</code> e <code>(3, 60.0)</code>: três linhas, com soma 60, apesar das duas chamadas.</p>
+<p>Com duas transações, há duas ordens possíveis, e as duas falham. Registrar antes e cair em seguida faz a nova tentativa ser recusada, e o arquivo se perde. Gravar antes e cair faz a nova tentativa gravar em dobro.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que servidores da sua empresa trabalham poucos minutos por dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Some as horas de uso real, não as horas ligadas. Relatórios noturnos e integrações pequenas são candidatos a virar tarefa por demanda.</p></details></li>
+<li>O que aconteceria se uma tarefa agendada sua rodasse duas vezes seguidas agora?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se você precisa pensar muito para responder, teste num ambiente separado. A resposta vale para serverless e para qualquer agendador.</p></details></li>
+<li>Qual é o teto de gasto de cada serviço que cobra por uso na sua conta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Muitos não têm nenhum. Um limite de execuções e um aviso de valor levam poucos minutos para configurar e evitam a surpresa do fim do mês.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch04.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 4, com a comparação entre serverless e servidores.</li>
+<li><span class="tp">Artigo</span><a href="https://vldb.org/cidrdb/2019/serverless-computing-one-step-forward-two-steps-back.html">Serverless Computing: One Step Forward, Two Steps Back</a>, de Joseph Hellerstein e colegas (CIDR, 2019).</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html">Limites da Lambda</a>, da AWS.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/lambda/latest/dg/invocation-retries.html">Novas tentativas na Lambda</a>, da AWS, sobre as duas tentativas e os eventos repetidos.</li>
+<li><span class="tp">Artigo</span><a href="https://aws.amazon.com/blogs/compute/understanding-and-remediating-cold-starts-an-aws-lambda-perspective/">Entender a partida a frio</a>, do blog de computação da AWS, com a faixa de tempo e a frequência.</li>
+<li><span class="tp">Anúncio</span><a href="https://aws.amazon.com/about-aws/whats-new/2026/11/aws-lambda-30-minute-ondemand-event-functions/">Funções com até 30&nbsp;minutos</a>, da AWS (novembro de 2026).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Preços e limites da AWS consultados em dezembro de 2026, para São Paulo, sem contar a faixa gratuita. Links conferidos no mesmo mês. O limite de tempo de uma função mudou em novembro de 2026, então confira o atual.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Nuvem e infraestrutura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

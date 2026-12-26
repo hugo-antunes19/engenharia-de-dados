@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Contêineres</title>
+<meta name="description" content="Empacotar o programa com tudo de que ele precisa. O que há numa imagem, por que a ordem da receita muda 26 segundos para meio, e o que se perde quando o contêiner acaba.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#falta">O que falta lá</a></li>
+    <li><a href="#receita">A receita e as camadas</a></li>
+    <li><a href="#guardar">O que some e o que fica</a></li>
+    <li><a href="#limites">Memória e parada</a></li>
+    <li><a href="#cuidados">O que não vai na imagem</a></li>
+    <li><a href="#caminho">Onde mora e onde roda</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Nuvem e infraestrutura · o programa e a bagagem</div>
+<h1>Contêineres</h1>
+<p class="lead">Mudamos uma linha de comentário num programa de carga e montamos o pacote dele de novo. Levou 26&nbsp;segundos. Trocamos duas linhas de lugar na receita do pacote, mudamos outro comentário e montamos de novo. Levou meio segundo. O programa era o mesmo nas duas vezes.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="falta">O que falta no outro computador</h2>
+<p>Um programa de carga em Python parece um arquivo. Para rodar, ele precisa da versão certa do Python, das bibliotecas nas versões certas, de programas do sistema que algumas bibliotecas chamam, de um fuso horário e de variáveis de ambiente. No seu computador tudo isso foi se juntando ao longo de meses. No servidor, falta alguma coisa.</p>
+<p>A aula <a href="../../engenharia-de-software/ambientes-e-dependencias/">Ambientes e dependências</a> resolve boa parte com um ambiente virtual e um arquivo de versões travadas. Ela cuida do que é Python. Fica de fora o que está em volta: o próprio Python, os drivers de banco, o sistema operacional.</p>
+<div class="def"><strong>Contêiner</strong> (<em>container</em>) é um programa rodando isolado, que enxerga só os arquivos que vieram com ele e um pedaço limitado da máquina.</div>
+
+<div class="def"><strong>Imagem</strong> (<em>image</em>) é o pacote de onde o contêiner nasce: os arquivos do sistema, a linguagem, as bibliotecas, o seu código e o comando que o inicia. Ela não muda depois de pronta.</div>
+
+<p>A relação lembra a de uma receita impressa e os bolos feitos com ela. De uma imagem saem quantos contêineres você quiser, todos iguais no começo.</p>
+<h3>Contêiner e máquina virtual</h3>
+<p>Uma máquina virtual traz um sistema operacional inteiro, que precisa ligar. Um contêiner usa o núcleo do sistema da máquina onde está. Conferimos: o computador rodava Ubuntu, o contêiner dizia ser Debian, e os dois mostravam exatamente o mesmo núcleo.</p>
+<figure class="fig" aria-label="Tempo para abrir, fazer nada e fechar">
+<dl class="barras"><dt>Python direto na máquina</dt><dd style="--p:0.020">13&nbsp;ms</dd><dt>Python num contêiner novo</dt><dd style="--p:0.389">258&nbsp;ms</dd><dt>Contêiner novo, com pandas</dt><dd style="--p:1.000">663&nbsp;ms</dd></dl>
+<figcaption>A partida custa um quarto de segundo, muito menos do que ligar uma máquina virtual. Ela pesa quando um pipeline abre um contêiner para cada tarefa de um segundo.</figcaption>
+</figure>
+
+<p>Dividir o núcleo tem dois efeitos. O contêiner é leve, e o isolamento é mais fraco: uma falha no núcleo atinge todos. Por isso os provedores costumam pôr contêineres de clientes diferentes em máquinas virtuais diferentes. E um contêiner feito para Linux precisa de um Linux por baixo. No Windows e no Mac, o Docker liga uma máquina virtual sem alarde.</p>
+<p>O <strong>Docker</strong> popularizou a ideia em 2013, e o nome virou sinônimo. O formato da imagem hoje é um padrão aberto. Outras ferramentas montam e rodam as mesmas imagens.</p>
+<h2 id="receita">A receita e as camadas</h2>
+<p>A imagem é descrita num arquivo de texto, o <code>Dockerfile</code>. Cada linha acrescenta uma <strong>camada</strong>, que guarda só o que mudou em relação à anterior:</p>
+<pre class="trace">FROM python:3.13-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install \
+    -r requirements.txt
+COPY carga.py .
+CMD ["python", "carga.py"]</pre>
+
+<p>Leia de cima para baixo. Parta de um Linux mínimo com Python. Trabalhe na pasta <code>/app</code>. Copie a lista de bibliotecas e instale. Copie o código. Ao iniciar, rode a carga.</p>
+<p>Ao montar de novo, o Docker reaproveita as camadas até a primeira que mudou. <strong>Dessa em diante, refaz tudo.</strong> É aí que a ordem decide o tempo.</p>
+<figure class="fig quadros" aria-label="A mesma mudança, em duas ordens">
+<div class="palco">
+<div><p class="raia">1. Código antes das bibliotecas</p>
+<div class="fluxo"><div class="caixa verde"><b>Base</b>reaproveitada</div><div class="caixa ambar"><b>Copiar tudo</b>mudou um comentário</div><div class="caixa ambar"><b>Instalar</b>refaz tudo</div></div>
+
+<p>O comentário alterado invalida a cópia, e a instalação vem depois dela. Foram 25,8&nbsp;segundos.</p></div>
+<div><p class="raia">2. Bibliotecas antes do código</p>
+<div class="fluxo"><div class="caixa verde"><b>Base</b>reaproveitada</div><div class="caixa verde"><b>Copiar a lista</b>igual</div><div class="caixa verde"><b>Instalar</b>reaproveitada</div><div class="caixa ambar"><b>Copiar o código</b>mudou</div></div>
+
+<p>A lista de bibliotecas não mudou, então a instalação é aproveitada. Foi meio segundo.</p></div>
+</div>
+<figcaption>Regra prática: o que muda pouco vem primeiro, e o que muda sempre vem por último.</figcaption>
+</figure>
+
+<p>Na primeira montagem, as duas ordens levaram o mesmo, uns 26&nbsp;segundos. A diferença aparece da segunda em diante, dezenas de vezes por dia, para cada pessoa da equipe e em cada <a href="../../dataops/#ci-cd">conferência automática</a>.</p>
+<h3>O tamanho da imagem</h3>
+<p>A base <code>python:3.13-slim</code> ocupa 179&nbsp;MB em disco. Com pandas e pyarrow, a imagem chegou a 578&nbsp;MB. Para viajar pela rede ela vai comprimida: 133&nbsp;MB.</p>
+<p>O tamanho importa porque toda máquina nova precisa baixar a imagem antes de rodar. Três hábitos ajudam: partir de uma base enxuta, instalar só o que o programa usa e manter um arquivo <code>.dockerignore</code>, que lista o que não deve ser copiado, como a pasta do Git e os arquivos de teste. Quando é preciso compilar algo, monta-se em duas etapas e só o resultado vai para a imagem final. A documentação chama isso de <em>multi-stage build</em>.</p>
+<h2 id="guardar">O que some e o que fica</h2>
+<p>O contêiner pode gravar arquivos. Eles vão para uma camada temporária, que pertence só a ele. Fizemos o teste: um contêiner criou <code>/saida.txt</code>, terminou e foi removido. Outro, da mesma imagem, procurou o arquivo. <code>No such file or directory</code>.</p>
+<p>Para um programa de carga isso é uma qualidade e uma armadilha. A qualidade é começar sempre do mesmo ponto, sem o lixo da noite anterior. A armadilha é gravar algo que importava.</p>
+<p>O que precisa durar fica fora do contêiner:</p>
+<div class="tw"><table>
+<tr><th>O que é</th><th>Onde vai</th></tr>
+<tr><td><strong>Dados</strong></td><td>Banco ou armazenamento de objetos</td></tr>
+<tr><td><strong>Arquivo de trabalho</strong></td><td>Volume, uma pasta de fora ligada ao contêiner</td></tr>
+<tr><td><strong>Mensagens do programa</strong></td><td>Saída padrão, que a plataforma recolhe</td></tr>
+<tr><td><strong>Até onde a carga chegou</strong></td><td>Uma <a href="../../ingestao/completa-e-incremental/">tabela de controle</a> no banco</td></tr>
+</table></div>
+<p>Um <strong>volume</strong> liga uma pasta da máquina a uma pasta do contêiner. Repetimos o teste com um, e o arquivo continuou lá depois da remoção. Ele resolve em uma máquina só. Se amanhã o contêiner rodar em outra, a pasta não vai junto.</p>
+<div class="nota"><b>Teste simples: apague o contêiner no meio do expediente.</b> Se alguém perder alguma coisa, ela estava no lugar errado. <em>(opinião deste site)</em></div>
+
+<h3>Banco de dados em contêiner</h3>
+<p>Para testes, é excelente: um PostgreSQL limpo em segundos, igual ao da produção, jogado fora no fim. Em produção é possível, e a dificuldade está toda no volume, na cópia de segurança e na atualização. Quem está começando ganha pouco e assume o risco no lugar mais caro. O <a href="../modelos-de-nuvem/">serviço gerenciado</a> costuma ser melhor resposta.</p>
+<h3>Dois contêineres conversando</h3>
+<p>Cada contêiner tem a própria rede. Dentro dele, <code>localhost</code> é ele mesmo. É o tropeço mais comum de quem põe a carga num contêiner e o banco em outro: a carga chama <code>localhost:5432</code> e recebe <code>Connection refused</code>, porque ali só existe ela. Os dois precisam estar numa rede comum, e um chama o outro pelo nome. O Docker Compose descreve esse conjunto num arquivo só, com a rede criada, e é uma boa forma de montar um ambiente de testes. O que cada erro de conexão quer dizer está em <a href="../redes/">Redes para dados</a>.</p>
+<h2 id="limites">Limite de memória e a hora de parar</h2>
+<p>Um contêiner pode receber um teto de memória e de processador. Demos 100&nbsp;MB a um programa que pediu 300. Ele morreu sem nenhuma mensagem do Python, com o código de saída <strong>137</strong>.</p>
+<p>Esse número merece ser decorado. Ele quer dizer que o sistema matou o programa, quase sempre por memória. O registro do programa termina no meio de uma linha, sem erro, porque ele não teve tempo de escrever nada. Quem procura a exceção não acha.</p>
+<p>Três respostas são possíveis: aumentar o teto, <a href="../../processamento-distribuido/memoria-e-cache/">usar menos memória</a> ou ler em lotes. Sem teto nenhum, o programa guloso derruba também os vizinhos.</p>
+<h3>Pedir para parar</h3>
+<p>Quando a plataforma quer encerrar um contêiner, ela avisa, espera e depois mata. No Docker, a espera é de 10&nbsp;segundos. Um programa bem feito aproveita o aviso para fechar a transação. Testamos dois jeitos de iniciar o mesmo programa, que sabe ouvir o aviso:</p>
+<div class="tw"><table>
+<tr><th>Como foi iniciado</th><th>O que aconteceu</th></tr>
+<tr><td><code>python carga.<wbr>py</code></td><td>Fechou com calma em 0,1 s</td></tr>
+<tr><td><strong>Dentro de um <code>sh -c "...; echo"</code></strong></td><td>Morto após 10 s, código 137</td></tr>
+</table></div>
+<p>No segundo caso, o aviso chegou ao <code>sh</code>, que não o repassou. O programa nunca soube. Se ele estivesse no meio de uma gravação, a transação seria cortada. Inicie o programa diretamente, no formato com colchetes do <code>CMD</code>.</p>
+<p>De toda forma, uma queda pode vir sem aviso. A carga precisa ser <a href="../../orquestracao/idempotencia/">segura para repetir</a>, com ou sem contêiner.</p>
+<h2 id="cuidados">O que não se põe na imagem</h2>
+<p>A imagem é copiada para vários lugares e lida por muita gente. Três descuidos aparecem sempre.</p>
+<p><strong>Senha dentro.</strong> Copiamos um arquivo <code>.env</code> com uma senha e o apagamos na linha seguinte da receita. No contêiner, ele não aparecia. Abrimos a imagem como arquivo e achamos a senha na camada de baixo, em texto puro. Apagar numa camada só esconde o que está na anterior. A senha deve chegar na hora de rodar, por variável de ambiente ou por um cofre, como trata <a href="../../seguranca/#identidade-e-segredos">Identidade e segredos</a>.</p>
+<p><strong>Versão solta.</strong> <code>FROM python:latest</code> significa "a mais nova no dia em que alguém montar". Duas pessoas montam imagens diferentes da mesma receita. Escreva a versão, e trave também as bibliotecas. Quem precisa de garantia total usa o resumo criptográfico da imagem (<em>digest</em>), que identifica o conteúdo exato. Mesmo <code>3.13-slim</code> recebe correções e muda com o tempo.</p>
+<p><strong>Tudo como administrador.</strong> Sem instrução em contrário, o programa roda como <code>root</code>. Foi o que o nosso teste mostrou: o arquivo criado no volume pertencia ao <code>root</code> da máquina. Uma linha <code>USER</code> na receita, com um usuário comum, reduz o estrago de uma falha.</p>
+<h3>Imagem parada envelhece</h3>
+<p>Uma imagem não muda sozinha. É a graça dela, e também um risco: a falha de segurança descoberta no mês passado continua lá dentro. Monte de novo com regularidade, mesmo sem mudar o código. Há ferramentas que leem a imagem e listam as falhas conhecidas.</p>
+<h2 id="caminho">Onde a imagem mora e onde ela roda</h2>
+<p>Depois de montada, a imagem é enviada a um <strong>registro</strong> (<em>registry</em>), um depósito de imagens com nome e etiqueta. As máquinas que vão rodar baixam de lá.</p>
+<figure class="fig" aria-label="Do código ao contêiner em produção">
+<div class="fluxo"><div class="caixa"><b>Código e receita</b>no Git</div><div class="caixa"><b>Montagem</b>feita por um serviço</div><div class="caixa verde"><b>Registro</b>carga:2025-11-13</div><div class="caixa verde"><b>Servidor</b>baixa e roda</div></div>
+<figcaption>A mesma imagem que passou nos testes é a que roda. Nada é instalado no servidor.</figcaption>
+</figure>
+
+<p>Dê a cada imagem uma etiqueta que diga de onde ela veio, como a data ou o código do commit. Voltar atrás vira rodar a etiqueta anterior. Com uma única etiqueta <code>latest</code> para tudo, ninguém sabe o que estava no ar ontem.</p>
+<p>Para rodar, há uma escada de opções. O agendador do próprio servidor pode chamar <code>docker run</code> toda noite. Um serviço de nuvem pode <a href="../serverless/">rodar o contêiner e cobrar só pelo tempo</a>. Com dezenas de programas em várias máquinas, aparece a necessidade de um <a href="../kubernetes/">Kubernetes</a>. A imagem é a mesma nos três casos, e essa é uma boa razão para adotá-la cedo.</p>
+<h3>A mesma imagem em todo ambiente</h3>
+<p>Monte uma vez e leve a mesma imagem para testes e para produção. O que muda entre os dois é a configuração: endereço do banco, senha, tamanho do lote. Se cada ambiente monta a própria imagem, o que passou no teste e o que foi ao ar podem ter bibliotecas diferentes, e a principal vantagem se perde.</p>
+<p>O contêiner não resolve tudo. Ele não testa o seu código, não escolhe horário, não avisa quando falha e não corrige um dado errado. Ele garante que o programa encontre em todo lugar o ambiente com que foi testado.</p>
+<h2 id="aurora">Na Aurora: por que esperar</h2>
+<p>Na <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">uma atacadista de alimentos inventada para este site, com 300 funcionários</a>, <a href="../../../aurora/#madrugada">a carga da madrugada falhou 54 vezes no ano, e só Nelson sabe reiniciá-la</a>. O plano já traz um programa novo, no repositório <code>aurora-dados</code>, com ambiente virtual e versões travadas. Vale pôr esse programa num contêiner desde já?</p>
+<p>O que o contêiner consertaria: a diferença entre o computador de quem escreve e o servidor, e a instalação numa máquina nova. O que ele não consertaria: rede que cai, ERP ocupado, arquivo com formato novo. Boa parte das falhas noturnas de uma carga está no segundo grupo, e quem trata delas são as <a href="../../orquestracao/falhas-e-tentativas/">novas tentativas</a>.</p>
+<p>Há também o custo de aprender. Nelson vai receber um programa em Python, um repositório e uma rotina de testes. O Docker seria a quarta novidade no mesmo trimestre, e é ele quem atende às três da manhã. Um servidor Windows, comum onde há SQL Server, ainda exigiria uma camada de Linux por baixo.</p>
+<p><strong>A decisão:</strong> começar sem contêiner, como já foi combinado em <a href="../../engenharia-de-software/ambientes-e-dependencias/">Ambientes e dependências</a>, e deixar o caminho aberto. O programa segue desde o primeiro dia três regras que tornam a mudança barata: configuração por variável de ambiente, nada importante gravado em pasta local e mensagens na saída padrão.</p>
+<p><strong>Os sinais para mudar:</strong> uma segunda máquina rodando a mesma carga, um segundo programa que exija versões diferentes, ou a troca do servidor. Qualquer um deles justifica um dia de trabalho para escrever a receita, com Nelson ao lado.</p>
+<p><strong>O que custa:</strong> até lá, instalar numa máquina nova segue uma lista de passos no LEIAME, e listas envelhecem. Para medir, a equipe refaz a instalação do zero uma vez por semestre e anota o tempo. Se passar de duas horas, o contêiner chega antes dos outros sinais.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A imagem leva o programa, a linguagem, as bibliotecas e o sistema. O contêiner é essa imagem rodando, isolada, sobre o núcleo da máquina.</li>
+<li>Na receita, ponha o que muda pouco antes do que muda sempre. A ordem levou a remontagem de 26&nbsp;segundos para meio.</li>
+<li>O que o contêiner grava some com ele. Dados, posição da carga e mensagens ficam fora.</li>
+<li>Código de saída 137 quer dizer que o sistema matou o programa, em geral por memória.</li>
+<li>Senha não entra na imagem, nem para ser apagada depois. Versões são escritas por extenso.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga em contêiner terminou com código 137, e o registro para no meio de uma linha. O que investigar primeiro?</legend>
+<label><input type="radio" name="e1"><span>Um erro de sintaxe no Python</span><small>O Python teria escrito a mensagem e saído com código 1.</small></label>
+<label><input type="radio" name="e1"><span>A senha do banco</span><small>O programa receberia uma recusa e a registraria.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O uso de memória comparado com o teto</span><small>O sistema matou o programa sem dar tempo de escrever. O caso mais comum é memória.</small></label>
+<label><input type="radio" name="e1"><span>A versão da imagem</span><small>Uma imagem errada falha na partida, antes de qualquer registro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A receita tem <code>COPY . .</code> e, na linha seguinte, a instalação das bibliotecas. O que acontece a cada mudança no código?</legend>
+<label><input type="radio" name="e2"><span>Só o arquivo alterado é copiado, e o resto é aproveitado</span><small>A cópia é uma camada só. Mudou um arquivo, ela é refeita.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>As bibliotecas são instaladas de novo</span><small>A instalação vem depois da camada que mudou. Copiar só a lista de bibliotecas antes evita isso.</small></label>
+<label><input type="radio" name="e2"><span>Nada, porque o Docker compara o conteúdo da instalação</span><small>Ele refaz tudo o que vem depois da primeira mudança.</small></label>
+<label><input type="radio" name="e2"><span>A imagem dobra de tamanho</span><small>As camadas antigas ficam no disco da máquina, mas não entram na imagem nova.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma carga incremental guarda a data da última execução em <code>/app/ultima.txt</code>, dentro do contêiner. Qual é o efeito?</legend>
+<label><input type="radio" name="e3"><span>Nenhum, porque a imagem guarda o arquivo</span><small>A imagem não muda depois de pronta.</small></label>
+<label><input type="radio" name="e3"><span>A carga falha ao gravar</span><small>O contêiner pode gravar na camada dele.</small></label>
+<label><input type="radio" name="e3"><span>A carga fica mais lenta a cada noite</span><small>O arquivo tem poucos bytes.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A cada contêiner novo, a data volta à que veio na imagem</span><small>A camada temporária some com ele. A posição da carga pertence a uma tabela de controle.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Conserte a receita.</strong> Encontre os cinco problemas desta receita e escreva uma versão melhor:</p>
+<pre class="trace">FROM python:latest
+COPY . /app
+RUN pip install pandas pyarrow
+ENV SENHA=abc123
+CMD cd /app &amp;&amp; python carga.py</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Os problemas:</p>
+<ul>
+<li><strong>Versão solta:</strong> <code>latest</code> muda sem aviso.</li>
+<li><strong>Código antes das bibliotecas:</strong> toda mudança reinstala tudo.</li>
+<li><strong>Bibliotecas sem versão:</strong> duas montagens dão resultados diferentes.</li>
+<li><strong>Senha na imagem:</strong> fica legível para quem tiver acesso a ela.</li>
+<li><strong>Comando solto no <code>CMD</code>:</strong> ele roda dentro de um <code>sh</code>, que pode não repassar o aviso de parada.</li>
+</ul>
+<pre class="trace">FROM python:3.13-slim
+WORKDIR /app
+COPY requirements.txt .
+RUN pip install --no-cache-dir \
+    -r requirements.txt
+COPY carga.py .
+RUN useradd carga
+USER carga
+CMD ["python", "carga.py"]</pre>
+
+<p>A senha passa a chegar na hora de rodar. Um arquivo <code>.dockerignore</code> com <code>.env</code> e <code>.git</code> evita que eles entrem por engano se um dia alguém voltar a copiar a pasta inteira.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Contêiner por tarefa, compensa?</strong> Um pipeline tem 200 tarefas de 1&nbsp;segundo e 5 tarefas de 10&nbsp;minutos. Abrir um contêiner com as bibliotecas custa 0,7&nbsp;segundo, e a plataforma acrescenta mais 5&nbsp;segundos de agendamento. Quanto se perde ao abrir um contêiner para cada tarefa? O que você faria?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São 5,7&nbsp;segundos por tarefa.</p>
+<ul>
+<li><strong>As 200 pequenas:</strong> 1.140&nbsp;segundos de abertura, 19&nbsp;minutos, para 200&nbsp;segundos de trabalho. A abertura custa quase seis vezes o trabalho.</li>
+<li><strong>As 5 grandes:</strong> 28,5&nbsp;segundos, para 50&nbsp;minutos de trabalho. Menos de 1%.</li>
+</ul>
+<p>Eu agruparia as pequenas. Dez contêineres, cada um com 20 tarefas seguidas, gastam 57&nbsp;segundos em aberturas. O preço é que uma falha no meio obriga a refazer o grupo, então as tarefas precisam ser seguras para repetir. As grandes ficam separadas: cada uma ganha memória própria e pode ser refeita sozinha. A aula <a href="../../orquestracao/tarefas-dinamicas/">Tarefas dinâmicas</a> discute esse tamanho.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quanto tempo uma pessoa nova leva para rodar o pipeline da sua equipe pela primeira vez?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Peça para a próxima cronometrar e anotar onde travou. Se os tropeços forem de versão e instalação, uma imagem ajuda. Se forem de acesso e de senha, ela não muda nada.</p></details></li>
+<li>Que programas seus gravam arquivos ao lado do código?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure caches, arquivos de posição e relatórios. Cada um precisa de outro lugar antes de virar contêiner, e provavelmente já precisava.</p></details></li>
+<li>Qual versão do seu programa rodou na noite passada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta exige entrar no servidor e olhar, falta uma etiqueta. Gravar a versão na tabela de execuções resolve, com ou sem contêiner.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch04.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 4, na discussão sobre servidores, contêineres e serverless.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.docker.com/build/cache/optimize/">Aproveitar o cache de montagem</a>, do Docker, sobre a ordem das camadas.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.docker.com/build/building/best-practices/">Boas práticas de montagem</a>, do Docker, com montagem em etapas e versões da base.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.docker.com/engine/storage/">Armazenamento</a>, do Docker, sobre a camada temporária, os volumes e as pastas ligadas.</li>
+<li><span class="tp">Curso</span><a href="https://github.com/DataTalksClub/data-engineering-zoomcamp">Data Engineering Zoomcamp</a>, do DataTalksClub, que começa com Docker e PostgreSQL na prática.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Medições feitas com Docker 29 e Python 3.13, numa máquina de quatro núcleos, com a mediana de sete execuções nos tempos de partida. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Nuvem e infraestrutura</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

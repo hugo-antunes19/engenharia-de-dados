@@ -491,6 +491,10 @@ NUMEROS_CITADOS = [
     (AULA("bancos-nosql/grafos"), '1 cadastro {}', "SELECT count(*) FROM (SELECT count(*) n FROM (SELECT cnpj FROM erp_clientes UNION ALL SELECT replace(replace(replace(cnpj,'.',''),'/',''),'-','') FROM crm_clientes WHERE coalesce(cnpj,'')<>'') GROUP BY cnpj) WHERE n=1"),
     (AULA("bancos-nosql/grafos"), '2 cadastros {}', "SELECT count(*) FROM (SELECT count(*) n FROM (SELECT cnpj FROM erp_clientes UNION ALL SELECT replace(replace(replace(cnpj,'.',''),'/',''),'-','') FROM crm_clientes WHERE coalesce(cnpj,'')<>'') GROUP BY cnpj) WHERE n=2"),
     (AULA("bancos-nosql/grafos"), '3 cadastros {}', "SELECT count(*) FROM (SELECT count(*) n FROM (SELECT cnpj FROM erp_clientes UNION ALL SELECT replace(replace(replace(cnpj,'.',''),'/',''),'-','') FROM crm_clientes WHERE coalesce(cnpj,'')<>'') GROUP BY cnpj) WHERE n=3"),
+    (AULA("infraestrutura/redes"), 'grava os {} itens de pedido do', "SELECT replace(printf('%,d',count(*)),',','.') FROM erp_itens_pedido"),
+    (AULA("infraestrutura/kubernetes"), 'registra as {} cargas do ano', 'SELECT count(*) FROM cargas'),
+    (AULA("infraestrutura/kubernetes"), 'cargas do ano: {} deram certo', "SELECT count(*) FROM cargas WHERE situacao='ok'"),
+    (AULA("infraestrutura/kubernetes"), 'deram certo e {} falharam', "SELECT count(*) FROM cargas WHERE situacao<>'ok'"),
 ]
 
 
