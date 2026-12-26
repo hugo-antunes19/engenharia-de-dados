@@ -114,8 +114,8 @@ def vendas_por_mes(notas):
 <p>Se ninguém escreve a sequência, o que faz uma tabela ser refeita? Há três regras comuns, e cada tabela pode ter a sua.</p>
 <p><strong>Quando algo de que ela é feita mudar.</strong> Chegou frete novo, refaça o custo. É a regra que mantém tudo mais fresco, e a que mais gasta: se dez origens mudam em horas diferentes, a tabela do fim é refeita dez vezes.</p>
 <p><strong>Numa hora marcada, se houver novidade.</strong> Às 6h, refaça com o que tiver chegado. Limita o gasto e continua previsível para quem lê.</p>
-<p><strong>Quando estiver faltando.</strong> Para tabelas em fatias, refaça as fatias que não existem. É a forma natural de carregar um histórico.</p>
-<p>O Dagster chama essas regras de <code>eager</code>, <code>on_cron</code> e <code>on_missing</code>, na parte de automação declarativa. No Airflow, a peça parecida é o agendamento por <em>assets</em>. Uma tarefa declara que atualiza um, e outro fluxo declara que quer rodar quando ele for atualizado:</p>
+<p><strong>Quando estiver faltando.</strong> Para tabelas em fatias, faça a fatia que ainda não existe assim que as origens dela estiverem prontas.</p>
+<p>O Dagster tem regras parecidas, <code>eager</code>, <code>on_cron</code> e <code>on_missing</code>, na parte de automação declarativa. Duas são mais restritas do que os nomes sugerem. A <code>on_cron</code> só refaz a tabela depois que <strong>todas</strong> as origens foram atualizadas desde o último horário. A <code>on_missing</code> só cuida das fatias que surgem depois que ela foi ligada: para carregar um histórico, use o <a href="../reprocessamento/">reprocessamento</a>. No Airflow, a peça parecida é o agendamento por <em>assets</em>. Uma tarefa declara que atualiza um, e outro fluxo declara que quer rodar quando ele for atualizado:</p>
 <pre class="trace">from datetime import datetime
 from airflow.sdk import Asset, dag, task
 

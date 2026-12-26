@@ -42,7 +42,7 @@
 <p>Dentro do executor, o Spark separa o espaço em usos:</p>
 <figure class="fig" aria-label="A memória de um executor de 4 GB, com os valores padrão">
 <dl class="barras"><dt>Contas e cache</dt><dd style="--p:1.000">2.278&nbsp;MB</dd><dt>Seus objetos</dt><dd style="--p:0.666">1.518&nbsp;MB</dd><dt>Reserva do sistema</dt><dd style="--p:0.132">300&nbsp;MB</dd></dl>
-<figcaption>O Spark tira 300&nbsp;MB e fica com 60% do resto. Os outros 40% são para estruturas do seu código e folga.</figcaption>
+<figcaption>De um executor de 4&nbsp;GB, o Spark tira 300&nbsp;MB e fica com 60% do resto. Os outros 40% são para estruturas do seu código e folga.</figcaption>
 </figure>
 
 <p>A maior parte é compartilhada por dois interessados. A <strong>execução</strong> usa memória para ordenar, juntar e agrupar, e devolve quando termina. O <strong>armazenamento</strong> guarda o que você pediu para manter, até mandar soltar.</p>
@@ -173,6 +173,7 @@ por_cliente.unpersist()</pre>
 </ul>
 <p>Aplique a conta. Suponha 25 pessoas abrindo o painel de manhã, com quatro gráficos cada: são cem leituras de um resultado que muda uma vez por dia. Guardar de madrugada se paga com folga. Renovar a cada minuto faz 1.440 cálculos para as mesmas cem leituras, e perde até de não guardar.</p>
 <p><strong>A decisão:</strong> a tabela é refeita uma vez por noite, inteira. O painel mostra no alto até que dia vão os dados. O pedido de "a cada segundo" fica recusado, com a conta escrita.</p>
+<p>Isso muda o primeiro plano. A aula <a href="../../motores-analiticos/visoes-materializadas/">Visões materializadas</a> começou com uma visão comum, porque o cálculo é rápido. A tabela ganhou por outro motivo: ela passa pelos testes de madrugada, antes de ir ao ar, e quem abre o painel nunca pega uma carga pela metade.</p>
 <p><strong>O que custa:</strong> uma venda corrigida às 10h só aparece no dia seguinte. Quem precisa do dado de agora consulta o ERP, um pedido de cada vez. E, se a carga da madrugada falhar, o painel mostra o resultado de ontem. É por isso que a data fica no alto: sem ela, um dado velho parece novo.</p>
 <p>A carga que alimenta a tabela também segue a aula. O programa lê as notas em lotes de alguns milhares, no lugar de trazer o mês para uma lista. Com 40&nbsp;mil notas por mês, a lista caberia. A diferença aparece no dia de refazer o ano inteiro, quando o mesmo programa recebe doze vezes mais e termina com a mesma memória.</p>
 <h2 id="resumo">Em resumo</h2>

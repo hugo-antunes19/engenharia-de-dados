@@ -61,7 +61,7 @@
 </table></div>
 <p>A rede é dividida em pedaços menores, as <strong>sub-redes</strong>. O desenho mais comum usa dois tipos. Na <strong>pública</strong> ficam as poucas máquinas que recebem visitas da internet. Na <strong>privada</strong> ficam os bancos e os programas de carga, que ninguém de fora alcança.</p>
 <h3>A faixa que se repete</h3>
-<p>Duas redes com a mesma faixa não conseguem se ligar. Se o escritório usa <code>10.0.0.0/16</code> e a nuvem também, o endereço <code>10.0.1.5</code> existe nos dois lados, e ninguém sabe para onde mandar o pacote. A AWS recusa a ligação entre duas redes com faixas sobrepostas, e o conserto indicado por ela é recriar uma das duas.</p>
+<p>Duas redes com a mesma faixa não conseguem se ligar. Se o escritório usa <code>10.0.0.0/16</code> e a nuvem também, o endereço <code>10.0.1.5</code> existe nos dois lados, e ninguém sabe para onde mandar o pacote. Entre duas redes da própria nuvem, a AWS recusa a ligação. Entre o escritório e a nuvem, a ligação pode até ser criada, e o tráfego não chega ao outro lado. Nos dois casos, o conserto é recriar uma das duas com outra faixa.</p>
 <p>O problema aparece em menor escala também. O Docker cria redes na faixa <code>172.17.0.0/16</code> por conta própria. Se o banco da empresa mora nessa faixa, um contêiner procura por ele dentro da própria máquina e não acha.</p>
 <p>A prevenção é barata: antes de criar a primeira rede, escolha faixas diferentes para escritório, produção e testes, e anote num lugar só. Mudar depois custa uma migração.</p>
 <h2 id="erro">O que cada erro quer dizer</h2>
@@ -80,7 +80,7 @@
 <p><strong>Rede inalcançável</strong> quer dizer que a própria máquina não tem rota para lá.</p>
 <div class="nota">Senha errada, certificado inválido e usuário sem permissão são erros do banco. Se você chegou a um deles, a rede já funcionou, e mexer nela só atrapalha.</div>
 
-<h3>Um teste de seis linhas</h3>
+<h3>Um teste curto</h3>
 <p>Este programa responde à pergunta "consigo chegar lá?" sem senha e sem instalar o cliente do banco:</p>
 <pre class="trace">import socket
 
@@ -100,7 +100,7 @@ print(chega("127.0.0.1", 9))</pre>
 <p>Dois números descrevem um caminho. A <strong>latência</strong> é quanto demora uma ida e volta. A <strong>banda</strong> é quantos bits passam por segundo. Um caminhão cheio de discos tem banda enorme e latência de um dia.</p>
 <p>A latência tem um piso físico. Na fibra ótica, a luz percorre cerca de 200&nbsp;mil quilômetros por segundo. De São Paulo aos centros de dados da Virgínia, nos Estados Unidos, são uns 7.660 quilômetros em linha reta. Ida e volta não podem levar menos de <strong>77 milissegundos</strong>, e na prática levam mais, porque o cabo faz curvas.</p>
 <p>Isso castiga quem conversa muito. Suponha um programa que grava os 10.530 itens de pedido do <a href="../../../aurora/#banco">banco de exemplo deste site</a>, um por vez, num warehouse na Virgínia:</p>
-<figure class="fig" aria-label="Só o tempo de viagem, a 77 ms por ida e volta">
+<figure class="fig" aria-label="Só o tempo de viagem, a cerca de 77 ms por ida e volta">
 <dl class="barras"><dt>Um item por vez</dt><dd style="--p:1.000">807&nbsp;segundos</dd><dt>Lotes de mil</dt><dd style="--p:0.001">1&nbsp;segundo</dd></dl>
 <figcaption>São 10.530 viagens contra 11. O trabalho do banco não entra na conta.</figcaption>
 </figure>
@@ -203,7 +203,7 @@ print(round(horas(20, 100), 2))</pre>
 </fieldset>
 
 <fieldset class="questao">
-<legend>3. O escritório usa <code>10.0.0.0/16</code>. A equipe criou a rede da nuvem com <code>10.0.0.0/16</code> e agora quer ligar as duas. O que acontece?</legend>
+<legend>3. Na AWS, a rede de produção usa <code>10.0.0.0/16</code>. Outra equipe criou a de testes com a mesma faixa e agora quer ligar as duas diretamente. O que acontece?</legend>
 <label><input type="radio" name="e3"><span>Funciona, porque são redes privadas</span><small>Privadas ou não, os endereços se repetem.</small></label>
 <label><input type="radio" name="e3"><span>Funciona se nenhuma máquina usar o mesmo endereço</span><small>O provedor recusa pela faixa, mesmo sem repetição real.</small></label>
 <label><input type="radio" name="e3"><span>Basta mudar a porta do banco</span><small>A porta separa programas dentro de uma máquina. O conflito é de máquinas.</small></label>

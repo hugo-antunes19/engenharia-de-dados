@@ -400,7 +400,7 @@ NUMEROS_CITADOS = [
     (AULA("qualidade/testes-de-dados"), 'Tire o filtro situacao e aparecem {} notas sem itens.', 'SELECT count(*) FROM erp_notas_fiscais WHERE nota_id NOT IN (SELECT nota_id FROM erp_itens_pedido WHERE nota_id IS NOT NULL)'),
     (AULA("qualidade/quarentena"), 'As linhas separadas somam R$ {},', "SELECT sum(CASE WHEN valor LIKE '%,%' THEN replace(replace(replace(replace(valor,'R$',''),' ',''),'.',''),',','.') ELSE replace(replace(valor,'R$',''),' ','') END) FROM planilha_devolucoes p WHERE data GLOB '[0-9][0-9]/[0-9][0-9]/[0-9][0-9]' OR motivo IS NULL OR CAST(trim(replace(replace(upper(nota),'NF',''),'-','')) AS INTEGER) NOT IN (SELECT nota_id FROM erp_notas_fiscais) OR EXISTS (SELECT 1 FROM planilha_devolucoes q WHERE q.linha<p.linha AND q.data=p.data AND q.valor=p.valor AND CAST(trim(replace(replace(upper(q.nota),'NF',''),'-','')) AS INTEGER)=CAST(trim(replace(replace(upper(p.nota),'NF',''),'-','')) AS INTEGER))"),
     (AULA("qualidade/reconciliacao"), 'a loja online vendeu R$ {}.', "SELECT sum(total) FROM loja_pedidos WHERE date(criado_em,'-3 hours') BETWEEN '2025-11-01' AND '2025-11-30'"),
-    (AULA("qualidade/reconciliacao"), 'O sistema de vendas registrou R$ {} desses pedidos', "SELECT sum(valor) FROM erp_pedidos WHERE canal='loja online' AND substr(feito_em,1,7)='2025-11'"),
+    (AULA("qualidade/reconciliacao"), 'o sistema de vendas registrou R$ {} em pedidos da loja', "SELECT sum(valor) FROM erp_pedidos WHERE canal='loja online' AND substr(feito_em,1,7)='2025-11'"),
     (AULA("qualidade/reconciliacao"), 'Pedidos não digitados −{}', 'SELECT sum(total) FROM loja_pedidos WHERE numero NOT IN (SELECT pedido_loja FROM erp_pedidos WHERE pedido_loja IS NOT NULL)'),
     (AULA("qualidade/reconciliacao"), 'Segunda digitação de 16 pedidos +{}', 'SELECT sum(valor) FROM (SELECT valor FROM erp_pedidos WHERE pedido_loja IS NOT NULL GROUP BY pedido_loja HAVING count(*)>1)'),
     (AULA("qualidade/reconciliacao"), 'No sistema de vendas {}', "SELECT sum(valor) FROM erp_pedidos WHERE canal='loja online'"),
@@ -607,6 +607,9 @@ NUMEROS_CITADOS = [
     (AULA("dados-para-ia/ia-no-pipeline"), '{} jeitos de escrever , como', 'SELECT count(DISTINCT motivo) FROM planilha_devolucoes'),
     (AULA("dados-para-ia"), 'para o mesmo mês, de R$ {} a', "SELECT (SELECT sum(valor) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%' AND situacao = 'emitida') - (SELECT sum(valor) FROM devolucoes WHERE devolvida_em LIKE '2025-03%')"),
     (AULA("dados-para-ia"), 'a R$ {}.', "SELECT sum(valor) FROM erp_pedidos WHERE feito_em LIKE '2025-03%'"),
+    (AULA("disponibilizacao/paineis"), '{} linhas', "SELECT count(*) FROM (SELECT DISTINCT n.emitida_em, c.cidade, pr.categoria, p.representante_id FROM erp_itens_pedido i JOIN erp_notas_fiscais n ON n.nota_id=i.nota_id JOIN erp_pedidos p ON p.pedido_id=n.pedido_id JOIN erp_clientes c ON c.cliente_id=p.cliente_id JOIN erp_produtos pr ON pr.produto_id=i.produto_id WHERE n.situacao='emitida')"),
+    (AULA("disponibilizacao/compartilhamento"), '{} linhas de congelados teriam um cliente só', "SELECT sum(n=1) FROM (SELECT count(DISTINCT p.cliente_id) n FROM erp_itens_pedido i JOIN erp_notas_fiscais nf ON nf.nota_id=i.nota_id JOIN erp_pedidos p ON p.pedido_id=nf.pedido_id JOIN erp_clientes c ON c.cliente_id=p.cliente_id JOIN erp_produtos pr ON pr.produto_id=i.produto_id WHERE nf.situacao='emitida' AND pr.categoria='Congelados' GROUP BY strftime('%Y-%m',nf.emitida_em), c.cidade, pr.produto_id)"),
+    (AULA("qualidade/reconciliacao"), 'o ERP tem R$ {},', "SELECT sum(p.valor) FROM erp_pedidos p JOIN loja_pedidos l ON l.numero=p.pedido_loja WHERE strftime('%Y-%m',datetime(l.criado_em,'-3 hours'))='2025-11'"),
 ]
 
 

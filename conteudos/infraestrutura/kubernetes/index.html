@@ -114,7 +114,7 @@ spec:
 </ul>
 <p>O caminho é medir por alguns dias e pedir um pouco acima do uso normal. Para cargas de dados, que têm um pico na junção, o pico decide.</p>
 <h3>Crescer com o movimento</h3>
-<p>O número de cópias pode variar sozinho. Um recurso do Kubernetes observa o uso de processador ou outra medida e muda o número entre um mínimo e um máximo. Para uma API com pico às 9h, isso poupa máquinas à noite. O ganho só vira dinheiro se o número de <strong>máquinas</strong> também diminuir, o que é outra configuração. E a mesma cautela de <a href="../serverless/">Serverless</a> vale aqui: dez cópias a mais abrem dez vezes mais conexões no banco.</p>
+<p>O número de cópias pode variar sozinho. Um recurso do Kubernetes observa o uso de processador ou outra medida e muda o número entre um mínimo e um máximo. Para uma API com pico às 9h, isso poupa máquinas à noite. O ganho só vira dinheiro se o número de <strong>máquinas</strong> também diminuir, o que é outra configuração. E a mesma cautela de <a href="../serverless/">Serverless</a> vale aqui: dez vezes mais cópias abrem dez vezes mais conexões no banco.</p>
 <h2 id="trocar">Trocar a versão sem parar</h2>
 <p>Mudar a imagem no arquivo de um Deployment dispara uma troca aos poucos (<em>rolling update</em>): sobe uma cópia nova, espera ela ficar pronta, derruba uma antiga, e segue.</p>
 <p>Erramos de propósito. Pedimos uma imagem com o nome digitado errado. Dez segundos depois, a lista mostrava:</p>
@@ -260,7 +260,7 @@ print(corrigir(2, ["copia-1",
 <p><strong>6. O preço do Pending.</strong> Um cluster tem três máquinas de 16&nbsp;GB. Cada carga pede 4&nbsp;GB e usa, de verdade, no máximo 1,2&nbsp;GB. Quantas cargas rodam ao mesmo tempo? Quantas rodariam com um pedido de 1,5&nbsp;GB? Que risco você assume ao reduzir?</p>
 <details class="resposta"><summary>Ver a resolução</summary>
 <p>Com 4&nbsp;GB, cabem 4 por máquina, ou <strong>12</strong> no cluster. Elas usariam no máximo 14,4&nbsp;GB dos 48, 30%.</p>
-<p>Com 1,5&nbsp;GB, cabem 10 por máquina (15&nbsp;GB), ou <strong>30</strong> no cluster. Na prática um pouco menos, porque o sistema de cada máquina também reserva memória.</p>
+<p>Com 1,5&nbsp;GB, cabem 10 por máquina (15&nbsp;GB), ou <strong>30</strong> no cluster. Na prática são menos nos dois casos, porque o sistema de cada máquina também reserva memória. Com 4&nbsp;GB, a quarta carga de cada máquina provavelmente não caberia.</p>
 <p>O risco está no "de verdade, no máximo". Se a medida foi feita numa semana comum e o fechamento do mês dobra o volume, várias cargas passam de 1,5&nbsp;GB na mesma noite. Com limite igual ao pedido, elas são mortas. Com limite maior, a máquina pode ficar sem memória e matar qualquer uma. Meça incluindo um fechamento, e ponha o limite acima do pico medido.</p>
 </details>
 </div>

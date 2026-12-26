@@ -76,8 +76,8 @@
 
 <p>Liste as colunas pelo nome. Uma visão feita com <code>SELECT *</code> guarda a lista do dia em que foi criada em alguns bancos e em outros não, e uma coluna nova na tabela pode aparecer para todos sem que ninguém decida.</p>
 <h3>Mostrar um pedaço</h3>
-<p>Entre ver e não ver existe um meio-termo, a <strong>máscara</strong>: o telefone vira <code>(00) *****-2340</code>. Snowflake, BigQuery, SQL Server e Databricks permitem ligar uma máscara à coluna, com a regra de quem vê o valor inteiro. É prática e tem um furo conhecido. A documentação da Microsoft avisa que a máscara do SQL Server não impede quem consulta livremente de descobrir o valor, porque o filtro trabalha sobre o dado verdadeiro: <code>WHERE salario &gt; 5000</code>, depois <code>&gt; 6000</code>, e assim por diante.</p>
-<p>Máscara serve para tela e para quem usa consultas prontas. Contra quem escreve SQL, retire a coluna. As técnicas estão em <a href="../../privacidade/mascaramento/">Mascaramento</a>.</p>
+<p>Entre ver e não ver existe um meio-termo, a <strong>máscara</strong>: o telefone vira <code>(00) *****-2340</code>. Snowflake, BigQuery, SQL Server e Databricks permitem ligar uma máscara à coluna, com a regra de quem vê o valor inteiro. É prática, e a proteção varia com o banco. No Snowflake, a máscara vale em todo lugar da consulta em que a coluna aparece, inclusive no filtro. No SQL Server, não. A documentação da Microsoft avisa que a máscara dele não impede quem consulta livremente de descobrir o valor, porque o filtro trabalha sobre o dado verdadeiro: <code>WHERE salario &gt; 5000</code>, depois <code>&gt; 6000</code>, e assim por diante.</p>
+<p>Máscara serve bem para tela e para quem usa consultas prontas. Antes de confiar nela contra quem escreve SQL, teste um filtro no seu banco. Na dúvida, retire a coluna. As técnicas estão em <a href="../../privacidade/mascaramento/">Mascaramento</a>.</p>
 <h2 id="linhas">Filtrar linhas</h2>
 <p>Uma visão com <code>WHERE vendedor = 'ana'</code> funciona para a Ana. Para 110 vendedores seriam 110 visões. O que resolve é comparar a linha com <strong>quem está perguntando</strong>.</p>
 <p>O PostgreSQL chama isso de segurança por linha (<em>row-level security</em>). São dois passos:</p>
@@ -116,8 +116,11 @@
 <p>É melhor pôr as exceções numa tabela e deixar a política fixa:</p>
 <pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> quem_ve (
   usuario text,
-  vendedor text
+  vendedor text,
+  ate date
 );
+
+<span class="k">GRANT</span> <span class="k">SELECT</span> <span class="k">ON</span> quem_ve <span class="k">TO</span> le_vendas;
 
 <span class="k">CREATE</span> POLICY por_tabela <span class="k">ON</span> vendas
   FOR <span class="k">SELECT</span>
@@ -125,9 +128,11 @@
     <span class="k">SELECT</span> q.vendedor
     <span class="k">FROM</span> quem_ve <span class="k">AS</span> q
     <span class="k">WHERE</span> q.usuario = current_user
+      <span class="k">AND</span> (q.ate <span class="k">IS</span> <span class="k">NULL</span>
+        <span class="k">OR</span> q.ate &gt;= current_date)
   ));</pre>
 
-<p>A gerente tem duas linhas em <code>quem_ve</code>, uma por vendedor, e vê as quatro vendas. A Ana tem uma linha e vê duas. Cobrir férias é inserir uma linha com data de fim. A documentação do Snowflake recomenda o mesmo desenho, com a tabela de correspondência no mesmo banco da tabela protegida.</p>
+<p>A gerente tem duas linhas em <code>quem_ve</code>, uma por vendedor, e vê as quatro vendas. A Ana tem uma linha e vê duas. Cobrir férias é inserir uma linha com a coluna <code>ate</code> preenchida: passado o dia, a política deixa de aceitá-la. As linhas permanentes ficam com <code>ate</code> vazio. O <code>GRANT</code> é necessário porque a consulta da política roda com a permissão de quem pergunta. O efeito é que todos podem ler quem vê quem. Se isso incomodar, uma função criada com <code>SECURITY DEFINER</code> faz a consulta no lugar da pessoa. A documentação do Snowflake recomenda o mesmo desenho, com a tabela de correspondência no mesmo banco da tabela protegida.</p>
 <h3>De onde vem a lista</h3>
 <p>A tabela de correspondência precisa ser alimentada por alguém, e a pior escolha é a digitação. Se a estrutura de equipes já existe num sistema, como o de RH ou o ERP, carregue de lá toda noite. A promoção de uma pessoa muda o que ela vê no dia seguinte, sem pedido. As exceções, como a cobertura de férias, ficam numa segunda lista, curta, com data de fim e o nome de quem autorizou.</p>
 <p>A tabela <code>quem_ve</code> vira o ponto delicado: quem consegue gravar nela concede acesso. Proteja-a como se protege uma lista de senhas e registre cada mudança. Ela também entra em toda consulta, então deve ser pequena.</p>
@@ -140,7 +145,7 @@
 <p>No PostgreSQL, uma visão roda com a permissão de quem a criou. Criada pelo dono da tabela, ela mostrou as quatro linhas à Ana, com a política ligada. Com a opção <code>security_invoker = true</code>, mostrou duas.</p></div>
 
 <div class="etapa"><h3>A mensagem de erro</h3>
-<p>A Ana tentou inserir uma venda de número 3, que é do Rui e ela não enxerga. O banco recusou por chave repetida. Ela agora sabe que a venda 3 existe.</p></div>
+<p>Suponha que a Ana também possa inserir, com uma política própria para <code>INSERT</code>. Ela tenta gravar uma venda de número 3, que é do Rui e ela não enxerga. O banco recusa por chave repetida, e ela fica sabendo que a venda 3 existe.</p></div>
 
 <div class="etapa"><h3>O total</h3>
 <p>Se a tela mostra o total da região e a pessoa conhece o próprio valor, a diferença é a soma dos outros. Com dois vendedores, é o valor exato do colega.</p></div>
@@ -201,7 +206,7 @@ print("ninguém vê:", sobrou)</pre>
 
 <div class="resumo"><ul>
 <li>Coluna separa assuntos. Linha separa públicos do mesmo assunto.</li>
-<li>Para colunas, prefira uma visão com a lista escrita. Máscara não segura quem escreve SQL.</li>
+<li>Para colunas, prefira uma visão com a lista escrita. A máscara de alguns bancos não segura quem escreve SQL.</li>
 <li>Para linhas, compare cada uma com quem pergunta e guarde as exceções numa tabela.</li>
 <li>O dono da tabela passa por cima do filtro. Teste com a conta de verdade.</li>
 <li>Totais, erros e visões podem revelar o que o filtro esconde.</li>
@@ -217,8 +222,8 @@ print("ninguém vê:", sobrou)</pre>
 </fieldset>
 
 <fieldset class="questao">
-<legend>2. A coluna <code>salario</code> está mascarada para as analistas, que escrevem as próprias consultas. O que ainda pode acontecer?</legend>
-<label><input type="radio" name="e2"><span>Nada, porque o valor aparece como <code>XXXX</code></span><small>Aparece assim na saída. O filtro continua usando o valor verdadeiro.</small></label>
+<legend>2. No SQL Server, a coluna <code>salario</code> está mascarada para as analistas, que escrevem as próprias consultas. O que ainda pode acontecer?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque o valor aparece como <code>XXXX</code></span><small>Aparece assim na saída. No SQL Server, o filtro continua usando o valor verdadeiro.</small></label>
 <label><input type="radio" name="e2"><span>A máscara apaga o valor original com o tempo</span><small>A máscara é aplicada na leitura. O dado guardado não muda.</small></label>
 <label class="certa"><input type="radio" name="e2"><span>Elas descobrem o valor com filtros sucessivos</span><small><code>WHERE salario &gt; 5000</code> responde sim ou não. Em poucas tentativas chega-se ao número.</small></label>
 <label><input type="radio" name="e2"><span>Elas conseguem gravar um salário novo</span><small>Gravar é outra permissão.</small></label>
@@ -287,6 +292,7 @@ print("ninguém vê:", sobrou)</pre>
 <li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch07.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 7, sobre padrões de segurança de dados.</li>
 <li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/18/ddl-rowsecurity.html">Row Security Policies</a>, do PostgreSQL, com as exceções do dono e do administrador.</li>
 <li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/user-guide/security-row-intro">Row access policies</a>, do Snowflake, com a tabela de correspondência.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/user-guide/security-column-intro">Segurança por coluna</a>, do Snowflake, com os lugares da consulta em que a máscara é aplicada.</li>
 <li><span class="tp">Documentação</span><a href="https://docs.cloud.google.com/bigquery/docs/best-practices-row-level-security">Boas práticas de segurança por linha</a>, do BigQuery, sobre os vazamentos indiretos.</li>
 <li><span class="tp">Artigo</span><a href="https://www.red-gate.com/simple-talk/databases/sql-server/t-sql-programming-sql-server/dynamic-data-unmasking/">Dynamic Data Unmasking</a>, da Redgate, que descobre valores mascarados com filtros.</li>
 </ul>

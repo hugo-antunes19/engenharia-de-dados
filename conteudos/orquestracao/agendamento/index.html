@@ -99,13 +99,14 @@ from airflow.timetables.interval \
 
 @dag(
     schedule=CronDataIntervalTimetable(
-        "0 5 * * *",
+        "0 0 * * *",
         timezone="America/Sao_Paulo",
     ),
 )
 def notas():
     ...</pre>
 
+<p>A janela segue o horário pedido. Com <code>0 0 * * *</code>, ela vai de meia-noite a meia-noite, e a tarefa roda à meia-noite. Com <code>0 5 * * *</code>, iria das 5h às 5h, e não cobriria um dia de calendário.</p>
 <p>Um fluxo antigo, que filtra "do início ao fim do intervalo", passa a pedir um período vazio na versão nova. Ele termina bem, com zero linhas. É um ótimo motivo para toda carga conferir quantas linhas gravou.</p>
 <div class="nota"><b>Escreva o período no nome do que você grava.</b> <code>vendas/dia=2025-03-12/</code> não deixa dúvida para quem abre a pasta dois anos depois. <em>(opinião deste site)</em></div>
 
@@ -127,7 +128,7 @@ def notas():
 <p>O servidor caiu na sexta e voltou na segunda. Os três dias perdidos rodam? O cron comum não olha para trás. No Airflow, a opção se chama <em>catchup</em> (recuperar o atraso) e vem desligada: ele cria só a execução mais recente. Ligada, cria todas as que faltaram, de uma vez, até o limite de execuções simultâneas.</p>
 <p>Nenhuma das duas é sempre certa. Para uma tabela com uma fatia por dia, você quer os três dias. Para "mandar o resumo diário por e-mail", três mensagens na segunda de manhã só irritam. Deixe a decisão escrita em cada fluxo.</p>
 <h3>Pular ou repetir</h3>
-<p>O livro de confiabilidade do Google, num capítulo sobre cron em muitas máquinas, faz uma pergunta útil: na dúvida se uma tarefa foi disparada, é melhor correr o risco de não rodar ou o de rodar duas vezes? Eles preferem pular, porque uma falta se conserta com mais facilidade que uma repetição. O exemplo é a folha de pagamento.</p>
+<p>O livro de confiabilidade do Google, num capítulo sobre cron em muitas máquinas, faz uma pergunta útil: na dúvida se uma tarefa foi disparada, é melhor correr o risco de não rodar ou o de rodar duas vezes? Eles preferem pular, porque uma falta se conserta com mais facilidade que uma repetição. Um boletim enviado duas vezes por e-mail não tem como ser recolhido. A exceção é a tarefa que não pode faltar, como a folha de pagamento do mês.</p>
 <p>Para cargas de dados, dá para inverter a preferência se a repetição for inofensiva. É o que a aula <a href="../idempotencia/">Idempotência</a> constrói, e é por isso que ela libera tantas decisões de agendamento.</p>
 <h2 id="aurora">Na Aurora: contar de trás para a frente</h2>
 <p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia dos exemplos deste site, entrega alimentos em mercados e restaurantes. O relatório dela depende de uma <a href="../../../aurora/#madrugada">carga às 2h</a> que falhou 54 vezes em 2025. Por que 2h? Suponha que a resposta seja "porque de madrugada ninguém usa o sistema". Ela explica por que não às 14h, e não diz se 2h é cedo ou tarde o bastante.</p>

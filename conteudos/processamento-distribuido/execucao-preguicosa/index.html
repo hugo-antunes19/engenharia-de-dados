@@ -103,7 +103,7 @@ dia3.explain()</pre>
 
 <p><code>ReadSchema</code> mostra as colunas que serão lidas. <code>PushedFilters</code> mostra os filtros que chegaram até o arquivo. Se você filtrou por uma coluna e ela não aparece ali, a leitura vai trazer linhas para depois jogar fora.</p>
 <p>Em planos maiores, procure a palavra <code>Exchange</code>. Cada uma é uma <a href="../shuffle/">troca entre máquinas</a>, e costuma ser onde o tempo vai.</p>
-<p>O plano mostrado antes de rodar ainda pode mudar. Com a execução adaptativa, o Spark mede os dados no meio do caminho e revê o que falta. Por isso o texto começa com <code>isFinalPlan=false</code> antes da execução. Depois dela, a tela de acompanhamento mostra o que de fato aconteceu.</p>
+<p>O plano mostrado antes de rodar ainda pode mudar. Com a execução adaptativa, o Spark mede os dados no meio do caminho e revê o que falta. Por isso, nos planos com troca, o texto começa com <code>isFinalPlan=false</code> antes da execução. Depois dela, a tela de acompanhamento mostra o que de fato aconteceu.</p>
 <h2 id="cega">O que o planejador não enxerga</h2>
 <p>O planejador entende as operações que conhece. Uma função sua, escrita em Python, é uma caixa fechada. Ele não sabe o que ela faz e não pode mexer em nada que dependa dela.</p>
 <p>Filtramos o dia 3 de duas formas, e olhamos o plano:</p>
@@ -267,7 +267,7 @@ print(r.pegar(3))</pre>
 <ol>
 <li><strong>Tirar os dois <code>count()</code>.</strong> Cada um roda tudo o que veio antes. Se o total é útil, conte o resultado gravado, no fim, ou use a contagem que a própria gravação informa.</li>
 <li><strong>Trocar a função em Python por <code>trim</code></strong>, que já existe no Spark. O plano deixa de ter uma caixa fechada.</li>
-<li><strong>Escrever o filtro do mês logo depois da leitura.</strong> Sem a função no caminho, o planejador provavelmente faria isso sozinho. Escrever cedo não custa e deixa a intenção clara para quem lê.</li>
+<li><strong>Escrever o filtro do mês logo depois da leitura.</strong> O planejador provavelmente faria isso sozinho. Escrever cedo não custa e deixa a intenção clara para quem lê.</li>
 <li><strong>Conferir no <code>explain</code></strong> se o mês aparece em <code>PushedFilters</code> e se só as colunas usadas estão em <code>ReadSchema</code>.</li>
 </ol>
 <p>A primeira mudança costuma valer mais que as outras três juntas, porque elimina leituras inteiras.</p>

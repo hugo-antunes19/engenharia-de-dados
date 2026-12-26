@@ -214,9 +214,14 @@ openssl enc -d -aes-256-cbc -pbkdf2 \
 openssl enc -aes-256-cbc -pbkdf2 \
   -pass file:nova.txt \
   -in dado.txt -out dado.enc
-rm dado.txt chave.txt</pre>
 
-<p><code>contatos.enc</code> não mudou um byte. Só o bilhete foi refeito. Repare que apagar <code>chave.txt</code> antes de testar a leitura com a nova seria imprudente: teste primeiro.</p>
+<span class="c"># teste antes de apagar</span>
+openssl enc -d -aes-256-cbc -pbkdf2 \
+  -pass file:nova.txt \
+  -in dado.enc | cmp - dado.txt \
+  &amp;&amp; rm dado.txt chave.txt</pre>
+
+<p><code>contatos.enc</code> não mudou um byte. Só o bilhete foi refeito. O <code>cmp</code> compara o bilhete aberto com o original, e o <code>rm</code> só roda se os dois forem iguais. Apagar <code>chave.txt</code> sem esse teste poderia custar o arquivo.</p>
 <p>Se alguém copiou <code>dado.txt</code> enquanto ele esteve em claro, a troca da mestra não ajuda. Nesse caso, o arquivo precisa de uma chave de dados nova.</p>
 </details>
 </div>

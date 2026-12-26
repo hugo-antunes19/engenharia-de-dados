@@ -58,7 +58,7 @@
 <h3>Três formas em engenharia de dados</h3>
 <figure class="fig" aria-label="O que você entrega em cada uma">
 <div class="leque" style="--n:3"><div class="caixa"><b>Serverless</b>o provedor arranja a máquina</div><div class="caixa verde"><b>Função</b>um pedaço de código que responde a um evento</div><div class="caixa verde"><b>Contêiner por demanda</b>uma imagem que roda até terminar</div><div class="caixa verde"><b>Consulta</b>um SQL sobre arquivos ou tabelas</div></div>
-<figcaption>AWS Lambda e Cloud Functions são funções. Fargate e Cloud Run rodam contêineres. Athena e BigQuery, no modo por consulta, cobram pelo que foi lido.</figcaption>
+<figcaption>AWS Lambda e Cloud Run functions são funções. Fargate e Cloud Run rodam contêineres. Athena e BigQuery, no modo por consulta, cobram pelo que foi lido.</figcaption>
 </figure>
 
 <p>Este tema é um passo além do <a href="../modelos-de-nuvem/">serviço gerenciado</a>. No gerenciado comum, o provedor cuida da máquina que você escolheu. Aqui, nem a escolha existe.</p>
@@ -125,7 +125,7 @@ print(round(sempre * 4
 <tr><td><strong>Duração de uma chamada comum</strong></td><td>30&nbsp;minutos (eram 15 até novembro de 2026)</td></tr>
 <tr><td><strong>Memória</strong></td><td>de 128&nbsp;MB a 10&nbsp;GB</td></tr>
 <tr><td><strong>Imagem de contêiner</strong></td><td>10&nbsp;GB</td></tr>
-<tr><td><strong>Chamadas ao mesmo tempo</strong></td><td>1.000 por região, no começo</td></tr>
+<tr><td><strong>Chamadas ao mesmo tempo</strong></td><td>1.000 por região, por padrão; contas novas começam com menos</td></tr>
 </table></div>
 <p>O provedor muda esses números. O que permanece é existir um teto, e o seu programa precisa saber o que fazer ao chegar perto dele.</p>
 <p><strong>Tempo.</strong> Uma recarga de três anos não cabe em 30&nbsp;minutos. A saída é dividir: uma chamada por mês de dados, cada uma <a href="../../orquestracao/idempotencia/">segura para repetir</a>. Se um único pedaço passa do teto, o contêiner por demanda é o degrau certo.</p>
@@ -164,7 +164,7 @@ print(round(sempre * 4
 <p>O provedor também aposenta versões da linguagem. Você não atualiza o servidor, e ainda assim precisa atualizar o código quando a versão dele sai de linha.</p>
 <p>Depurar exige mais do que num programa só. Não há máquina em que entrar para olhar. Tudo o que você saberá é o que a função escreveu, e por isso o <a href="../../engenharia-de-software/erros-e-logs/">registro</a> precisa trazer o arquivo, o evento e o número da tentativa.</p>
 <h2 id="aurora">Na Aurora: o arquivo de frete</h2>
-<p>As transportadoras da <strong>Distribuidora Aurora</strong> (<a href="../../../aurora/">empresa fictícia deste site, que vende alimentos no atacado</a>) mandam uma planilha por semana. <a href="../../../aurora/#frete">O formato já mudou duas vezes, em julho e em outubro de 2025</a>. Parece o caso de manual para uma função: um arquivo chega, algo acorda, confere e grava.</p>
+<p>A transportadora da <strong>Distribuidora Aurora</strong> (<a href="../../../aurora/">empresa fictícia deste site, que vende alimentos no atacado</a>) manda um arquivo por semana. <a href="../../../aurora/#frete">O formato já mudou duas vezes, em julho e em outubro de 2025</a>. Parece o caso de manual para uma função: um arquivo chega, algo acorda, confere e grava.</p>
 <p>O desenho seria este:</p>
 <figure class="fig" aria-label="A versão com função">
 <div class="leque" style="--n:2"><div class="caixa verde"><b>Função</b>acorda com o arquivo e confere o cabeçalho</div><div class="caixa"><b>Frete</b>tabela no warehouse, se o cabeçalho é conhecido</div><div class="caixa ambar"><b>Recusados</b>pasta à parte, se é estranho</div></div>
@@ -231,7 +231,7 @@ def empate(preco_hora, gb):
 print(round(empate(0.0536, 4), 1))
 print(round(empate(0.1301, 8), 1))</pre>
 
-<p>As saídas são 5,4 e 6,5&nbsp;horas por dia.</p>
+<p>As saídas são 5,4 e 6,5&nbsp;horas por dia. A primeira máquina tem processador ARM, e a Lambda em ARM custa cerca de 20% menos. Com esse preço, o empate dela sobe para 6,7&nbsp;horas.</p>
 <p>A conta deixa de fora, a favor da função, as horas de quem atualiza e vigia a máquina e a folga que ela mantém para o pico. A favor da máquina, deixa de fora os descontos por compromisso e o fato de ela rodar vários programas na mesma memória. Supõe também que os dois processam na mesma velocidade, o que só um teste com o seu programa confirma.</p>
 </details>
 </div>

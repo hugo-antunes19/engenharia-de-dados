@@ -99,7 +99,7 @@ consumidor.commit()</pre>
 
 <h3>Do lado de quem publica</h3>
 <p>O produtor tem a mesma escolha. No Kafka, a configuração <code>acks</code> diz quantas confirmações esperar: <code>0</code> não espera, <code>1</code> espera a máquina principal, e <code>all</code> espera todas as cópias em dia. O padrão atual é <code>all</code>.</p>
-<p>A repetição por falta de resposta também tem solução nesse trecho. O produtor numera cada mensagem, e o servidor descarta a que já tem. Isso se chama <strong>produtor idempotente</strong> e vem ligado por padrão. Ele evita as cópias criadas pela biblioteca ao insistir. Se o <strong>seu</strong> programa publicar duas vezes, porque reiniciou e refez o trabalho, são duas mensagens diferentes para o servidor.</p>
+<p>A repetição por falta de resposta também tem solução nesse trecho. O produtor numera cada mensagem, e o servidor descarta a que já tem. Isso se chama <strong>produtor idempotente</strong> e vem ligado por padrão na biblioteca em Java. Em outras, como a <code>confluent-kafka</code> do Python, é preciso ligar. Ele evita as cópias criadas pela biblioteca ao insistir. Se o <strong>seu</strong> programa publicar duas vezes, porque reiniciou e refez o trabalho, são duas mensagens diferentes para o servidor.</p>
 <h3>Some os trechos</h3>
 <p>Um evento passa por vários trechos: da loja ao canal, do canal ao programa, do programa ao banco. A garantia do caminho inteiro é a do trecho mais fraco. Um canal que nunca perde não ajuda se a loja publica e esquece, sem esperar o "recebi". Desenhe o caminho e pergunte, em cada seta, o que acontece se cair bem ali. A primeira seta é a mais ignorada, porque costuma estar no código de outra equipe.</p>
 <h2 id="repetidos">Repetir sem estragar</h2>
@@ -177,7 +177,7 @@ conta()</pre>
 <h2 id="exatamente">O que "exatamente uma vez" quer dizer</h2>
 <p>A expressão já rendeu briga entre gente séria. Em 2015, Tyler Treat escreveu que não existe entrega exatamente uma vez num sistema distribuído. Em 2017, a Confluent, empresa de autores do Kafka, publicou que a semântica de exatamente uma vez era possível e mostrou como.</p>
 <p>Os dois têm razão, porque falam de coisas diferentes. A <strong>entrega</strong> pela rede pode repetir, e ninguém evita isso: é o silêncio da primeira parte desta aula. O <strong>efeito</strong> no resultado pode acontecer uma vez só, se o sistema reconhecer as cópias ou desfizer o que ficou pela metade. O próprio Treat prefere falar em processamento.</p>
-<p>O Kafka oferece esse efeito dentro dele mesmo. Um programa lê de um tópico, calcula e escreve em outro. As escritas e a nova posição entram numa transação só. Quem lê o resultado com a opção <code>read_committed</code> não vê o que foi desfeito. O padrão, <code>read_uncommitted</code>, mostra tudo.</p>
+<p>O Kafka oferece esse efeito dentro dele mesmo. Um programa lê de um tópico, calcula e escreve em outro. As escritas e a nova posição entram numa transação só. Quem lê o resultado com a opção <code>read_committed</code> não vê o que foi desfeito. O padrão em Java, <code>read_uncommitted</code>, mostra tudo. Na <code>confluent-kafka</code>, o padrão já é <code>read_committed</code>.</p>
 <p>O limite é a fronteira. Se o programa também chama uma API de pagamento ou manda um e-mail, a transação do Kafka não alcança isso. Desfazer a transação não desfaz o e-mail.</p>
 
 <div class="sinais">

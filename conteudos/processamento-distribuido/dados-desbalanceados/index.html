@@ -91,7 +91,7 @@ juntas = com.join(
 final = juntas.unionByName(
     sem, allowMissingColumns=True)</pre>
 
-<p>As linhas sem cliente recebem as colunas do cadastro vazias, sem viajar. É o melhor conserto quando a chave grande é um valor de ausência, porque o trabalho deixa de existir.</p>
+<p>As linhas sem cliente recebem as colunas do cadastro vazias, sem viajar. Se a ausência estiver gravada como nulo, filtre com <code>is null</code> e <code>is not null</code>, porque <code>&lt;&gt; 0</code> descarta os nulos sem avisar. É o melhor conserto quando a chave grande é um valor de ausência, porque o trabalho deixa de existir.</p>
 <h3>Copiar o lado pequeno</h3>
 <p>Se a tabela de clientes cabe na memória, não há redistribuição, e a concentração perde o efeito. As vendas ficam onde a leitura as deixou. No teste, foi o mais rápido: 8,3&nbsp;segundos.</p>
 <h3>Deixar o Spark dividir</h3>
@@ -130,7 +130,7 @@ final = juntas.unionByName(
 </figure>
 
 <p>Usamos oito sufixos em todas as chaves, do jeito mais simples. O total foi de 16,4&nbsp;segundos, quase igual ao sem ajuda. A maior tarefa caiu para 6&nbsp;segundos, e o ganho se perdeu em outro lugar: o cadastro de 1&nbsp;milhão virou 8&nbsp;milhões de linhas na troca.</p>
-<p>Além disso, a sorte ajudou pouco. Oito sufixos em 16 partições podem cair no mesmo destino, e a maior partição ficou com 3,2&nbsp;milhões de linhas, no lugar de 1&nbsp;milhão.</p>
+<p>Além disso, a sorte ajudou pouco. Oito sufixos em 16 partições podem cair no mesmo destino, e a maior partição ficou com 3,2&nbsp;milhões de linhas. Com um sufixo por destino, seriam uns 2,2&nbsp;milhões, já contando os outros clientes.</p>
 <p>Se for usar sal, use <strong>só nas chaves grandes</strong>. As demais recebem sufixo fixo, e o cadastro só repete as poucas linhas dessas chaves. E leve em conta quem vai ler o código daqui a um ano.</p>
 <h2 id="qual">Qual usar</h2>
 
