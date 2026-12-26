@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ler menos dados</title>
+<meta name="description" content="Filtrar por partição e coluna para não varrer a tabela inteira. O que cada hábito economiza, por que um filtro certo às vezes lê tudo, como conferir no plano e como impedir o acidente caro.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#medida">O que decide a leitura</a></li>
+    <li><a href="#colunas">Escolher as colunas</a></li>
+    <li><a href="#filtros">Filtrar pela partição</a></li>
+    <li><a href="#juncao">Filtro em outra tabela</a></li>
+    <li><a href="#conferir">Conferir a leitura</a></li>
+    <li><a href="#impedir">Impedir o acidente</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Desempenho e custo · o byte que ninguém pediu</div>
+<h1>Ler menos dados</h1>
+<p class="lead">Alguém quer espiar uma tabela e pede dez linhas, com <code>LIMIT 10</code>. O motor lê 70 megabytes para mostrá-las. Outra pessoa soma o faturamento de março inteiro, 843&nbsp;mil linhas, e ele lê 0,3. A diferença está nas colunas e no filtro, e não no tamanho da resposta.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="medida">O que decide quanto se lê</h2>
+<p>Para o motor, a resposta pronta não importa. O que ele precisa <strong>percorrer</strong> para chegar até ela é o que ocupa disco, rede e processador. Nos serviços que cobram por volume, é também o que vai para a fatura.</p>
+<p>Montamos uma tabela para medir: 10,5&nbsp;milhões de linhas de itens vendidos em 2025, nove colunas, uma pasta por mês, em ordem de data. São 12 arquivos Parquet e 387 megabytes. Uma das colunas é um código de 32 letras, que não se repete e por isso ocupa quase todo o espaço, como acontece com observações, endereços e identificadores longos. As mesmas linhas, lidas de quatro jeitos:</p>
+<figure class="fig" aria-label="Do ano com todas as colunas a março com duas, a leitura cai mais de mil vezes">
+<dl class="barras"><dt>Ano inteiro, todas as colunas</dt><dd style="--p:1.000">387&nbsp;MB</dd><dt>Março, todas as colunas</dt><dd style="--p:0.080">31&nbsp;MB</dd><dt>Ano inteiro, duas colunas</dt><dd style="--p:0.010">3,8&nbsp;MB</dd><dt>Março, duas colunas</dt><dd style="--p:0.001">0,3&nbsp;MB</dd></dl>
+<figcaption>A tabela repete os mesmos pedidos, então as colunas de número comprimem melhor do que o normal. Na sua, a queda será menor e na mesma direção.</figcaption>
+</figure>
+
+<p>São dois cortes independentes. Um escolhe <strong>colunas</strong>, e o outro, <strong>linhas</strong>. Eles se multiplicam: se cada um deixa um décimo, sobra um centésimo.</p>
+<div class="def"><strong>Poda</strong> (<em>pruning</em>) é descartar arquivos, partes de arquivos ou colunas sem ler, porque o motor sabe de antemão que a resposta não depende deles.</div>
+
+<p>Como a poda funciona por dentro está em <a href="../../armazenamento/particoes-e-ordenacao/">Partições e ordenação</a> e em <a href="../../armazenamento/linha-e-coluna/">Linha e coluna</a>. Esta aula fica do lado de quem escreve a consulta: como aproveitar o que a tabela oferece.</p>
+<h2 id="colunas">Escolher as colunas</h2>
+<p>O primeiro corte não exige partição, índice nem conversa com ninguém. Basta escrever os nomes:</p>
+<pre class="trace"><span class="c">-- 31 MB</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> vendas
+<span class="k">WHERE</span> mes = '2025-03';
+
+<span class="c">-- 0,3 MB</span>
+<span class="k">SELECT</span> quantidade, preco <span class="k">FROM</span> vendas
+<span class="k">WHERE</span> mes = '2025-03';</pre>
+
+<p>Num banco que guarda por linha, como o do ERP, a economia é bem menor, porque ele lê a página inteira de qualquer jeito. Num motor analítico, cada coluna mora num trecho separado, e a que não foi citada nem é aberta.</p>
+<p>O asterisco entra por três portas. A primeira é a exploração, quando a pessoa ainda não sabe o que há na tabela. A segunda é o programa que faz <code>SELECT *</code> e usa quatro campos. A terceira é a visão em cima de visão, em que todas repetem as colunas "por garantia". Nesse último caso, os motores ajudam: eles descobrem quais colunas a consulta de fora usa e pedem só essas. O <code>SELECT *</code> do meio não custa nada quando o de fora é enxuto.</p>
+<h3>LIMIT não é economia</h3>
+<p><code>LIMIT</code> corta a resposta. A leitura já aconteceu, ou boa parte dela:</p>
+<div class="tw"><table>
+<tr><th>Consulta</th><th>Lido</th></tr>
+<tr><td><code>SELECT *</code> com <code>LIMIT 10</code></td><td>70&nbsp;MB</td></tr>
+<tr><td><code>SELECT *</code>, as dez maiores por preço</td><td>6,2&nbsp;MB</td></tr>
+<tr><td><strong>Três colunas, as dez maiores por preço</strong></td><td>1,9&nbsp;MB</td></tr>
+</table></div>
+<p>A primeira linha parece absurda. O motor abre vários arquivos em paralelo e lê um bloco de cada antes de perceber que já tem dez linhas. A segunda leu menos porque foi esperta: ordenou só o preço, achou as dez vencedoras e buscou o resto delas.</p>
+<p>O comportamento varia entre motores. O manual do BigQuery avisa que, em tabelas comuns, <code>LIMIT</code> não reduz os bytes cobrados, e que em tabelas agrupadas (<em>clustered</em>) pode reduzir. Para espiar uma tabela, use a prévia da ferramenta, que não roda consulta, ou peça uma partição e três colunas.</p>
+<div class="nota"><b>Quem vai ler <code>SELECT *</code> num programa também paga pelo futuro.</b> No dia em que alguém acrescentar uma coluna de texto enorme, a consulta que ninguém mexeu fica cara. Com os nomes escritos, nada muda.</div>
+
+<h2 id="filtros">Filtrar pelo que está organizado</h2>
+<p>O segundo corte depende de o filtro <strong>combinar</strong> com a organização da tabela. Três filtros que devolvem as mesmas 843&nbsp;mil linhas:</p>
+<div class="tw"><table>
+<tr><th>Filtro</th><th>Partes lidas</th></tr>
+<tr><td><code>mes = '2025-03'</code></td><td>7 de 90, em 1 arquivo</td></tr>
+<tr><td><code>feito_em</code> entre 1º e 31 de março</td><td>7 de 90, em 12 arquivos</td></tr>
+<tr><td><code>strftime(feito_<wbr>em, '%m/%Y')</code> igual a <code>03/2025</code></td><td>88 de 90, em 12 arquivos</td></tr>
+</table></div>
+<p>O primeiro usa a coluna da pasta. Onze arquivos nem são abertos.</p>
+<p>O segundo usa a data original. O motor abre os doze para ler o resumo do fim de cada um, onde estão o menor e o maior valor, e descarta 83 partes. Quase tão bom, porque as linhas estão em ordem de data.</p>
+<p>O terceiro embrulha a data numa função. O resumo guarda datas, e o filtro compara textos como <code>03/2025</code>. O motor não tem como saber quais partes produzem esse texto, então lê e converte linha por linha. Levou 101 milissegundos, contra 3 a 5 dos outros. O resultado é idêntico, e por isso ninguém nota.</p>
+<h3>Os disfarces do mesmo erro</h3>
+<p>Toda vez que a coluna do filtro aparece dentro de uma conta, desconfie:</p>
+
+<div class="conf"><h3>Função na coluna</h3>
+<p><code>WHERE year(data) = 2025</code> vira <code>WHERE data &gt;= '2025-01-01' AND data &lt; '2026-01-01'</code>.</p></div>
+
+<div class="conf"><h3>Conta na coluna</h3>
+<p><code>WHERE data + 30 &gt; hoje</code> vira <code>WHERE data &gt; hoje - 30</code>. Passe a conta para o outro lado.</p></div>
+
+<div class="conf"><h3>Tipo trocado</h3>
+<p><code>WHERE codigo = 123</code> numa coluna de texto obriga a converter cada linha. Escreva <code>'123'</code>.</p></div>
+
+<div class="conf"><h3>OR com outra coluna</h3>
+<p><code>WHERE mes = '2025-03' OR cliente = 7</code> não permite pular nada: o cliente 7 pode estar em qualquer mês. Duas consultas com <code>UNION ALL</code> separam os dois casos, tomando cuidado para não contar em dobro.</p></div>
+
+<p>Winand trata desses filtros em <em>SQL Performance Explained</em>, falando de índices. O princípio é o mesmo: o banco só atravessa rápido o que está em ordem, e a função desfaz a ordem.</p>
+<h3>O intervalo certo para datas com hora</h3>
+<p>Repare no <code>&lt;</code> do primeiro exemplo. Com <code>BETWEEN '2025-03-01' AND '2025-03-31'</code>, uma coluna que guarda hora perde quase todo o dia 31, porque o limite é a meia-noite. Use sempre "maior ou igual ao começo, menor que o começo seguinte". Fica certo com ou sem hora, e a poda continua funcionando.</p>
+<h2 id="juncao">Quando o filtro vem de outra tabela</h2>
+<p>Nem sempre o valor está escrito na consulta. É comum querer "o último mês carregado" ou "as vendas dos produtos da categoria frios". Aí o motor precisa descobrir o valor antes de saber o que pular.</p>
+<figure class="fig quadros" aria-label="A mesma pergunta sobre o último mês, com o valor vindo de três lugares">
+<div class="palco">
+<div><p class="raia">1. O valor está escrito</p>
+<pre class="trace"><span class="k">SELECT</span> sum(quantidade * preco)
+<span class="k">FROM</span> vendas
+<span class="k">WHERE</span> mes = '2025-12';</pre>
+
+<p>O motor decide antes de começar. Todos os produtos acertam este caso.</p></div>
+<div><p class="raia">2. O valor vem de uma subconsulta</p>
+<pre class="trace"><span class="k">WHERE</span> mes = (
+  <span class="k">SELECT</span> max(mes) <span class="k">FROM</span> fechados)</pre>
+
+<p>Alguns motores rodam a subconsulta primeiro e depois pulam os arquivos. Outros planejam sem saber o valor e leem tudo. O manual do BigQuery diz que esse filtro <strong>não</strong> limita as partições.</p></div>
+<div><p class="raia">3. O valor é buscado antes</p>
+<pre class="trace">mes = consulta(
+  "SELECT max(mes) FROM fechados")
+consulta("""
+  SELECT sum(quantidade * preco)
+  FROM vendas WHERE mes = ?""", mes)</pre>
+
+<p>Duas consultas, e a segunda volta a ser do primeiro tipo. Funciona em qualquer motor.</p></div>
+</div>
+<figcaption>O segundo caso é o que mais engana, porque funciona e lê a tabela inteira.</figcaption>
+</figure>
+
+<p>Com junções acontece o mesmo. Se a data só existe no pedido e a tabela enorme é a de itens, filtrar pedidos não ajuda a ler menos itens. Vários motores tentam consertar isso durante a execução, passando para a leitura dos itens uma lista do que interessa. O nome muda com o produto: filtro dinâmico, <em>runtime filter</em>, poda dinâmica. Quando funciona, é ótimo, e não dá para contar com ele sem olhar o plano.</p>
+<p>O conserto que não depende do motor é repetir a data na tabela grande. A coluna é redundante, comprime muito bem e transforma toda consulta por período em leitura de poucos arquivos. É um dos motivos de um <a href="../../modelagem-dimensional/grao/">fato</a> carregar a própria data.</p>
+<h2 id="conferir">Conferir antes e depois</h2>
+<p>Quase todo motor diz quanto leu. O que muda é o nome do campo:</p>
+<div class="tw"><table>
+<tr><th>Motor</th><th>Onde olhar</th></tr>
+<tr><td><strong>DuckDB</strong></td><td><code>EXPLAIN ANALYZE</code>: "Scanning Files: 1/12" e "Data Read"</td></tr>
+<tr><td><strong>Snowflake</strong></td><td>perfil da consulta: partições lidas sobre o total</td></tr>
+<tr><td><strong>Spark</strong></td><td>aba SQL: arquivos lidos e bytes lidos</td></tr>
+<tr><td><strong>BigQuery</strong></td><td>bytes processados, com estimativa <strong>antes</strong> de rodar</td></tr>
+</table></div>
+<p>O que procurar é sempre a fração. "Leu 5 gigabytes" não diz nada. "Leu 5 de 6" diz que a organização da tabela não está servindo para esta pergunta. "Leu 1 arquivo de 12" diz que está.</p>
+<p>A estimativa prévia do BigQuery, chamada de <em>dry run</em> (ensaio), não custa nada e cabe na revisão de código. Quem propõe uma consulta nova cola o número ao lado dela. Nas tabelas agrupadas, a estimativa é o pior caso, e a leitura real costuma ser menor.</p>
+<h3>Quando ler menos não resolve</h3>
+<p>Há perguntas que precisam de tudo. A soma do ano lê o ano. Um cliente numa tabela em ordem de data está espalhado por todos os meses, e a busca por ele leu a coluna inteira, 22 megabytes. Se essa pergunta for frequente, a resposta está em mudar a organização: ordenar por cliente, agrupar pelas duas colunas ou manter uma tabela menor já resumida. Se for uma vez por mês, deixe como está.</p>
+<h2 id="impedir">Impedir o acidente</h2>
+<p>Nos serviços que cobram pelo lido, uma consulta descuidada tem preço. Faça a conta com uma tabela em que <code>SELECT *</code> percorre meio tebibyte, a 6,25 dólares por tebibyte. São US$ 3,13 por execução. Um painel que a repete 40 vezes por dia útil:</p>
+<figure class="fig" aria-label="O mesmo painel, com a consulta original e com a consulta arrumada">
+<dl class="barras"><dt>Todas as colunas, dois anos</dt><dd style="--p:1.000">2.750 US$/mês</dd><dt>3 de 40 colunas</dt><dd style="--p:0.075">206 US$/mês</dd><dt>3 colunas e só um mês</dt><dd style="--p:0.003">8,60 US$/mês</dd></dl>
+<figcaption>880 execuções por mês. Supõe colunas de tamanho parecido e 24 meses iguais.</figcaption>
+</figure>
+
+<p>Ninguém precisou trocar de ferramenta nem negociar desconto. E a economia não depende da boa vontade de cada um, se a plataforma tiver três travas:</p>
+
+<div class="etapa"><h3>Filtro obrigatório</h3>
+<p>O BigQuery tem uma opção na tabela que recusa consultas sem filtro na partição. O erro aparece em um segundo, com o motivo.</p></div>
+
+<div class="etapa"><h3>Teto por consulta</h3>
+<p>O mesmo serviço aceita um limite de bytes. Se a estimativa passar dele, a consulta falha <strong>sem cobrança</strong>.</p></div>
+
+<div class="etapa"><h3>Uma visão enxuta por cima</h3>
+<p>Quem explora usa uma visão com as colunas úteis e os últimos 13 meses. A tabela completa fica para quem sabe que precisa dela.</p></div>
+
+<p>As travas incomodam um pouco, e é o ponto delas. Uma pessoa que precisa mesmo dos dois anos pede uma exceção e sabe quanto vai gastar.</p>
+<div class="nota"><b>Também não gaste uma tarde para economizar centavos.</b> O BigQuery cobra no mínimo 10 megabytes por tabela consultada. Uma tabela de 8 megabytes custa o mesmo com uma coluna ou com quarenta. Olhe o tamanho antes de otimizar.</div>
+
+<h2 id="aurora">Na Aurora: pouco dado, e o hábito vale igual</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a atacadista de alimentos fictícia dos exemplos deste site, com 40&nbsp;mil notas por mês. O problema de leitura dela não está na fatura de um warehouse que ainda nem existe. Está no <a href="../../../aurora/#erp-travado">relatório que trava o ERP</a>: consultas pesadas percorrem as mesmas tabelas que recebem os pedidos, e num fechamento o sistema já parou.</p>
+<p>Suponha que o relatório do fechamento comece assim, um estilo comum em consultas antigas:</p>
+<pre class="trace"><span class="k">SELECT</span> *
+<span class="k">FROM</span> notas n
+<span class="k">JOIN</span> itens i <span class="k">ON</span> i.nota_id = n.nota_id
+<span class="k">WHERE</span> format(n.emitida_em, 'MM/yyyy')
+  = '03/2025'</pre>
+
+<p>Há três desperdícios em cinco linhas. O asterisco traz colunas que o relatório joga fora. A função na data obriga a ler cinco anos de notas, uns 2,4&nbsp;milhões, para achar 40&nbsp;mil. E, enquanto lê, a consulta expulsa da memória as páginas que os pedidos usam.</p>
+<p><strong>A decisão</strong> é uma regra curta para tudo que consulta o ERP até a réplica ficar pronta: colunas pelo nome, data como intervalo, nunca mais de 13 meses por vez. Ela entra na lista de <a href="../../engenharia-de-software/revisao-de-codigo/">revisão</a> do repositório <code>aurora-dados</code>, com um exemplo do antes e do depois.</p>
+<p><strong>O que custa:</strong> revisar os relatórios que já existem. Suponha doze, meia hora cada um, mais uma conferência do total para provar que nada mudou. É um dia de trabalho em consultas que serão aposentadas com o warehouse. Vale pelos fechamentos que ainda faltam até lá.</p>
+<p><strong>O que não fazer:</strong> montar partições, travas e tetos por consulta para o volume da Aurora. A empresa vende 1,7&nbsp;milhão de itens por ano, que cabem na memória de um notebook. No warehouse, o que fica é o hábito e o <a href="../../motores-analiticos/computacao-separada/#aurora">teto mensal de gasto</a>. A partição por mês existe por outro motivo, o de <a href="../../armazenamento/particoes-e-ordenacao/#aurora">refazer um mês sem tocar nos outros</a>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O custo vem do que o motor percorre, e não do tamanho da resposta. <code>LIMIT</code> quase nunca reduz a leitura.</li>
+<li>Escolher colunas e filtrar pela organização da tabela são dois cortes que se multiplicam.</li>
+<li>Função, conta ou conversão na coluna do filtro desliga a poda, e o resultado continua certo.</li>
+<li>Um valor que vem de subconsulta pode ler tudo. Busque-o antes ou confira no plano.</li>
+<li>Olhe a fração lida, como 1 arquivo de 12. O número absoluto diz pouco.</li>
+<li>Filtro obrigatório e teto por consulta impedem o acidente sem depender de lembrança.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A tabela tem uma pasta por dia na coluna <code>dia</code>. Qual filtro lê menos?</legend>
+<label><input type="radio" name="e1"><span><code>WHERE strftime(dia, '%Y-%m') = '2025-03'</code></span><small>A função impede o motor de saber quais pastas servem.</small></label>
+<label><input type="radio" name="e1"><span><code>WHERE dia &gt;= '2025-03-01' LIMIT 100</code></span><small>O limite não reduz a leitura, e falta o fim do intervalo: entram todas as pastas de março em diante.</small></label>
+<label class="certa"><input type="radio" name="e1"><span><code>WHERE dia &gt;= '2025-03-01' AND dia &lt; '2025-04-01'</code></span><small>A coluna está livre, e o intervalo é fechado dos dois lados. São 31 pastas.</small></label>
+<label><input type="radio" name="e1"><span><code>WHERE dia &gt;= '2025-03-01' OR loja = 5</code></span><small>A loja 5 pode estar em qualquer dia, então nada pode ser pulado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Num motor por coluna que cobra por byte lido, o que mais reduz o custo de <code>SELECT * FROM vendas LIMIT 1000</code>?</legend>
+<label><input type="radio" name="e2"><span>Trocar o limite para 10</span><small>A leitura quase não muda.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Pedir só as colunas necessárias e uma partição</span><small>São os dois cortes que agem antes de ler.</small></label>
+<label><input type="radio" name="e2"><span>Rodar de madrugada</span><small>O preço é por volume, a qualquer hora.</small></label>
+<label><input type="radio" name="e2"><span>Salvar o resultado numa planilha</span><small>Evita a próxima leitura, e esta já foi cobrada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma visão faz <code>SELECT *</code> sobre a tabela de vendas. Um painel consulta a visão pedindo duas colunas. O que o motor lê, em geral?</legend>
+<label><input type="radio" name="e3"><span>Todas as colunas, porque a visão pede todas</span><small>O motor enxerga a consulta inteira antes de ler.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Só as duas, porque ele junta visão e consulta num plano só</span><small>O asterisco de dentro some quando o de fora é enxuto. Confirme pelo volume lido.</small></label>
+<label><input type="radio" name="e3"><span>Todas na primeira vez e duas nas seguintes</span><small>Isso descreve um resultado guardado, que é outro assunto.</small></label>
+<label><input type="radio" name="e3"><span>Nenhuma, porque a visão já tem o resultado</span><small>Uma visão comum guarda só o texto da consulta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A consulta filtra por <code>mes = (SELECT max(mes) FROM fechados)</code> e lê a tabela inteira. Qual conserto serve em qualquer motor?</legend>
+<label><input type="radio" name="e4"><span>Trocar <code>max</code> por <code>ORDER BY ... LIMIT 1</code></span><small>Continua sendo uma subconsulta.</small></label>
+<label><input type="radio" name="e4"><span>Criar um índice em <code>fechados</code></span><small>Essa tabela é minúscula. O problema está na outra.</small></label>
+<label><input type="radio" name="e4"><span>Aumentar a memória</span><small>O volume lido seria o mesmo.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Buscar o mês numa consulta separada e passar o valor pronto</span><small>O motor planeja sabendo quais arquivos pular.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Prove que o filtro é o mesmo.</strong> No banco da Aurora, a data da nota (<code>emitida_em</code>) não tem hora. Escreva a soma de março dos dois jeitos, com função e com intervalo, e confira que batem. Depois crie um índice na data e compare os planos com <code>EXPLAIN QUERY PLAN</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> count(*), sum(valor)
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> strftime('%Y-%m', emitida_em)
+  = '2025-03';
+
+<span class="k">SELECT</span> count(*), sum(valor)
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> emitida_em &gt;= '2025-03-01'
+  <span class="k">AND</span> emitida_em &lt;  '2025-04-01';</pre>
+
+<p>As duas devolvem 237 notas e R$&nbsp;187.781,50, com as canceladas incluídas. Depois de <code>CREATE INDEX i3 ON erp_<wbr>notas_<wbr>fiscais (emitida_<wbr>em)</code>:</p>
+<div class="tw"><table>
+<tr><th>Filtro</th><th>Plano</th></tr>
+<tr><td><strong>Com função</strong></td><td><code>SCAN erp_<wbr>notas_<wbr>fiscais</code></td></tr>
+<tr><td><strong>Com intervalo</strong></td><td><code>SEARCH ... USING INDEX i3</code></td></tr>
+</table></div>
+<p>O índice existe para os dois. Só o segundo consegue usá-lo. Com 2.900 notas ninguém sente a diferença. Com 2,9&nbsp;milhões, sente.</p>
+<p>Um cuidado: aqui <code>BETWEEN '2025-03-01' AND '2025-03-31'</code> também acerta, porque a coluna guarda só o dia. Se um dia ela passar a guardar hora, essa versão perde vendas em silêncio.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Faça a conta do painel.</strong> Uma tabela tem 3&nbsp;anos de dados, 50 colunas e 2 tebibytes. Um painel usa 5 colunas e mostra os últimos 3 meses, 30 vezes por dia, 22&nbsp;dias por mês, a 6,25 dólares por tebibyte. Quanto custa por mês com <code>SELECT *</code> sem filtro? E depois de arrumar?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São 660 execuções por mês.</p>
+<div class="tw"><table>
+<tr><th>Versão</th><th>Lido por vez</th><th>Por mês</th></tr>
+<tr><td><strong>Original</strong></td><td>2 TiB</td><td>US$ 8.250</td></tr>
+<tr><td><strong>Só as colunas</strong></td><td>0,2 TiB</td><td>US$ 825</td></tr>
+<tr><td><strong>Colunas e 3 de 36 meses</strong></td><td>0,0167 TiB</td><td>US$ 69</td></tr>
+</table></div>
+<p>Para os últimos 69 dólares ainda há um corte: o dado muda uma vez por noite, e o painel abre 30 vezes. Guardar o resultado do dia divide a conta por 30, e a aula <a href="../reuso-de-resultados/">Reuso de resultados</a> mostra o cuidado que isso pede. Antes de fazer, note que a economia restante é de uns 67 dólares por mês. Talvez já esteja bom.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas colunas têm as suas três maiores tabelas, e quantas os painéis usam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>É comum usar menos de um quinto. Uma visão enxuta resolve para todos de uma vez.</p></details></li>
+<li>Se alguém rodar agora <code>SELECT *</code> na maior tabela da empresa, o que acontece?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "a fatura sobe" ou "o sistema trava", falta uma trava. Se for "aparece um erro explicando", ela existe.</p></details></li>
+<li>Qual filtro aparece em quase toda consulta sua, e a tabela está organizada por ele?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não está, nenhum cuidado na escrita vai adiantar muito. Leve a lista de filtros para quem cuida da tabela.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, sobre evitar leituras completas e aproveitar a poda.</li>
+<li><span class="tp">Livro</span><a href="https://use-the-index-luke.com/">SQL Performance Explained</a>, de Markus Winand (2012), sobre funções na coluna do filtro e intervalos de data.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.cloud.google.com/bigquery/docs/best-practices-costs">Estimate and control costs</a>, do BigQuery, com o efeito de <code>LIMIT</code>, o ensaio, o teto de bytes e o mínimo por tabela.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.cloud.google.com/bigquery/docs/querying-partitioned-tables">Query partitioned tables</a>, do BigQuery, sobre os filtros que podam e os que não podam.</li>
+<li><span class="tp">Curso</span><a href="https://www.youtube.com/playlist?list=PLSE8ODhjZXjYa_zX-KeMJui7pcN1rIaIJ">CMU 15-721</a>, de Andy Pavlo (2024), com aulas sobre formatos em coluna e leitura com poda.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As medidas usam os pedidos da Aurora repetidos mil vezes, em Parquet, lidos pelo DuckDB 2.0. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Desempenho e custo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -509,6 +509,14 @@ NUMEROS_CITADOS = [
     (AULA("dataops/incidentes"), 'São {}, de um total de 54', "WITH c AS (SELECT situacao s,lag(situacao) OVER (ORDER BY dia) a FROM cargas) SELECT count(*) FROM c WHERE s='falhou' AND a='falhou'"),
     (AULA("dataops/incidentes"), 'foi de {} horas. A mediana', "SELECT replace(round(avg((julianday(percebida_em)-julianday(comecou_em))*24),1),'.',',') FROM cargas WHERE situacao='falhou'"),
     (AULA("dataops"), 'foi ele quem descobriu {} das 54 falhas', "SELECT count(*) FROM cargas WHERE situacao='falhou' AND percebida_por LIKE 'Ot%'"),
+    (AULA("desempenho-e-custo/plano-de-consulta"), 'Foram {} horas de carga no ano', "SELECT CAST(round(sum((julianday(terminou_em)-julianday(comecou_em))*24)) AS INTEGER) FROM cargas WHERE situacao='ok'"),
+    (AULA("desempenho-e-custo/plano-de-consulta"), 'carga que falhou {} vezes em 2025', "SELECT count(*) FROM cargas WHERE situacao='falhou'"),
+    (AULA("desempenho-e-custo/ler-menos-dados"), 'As duas devolvem {} notas', "SELECT count(*) FROM erp_notas_fiscais WHERE emitida_em>='2025-03-01' AND emitida_em<'2025-04-01'"),
+    (AULA("desempenho-e-custo/ler-menos-dados"), 'notas e R$ {}, com as canceladas', "SELECT sum(valor) FROM erp_notas_fiscais WHERE emitida_em>='2025-03-01' AND emitida_em<'2025-04-01'"),
+    (AULA("desempenho-e-custo/reuso-de-resultados"), 'Os totais são R$ {} para a representante 21', "SELECT sum(valor) FROM erp_pedidos WHERE representante_id=21 AND substr(feito_em,1,7)='2025-03' AND situacao<>'cancelado'"),
+    (AULA("desempenho-e-custo/reuso-de-resultados"), 'representante 21 e R$ {} para o 22', "SELECT sum(valor) FROM erp_pedidos WHERE representante_id=22 AND substr(feito_em,1,7)='2025-03' AND situacao<>'cancelado'"),
+    (AULA("desempenho-e-custo/tamanho-das-maquinas"), 'procedimento noturno trabalhou {} horas', "SELECT CAST(round(sum((julianday(terminou_em)-julianday(comecou_em))*24)) AS INTEGER) FROM cargas WHERE situacao='ok'"),
+    (AULA("desempenho-e-custo/custo-na-nuvem"), 'Foram {} em 2025', "SELECT count(*) FROM cargas WHERE situacao='falhou'"),
 ]
 
 

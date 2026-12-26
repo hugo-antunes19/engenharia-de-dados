@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arquivos pequenos</title>
+<meta name="description" content="Por que milhares de arquivos minúsculos deixam tudo lento. De onde eles vêm, quanto custam no disco e na nuvem, como contar os seus, como parar de criá-los e quando juntar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#abrir">O custo de abrir</a></li>
+    <li><a href="#nuvem">Na nuvem</a></li>
+    <li><a href="#origem">De onde eles vêm</a></li>
+    <li><a href="#contar">Contar os seus</a></li>
+    <li><a href="#parar">Parar de criar</a></li>
+    <li><a href="#juntar">Juntar o que existe</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Desempenho e custo · o preço de abrir a porta</div>
+<h1>Arquivos pequenos</h1>
+<p class="lead">A mesma tabela de 4&nbsp;milhões de linhas, somada em 17 milissegundos quando está em um arquivo, leva 567 quando está em dez mil. Os dados são iguais e a consulta também. O tempo a mais é todo gasto abrindo portas.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="abrir">O custo de abrir</h2>
+<p>Ler um arquivo tem duas partes. Uma cresce com o tamanho: quanto mais dados, mais tempo. A outra é fixa: localizar o arquivo, abrir, ler o rodapé que diz onde está cada coluna, preparar a leitura. Num arquivo de 200 megabytes ninguém percebe a parte fixa. Num de 9 quilobytes, ela é quase tudo.</p>
+<p>Gravamos a mesma tabela cinco vezes, mudando só a quantidade de arquivos, e somamos uma coluna:</p>
+<figure class="fig" aria-label="Até cem arquivos, nada muda. Depois, o tempo dispara">
+<dl class="barras"><dt>1 arquivo</dt><dd style="--p:0.030">17&nbsp;ms</dd><dt>10 arquivos</dt><dd style="--p:0.025">14&nbsp;ms</dd><dt>100 arquivos</dt><dd style="--p:0.032">18&nbsp;ms</dd><dt>1.000 arquivos</dt><dd style="--p:0.104">59&nbsp;ms</dd><dt>10.000 arquivos</dt><dd style="--p:1.000">567&nbsp;ms</dd></dl>
+<figcaption>Quatro milhões de linhas em Parquet, quatro núcleos, disco local.</figcaption>
+</figure>
+
+<p>Repare nas três primeiras barras. Dividir em 10 ou em 100 não atrapalhou, porque cada arquivo ainda tinha pelo menos 40&nbsp;mil linhas e o motor pode ler vários ao mesmo tempo. O problema tem um ponto de partida, e ele fica longe de "mais de um arquivo".</p>
+<p>O espaço também cresce. A tabela passou de 67 para 86 megabytes, porque cada arquivo carrega o próprio rodapé e porque a <a href="../../armazenamento/compressao/">compressão</a> trabalha pior com 400&nbsp;linhas do que com 4&nbsp;milhões.</p>
+<h3>O que o motor faz com tantos arquivos</h3>
+<p>Contamos os pedidos de leitura que o programa fez ao sistema:</p>
+<div class="tw"><table>
+<tr><th>Arquivos</th><th>Pedidos de leitura</th><th>Volume lido</th></tr>
+<tr><td><strong>1</strong></td><td>71</td><td>22&nbsp;MB</td></tr>
+<tr><td><strong>100</strong></td><td>304</td><td>23&nbsp;MB</td></tr>
+<tr><td><strong>1.000</strong></td><td>2.004</td><td>54&nbsp;MB</td></tr>
+<tr><td><strong>10.000</strong></td><td>20.004</td><td>126&nbsp;MB</td></tr>
+</table></div>
+<p>São dois pedidos por arquivo: um para o rodapé, no fim, e outro para os dados. Com dez mil arquivos, o motor leu mais do que a tabela inteira ocupa, para somar uma coluna só. Pular colunas, a grande vantagem do Parquet, deixa de funcionar quando o arquivo é menor do que o pedaço que o motor busca de cada vez.</p>
+<div class="def"><strong>Problema dos arquivos pequenos</strong> é o tempo e o dinheiro gastos com a parte fixa de cada arquivo, quando há tantos que ela supera a leitura dos dados.</div>
+
+<h2 id="nuvem">Na nuvem, cada abertura é uma viagem</h2>
+<p>O teste usou um disco ao lado do processador. No <a href="../../armazenamento/arquivo-bloco-e-objeto/">armazenamento de objetos</a>, cada pedido atravessa a rede. A documentação do S3 fala em dezenas de milissegundos por pedido pequeno, na mediana. Como a rodada espera pelo pedido mais lento, usamos 100 na conta abaixo. Motores fazem muitos pedidos em paralelo, e mesmo assim ela aparece:</p>
+
+<div class="etapa"><h3>Um arquivo</h3>
+<p>71 pedidos, 64 por vez: duas rodadas de 100 milissegundos. Cerca de 0,2&nbsp;segundo de espera.</p></div>
+
+<div class="etapa"><h3>Mil arquivos</h3>
+<p>2.004 pedidos: 32 rodadas. Cerca de 3&nbsp;segundos.</p></div>
+
+<div class="etapa"><h3>Dez mil arquivos</h3>
+<p>20.004 pedidos: 313 rodadas. Cerca de 31&nbsp;segundos, para ler 86 megabytes.</p></div>
+
+<p>As rodadas são uma conta simplificada, e servem para mostrar a ordem de grandeza. Existe ainda a etapa anterior, a de <strong>listar</strong> o que há na pasta. O serviço devolve no máximo mil nomes por pedido. Uma tabela com um milhão de arquivos exige mil pedidos só para saber que arquivos existem. Os <a href="../../formatos-de-tabela/tabela-sobre-arquivos/">formatos de tabela</a> evitam essa listagem, porque guardam a relação de arquivos numa lista própria. Abrir cada um continua sendo necessário.</p>
+<h3>A parte da fatura</h3>
+<p>Pedidos também são cobrados. Em São Paulo, mil gravações custam US$ 0,007 e dez mil leituras, US$ 0,0056. Parece desprezível, então vale fazer a conta com um painel que lê a tabela inteira 1.200 vezes por mês:</p>
+<div class="tw"><table>
+<tr><th>Custo por mês</th><th>1 arquivo</th><th>10&nbsp;mil arquivos</th></tr>
+<tr><td><strong>Guardar</strong></td><td>US$ 0,003</td><td>US$ 0,003</td></tr>
+<tr><td><strong>Pedidos de leitura</strong></td><td>US$ 0,05</td><td>US$ 13,44</td></tr>
+</table></div>
+<p>Ler custou quatro mil vezes mais do que guardar. Treze dólares não quebram ninguém. O padrão é que assusta: multiplique por cem tabelas, e a linha "requisições" vira a maior do armazenamento, sem que o volume de dados explique. Se a sua fatura tem essa cara, você já sabe o que procurar.</p>
+<h2 id="origem">De onde eles vêm</h2>
+<p>Ninguém decide criar dez mil arquivos. Eles nascem de contas que ninguém fez:</p>
+<figure class="fig" aria-label="Quatro origens que se somam">
+<div class="leque junta" style="--n:4"><div class="caixa ambar"><b>Carga frequente</b>um arquivo por vez</div><div class="caixa ambar"><b>Muitos gravadores</b>um arquivo cada</div><div class="caixa ambar"><b>Muitas partições</b>um arquivo em cada</div><div class="caixa ambar"><b>Correções</b>pedaços ao lado</div><div class="caixa"><b>Tabela</b>milhares de arquivos</div></div>
+<figcaption>Cada uma parece inofensiva. O estrago vem da multiplicação.</figcaption>
+</figure>
+
+<p><strong>A frequência.</strong> Gravar de minuto em minuto são 1.440 arquivos por dia. Quem trabalha com <a href="../../streaming/">streaming</a> convive com isso o tempo todo: cada ciclo curto fecha um lote de arquivos.</p>
+<p><strong>Os gravadores.</strong> Num processamento distribuído, cada tarefa grava o próprio arquivo. O Spark, por exemplo, usa 200 tarefas depois de um embaralhamento se ninguém mudar o padrão. Um resultado de 20 megabytes sai em até 200 arquivos de 100 quilobytes.</p>
+<p><strong>As partições.</strong> Cada tarefa grava um arquivo em <strong>cada pasta</strong> em que tem dados. Duzentas tarefas e 31&nbsp;dias podem virar 6.200 arquivos por mês. A aula <a href="../../armazenamento/particoes-e-ordenacao/#dividir-demais">Partições e ordenação</a> mostra a conta de dividir demais.</p>
+<p><strong>As correções.</strong> Formatos de tabela que alteram linhas costumam anotar a mudança num arquivo pequeno ao lado, em vez de reescrever o grande, como explica <a href="../../formatos-de-tabela/atualizar-e-apagar/">Atualizar e apagar</a>. Cada <code>UPDATE</code> deixa um rastro.</p>
+<p>Multiplique as três primeiras num exemplo comum: carga de cinco em cinco minutos, 8 tarefas, 3 pastas por carga. São 6.912 arquivos por dia, ou 2,5&nbsp;milhões por ano. Se entram 2 gigabytes por dia, cada arquivo tem uns 290 quilobytes.</p>
+<h3>Também acontece fora do Parquet</h3>
+<p>Pastas com milhares de JSON de uma API, um por resposta, sofrem do mesmo mal, e pior: sem colunas nem rodapé, o motor precisa ler e interpretar tudo. O mesmo vale para PDFs, imagens e registros de servidor. A técnica é igual: guardar o original como veio e montar ao lado uma versão junta, feita para ser lida.</p>
+<h2 id="contar">Contar os seus</h2>
+<p>O problema é invisível para quem só olha o total em gigabytes. Três comandos o mostram. Numa pasta comum:</p>
+<pre class="trace"><span class="c"># quantos arquivos e o tamanho total</span>
+find vendas -name '*.parquet' | wc -l
+du -sh vendas
+
+<span class="c"># os menores que 1 megabyte</span>
+find vendas -name '*.parquet' \
+  -size -1M | wc -l</pre>
+
+<p>O DuckDB lê os rodapés de todos os arquivos de uma vez, e assim mostra também quantas linhas há em cada um:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> arquivos,
+  round(avg(num_rows)) <span class="k">AS</span> linhas_media,
+  min(num_rows) <span class="k">AS</span> linhas_min
+<span class="k">FROM</span> parquet_file_metadata(
+  'vendas/**/*.parquet');</pre>
+
+<p>Nos formatos de tabela, a lista já existe e a pergunta é direta. O Iceberg tem uma tabela <code>files</code> para cada tabela, e o Delta devolve a contagem e o tamanho com <code>DESCRIBE DETAIL</code>.</p>
+<p>Com o número na mão, a leitura é por <strong>proporção</strong>:</p>
+<div class="tw"><table>
+<tr><th>Sinal</th><th>O que sugere</th></tr>
+<tr><td><strong>Média acima de 100&nbsp;MB</strong></td><td>Está bom</td></tr>
+<tr><td><strong>Média de poucos MB, menos de cem arquivos</strong></td><td>Tabela pequena. Deixe</td></tr>
+<tr><td><strong>Média de poucos MB, milhares de arquivos</strong></td><td>Juntar</td></tr>
+<tr><td><strong>Poucos grandes e milhares de minúsculos</strong></td><td>A carga nova suja o que já estava junto</td></tr>
+</table></div>
+<p>O segundo caso merece ênfase. Uma tabela de 40 megabytes em 12 arquivos tem arquivos "pequenos demais" para qualquer manual, e lê em milissegundos. Consertá-la é trabalho jogado fora.</p>
+<h2 id="parar">Parar de criar</h2>
+<p>Juntar resolve o que existe. Se a origem continuar igual, a tabela volta ao mesmo estado em semanas. Vale mexer nela primeiro:</p>
+
+<div class="etapa"><h3>Gravar menos vezes</h3>
+<p>Pergunte qual atraso é aceitável. De um minuto para quinze, os arquivos caem quinze vezes. Se alguém precisa do dado no minuto, mantenha uma tabela pequena para as horas recentes e outra para a história.</p></div>
+
+<div class="etapa"><h3>Gravar com menos mãos</h3>
+<p>Antes de gravar, reúna os dados em menos tarefas. No Spark, <code>coalesce(8)</code> ou <code>repartition("mes")</code>. A segunda põe cada mês numa tarefa só, e cada pasta recebe um arquivo.</p></div>
+
+<div class="etapa"><h3>Dividir menos</h3>
+<p>Troque a partição por dia pela de mês, ou tire a segunda coluna. Uma pasta que recebe 5 megabytes por ano não precisava existir.</p></div>
+
+<div class="etapa"><h3>Usar o recurso que a plataforma tem</h3>
+<p>Databricks chama de <em>optimized writes</em> e <em>auto compaction</em>. O Iceberg distribui as linhas antes de gravar. Leia o que está ligado por padrão na sua versão antes de escrever código.</p></div>
+
+<p>Há um preço em cada um. Gravar menos vezes atrasa o dado. Reunir antes de gravar move linhas pela rede e, se for longe demais, deixa uma tarefa só fazendo tudo. Com <code>coalesce(1)</code>, um cluster de vinte máquinas grava com uma.</p>
+<h2 id="juntar">Juntar o que já existe</h2>
+<p>O conserto se chama <strong>compactação</strong>: ler vários, gravar um, trocar. No nosso teste, juntar os dez mil arquivos levou 0,9&nbsp;segundo, e a soma voltou aos 17 milissegundos. O trabalho se pagou na segunda consulta.</p>
+<figure class="fig quadros" aria-label="Juntar um dia sem atrapalhar quem está lendo">
+<div class="palco">
+<div><p class="raia">1. O dia fechou</p>
+<div class="blocos" style="--n:6"><span>1</span><span>2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span></div>
+
+<p>Doze arquivos de ontem. Ninguém mais vai gravar neles.</p></div>
+<div><p class="raia">2. A versão junta nasce ao lado</p>
+<div class="fluxo"><div class="caixa"><b>12 arquivos</b>ainda no ar</div><div class="caixa ambar" data-passo="juntar"><b>Arquivo novo</b>mesmas linhas, em ordem</div><div class="caixa"><b>Conferir</b>contagem e soma iguais</div></div>
+
+<p>Quem consulta agora ainda lê os doze. A conferência compara linhas e total antes da troca.</p></div>
+<div><p class="raia">3. A troca acontece de uma vez</p>
+<div class="fluxo"><div class="caixa verde"><b>Lista da tabela</b>aponta para o novo</div><div class="caixa"><b>1 arquivo</b>no ar</div><div class="caixa ambar"><b>12 antigos</b>guardados por alguns dias</div></div>
+
+<p>Com um formato de tabela, a troca é uma gravação só. Sem ele, há um instante com os dois conjuntos ou com nenhum, e a consulta conta em dobro ou não acha nada.</p></div>
+</div>
+<figcaption>A regra de só juntar o que já fechou evita quase todo conflito com a carga.</figcaption>
+</figure>
+
+<p>Os comandos para Delta e Iceberg, o conflito com cargas simultâneas e a limpeza dos arquivos antigos estão em <a href="../../formatos-de-tabela/manutencao/#juntar">Manutenção da tabela</a>. Para arquivos soltos, a troca de pasta precisa do cuidado descrito em <a href="../../dataops/publicacao-segura/">Publicação segura</a>.</p>
+<h3>Que tamanho mirar</h3>
+<div class="tw"><table>
+<tr><th>Produto</th><th>Alvo</th></tr>
+<tr><td><strong>Athena</strong></td><td>perto de 128&nbsp;MB</td></tr>
+<tr><td><strong>Databricks</strong></td><td>256&nbsp;MB até 2,56&nbsp;TB de tabela, crescendo até 1&nbsp;GB acima de 10&nbsp;TB</td></tr>
+<tr><td><strong>Iceberg</strong></td><td>512&nbsp;MB por padrão</td></tr>
+<tr><td><strong>DuckDB</strong></td><td>de 100&nbsp;MB a 10&nbsp;GB</td></tr>
+</table></div>
+<p>As recomendações discordam por um fator de quatro, o que já diz algo: há uma faixa larga em que tudo funciona. O alvo também cresce com a tabela. Com 10 terabytes, arquivos de 128 megabytes seriam 80&nbsp;mil, e a lista deles passaria a pesar.</p>
+<h3>Grande demais também atrapalha</h3>
+<p>O excesso oposto existe. Um arquivo CSV comprimido com gzip só pode ser lido do começo ao fim, por uma tarefa. Um de 50 gigabytes ocupa uma máquina enquanto as outras olham. O Parquet se divide por dentro, em grupos de linhas, e sofre menos. Ainda assim, alterar uma linha num arquivo de 5 gigabytes pode obrigar a reescrevê-lo inteiro.</p>
+<h3>Quando a compactação não compensa</h3>
+<p>Juntar tem custo: ler tudo, gravar tudo e, por um tempo, guardar em dobro. Para uma tabela que ninguém lê, é desperdício. Some o tempo das consultas de um mês e compare com o tempo de juntar. Dados arquivados por obrigação legal, lidos uma vez por ano, podem ficar como estão. A exceção é a <a href="../../armazenamento/quente-e-frio/">classe fria</a> do armazenamento, que cobra um mínimo por objeto. Nesse caso, junte <strong>antes</strong> de arquivar.</p>
+<h2 id="aurora">Na Aurora: três mil arquivos, e está bom</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, empresa fictícia dos exemplos deste site, vai guardar uma cópia crua de tudo o que recebe num armazenamento de objetos. Tânia, da logística, conhece um desses arquivos de perto: o <a href="../../../aurora/#frete">CSV semanal da transportadora</a>, que mudou de formato duas vezes em 2025. Guardar o original permite refazer a leitura quando o formato muda de novo.</p>
+<p>Quantos arquivos essa pasta vai ter? A conta, antes de criar:</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Arquivos por ano</th></tr>
+<tr><td><strong>ERP, seis tabelas por noite</strong></td><td>2.190</td></tr>
+<tr><td><strong>Loja online, um por noite</strong></td><td>365</td></tr>
+<tr><td><strong>Leituras dos caminhões, um por dia</strong></td><td>365</td></tr>
+<tr><td><strong>Frete e planilha de devoluções, semanais</strong></td><td>104</td></tr>
+<tr><td><strong>CRM, mensal</strong></td><td>12</td></tr>
+</table></div>
+<p>São 3.036 por ano, quase todos com poucos quilobytes ou poucos megabytes. Por qualquer tabela de recomendações, são arquivos pequenos.</p>
+<p><strong>A decisão</strong> é não juntar nada. Ninguém consulta a cópia crua inteira. Ela é aberta um arquivo por vez, na carga da noite ou num conserto. Quem responde às perguntas é o warehouse, que organiza o próprio armazenamento. Reler o ano inteiro de fretes, no dia em que a regra mudar, são 52 arquivos: poucos segundos.</p>
+<p><strong>O que evitaria o erro de verdade</strong> é o desenho das leituras dos caminhões. Se cada busca de dez minutos virasse um arquivo por caminhão, uma frota de 40 geraria 5.760 por dia e 2,1&nbsp;milhões por ano. O plano junta o dia <a href="../../formatos-de-tabela/manutencao/#aurora">num arquivo só</a>, de madrugada. Decidir isso custou uma frase no projeto. Consertar depois custaria uma rotina noturna para sempre.</p>
+<p><strong>O que custa:</strong> o histórico de temperatura fica disponível no dia seguinte, e a pasta crua não serve para análise direta. Se alguém quiser explorá-la com frequência, a primeira resposta é levar o dado para o warehouse, e não compactar a pasta.</p>
+<p><strong>O sinal para rever:</strong> a contagem entra na olhada mensal, com uma linha: arquivos novos no mês. O esperado é perto de 250. Se aparecer 25&nbsp;mil, alguma carga mudou de comportamento, e dá para corrigir na semana. <em>(o limite de atenção é escolha deste site)</em></p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Cada arquivo tem um custo fixo para abrir. Com milhares de arquivos minúsculos, ele supera a leitura.</li>
+<li>Na nuvem, cada abertura é uma viagem pela rede e uma linha na fatura.</li>
+<li>A quantidade nasce de uma multiplicação: cargas por dia, tarefas que gravam e partições.</li>
+<li>Olhe a proporção entre quantidade e volume. Tabela pequena com poucos arquivos está bem.</li>
+<li>Conserte a origem primeiro. Depois junte só o que já parou de mudar.</li>
+<li>Entre 128&nbsp;MB e 1&nbsp;GB quase tudo funciona bem. A precisão do alvo importa pouco.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela tem 60&nbsp;MB em 24 arquivos, e as consultas levam menos de um segundo. O manual recomenda 256&nbsp;MB por arquivo. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Juntar tudo num arquivo só toda noite</span><small>Seria uma rotina a mais para ganhar milissegundos.</small></label>
+<label><input type="radio" name="e1"><span>Dividir em mais arquivos, para ler em paralelo</span><small>Com 60&nbsp;MB, a divisão não ajuda.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Nada</span><small>O alvo do manual supõe tabelas grandes. Com 24 arquivos, a parte fixa é irrelevante.</small></label>
+<label><input type="radio" name="e1"><span>Mudar para outro formato</span><small>O formato não é o que está em jogo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma carga roda a cada 10&nbsp;minutos, com 16 tarefas, e cada tarefa grava em 4 partições. Quantos arquivos podem surgir por dia?</legend>
+<label><input type="radio" name="e2"><span>144</span><small>São só as cargas do dia.</small></label>
+<label><input type="radio" name="e2"><span>2.304</span><small>Faltou multiplicar pelas partições.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>9.216</span><small>144 cargas × 16 tarefas × 4 partições. É o pior caso, em que toda tarefa tem dado de todas as partições.</small></label>
+<label><input type="radio" name="e2"><span>64</span><small>É o que uma única carga pode gerar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma equipe compacta a tabela todo domingo. Na quinta, as consultas já estão lentas de novo. Qual o melhor próximo passo?</legend>
+<label><input type="radio" name="e3"><span>Compactar todos os dias, a tabela inteira</span><small>Alivia, e reescreve toda noite dados que não mudaram.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Mudar a carga para gravar menos arquivos por vez</span><small>A sujeira se acumula em quatro dias. É a origem que precisa mudar.</small></label>
+<label><input type="radio" name="e3"><span>Aumentar o tamanho-alvo para 1&nbsp;GB</span><small>Muda o resultado do domingo, e não o que se acumula depois.</small></label>
+<label><input type="radio" name="e3"><span>Aumentar as máquinas de consulta</span><small>Mais máquinas abrem mais arquivos ao mesmo tempo, e o custo fixo continua.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que juntar só as partições de ontem para trás?</legend>
+<label><input type="radio" name="e4"><span>Porque os dados antigos são os mais lidos</span><small>Costuma ser o contrário.</small></label>
+<label><input type="radio" name="e4"><span>Porque o motor não consegue ler a partição de hoje</span><small>Consegue, com qualquer número de arquivos.</small></label>
+<label><input type="radio" name="e4"><span>Porque arquivos novos já nascem no tamanho certo</span><small>Em geral são os menores.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque a de hoje ainda recebe gravações, e a troca poderia brigar com a carga</span><small>O que já fechou pode ser reescrito sem conflito.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Planeje a compactação.</strong> Escreva <code>plano(tamanhos, alvo)</code>, que recebe os tamanhos em megabytes e devolve grupos de arquivos para juntar. Arquivos com pelo menos três quartos do alvo ficam como estão. Cada grupo não pode passar do alvo, e um grupo de um arquivo só não vale a pena.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def plano(tamanhos, alvo):
+    miudos = [t for t in tamanhos
+              if t &lt; alvo * 0.75]
+    grupos, atual = [], []
+    for t in sorted(miudos):
+        if sum(atual) + t &gt; alvo:
+            grupos.append(atual)
+            atual = []
+        atual.append(t)
+    grupos.append(atual)
+    return [g for g in grupos
+            if len(g) &gt; 1]
+
+mb = [200, 3, 5, 90, 100, 60, 240, 8]
+g = plano(mb, 256)
+print(g)
+print(plano([1] * 5, 256))
+print(plano([250, 260], 256))</pre>
+
+<p>O primeiro caso devolve um grupo só, com 3, 5, 8, 60 e 90. O segundo, um grupo com os cinco. O terceiro, uma lista vazia.</p>
+<p>O arquivo de 100 ficou de fora do primeiro caso: com ele, o grupo passaria de 256, e sozinho não vale a pena. O de 200 e o de 240 já estão bons. A regra dos três quartos evita o pior desperdício, que é reescrever 240 megabytes para acrescentar 3.</p>
+<p>É parecido com o que os formatos de tabela fazem por dentro. O segundo caso mostra uma decisão que falta: cinco arquivos de 1 megabyte valem o trabalho? Um mínimo de arquivos por grupo, como cinco ou dez, responde.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Faça a conta da origem.</strong> Uma plataforma recebe 6&nbsp;GB por dia. A carga roda a cada 5&nbsp;minutos, com 10 tarefas, e a tabela é particionada por dia e por 27 estados. Calcule o pior caso de arquivos por dia e o tamanho médio. Depois proponha um desenho que chegue perto de 128&nbsp;MB por arquivo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São 288 cargas × 10 tarefas × 27 pastas: 77.760 arquivos por dia, com cerca de 79&nbsp;KB cada.</p>
+<div class="tw"><table>
+<tr><th>Mudança</th><th>Arquivos por dia</th><th>Média</th></tr>
+<tr><td><strong>Como está</strong></td><td>77.760</td><td>79&nbsp;KB</td></tr>
+<tr><td><strong>Sem a partição por estado</strong></td><td>2.880</td><td>2,1&nbsp;MB</td></tr>
+<tr><td><strong>E carga de hora em hora</strong></td><td>240</td><td>26&nbsp;MB</td></tr>
+<tr><td><strong>E 2 tarefas para gravar</strong></td><td>48</td><td>128&nbsp;MB</td></tr>
+</table></div>
+<p>Cada linha soma a mudança à anterior. A primeira rende mais e quase não custa: um filtro por estado ainda pode pular partes do arquivo, se as linhas estiverem ordenadas por estado. A segunda precisa de uma conversa, porque o dado passa a chegar com até uma hora de atraso. Se não der, mantenha os cinco minutos e junte de madrugada o dia que fechou.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual das suas tabelas tem mais arquivos por gigabyte?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Rode a contagem em todas. A campeã costuma ser uma carga antiga e frequente, de uma tabela que ninguém considera importante.</p></details></li>
+<li>Alguma partição sua existe só porque "é boa prática particionar"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Olhe quantos megabytes cada pasta tem. Abaixo de algumas dezenas, ela provavelmente atrapalha.</p></details></li>
+<li>Quem pediu o dado de minuto em minuto olha para ele quantas vezes por dia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se for uma vez, a frequência está produzindo arquivos, e não informação.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch07.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 7, sobre a frequência e o tamanho dos lotes na ingestão.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/apache-iceberg-the/9781098148614/">Apache Iceberg: The Definitive Guide</a>, de Shiran, Hughes e Merced (O'Reilly, 2024), sobre compactação e distribuição das linhas antes de gravar.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.databricks.com/aws/en/tables/tune-file-size">Control data file size</a>, da Databricks, com o alvo que cresce com a tabela.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/athena/latest/ug/performance-tuning-data-optimization-techniques.html">Optimize data</a>, do Amazon Athena, e <a href="https://docs.aws.amazon.com/AmazonS3/latest/userguide/optimizing-performance.html">Optimizing Amazon S3 performance</a>, sobre arquivos demais, listagem e pedidos em paralelo.</li>
+<li><span class="tp">Artigo</span><a href="https://medium.com/airbnb-engineering/on-spark-hive-and-small-files-an-in-depth-look-at-spark-partitioning-strategies-a9a364f908">On Spark, Hive, and Small Files</a>, da equipe da Airbnb, com as estratégias para dividir as linhas antes de gravar.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no DuckDB 2.0, em disco local. Os preços são da AWS em São Paulo, dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Desempenho e custo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

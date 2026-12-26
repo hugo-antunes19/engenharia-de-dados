@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Filas e prioridades</title>
+<meta name="description" content="Impedir que uma consulta pesada trave o painel da diretoria. Por que a espera dispara de repente, como separar os trabalhos, quem passa na frente e o que recusar quando não cabe todo mundo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#vizinho">A lentidão do vizinho</a></li>
+    <li><a href="#fila">Dividir ou fazer fila</a></li>
+    <li><a href="#curva">A curva da espera</a></li>
+    <li><a href="#longo">O longo segura a fila</a></li>
+    <li><a href="#ferramentas">O que cada banco oferece</a></li>
+    <li><a href="#recusar">Quando não cabe</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Desempenho e custo · a vez de cada um</div>
+<h1>Filas e prioridades</h1>
+<p class="lead">O painel responde em 80 milissegundos o ano todo. No dia do fechamento, a mesma consulta, sobre os mesmos dados, leva 345. Ninguém mexeu nela. Dezesseis relatórios pesados estão rodando ao lado, e a máquina tem quatro núcleos para dividir entre todos.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="vizinho">A lentidão que vem do vizinho</h2>
+<p>Medimos uma consulta leve de painel enquanto outras pessoas rodavam uma consulta pesada no mesmo banco:</p>
+<figure class="fig" aria-label="Até quatro pesadas, o painel não sente. Depois, piora na proporção">
+<dl class="barras"><dt>Sozinha</dt><dd style="--p:0.232">80&nbsp;ms</dd><dt>Com 2 pesadas</dt><dd style="--p:0.235">81&nbsp;ms</dd><dt>Com 4 pesadas</dt><dd style="--p:0.238">82&nbsp;ms</dd><dt>Com 8 pesadas</dt><dd style="--p:0.507">175&nbsp;ms</dd><dt>Com 16 pesadas</dt><dd style="--p:1.000">345&nbsp;ms</dd></dl>
+<figcaption>Tempo mediano da consulta leve, numa máquina de quatro núcleos.</figcaption>
+</figure>
+
+<p>Com até quatro vizinhas, havia lugar. Com oito, cada consulta passou a receber metade do processador. Com dezesseis, um quarto. É o que se chama disputa por recurso, e tem uma característica irritante: ela não aparece no <a href="../plano-de-consulta/">plano da consulta</a>, que continua ótimo. Quem roda a consulta sozinha, à tarde, para investigar, não vê nada.</p>
+<p>O processador é só uma das coisas disputadas. A consulta pesada também ocupa o disco e <strong>expulsa da memória</strong> as páginas que as outras usavam. Quando ela acaba, o painel ainda passa uns minutos lento, relendo tudo.</p>
+<div class="def"><strong>Concorrência</strong>, nesta aula, é a quantidade de trabalhos que tentam usar a mesma máquina ao mesmo tempo. O limite de concorrência é quantos ela aceita rodar antes de mandar os outros esperarem.</div>
+
+<h2 id="fila">Dividir ou fazer fila</h2>
+<p>Quando chega mais trabalho do que cabe, há dois comportamentos possíveis:</p>
+
+<div class="duo">
+<div><b>Aceitar todos</b>O PostgreSQL faz assim, até o limite de conexões. Todos começam, e todos ficam mais lentos. Com muita gente, a memória acaba, e o banco cai com todos dentro.</div>
+<div><b>Fazer fila</b>Os warehouses fazem assim. Alguns rodam em velocidade normal, e o resto espera a vez. Quem está na fila vê "aguardando", e a máquina não quebra.</div>
+</div>
+
+<p>A fila parece pior para quem espera, e costuma terminar antes. Oito consultas de 10&nbsp;segundos numa máquina que roda quatro por vez: em fila, quatro acabam aos 10&nbsp;segundos e quatro aos 20. Dividindo, as oito acabam aos 20. Metade das pessoas ganhou, e ninguém perdeu.</p>
+<p>Com o PostgreSQL, a fila pode ser posta na frente do banco. Um intermediário de conexões (<em>connection pooler</em>), como o PgBouncer, mantém poucas conexões abertas e faz os programas esperarem por uma livre.</p>
+<h2 id="curva">A curva que pega de surpresa</h2>
+<p>Uma máquina ocupada 50% do tempo parece ter muita sobra, e uma em 95%, só um pouco menos. A espera na fila conta outra história. Simulamos uma fila com chegadas ao acaso, e trabalhos que levam em média 1&nbsp;minuto:</p>
+<figure class="fig" aria-label="De 80% para 95% de ocupação, a espera cresce cinco vezes">
+<dl class="barras"><dt>50% ocupada</dt><dd style="--p:0.050">1 min</dd><dt>70% ocupada</dt><dd style="--p:0.115">2,3 min</dd><dt>80% ocupada</dt><dd style="--p:0.200">4 min</dd><dt>90% ocupada</dt><dd style="--p:0.450">9 min</dd><dt>95% ocupada</dt><dd style="--p:1.000">20 min</dd></dl>
+<figcaption>Espera média antes de começar. Uma máquina, um trabalho por vez.</figcaption>
+</figure>
+
+<p>A fórmula do caso mais simples cabe numa linha: ocupação dividida pelo que sobra. Com 80%, 0,8 ÷ 0,2 = 4. Com 95%, 0,95 ÷ 0,05 = 19. O denominador vai encolhendo, e a espera dispara.</p>
+<p>A explicação está no acaso. Os trabalhos não chegam em fila indiana. Às vezes vêm três juntos, e o atraso deles precisa de folga para ser recuperado. Sem folga, ele se acumula para o próximo grupo.</p>
+<p>Duas consequências práticas:</p>
+<ul>
+<li><strong>Não planeje para 100%.</strong> Uma máquina que atende pessoas trabalha bem até uns 70% ou 80%. O resto não é desperdício. É o que mantém a espera curta.</li>
+<li><strong>A piora chega sem aviso.</strong> O uso cresceu 5% no mês, e a reclamação, 100%. Quem acompanha só a ocupação se surpreende. Acompanhe a <strong>espera</strong>.</li>
+</ul>
+<p>Para uma carga noturna, a conta é outra. Ninguém espera olhando, e deixar a máquina em 100% das 2h às 5h é bom uso do dinheiro.</p>
+<h2 id="longo">Um trabalho longo segura a fila</h2>
+<p>Falta um ingrediente: os trabalhos têm tamanhos muito diferentes. Num supermercado com um caixa só, uma pessoa com dois itens espera atrás de um carrinho cheio. O nome em inglês é <em>head-of-line blocking</em>, bloqueio de quem está na ponta.</p>
+<p>Simulamos quatro horas de um warehouse com quatro vagas. O painel manda uma consulta de 1 a 3&nbsp;segundos a cada 6&nbsp;segundos, em média. Relatórios pesados, de 5 a 15&nbsp;minutos, chegam a cada 5&nbsp;minutos. Comparamos três regras:</p>
+<figure class="fig quadros" aria-label="As mesmas chegadas, com três regras para a fila">
+<div class="palco">
+<div><p class="raia">1. Uma fila só, por ordem de chegada</p>
+<pre class="trace">consultas do painel: 2.443
+espera mediana:      0 s
+espera do pior 5%:   301 s ou mais
+pior espera:         726 s</pre>
+
+<p>Quase sempre há vaga. Quando quatro relatórios caem juntos, o painel de dois segundos espera doze minutos. A maioria das pessoas jura que está tudo bem, e quem abriu na hora errada reclama.</p></div>
+<div><p class="raia">2. Uma fila só, com o painel na frente</p>
+<pre class="trace">espera mediana:      0 s
+espera do pior 5%:   166 s ou mais
+pior espera:         299 s</pre>
+
+<p>A prioridade ajudou e não resolveu. Ela decide quem é o próximo quando uma vaga <strong>abre</strong>, e as quatro continuam presas com relatórios de quinze minutos.</p></div>
+<div><p class="raia">3. Vagas separadas: duas para cada</p>
+<pre class="trace">painel, pior 5%:     0 s
+painel, pior espera: 2 s
+relatório, mediana:  1.106 s
+relatório, pior:     3.588 s</pre>
+
+<p>O painel deixou de sofrer. A conta foi para os relatórios, que agora esperam 18&nbsp;minutos na mediana e uma hora no pior caso.</p></div>
+</div>
+<figcaption>Uma simulação de quatro horas. Com outros sorteios, os números mudam e a ordem se mantém.</figcaption>
+</figure>
+
+<p>O terceiro quadro mostra a natureza da decisão. Filas não criam capacidade. Elas escolhem <strong>quem</strong> espera. Para um relatório que alguém busca depois do almoço, uma hora não é nada. Se ele também tiver pressa, a escolha acaba, e falta máquina.</p>
+<h3>Reservar deixa vaga vazia</h3>
+<p>A separação tem um preço escondido. De madrugada, sem ninguém no painel, as duas vagas reservadas ficam vazias enquanto os relatórios fazem fila. Alguns produtos aliviam isso com reservas flexíveis: a vaga é emprestada quando sobra e devolvida quando o dono aparece. O BigQuery faz assim com a capacidade parada, e a documentação dá o alerta correspondente: um trabalho com hora marcada não deve contar com o empréstimo, porque ele some quando os outros voltam a trabalhar.</p>
+<h2 id="ferramentas">As ferramentas de cada banco</h2>
+<div class="tw"><table>
+<tr><th>Produto</th><th>O que usar</th></tr>
+<tr><td><strong>Snowflake</strong></td><td>Um conjunto de máquinas por tipo de uso, e mais conjuntos automáticos quando há fila</td></tr>
+<tr><td><strong>Redshift</strong></td><td>Filas com prioridade, de <em>lowest</em> a <em>highest</em>, e um espaço próprio para consultas curtas</td></tr>
+<tr><td><strong>BigQuery</strong></td><td>Reservas de capacidade por projeto, com empréstimo do que sobra</td></tr>
+<tr><td><strong>SQL Server</strong></td><td>Resource Governor: classifica cada conexão e limita processador, memória e disco do grupo</td></tr>
+<tr><td><strong>PostgreSQL</strong></td><td>Limite de conexões e de tempo por usuário. Para separar de verdade, uma réplica</td></tr>
+</table></div>
+<p>Repare que o primeiro separa <strong>máquinas</strong>, e os outros dividem a mesma. Separar máquinas isola de verdade, inclusive a memória, e custa mais. Dividir por regra é mais barato, e o vizinho ainda pode incomodar em algum recurso que a regra não cobre.</p>
+<p>O <em>SQA</em> do Redshift merece nota: ele estima quais consultas serão curtas e as manda por uma via rápida. É a solução do caixa para poucos itens, e vem ligada por padrão. A documentação diz que o limite do que conta como "curta" é ajustado conforme o uso.</p>
+<h3>Limites de tempo</h3>
+<p>O limite mais simples é um prazo por consulta:</p>
+<pre class="trace"><span class="k">ALTER</span> ROLE painel
+  <span class="k">SET</span> statement_timeout = '30s';
+<span class="k">ALTER</span> ROLE exploracao
+  <span class="k">SET</span> statement_timeout = '10min';</pre>
+
+<p>No PostgreSQL ele vem desligado, e o manual desaconselha ligá-lo para o banco todo, porque atingiria também cópias de segurança e manutenção. Por usuário, cada tipo de trabalho recebe o seu.</p>
+<p>Os warehouses têm também um prazo de <strong>espera na fila</strong>. Ele é menos conhecido e muito útil: se um painel esperou dois minutos, a pessoa já fechou a página, e rodar a consulta só atrasa os outros. No Snowflake, os dois prazos são ajustáveis, e o da fila vem desligado.</p>
+<h2 id="recusar">Quando não cabe todo mundo</h2>
+<p>Há dias em que nenhuma regra basta. Um serviço sem plano para isso atende todos mal. Quem projeta sistemas grandes escolhe com antecedência o que sacrificar. O livro de confiabilidade do Google, no capítulo sobre sobrecarga, descreve duas saídas que servem para dados:</p>
+
+<div class="etapa"><h3>Responder menos</h3>
+<p>Em vez do gráfico por dia dos últimos dois anos, o painel mostra o resumo do mês, que já está pronto. É uma resposta pior, combinada antes e com aviso na tela.</p></div>
+
+<div class="etapa"><h3>Recusar o menos importante</h3>
+<p>Cada tipo de consulta tem uma classe. Quando a fila passa do limite, a última classe recebe "tente às 14h", e as primeiras seguem normais.</p></div>
+
+<p>A recusa parece rude, e é melhor do que a alternativa. Uma pessoa que recebe um erro em um segundo faz outra coisa. Uma que espera três minutos recarrega a página e coloca uma segunda consulta na fila, enquanto a primeira ainda roda. Com muita gente fazendo isso, o sistema trabalha só para respostas que ninguém mais espera.</p>
+<p>Para classificar, três perguntas funcionam melhor do que o cargo de quem pediu:</p>
+<ol>
+<li>Alguém está parado esperando agora?</li>
+<li>O que acontece se isto terminar duas horas depois?</li>
+<li>Isto pode ser refeito mais tarde sem perda?</li>
+</ol>
+<p>"É para a diretoria" responde quem pediu. Se a reunião é amanhã, o relatório pode rodar à noite.</p>
+<div class="nota"><b>Antes da fila, olhe a consulta.</b> Metade da disputa costuma vir de três ou quatro consultas que <a href="../ler-menos-dados/">leem demais</a> ou de um painel que recalcula <a href="../reuso-de-resultados/">a mesma resposta</a>. Consertá-las cria vaga sem regra nenhuma. <em>(a proporção é impressão deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o ERP não divide com ninguém</h2>
+<p>A <strong>Distribuidora Aurora</strong> (<a href="../../../aurora/">empresa fictícia que vende alimentos no atacado, usada nos exemplos deste site</a>) já viveu o pior caso. A carga da noite e os relatórios pesados <a href="../../../aurora/#erp-travado">consultam o mesmo banco que grava os pedidos</a>, e num fechamento de mês o ERP travou com todo mundo trabalhando nele. Os três trabalhos têm importâncias muito diferentes:</p>
+<div class="tw"><table>
+<tr><th>Trabalho</th><th>Se atrasar duas horas</th></tr>
+<tr><td><strong>Digitar pedidos e emitir notas</strong></td><td>os caminhões não saem</td></tr>
+<tr><td><strong>Painel da manhã</strong></td><td>a reunião das 9h usa o dado de ontem</td></tr>
+<tr><td><strong>Relatório do fechamento</strong></td><td>nada, até o fim do dia</td></tr>
+</table></div>
+<p>O mais importante é o único que não pode esperar, e hoje divide a fila com o menos importante.</p>
+<p><strong>A decisão</strong> segue a ordem do que dá para fazer já:</p>
+<ol>
+<li><strong>Nesta semana: horário e prazo.</strong> Relatórios pesados só depois das 18h ou antes das 7h. Um usuário próprio para eles, com limite de 10&nbsp;minutos configurado na ferramenta que consulta.</li>
+<li><strong>Antes do próximo fechamento: outra máquina.</strong> A <a href="../../sistemas-distribuidos/replicacao/">cópia de leitura</a> recebe os relatórios. Eles podem disputar entre si, e o ERP não percebe.</li>
+<li><strong>Com o warehouse:</strong> um conjunto só, porque a carga é às 5h e o painel, às 8h. Eles não se encontram. O segundo conjunto fica previsto para o dia em que a fila aparecer por mais de uma semana.</li>
+</ol>
+<p>Nelson, que cuida do ERP, poderia resolver parte disso com o Resource Governor do SQL Server. Até a versão 2022 ele só vinha na edição Enterprise, a mais cara, e a partir da 2025 chegou à Standard. Ele limitaria processador e memória dos relatórios, e continuaria sendo uma regra para acertar e manter dentro do sistema mais delicado da empresa. A réplica custa uma máquina e tira o assunto de lá.</p>
+<p><strong>O que custa:</strong> o passo 1 irrita. Sônia, do financeiro, fecha o mês com esses relatórios, e "depois das 18h" cai sobre ela. O combinado precisa ter data para acabar, que é a da réplica, e uma exceção com nome: no último dia do fechamento, ela pode pedir uma janela, e Nelson acompanha.</p>
+<p><strong>Como saber se funcionou:</strong> o tempo para gravar um pedido, medido no dia do fechamento e num dia comum. Se os dois forem parecidos, a separação cumpriu o papel. Sem essa medida, a prova seria "não travou desta vez", que também podia ser sorte.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma consulta boa fica lenta quando divide a máquina com muitas pesadas, e o plano dela não mostra isso.</li>
+<li>Fila com limite costuma ser melhor do que aceitar todos e deixar todos lentos.</li>
+<li>Perto da ocupação total, a espera cresce de repente. Deixe folga onde há gente esperando.</li>
+<li>Prioridade não tira quem já está rodando. Trabalhos muito longos pedem vagas ou máquinas separadas.</li>
+<li>Ponha prazo por tipo de usuário, para a execução e para a espera na fila.</li>
+<li>Combine antes o que será simplificado ou recusado quando não couber.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O painel tem prioridade máxima na fila e mesmo assim, às vezes, espera cinco minutos. Por quê?</legend>
+<label><input type="radio" name="e1"><span>A prioridade não foi salva</span><small>Poderia ser, e há uma explicação que não depende de erro.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Todas as vagas estão com consultas longas, e a prioridade só vale quando uma se libera</span><small>Vagas reservadas ou máquinas separadas resolvem.</small></label>
+<label><input type="radio" name="e1"><span>O painel está usando um resultado guardado</span><small>Aí responderia na hora.</small></label>
+<label><input type="radio" name="e1"><span>A ocupação média está baixa demais</span><small>Ocupação baixa diminui a espera.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma máquina que atende consultas de pessoas passou de 80% para 90% de ocupação. Pela conta simples da aula, o que acontece com a espera média?</legend>
+<label><input type="radio" name="e2"><span>Cresce 10 pontos, como a ocupação</span><small>A relação não é uma reta.</small></label>
+<label><input type="radio" name="e2"><span>Dobra exatamente</span><small>Seria 8, e a conta dá 9.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Passa de 4 para 9 vezes a duração de um trabalho</span><small>0,8 ÷ 0,2 = 4 e 0,9 ÷ 0,1 = 9.</small></label>
+<label><input type="radio" name="e2"><span>Não muda até chegar a 100%</span><small>Ela já existe bem antes, e perto de 100% fica enorme.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que ter um prazo para a espera na fila, além do prazo de execução?</legend>
+<label><input type="radio" name="e3"><span>Para cobrar menos de quem espera</span><small>Quem espera em geral não está consumindo.</small></label>
+<label><input type="radio" name="e3"><span>Para que as consultas longas rodem mais rápido</span><small>O prazo não acelera nada.</small></label>
+<label><input type="radio" name="e3"><span>Porque o prazo de execução não funciona em warehouses</span><small>Funciona, e é outro ajuste.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque quem pediu pode já ter desistido, e rodar assim mesmo atrasa os demais</span><small>O trabalho seria feito para ninguém.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma empresa tem um warehouse só. A carga roda das 2h às 4h, e os painéis, das 8h às 18h. Alguém propõe dois conjuntos de máquinas, para isolar. O que você diria?</legend>
+<label><input type="radio" name="e4"><span>Sim, isolar é sempre melhor</span><small>Há um custo, e aqui ele não compra nada.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Ainda não, porque os dois não se encontram</span><small>Reabra a conversa se aparecer fila ou se a carga avançar pela manhã.</small></label>
+<label><input type="radio" name="e4"><span>Sim, e com o conjunto da carga maior</span><small>Pode ser, por outro motivo. A disputa não existe.</small></label>
+<label><input type="radio" name="e4"><span>Não, porque é impossível ter dois conjuntos sobre o mesmo dado</span><small>É possível na maioria dos serviços.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Simule a fila.</strong> Escreva uma simulação de uma fila com uma vaga. Os trabalhos chegam ao acaso e duram em média 1&nbsp;minuto, também ao acaso. Calcule a espera média com 50%, 80% e 95% de ocupação e compare com a fórmula.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import random
+
+def espera(ocupacao, n=300_000):
+    r = random.Random(1)
+    chega = livre = soma = 0
+    for _ in range(n):
+        chega += r.expovariate(ocupacao)
+        comeca = max(chega, livre)
+        soma += comeca - chega
+        dura = r.expovariate(1)
+        livre = comeca + dura
+    return soma / n
+
+for o in (0.5, 0.8, 0.95):
+    print(o, round(espera(o)),
+          round(o / (1 - o)))</pre>
+
+<p>As saídas têm 1, 4 e perto de 20&nbsp;minutos, contra 1, 4 e 19 da fórmula. No último caso a simulação oscila bastante: troque a semente e verá valores diferentes. Isso é parte da lição. Perto do limite, além de alta, a espera fica <strong>imprevisível</strong>.</p>
+<p>Experimente trocar a duração ao acaso por uma fixa, <code>dura = 1</code>. A espera cai pela metade. Trabalhos de tamanho parecido fazem fila menor, e é outro argumento para separar os curtos dos longos.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva as classes.</strong> Escolha um banco que você conhece, ou o da Aurora. Liste cinco trabalhos que o usam e dê a cada um: a classe (não pode esperar, pode esperar minutos, pode esperar horas), um prazo de execução e o que acontece quando não couber.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Para a Aurora, já com o warehouse:</p>
+<div class="tw"><table>
+<tr><th>Trabalho</th><th>Classe, prazo e saída</th></tr>
+<tr><td><strong>Conferências das 6h</strong></td><td>Não espera. 5 min. Se não couber, avisa</td></tr>
+<tr><td><strong>Painel da manhã</strong></td><td>Não espera. 30 s. Mostra o resumo pronto, com a data</td></tr>
+<tr><td><strong>Carga das 5h</strong></td><td>Minutos. 65 min. Tenta de novo</td></tr>
+<tr><td><strong>Relatório do fechamento</strong></td><td>Horas. 15 min. Volta para a fila das 18h</td></tr>
+<tr><td><strong>Exploração livre</strong></td><td>Horas. 10 min. Recusa com uma mensagem</td></tr>
+</table></div>
+<p>As conferências ficam acima do painel. Um painel que abre rápido com um número não conferido faz mais estrago do que um que demora. Outra equipe pode discordar, e o exercício serve para ter essa conversa num dia calmo.</p>
+<p>Se tudo na sua lista ficou na primeira classe, ela não ajuda a decidir. Force pelo menos dois itens para a última.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No último dia em que tudo ficou lento, o que rodava ao mesmo tempo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure no histórico do banco as consultas ativas naquela hora. Uma ou duas costumam se destacar.</p></details></li>
+<li>Existe algum prazo para uma consulta esquecida no seu banco?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não, ela pode rodar até alguém notar. Comece com um limite folgado, como uma hora, para usuários de exploração.</p></details></li>
+<li>Qual relatório "urgente" seria aceito com duas horas de atraso, se alguém perguntasse?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte. A resposta costuma liberar o melhor horário do dia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/handling-overload/">Site Reliability Engineering</a>, do Google (O'Reilly, 2016), capítulo 21, sobre respostas simplificadas, classes de importância e recusa.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/">Designing Data-Intensive Applications</a>, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2ª edição, 2026), na parte sobre tempo de resposta, percentis e o pedido lento que segura os outros.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/redshift/latest/dg/wlm-short-query-acceleration.html">Short query acceleration</a> e <a href="https://docs.aws.amazon.com/redshift/latest/dg/query-priority.html">Query priority</a>, do Amazon Redshift.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/sql-reference/parameters">Parameters</a>, do Snowflake, com os prazos de execução e de fila, e <a href="https://www.postgresql.org/docs/current/runtime-config-client.html">Client Connection Defaults</a>, do PostgreSQL, com <code>statement_timeout</code>.</li>
+<li><span class="tp">Documentação</span><a href="https://learn.microsoft.com/en-us/sql/relational-databases/resource-governor/resource-governor">Resource Governor</a>, do SQL Server, sobre grupos e limites.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no PostgreSQL 16, com quatro núcleos. As filas foram simuladas. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Desempenho e custo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

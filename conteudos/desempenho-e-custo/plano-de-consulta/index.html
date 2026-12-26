@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ler um plano de consulta</title>
+<meta name="description" content="Descobrir onde a consulta gasta tempo, em vez de adivinhar. Como escolher qual consulta olhar, separar o tempo de cada passo, reconhecer os suspeitos de sempre e provar que o conserto funcionou.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#qual">Qual consulta olhar</a></li>
+    <li><a href="#ler">Como o plano é escrito</a></li>
+    <li><a href="#tempo">Onde o tempo foi gasto</a></li>
+    <li><a href="#suspeitos">Os suspeitos de sempre</a></li>
+    <li><a href="#fora">O que o plano não mostra</a></li>
+    <li><a href="#provar">Provar que melhorou</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Desempenho e custo · medir antes de mexer</div>
+<h1>Ler um plano de consulta</h1>
+<p class="lead">Uma consulta leva 435 milissegundos, e alguém propõe um índice na tabela de pedidos. A leitura dos pedidos gasta 32 deles. Mesmo que o índice zerasse esse passo, a consulta continuaria em 400. O plano mostra isso em meio minuto, e o palpite custaria uma tarde.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="qual">Qual consulta merece atenção</h2>
+<p>Antes de abrir um plano, escolha o que vai abrir. A consulta mais lenta nem sempre é a que mais pesa. Rodamos num mesmo banco quatro tipos de consulta, em quantidades diferentes, e pedimos a ele o acumulado de cada uma:</p>
+<figure class="fig" aria-label="A consulta de 24 milissegundos custou mais do que a de 4 segundos">
+<dl class="barras"><dt>Últimos pedidos de um cliente, 400 vezes</dt><dd style="--p:1.000">9,8 s</dd><dt>Resumo pesado por cidade, 2 vezes</dt><dd style="--p:0.857">8,4 s</dd><dt>Pedidos por mês, 12 vezes</dt><dd style="--p:0.102">1,0 s</dd><dt>Itens de um pedido, 2.600 vezes</dt><dd style="--p:0.001">0,005 s</dd></dl>
+<figcaption>Tempo total no banco. A primeira gasta 24 milissegundos por vez, e a segunda, 4.181.</figcaption>
+</figure>
+
+<p>Quem ordena pela duração de uma execução escolhe o resumo pesado. Quem ordena pelo <strong>tempo total</strong> (vezes multiplicadas pela média) escolhe a dos últimos pedidos, que ninguém citaria numa reclamação. As duas listas são úteis. A primeira mostra quem faz as pessoas esperarem, e a segunda, quem ocupa a máquina.</p>
+<p>No PostgreSQL, a extensão <code>pg_stat_statements</code> guarda essa soma:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  calls,
+  mean_exec_time,
+  total_exec_time,
+  query
+<span class="k">FROM</span> pg_stat_statements
+<span class="k">ORDER</span> <span class="k">BY</span> total_exec_time <span class="k">DESC</span>
+<span class="k">LIMIT</span> 10;</pre>
+
+<p>Os warehouses têm uma tabela de histórico com a mesma ideia, em que cada linha é uma execução com tempo, bytes lidos e quem pediu. Em qualquer banco, dez linhas bastam para começar. O gasto costuma se concentrar: aqui, duas consultas de quatro somaram 94% do tempo.</p>
+<div class="nota"><b>Pergunte se a consulta precisa existir.</b> Uma tarefa que roda de cinco em cinco minutos para um relatório lido às segundas-feiras não pede um índice. Pede outro horário. Esse conserto não envelhece nem ocupa espaço.</div>
+
+<h2 id="ler">Como o plano é escrito</h2>
+<p>Escolhida a consulta, peça o plano com a execução de verdade. Este é o faturamento de março por cidade, que junta três tabelas:</p>
+<pre class="trace"><span class="k">EXPLAIN</span> (<span class="k">ANALYZE</span>, BUFFERS)
+<span class="k">SELECT</span> c.cidade,
+  sum(i.quantidade * i.preco)
+<span class="k">FROM</span> pedidos p
+<span class="k">JOIN</span> itens i <span class="k">USING</span> (pedido_id)
+<span class="k">JOIN</span> clientes c <span class="k">USING</span> (cliente_id)
+<span class="k">WHERE</span> p.feito_em &gt;= '2025-03-01'
+  <span class="k">AND</span> p.feito_em &lt;  '2025-04-01'
+<span class="k">GROUP</span> <span class="k">BY</span> c.cidade;</pre>
+
+<div class="def"><strong>Plano de execução</strong> é a lista de passos que o banco escolheu para responder à consulta, em forma de árvore: cada passo recebe linhas dos que estão abaixo dele e entrega ao de cima.</div>
+
+<p>Tirando os números de custo, o resultado é este:</p>
+<pre class="trace">HashAggregate       435 ms       5
+ Hash Join          391 ms  168.600
+  Hash Join         369 ms  168.600
+   Seq Scan itens   130 ms 2.106.000
+   Hash              38 ms   45.800
+    Seq Scan pedidos 32 ms   45.800
+  Hash                0 ms      120
+   Seq Scan clientes  0 ms      120</pre>
+
+<p>A primeira coluna é o tempo em que o passo terminou, e a segunda, as linhas que ele entregou. Três regras bastam para se orientar:</p>
+<ol>
+<li><strong>Leia de dentro para fora.</strong> Os passos mais recuados rodam primeiro. O de cima, sem recuo, é a resposta.</li>
+<li><strong>O tempo é acumulado.</strong> Os 435 milissegundos do topo incluem tudo o que está embaixo.</li>
+<li><strong>As linhas encolhem no caminho.</strong> De 2,1&nbsp;milhões de itens sobraram 168,6&nbsp;mil depois da primeira junção, e 5 no fim.</li>
+</ol>
+<p>O comando <code>EXPLAIN</code> sem <code>ANALYZE</code> mostra só a previsão e não executa nada. Com <code>ANALYZE</code>, a consulta roda. Se for um <code>UPDATE</code> ou <code>DELETE</code>, ele acontece de fato, e a documentação recomenda envolver em <code>BEGIN</code> e <code>ROLLBACK</code>.</p>
+<p>Cada passo traz também uma estimativa de linhas. Quando ela erra por dez vezes ou mais, o banco escolheu com a informação errada, e a aula <a href="../../internos-de-bancos/otimizador/#ler">O otimizador</a> mostra como seguir essa pista. Aqui as estimativas estavam boas (174&nbsp;mil previstas, 168&nbsp;mil reais), e mesmo assim há o que ganhar. Nos nomes dos passos, <code>Hash Join</code> e <code>Nested Loop</code> são jeitos de juntar tabelas, explicados em <a href="../../internos-de-bancos/consultas/">Como uma consulta roda</a>.</p>
+<h2 id="tempo">Onde o tempo foi gasto</h2>
+<p>Como o tempo é acumulado, o número ao lado de um passo diz pouco sozinho. O que interessa é o tempo <strong>próprio</strong>: o do passo menos o dos que estão logo abaixo dele.</p>
+<figure class="fig" aria-label="Juntar itens com pedidos e ler os itens somam três quartos da consulta">
+<dl class="barras"><dt>Juntar itens e pedidos</dt><dd style="--p:1.000">201&nbsp;ms</dd><dt>Ler os itens</dt><dd style="--p:0.647">130&nbsp;ms</dd><dt>Somar por cidade</dt><dd style="--p:0.219">44&nbsp;ms</dd><dt>Ler e preparar os pedidos</dt><dd style="--p:0.189">38&nbsp;ms</dd><dt>Juntar clientes</dt><dd style="--p:0.109">22&nbsp;ms</dd></dl>
+<figcaption>Tempo próprio de cada passo. A soma dá os 435 milissegundos do topo.</figcaption>
+</figure>
+
+<p>A junção de cima, com 391 milissegundos, parece a vilã no plano. Descontados os 369 do filho, ela gastou 22. Quem trabalhou foi a de baixo.</p>
+<p>Agora a proposta do começo pode ser avaliada. Um índice na data dos pedidos mexe na barra de 38. O maior ganho possível é de 9%. Já reduzir os <strong>itens</strong> que entram na junção mexe nas duas maiores. A consulta lê os 2,1&nbsp;milhões de itens e descarta 92%, porque a data só existe na tabela de pedidos. Se cada item tivesse a data do pedido, daria para <a href="../ler-menos-dados/">pular os outros meses</a> antes de juntar.</p>
+<div class="def"><strong>Gargalo</strong> é o passo que limita o tempo total. Melhorar qualquer outro passo muda pouco, por melhor que seja o conserto.</div>
+
+<h3>Cuidado com as voltas</h3>
+<p>Alguns passos rodam muitas vezes, e o plano mostra a <strong>média por volta</strong>. Reescrevemos a consulta para buscar os itens de cada pedido separadamente:</p>
+<pre class="trace">Index Scan on itens
+  (actual time=0.001..0.001
+   rows=4 loops=45800)
+  Buffers: shared hit=183987</pre>
+
+<p>Um milésimo de milissegundo parece nada, e são 45.800 voltas. A linha dos <em>buffers</em> conta melhor a história: foram 184&nbsp;mil visitas a páginas, numa tabela que tem 13.440. A mesma página foi aberta muitas vezes.</p>
+<p>Neste caso, a versão com voltas levou 161 milissegundos e <strong>ganhou</strong> da outra, porque tudo estava na memória. Se as páginas viessem do disco, a ordem poderia se inverter. "Tem muita volta" é uma pista, e só o tempo decide.</p>
+<h2 id="suspeitos">Os suspeitos de sempre</h2>
+<p>Depois de achar o passo que gasta mais, falta entender o motivo. Quatro casos cobrem a maior parte do que aparece:</p>
+
+<div class="etapa"><h3>Lê muito e entrega pouco</h3>
+<p>Procure <code>Rows Removed by Filter</code>. Na busca dos últimos dez pedidos de um cliente, o banco leu 564.400&nbsp;linhas e jogou fora 561.800. Falta um índice, uma partição ou um filtro escrito de um jeito que o banco consiga usar.</p></div>
+
+<div class="etapa"><h3>Entrega mais do que recebeu</h3>
+<p>Uma junção que recebe 2.106.000 itens e devolve 2.635.800 repetiu linhas. Além de lenta, ela costuma estar errada, como mostra o próximo trecho.</p></div>
+
+<div class="etapa"><h3>Derrama no disco</h3>
+<p>A ordenação não coube na memória. No PostgreSQL aparece <code>external merge  Disk: 60624kB</code>. Outros motores chamam de <em>spill</em>.</p></div>
+
+<div class="etapa"><h3>Repete o mesmo trabalho</h3>
+<p><code>loops</code> alto, ou a mesma tabela lida três vezes em trechos diferentes da consulta. Muitas vezes dá para ler uma vez e aproveitar.</p></div>
+
+<h3>Quando o lento também está errado</h3>
+<p>A tabela de entregas tem uma linha por tentativa, e um quarto dos pedidos teve duas. Juntamos itens com entregas para somar o faturamento:</p>
+<div class="tw"><table>
+<tr><th>O que foi somado</th><th>Total</th></tr>
+<tr><td><strong>Só os itens</strong></td><td>R$&nbsp;479.274.006,00</td></tr>
+<tr><td><strong>Itens junto com entregas</strong></td><td>R$&nbsp;597.749.530,00</td></tr>
+</table></div>
+<p>Os R$&nbsp;118&nbsp;milhões a mais são pedidos contados duas vezes. Ninguém recebeu mensagem de erro. No plano, a pista estava na contagem de linhas, que cresceu na junção. Por isso vale olhar as linhas antes do tempo: um <code>DISTINCT</code> posto no fim para "tirar as repetidas" esconderia o defeito e deixaria a consulta mais lenta. A aula <a href="../../sql/juncoes/">Junções</a> trata do conserto.</p>
+<h3>Nem todo suspeito é culpado</h3>
+<p>Demos mais memória à ordenação que derramava, de 4 para 512 megabytes. O plano mudou para <code>quicksort  Memory</code>, como se queria. O tempo caiu de 1.836 para 1.707 milissegundos, 7%. Num disco local rápido, derramar custou pouco. Num serviço que derrama pela rede, custaria bem mais. O aviso do plano é um convite a medir.</p>
+<h2 id="fora">O que o plano não mostra</h2>
+<p>Às vezes o plano diz 190 milissegundos e a pessoa esperou 2&nbsp;segundos. As duas medidas estão certas, porque medem trechos diferentes:</p>
+<figure class="fig" aria-label="Buscar 2,1 milhões de linhas, do ponto de vista de quem pediu">
+<div class="fluxo"><div class="caixa"><b>Banco</b>190&nbsp;ms</div><div class="caixa ambar" data-passo="linhas"><b>Entrega</b>mais de 1,7 s</div><div class="caixa"><b>Programa</b>1,9 s no total</div></div>
+<figcaption>A mesma soma, feita dentro do banco, devolveu uma linha e levou 336 milissegundos.</figcaption>
+</figure>
+
+<p>O tempo foi gasto empacotando, enviando e abrindo as linhas no programa. Um índice não ajudaria em nada. O conserto é pedir menos: filtrar e somar no banco, em vez de trazer tudo e somar no Python.</p>
+<p>Há outro tempo que o plano mostra mal, o de <strong>esperar</strong>. Uma alteração de uma única linha levou 3.000 milissegundos, porque outra pessoa segurava a mesma linha. No plano, a busca da linha custou 0,04 e o passo de cima, 3.000. Quando um passo simples demora sem explicação, ele provavelmente ficou parado. A aula <a href="../../internos-de-bancos/concorrencia/">Concorrência</a> explica as travas, e <a href="../filas-e-prioridades/">Filas e prioridades</a> cuida de quem espera vaga na máquina.</p>
+<p>Três perguntas localizam o tempo antes de qualquer ajuste:</p>
+<ol>
+<li>O banco disse que levou quanto, e a pessoa esperou quanto?</li>
+<li>Se rodar de novo sozinha, sem mais ninguém usando, continua lenta?</li>
+<li>Quantas linhas saíram do banco?</li>
+</ol>
+<p>Se a diferença está na primeira pergunta, o problema é entrega. Se está na segunda, é disputa. Só quando as duas empatam o plano é o lugar certo para procurar.</p>
+<h2 id="provar">Provar que melhorou</h2>
+<p>Voltamos à consulta campeã de tempo total, a dos últimos pedidos de um cliente. Ela lia a tabela inteira. Criamos um índice com o cliente e a data, na ordem em que a consulta os usa:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">INDEX</span> <span class="k">ON</span> pedidos
+  (cliente_id, feito_em <span class="k">DESC</span>);</pre>
+
+<figure class="fig quadros" aria-label="A mesma consulta, antes e depois do índice">
+<div class="palco">
+<div><p class="raia">1. Antes</p>
+<pre class="trace">Sort (top-N)       rows=10
+ Seq Scan pedidos  rows=2600
+  Rows Removed:    561800
+  Buffers:         5312
+Execution Time:    22,2 ms</pre>
+
+<p>O banco leu a tabela toda, separou 2.600 pedidos do cliente e ordenou para ficar com dez.</p></div>
+<div><p class="raia">2. Depois</p>
+<pre class="trace">Limit              rows=10
+ Index Scan        rows=10
+  Buffers:         13
+Execution Time:    0,014 ms</pre>
+
+<p>O índice já guarda os pedidos de cada cliente em ordem de data. O banco abre no lugar certo, lê dez e para. Sumiram a leitura completa e a ordenação.</p></div>
+</div>
+<figcaption>Páginas lidas: de 5.312 para 13. Em 400 execuções, quase dez segundos de banco viram menos de um décimo.</figcaption>
+</figure>
+
+<p>Markus Winand, em <em>SQL Performance Explained</em>, chama atenção para esse segundo efeito. Um índice serve para achar e também para entregar <strong>em ordem</strong>, e aí o banco pode parar cedo.</p>
+<p>Para o antes e o depois valerem, a medição precisa de alguns cuidados:</p>
+<ul>
+<li><strong>Rode mais de uma vez.</strong> A primeira execução busca do disco, e as seguintes acham os dados na memória. Compare quente com quente.</li>
+<li><strong>Use o volume real.</strong> Com cem linhas, ler tudo é o melhor plano, e o banco o escolhe.</li>
+<li><strong>Mude uma coisa por vez.</strong> Quem criou três índices não sabe qual ajudou, e vai manter os três.</li>
+<li><strong>Olhe as páginas ou os bytes, e depois o tempo.</strong> O tempo varia com o vizinho. As 13 páginas são sempre 13.</li>
+<li><strong>Confira o resultado.</strong> Uma reescrita que ficou dez vezes mais rápida e mudou o total não é uma melhoria.</li>
+</ul>
+<p>E registre o preço. Aquele índice ocupa espaço e atrasa um pouco cada pedido gravado, como explica <a href="../../internos-de-bancos/indexacao/">Índices</a>. Numa tabela consultada 400 vezes e gravada 500, a conta é fácil. Numa que recebe milhões de gravações por dia, não é.</p>
+<h2 id="aurora">Na Aurora: abrir a madrugada</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, empresa fictícia que serve de exemplo neste site, vende alimentos para mercados e restaurantes. Toda noite, às 2h, um procedimento copia as vendas do ERP para a tabela de relatórios. É a <a href="../../../aurora/#madrugada">carga que falhou 54 vezes em 2025</a>. Quando dá certo, ela também preocupa: em janeiro levava 27&nbsp;minutos e, em dezembro, 37. Foram 165&nbsp;horas de carga no ano.</p>
+<p>A pressa sugere três ideias: um índice, uma máquina maior, reescrever tudo. Nenhuma tem como ser defendida hoje, porque o registro guarda só o começo e o fim. Pode ser a leitura do ERP, a junção com os clientes ou a gravação no fim. São três consertos diferentes.</p>
+<p><strong>A decisão</strong> é medir antes, em duas noites e uma manhã de trabalho:</p>
+<ol>
+<li><strong>Dividir o tempo.</strong> Gravar a hora no fim de cada comando do procedimento. Se um deles tomar mais da metade, a busca acabou.</li>
+<li><strong>Pedir o plano só desse comando</strong>, numa <a href="../../sistemas-distribuidos/replicacao/">cópia de leitura</a> do ERP e nunca no próprio, porque pedir o plano completo executa a consulta.</li>
+<li><strong>Escrever o teto do ganho.</strong> "Se este passo sumisse, a carga cairia de 37 para tantos minutos." É essa frase que vai para Nelson, que cuida do sistema.</li>
+</ol>
+<p><strong>O que custa:</strong> quatro horas de trabalho e um atraso no conserto que todo mundo já "sabe" qual é. O plano da Aurora prevê trocar essa carga por outra, peça por peça. Isso muda o que vale a pena fazer: um ajuste de uma hora, sim. Reescrever o procedimento antigo para ganhar dez minutos, não.</p>
+<p><strong>Quando parar:</strong> a carga roda às 2h, e as conferências começam às 6h. Se ela couber em 65&nbsp;minutos até a troca, está rápida o bastante. Desempenho sem meta não tem fim, e as horas gastas ali saem de outra coisa. <em>(opinião deste site)</em></p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Escolha a consulta pelo tempo total no banco. A que roda muito pode pesar mais do que a que demora.</li>
+<li>O tempo de cada passo inclui os de baixo. Desconte os filhos para achar quem trabalhou.</li>
+<li>O ganho máximo de um conserto é o tempo próprio do passo que ele muda.</li>
+<li>Muitas linhas descartadas, linhas que se multiplicam, disco e voltas são as pistas mais comuns.</li>
+<li>Entrega e espera ficam fora do plano. Compare o tempo do banco com o de quem pediu.</li>
+<li>Meça antes e depois, com volume real, e confira se o resultado continua o mesmo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Num plano, a junção de cima mostra 900&nbsp;ms. Logo abaixo dela estão uma leitura de 700&nbsp;ms e outra de 150&nbsp;ms. Quanto a junção gastou sozinha?</legend>
+<label><input type="radio" name="e1"><span>900&nbsp;ms</span><small>Esse é o acumulado, que inclui os dois passos de baixo.</small></label>
+<label><input type="radio" name="e1"><span>200&nbsp;ms</span><small>Faltou descontar a segunda leitura.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>50&nbsp;ms</span><small>900 menos 700 menos 150. Trocar o tipo de junção renderia, no máximo, 50&nbsp;ms.</small></label>
+<label><input type="radio" name="e1"><span>1.750&nbsp;ms</span><small>Somar os três conta o mesmo tempo mais de uma vez.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O plano diz 80&nbsp;ms, e o programa em Python esperou 6&nbsp;segundos para receber 3&nbsp;milhões de linhas. O que fazer primeiro?</legend>
+<label><input type="radio" name="e2"><span>Criar um índice na coluna do filtro</span><small>O banco já responde em 80&nbsp;ms. Sobrariam quase os mesmos 6&nbsp;segundos.</small></label>
+<label><input type="radio" name="e2"><span>Contratar uma máquina maior para o banco</span><small>Ele não é quem está demorando.</small></label>
+<label><input type="radio" name="e2"><span>Atualizar as estatísticas</span><small>Ajuda quando o plano é ruim, e este é bom.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Filtrar ou somar no banco, para trazer menos linhas</span><small>O tempo está na entrega. Com poucas linhas, ele desaparece.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma junção recebe 1&nbsp;milhão de vendas e entrega 1,3&nbsp;milhão. O que isso sugere?</legend>
+<label><input type="radio" name="e3"><span>A junção escolheu o algoritmo errado</span><small>O algoritmo muda o tempo, e não a quantidade de linhas.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Há mais de uma linha por chave do outro lado, e o total pode estar inflado</span><small>Confira a soma antes e depois. O problema de resultado vem na frente do de velocidade.</small></label>
+<label><input type="radio" name="e3"><span>As estatísticas estão velhas</span><small>Afetariam a previsão. Aqui o número é o real.</small></label>
+<label><input type="radio" name="e3"><span>Faltou memória</span><small>Apareceria como disco, com a mesma contagem de linhas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Depois de criar um índice, a consulta caiu de 900 para 40&nbsp;ms na segunda execução. Que cuidado faltou para acreditar no ganho?</legend>
+<label><input type="radio" name="e4"><span>Rodar com menos dados</span><small>Menos dados deixariam o teste mais distante do real.</small></label>
+<label><input type="radio" name="e4"><span>Criar mais um índice para comparar</span><small>Mudaria duas coisas ao mesmo tempo.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Rodar também a versão antiga duas vezes, para comparar quente com quente</span><small>Parte da queda pode ser só o dado já estar na memória. As páginas lidas tiram a dúvida.</small></label>
+<label><input type="radio" name="e4"><span>Esperar uma semana</span><small>O tempo ajuda a ver o uso real, mas a comparação de agora já pode ser justa.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Veja o plano no banco da Aurora.</strong> O arquivo para baixar é um SQLite, que mostra o plano com <code>EXPLAIN QUERY PLAN</code>. <code>SCAN</code> quer dizer ler tudo, e <code>SEARCH</code>, ir direto. Peça o plano da soma dos pedidos do cliente 1003 antes e depois de criar um índice em <code>cliente_id</code>. Depois troque o filtro por <code>cliente_id + 0 = 1003</code> e explique o que aconteceu.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">EXPLAIN</span> QUERY PLAN
+<span class="k">SELECT</span> sum(valor) <span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> cliente_id = 1003;
+<span class="c">-- SCAN erp_pedidos</span>
+
+<span class="k">CREATE</span> <span class="k">INDEX</span> i1
+  <span class="k">ON</span> erp_pedidos (cliente_id, valor);
+<span class="c">-- SEARCH erp_pedidos USING</span>
+<span class="c">--   COVERING INDEX i1 (cliente_id=?)</span></pre>
+
+<p><em>Covering</em> avisa que o índice tem tudo o que a consulta pede, porque incluímos <code>valor</code>. O banco nem abre a tabela.</p>
+<p>Com <code>cliente_id + 0</code>, volta a ser <code>SCAN</code>. O índice está ordenado por <code>cliente_id</code>, e o banco não sabe em que ordem ficaria a conta. Somar zero é um exemplo bobo de um erro comum: funções em volta da coluna, como <code>lower(nome)</code> ou <code>strftime('%Y', data)</code>, fazem o mesmo estrago. Faça o teste numa cópia do arquivo, porque criar índice altera o banco.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Calcule o teto.</strong> Uma carga de 60&nbsp;minutos tem três passos: copiar (25), transformar (30) e publicar (5). Três propostas chegam: copiar três vezes mais rápido, transformar duas vezes mais rápido ou eliminar a publicação. Quanto cada uma economiza? E se cada uma custar, nesta ordem, 40, 10 e 2&nbsp;horas de trabalho?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Proposta</th><th>Economia por noite</th></tr>
+<tr><td><strong>Copiar três vezes mais rápido</strong></td><td>16,7 min</td></tr>
+<tr><td><strong>Transformar duas vezes mais rápido</strong></td><td>15 min</td></tr>
+<tr><td><strong>Eliminar a publicação</strong></td><td>5 min</td></tr>
+</table></div>
+<p>A primeira economiza mais, e por pouco. Por hora de trabalho, a ordem se inverte: 0,4&nbsp;minuto por hora investida na primeira, 1,5 na segunda e 2,5 na terceira.</p>
+<p>Eliminar a publicação parece ótimo na tabela, e precisa de uma pergunta que ela não faz: o que esse passo protege? Se ele monta a tabela ao lado e troca de uma vez, tirá-lo expõe as pessoas à <a href="../../dataops/publicacao-segura/">metade do trabalho</a>. A segunda proposta é a escolha razoável: metade da economia possível, um quarto do esforço da primeira e nenhum risco novo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais são as cinco consultas que mais ocupam o banco que você usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não há como listar, ligar o registro é o primeiro ajuste de desempenho. É comum uma delas ser um relatório que ninguém mais lê.</p></details></li>
+<li>Na última vez que alguém "otimizou" algo, qual era o número antes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sem ele, ninguém sabe se funcionou. Da próxima, cole os dois planos na revisão.</p></details></li>
+<li>Qual tempo de resposta faria a sua equipe parar de otimizar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva por consulta: 2&nbsp;segundos no painel, 30&nbsp;minutos na carga. Abaixo disso, o esforço rende mais em outro lugar.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://use-the-index-luke.com/">SQL Performance Explained</a>, de Markus Winand (2012), aberto no site Use The Index, Luke. É a base da parte sobre índices que filtram e entregam em ordem.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, com a vida de uma consulta e formas de melhorar o desempenho.</li>
+<li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/current/using-explain.html">Using EXPLAIN</a> e <a href="https://www.postgresql.org/docs/current/pgstatstatements.html">pg_stat_statements</a>, do PostgreSQL, sobre o plano com execução e o acumulado por consulta.</li>
+<li><span class="tp">Artigo</span><a href="https://www.brendangregg.com/usemethod.html">The USE Method</a>, de Brendan Gregg, sobre procurar o gargalo com método, recurso por recurso, em vez de palpite.</li>
+<li><span class="tp">Curso</span><a href="https://www.youtube.com/playlist?list=PLSE8ODhjZXjYa_zX-KeMJui7pcN1rIaIJ">CMU 15-721</a>, de Andy Pavlo (2024), para quem quer ver como os motores analíticos montam e executam planos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no PostgreSQL 16, com os pedidos da Aurora repetidos 200 vezes. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Desempenho e custo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
