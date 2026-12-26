@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mascaramento</title>
+<meta name="description" content="Esconder partes sensíveis sem inutilizar o dado. As técnicas e o que cada uma preserva, por que embaralhar com hash não esconde, o código com chave que mantém as junções, onde aplicar a máscara e como conferir que ela funciona.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#preservar">O que preservar</a></li>
+    <li><a href="#tecnicas">As técnicas</a></li>
+    <li><a href="#hash">O hash</a></li>
+    <li><a href="#chave">Código com chave</a></li>
+    <li><a href="#pseudonimo">Ainda é pessoal</a></li>
+    <li><a href="#onde">Onde pôr</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Privacidade · esconder sem estragar</div>
+<h1>Mascaramento</h1>
+<p class="lead">O ambiente de testes precisa de clientes que pareçam clientes. O analista precisa saber que duas compras são da mesma pessoa, e não precisa saber quem ela é. O atendente confirma os quatro últimos dígitos do telefone. São três necessidades, e cada uma aceita uma máscara diferente.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="preservar">O que se quer preservar</h2>
+<div class="def"><strong>Mascarar</strong> é trocar um valor por outro que esconde o original e ainda serve para <strong>alguma</strong> coisa.</div>
+
+<p>A segunda metade da definição é a que orienta a escolha. Apagar esconde melhor do que qualquer técnica. Se ninguém precisa da coluna, apague. A máscara existe porque alguém precisa de uma parte do que o valor diz:</p>
+<div class="tw"><table>
+<tr><th>Quem usa</th><th>O que precisa sobrar</th></tr>
+<tr><td><strong>Atendente</strong></td><td>um pedaço, para conferir</td></tr>
+<tr><td><strong>Analista</strong></td><td>a igualdade: mesma pessoa, mesmo código</td></tr>
+<tr><td><strong>Programador</strong></td><td>o formato: parece um telefone</td></tr>
+<tr><td><strong>Estatístico</strong></td><td>a distribuição: as mesmas proporções</td></tr>
+</table></div>
+<p>Escolher a técnica antes de saber qual linha da tabela é a sua leva ao erro mais comum: uma máscara que não serve para ninguém, ou que guarda mais do que devia.</p>
+<h2 id="tecnicas">As técnicas</h2>
+
+<div class="etapa"><h3>Corte</h3>
+<p>Mostra uma parte: <code>(00) *****-2340</code>. Serve para conferir. Perde a igualdade, porque muitos telefones terminam em 2340.</p></div>
+
+<div class="etapa"><h3>Generalização</h3>
+<p>Troca por algo mais largo: o dia vira mês, a idade vira faixa, o endereço vira cidade. Serve para análise.</p></div>
+
+<div class="etapa"><h3>Substituição</h3>
+<p>Troca por um valor inventado, do mesmo tipo. Serve para testes e para demonstração.</p></div>
+
+<div class="etapa"><h3>Embaralhamento</h3>
+<p>Os valores verdadeiros mudam de linha entre si. A coluna mantém as proporções e perde a ligação com o resto.</p></div>
+
+<div class="etapa"><h3>Código</h3>
+<p>Cada valor vira sempre o mesmo código. Preserva a igualdade, e com ela as contagens e as junções.</p></div>
+
+<p>Um exemplo de cada, sobre um contato do CRM do banco de exemplo:</p>
+<pre class="trace">original   (00) 93605-2340
+corte      (00) *****-2340
+geral      celular
+inventado  (00) 91234-5678
+código     t_1f0c9a77</pre>
+
+<p>O embaralhamento parece esperto e tem um furo: os valores continuam <strong>verdadeiros</strong>. Um telefone embaralhado ainda toca na casa de alguém. Se o ambiente de testes mandar mensagens, elas chegam a pessoas de verdade, com o nome errado.</p>
+<h3>Inventar bem dá trabalho</h3>
+<p>Dados inventados falham quando são limpos demais. No CRM de exemplo, 12 cadastros não têm CNPJ, e um programa testado só com cadastros perfeitos quebra no primeiro dia. Ao gerar valores falsos, copie também os defeitos: vazios, acentos, nomes compridos. O domínio <code>example</code>, reservado para exemplos na internet, impede que um e-mail inventado exista.</p>
+<h2 id="hash">Por que o hash não esconde</h2>
+<p>A ideia aparece em toda equipe: passar o telefone por uma função de resumo, o <strong>hash</strong>. Ela transforma qualquer texto num código de tamanho fixo, sempre o mesmo, e não tem caminho de volta. Parece perfeito para trocar pessoas por códigos.</p>
+<p>O furo está em "sempre o mesmo". Quem quer descobrir o telefone não precisa voltar. Basta <strong>ir</strong>, com todos os telefones possíveis, e comparar:</p>
+<figure class="fig quadros" aria-label="Achar o original sem desfazer o hash">
+<div class="palco">
+<div><p class="raia">1. O código publicado</p>
+<div class="fluxo"><div class="caixa"><b>Telefone</b>(00) 93605-2340</div><div class="caixa verde" data-passo="resume"><b>Hash</b>não tem volta</div><div class="caixa destaque" data-passo="grava"><b>Tabela</b>código no lugar do número</div></div>
+
+<p>Quem recebe a tabela vê só o código.</p></div>
+<div><p class="raia">2. A lista de candidatos</p>
+<div class="fluxo"><div class="caixa ambar"><b>Candidatos</b>todos os celulares de um DDD</div><div class="caixa verde" data-passo="resume"><b>Hash</b>a mesma função pública</div><div class="caixa" data-passo="grava"><b>Lista</b>código e telefone</div></div>
+
+<p>São 100&nbsp;milhões de possibilidades. Para um computador, é pouco.</p></div>
+<div><p class="raia">3. A comparação</p>
+<div class="leque junta" style="--n:2"><div class="caixa destaque"><b>Tabela</b>códigos</div><div class="caixa"><b>Lista</b>código e telefone</div><div class="caixa ambar"><b>Resposta</b>o telefone de cada linha</div></div>
+
+<p>O código que coincide entrega o número. Nada foi desfeito.</p></div>
+</div>
+<figcaption>O mesmo vale para CPF, CNPJ, placa, matrícula e data de nascimento.</figcaption>
+</figure>
+
+<p>Fizemos a conta com um telefone inventado do banco de exemplo:</p>
+<pre class="trace">import hashlib
+
+def resumo(texto):
+    return hashlib.sha256(
+        texto.encode()).hexdigest()
+
+alvo = resumo("(00) 93605-2340")
+
+for n in range(36_000_000, 36_100_000):
+    d = f"{n:08d}"
+    fone = f"(00) 9{d[:4]}-{d[4:]}"
+    if resumo(fone) == alvo:
+        print("achado:", fone)
+        break</pre>
+
+<p>A versão acima procura numa fatia pequena, para terminar em menos de um segundo. Começando do zero, o mesmo laço, em Python puro e num núcleo só, chegou ao número em <strong>30&nbsp;segundos</strong>. Percorrer os 100&nbsp;milhões levaria perto de um minuto e meio.</p>
+<p>Isso já aconteceu com dados reais. Em 2014, a cidade de Nova York entregou, a pedido, os registros de 173&nbsp;milhões de corridas de táxi, com a licença e a placa trocadas por hash. Um programador, Vijay Pandurangan, notou que os formatos permitiam poucos milhões de combinações. Em cerca de duas horas de trabalho, tinha a identidade de todas as corridas. Dava para saber onde cada motorista passou o ano.</p>
+<p>Para CNPJ é ainda mais fácil: a Receita Federal publica a lista das empresas do país. Nem é preciso adivinhar.</p>
+<div class="nota"><b>Acrescentar um texto fixo ao valor não resolve, se ele estiver no código.</b> Quem lê o repositório lê o texto e refaz a lista. A proteção precisa vir de um segredo guardado como segredo.</div>
+
+<h2 id="chave">Código com chave</h2>
+<p>A correção é usar uma função de resumo que depende de uma <strong>chave secreta</strong>, chamada HMAC. Sem a chave, não dá para montar a lista de candidatos:</p>
+<pre class="trace">import hashlib
+import hmac
+import os
+
+os.environ["CHAVE_MASCARA"] = "exemplo"
+CHAVE = os.environ[
+    "CHAVE_MASCARA"].encode()
+
+def codigo(valor, tipo):
+    if valor is None:
+        return None
+    limpo = "".join(
+        c for c in valor if c.isalnum())
+    marca = hmac.new(
+        CHAVE,
+        f"{tipo}:{limpo}".encode(),
+        hashlib.sha256).hexdigest()
+    return f"{tipo}_{marca[:16]}"
+
+crm = codigo("25.640.241/0001-27", "cnpj")
+erp = codigo("25640241000127", "cnpj")
+print("mesma empresa:", crm == erp)
+print("vazio:", codigo(None, "cnpj"))</pre>
+
+<p>A saída é <code>mesma empresa: True</code> e <code>vazio: None</code>. Três detalhes do código fazem diferença:</p>
+<p><strong>Limpar antes.</strong> Sem tirar a pontuação, o CRM e o ERP gerariam códigos diferentes para a mesma empresa. O hash muda inteiro com um ponto a mais.</p>
+<p><strong>O vazio continua vazio.</strong> Se <code>None</code> virasse um código, as 12 empresas sem CNPJ do CRM pareceriam uma empresa só, com doze cadastros.</p>
+<p><strong>O tipo entra na conta.</strong> Assim, um telefone e um documento com os mesmos dígitos não recebem o mesmo código.</p>
+<p>A quarta linha do programa existe só para o exemplo rodar. No trabalho, a chave vem do <a href="../../seguranca/identidade-e-segredos/">cofre</a>, e só o programa que mascara a lê.</p>
+<h3>Quando trocar a chave</h3>
+<p>Uma chave que nunca muda permite acompanhar a mesma pessoa por anos, em todas as tabelas. Às vezes é o que se quer. Para entregar dados a um parceiro, use <strong>uma chave por destino</strong>: dois parceiros que juntarem as suas bases não conseguirão ligar as linhas pelo código. É uma proteção barata, e quase ninguém se lembra dela.</p>
+<h3>A tabela de correspondência</h3>
+<p>A alternativa ao HMAC é sortear um código para cada pessoa e guardar a correspondência numa tabela à parte. Chama-se <strong>tokenização</strong>:</p>
+
+<div class="duo">
+<div><b>Código calculado</b>Não guarda nada além da chave. Quem tem a chave refaz a lista inteira. Trocar a chave muda todos os códigos.</div>
+<div><b>Código sorteado</b>Exige uma tabela protegida e uma consulta a cada valor novo. Apagar uma linha dela corta a ligação de <strong>uma</strong> pessoa.</div>
+</div>
+
+<p>Existe ainda a cifra que preserva o formato, em que um cartão de 16 dígitos vira outro número de 16 dígitos. Ela ajuda sistemas antigos que não aceitam letras. Deixe para bibliotecas prontas: o NIST, órgão de padrões dos Estados Unidos, propôs em 2025 retirar uma das duas variantes que recomendava, depois que pesquisadores acharam uma fraqueza.</p>
+<h2 id="pseudonimo">Mascarado ainda é pessoal</h2>
+<p>O código com chave tem um nome na lei: <strong>pseudonimização</strong>. A LGPD a descreve, no artigo 13, como o tratamento que tira a associação direta com a pessoa, a não ser por uma informação adicional guardada em separado.</p>
+<p>Se a informação adicional existe, o dado continua sendo pessoal para quem a tem. Os motivos, os prazos e os pedidos da <a href="../lgpd/">LGPD</a> seguem valendo. Na Europa, a corte de justiça decidiu em 2025 que, para quem recebe os códigos sem nenhum meio de voltar às pessoas, a resposta pode ser outra. A discussão está aberta. Na dúvida, trate como pessoal.</p>
+<p>E há o que o código não esconde: o <strong>resto da linha</strong>. Um cliente chamado <code>c_9f2e</code> que compra toda terça, em São Brás da Serra, 300 quilos de mandioca, é reconhecido por qualquer pessoa da cidade. Trocar o nome protege o nome. Para tirar a pessoa do dado, o caminho é a <a href="../anonimizacao/">Anonimização</a>.</p>
+<h2 id="onde">Onde pôr a máscara</h2>
+<figure class="fig" aria-label="Três lugares para mascarar no caminho do dado">
+<div class="fluxo em-pe"><div class="caixa"><b>Origem</b>valor verdadeiro</div><div class="caixa verde" data-passo="extrai"><b>Na entrada</b>o warehouse nunca recebe o original</div><div class="caixa verde" data-passo="copia"><b>Na cópia</b>o ensaio recebe outra versão</div><div class="caixa verde" data-passo="lê"><b>Na consulta</b>cada papel vê uma forma</div></div>
+<figcaption>Quanto mais cedo, menos lugares guardam o original. Quanto mais tarde, mais flexível.</figcaption>
+</figure>
+
+<p><strong>Na entrada</strong> é a mais forte. O original não chega, e nada do que vier depois pode vazá-lo. Custa a volta: se um dia o telefone for necessário, terá de vir da origem.</p>
+<p><strong>Na cópia</strong> para testes é a que mais falta. O ambiente de ensaio costuma ter menos proteção, mais gente e os mesmos dados. A regra que funciona é gerar a cópia <strong>por um programa que lista as colunas permitidas</strong>. Uma lista de colunas proibidas falha no dia em que alguém acrescenta uma.</p>
+<p><strong>Na consulta</strong>, o banco guarda o original e mostra a máscara conforme o papel. É prática e tem limites, que <a href="../../seguranca/linhas-e-colunas/#colunas">Acesso por linha e coluna</a> mostra: quem escreve as próprias consultas descobre valores por filtros. Há extensões como a PostgreSQL Anonymizer, que oferece máscara na consulta, na tabela e na exportação.</p>
+<p>Seja qual for o lugar, escreva a regra <strong>uma vez</strong>. Se cada carga tiver a própria versão da função, uma delas vai esquecer de tirar a pontuação, e as junções entre as duas falharão em silêncio. Uma função compartilhada, com três testes, evita isso: o mesmo valor com e sem pontuação, o vazio, e um valor com acento.</p>
+<h3>Conferir a saída</h3>
+<p>Uma máscara que falha não dá erro. O jeito de saber é procurar os originais na cópia:</p>
+<pre class="trace">originais = {
+    "(00) 93605-2340",
+    "luciana@mercado.example",
+}
+copia = [
+    {"nome": "c_9f2e",
+     "obs": "ligar (00) 93605-2340"},
+    {"nome": "c_11ab", "obs": ""},
+]
+vazou = [
+    (n, campo)
+    for n, linha in enumerate(copia)
+    for campo, valor in linha.items()
+    if any(o in valor for o in originais)
+]
+print(vazou)</pre>
+
+<p>A saída é <code>[(0, 'obs')]</code>. A coluna do telefone foi tratada, e alguém tinha escrito o número numa observação. Rode a conferência toda vez que a cópia for gerada e pare se a lista não estiver vazia.</p>
+<h2 id="aurora">Na Aurora: a amostra de ensaio</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora, que abastece mercados e restaurantes só nas páginas deste site</a>, vai ter um esquema de ensaio e uma amostra no computador de quem desenvolve, como combinado em <a href="../../dataops/ambientes/">Ambientes</a>. A amostra tem 12 clientes escolhidos por darem trabalho, além de casos difíceis escritos à mão.</p>
+<p>O problema de fundo é que <a href="../../../aurora/#acesso">nome, e-mail e telefone de quem compra já circulam em planilhas</a>. Uma amostra com contatos verdadeiros num notebook seria mais uma.</p>
+<div class="tw"><table>
+<tr><th>Coluna</th><th>Na amostra</th></tr>
+<tr><td><strong>Contato, e-mail, telefone</strong></td><td>não existem</td></tr>
+<tr><td><strong>CNPJ</strong></td><td>código com chave</td></tr>
+<tr><td><strong>Nome da empresa</strong></td><td>"Cliente 07"</td></tr>
+<tr><td><strong>Representante</strong></td><td>"Representante 2"</td></tr>
+<tr><td><strong>Valores e datas</strong></td><td>verdadeiros</td></tr>
+</table></div>
+<p><strong>A decisão:</strong> a amostra sai de um programa no repositório, com a lista das colunas permitidas. Os três campos de contato não entram no warehouse, então não há o que mascarar. O CNPJ vira código, para as junções entre ERP, CRM e loja continuarem funcionando, com os mesmos vazios. A chave fica no cofre, e só o programa que gera a amostra a usa.</p>
+<p>Os valores ficam verdadeiros por escolha. A conferência dos doze meses de faturamento precisa bater, e um valor mexido estragaria o teste.</p>
+<p><strong>O que custa:</strong> quem investiga um erro no ensaio vê <code>cnpj_4e1b...</code> e não sabe para qual cliente ligar. A correspondência só existe em produção, e a consulta fica registrada. São alguns minutos a mais em cada investigação.</p>
+<p><strong>O que fica de fora:</strong> quem conhece a região reconhece o cliente pelas compras. O maior restaurante de uma cidade pequena é evidente, com ou sem nome. Por isso a amostra <strong>não</strong> é anônima, o notebook que a guarda tem disco cifrado, e ela não vai para fornecedor nenhum.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Decida o que precisa sobrar: um pedaço, a igualdade, o formato ou a distribuição.</li>
+<li>Hash de telefone, CPF ou CNPJ se descobre testando todos os valores.</li>
+<li>Código com chave mantém as junções. Limpe antes e deixe o vazio vazio.</li>
+<li>Dado com código ainda é pessoal. O resto da linha também identifica.</li>
+<li>Liste o que pode sair, e procure os originais na cópia.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um colega trocou o CPF pelo SHA-256 do CPF e diz que a tabela ficou anônima. Qual é o problema?</legend>
+<label><input type="radio" name="e1"><span>O SHA-256 é antigo e foi quebrado</span><small>A função está de pé. O problema é o tamanho da lista de candidatos.</small></label>
+<label><input type="radio" name="e1"><span>O código ficou comprido demais</span><small>Incomoda, e não revela nada.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Quem quiser calcula o resumo de todos os CPFs e compara</span><small>Os dígitos cabem num laço de minutos. Falta uma chave secreta.</small></label>
+<label><input type="radio" name="e1"><span>Duas pessoas podem receber o mesmo código</span><small>A chance é desprezível.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O painel precisa contar clientes distintos e juntar compras de três sistemas, sem mostrar quem são. Que técnica serve?</legend>
+<label><input type="radio" name="e2"><span>Corte, mostrando os últimos dígitos</span><small>Muitos documentos terminam igual, e a contagem sairia errada.</small></label>
+<label><input type="radio" name="e2"><span>Embaralhamento da coluna</span><small>Separa a compra de quem a fez, e as junções ligariam pessoas erradas.</small></label>
+<label><input type="radio" name="e2"><span>Um código sorteado a cada carga</span><small>A mesma pessoa teria um código novo por dia.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Código com chave, igual nos três sistemas</span><small>Preserva a igualdade, que é o que a contagem e a junção usam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que listar as colunas <strong>permitidas</strong> na cópia de testes, e não as proibidas?</legend>
+<label><input type="radio" name="e3"><span>Porque a lista de permitidas é sempre mais curta</span><small>Muitas vezes é mais longa.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque uma coluna nova fica de fora até alguém decidir</span><small>Com a lista de proibidas, a coluna nova entra sozinha, com o que tiver dentro.</small></label>
+<label><input type="radio" name="e3"><span>Porque o banco exige</span><small>Os dois jeitos funcionam para o banco.</small></label>
+<label><input type="radio" name="e3"><span>Porque dispensa a conferência da saída</span><small>Uma coluna permitida pode ter texto livre com um telefone.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Meça a ligação preservada.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, aplique o código com chave ao CNPJ do CRM e do ERP e confira que o número de contatos do CRM com par no ERP continua o mesmo de antes da máscara.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import hashlib
+import hmac
+import sqlite3
+
+def codigo(valor):
+    if valor is None:
+        return None
+    limpo = "".join(
+        c for c in valor if c.isalnum())
+    return hmac.new(
+        b"exemplo", limpo.encode(),
+        hashlib.sha256).hexdigest()[:16]
+
+banco = sqlite3.connect("aurora.db")
+crm = [v for (v,) in banco.execute(
+    "SELECT cnpj FROM crm_clientes")]
+erp = [v for (v,) in banco.execute(
+    "SELECT cnpj FROM erp_clientes")]
+
+def so_numeros(valor):
+    return valor and "".join(
+        c for c in valor if c.isdigit())
+
+def pares(funcao):
+    la = {funcao(v) for v in erp}
+    return sum(
+        funcao(v) in la for v in crm
+        if v is not None)
+
+print(pares(so_numeros), pares(codigo))</pre>
+
+<p>A saída é <code>99 99</code>. A junção sobreviveu à máscara.</p>
+<p>Troque <code>isalnum()</code> por nada, usando o valor cru, e o segundo número vira <strong>0</strong>: o CRM guarda pontos e barra, e o ERP não. É o mesmo tropeço das <a href="../../sql/juncoes/">junções</a>, agora escondido atrás de um código em que ninguém enxerga o motivo.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escolha as máscaras.</strong> Uma clínica vai mandar dados a três destinos: (a) a tela da recepção; (b) uma consultoria que estuda o tempo entre consultas; (c) o ambiente de testes. Para nome, nascimento, telefone, diagnóstico e data da consulta, diga o que cada um recebe.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<div class="tw"><table>
+<tr><th>Campo</th><th>(a) Recepção</th><th>(b) Consultoria</th><th>(c) Testes</th></tr>
+<tr><td><strong>Nome</strong></td><td>inteiro</td><td>código</td><td>inventado</td></tr>
+<tr><td><strong>Nascimento</strong></td><td>inteiro</td><td>faixa de dez anos</td><td>inventado</td></tr>
+<tr><td><strong>Telefone</strong></td><td>inteiro</td><td>não vai</td><td>inventado</td></tr>
+<tr><td><strong>Diagnóstico</strong></td><td>não vai</td><td>não vai</td><td>inventado</td></tr>
+<tr><td><strong>Consulta</strong></td><td>inteira</td><td>data deslocada</td><td>inventada</td></tr>
+</table></div>
+<p>A recepção confirma identidade e liga para as pessoas, então precisa do contato. O diagnóstico não é assunto dela.</p>
+<p>A consultoria estuda <strong>intervalos</strong>. Some a todas as datas de uma pessoa o mesmo deslocamento, sorteado por pessoa. O intervalo entre consultas se mantém, e o calendário verdadeiro some. O diagnóstico só iria se a pergunta dependesse dele.</p>
+<p>Os testes não precisam de ninguém de verdade. Invente tudo, com os defeitos de sempre: telefone vazio, nome de uma palavra só, nascimento em 1900.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O seu ambiente de testes tem dados de pessoas de verdade?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure o seu próprio nome nele. Se achar, a cópia foi feita sem máscara, e provavelmente há mais gente com acesso a ela do que à produção.</p></details></li>
+<li>Alguma coluna do seu warehouse está protegida só por um hash?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tente quebrar uma, com autorização. Um laço de dez linhas mostra o problema a quem não acredita nele.</p></details></li>
+<li>Quem consegue desfazer a máscara, e isso fica registrado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a chave está numa variável que toda a equipe lê, a máscara é decorativa.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/practical-data-privacy/9781098129453/">Practical Data Privacy</a>, de Katharine Jarmul (O'Reilly, 2023), capítulos 1 e 3, sobre pseudonimização e privacidade dentro dos pipelines.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch07.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 7, sobre padrões de segurança de dados.</li>
+<li><span class="tp">Lei</span><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709.htm">LGPD, artigo 13</a>, e o <a href="https://www.gov.br/anpd/pt-br/assuntos/regulacao/agenda-regulatoria-1/cp-estudo-preliminar_anonimizacao_e_pseudon.pdf/@@display-file/file">estudo preliminar da ANPD</a> sobre anonimização e pseudonimização.</li>
+<li><span class="tp">Relato</span><a href="https://medium.com/@vijayp/f6bc289679a1">On Taxis and Rainbows</a>, de Vijay Pandurangan (2014), sobre os táxis de Nova York.</li>
+<li><span class="tp">Norma</span><a href="https://csrc.nist.gov/pubs/sp/800/38/g/r1/2pd">SP 800-38G, revisão 1</a>, do NIST, minuta de 2025 sobre cifra que preserva o formato.</li>
+<li><span class="tp">Ferramenta</span><a href="https://www.postgresql.org/about/news/postgresql-anonymizer-10-privacy-by-design-for-postgres-2452/">PostgreSQL Anonymizer</a>, com os três modos de máscara.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas rodaram no banco da Aurora para baixar. O tempo da força bruta foi medido em dezembro de 2026, num processador comum. Links conferidos na mesma data.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Privacidade</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

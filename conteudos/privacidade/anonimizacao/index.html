@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Anonimização</title>
+<meta name="description" content="Tirar a identidade de vez, e por que isso é mais difícil do que parece. O que a lei considera anônimo, o grupo mínimo, o que ele deixa passar, o ataque por diferença, o ruído calculado e como decidir se um dado pode sair.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#nao-basta">Tirar o nome</a></li>
+    <li><a href="#grupo">O grupo mínimo</a></li>
+    <li><a href="#passa">O que passa</a></li>
+    <li><a href="#ruido">Ruído</a></li>
+    <li><a href="#decidir">Decidir</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Privacidade · tirar a pessoa do dado</div>
+<h1>Anonimização</h1>
+<p class="lead">Uma empresa de filmes publicou as notas dadas por 500&nbsp;mil assinantes, sem os nomes, e ofereceu um prêmio a quem melhorasse suas recomendações. Dois pesquisadores compararam aquelas notas com as que as pessoas davam, com o próprio nome, num site de cinema. Acharam gente. Ninguém tinha vazado nada: a tabela publicada bastou.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é ser anônimo</h2>
+<p>A LGPD, no artigo 12, tira os dados anonimizados do alcance da lei. É uma recompensa grande: sem prazo de guarda, sem pedido de exclusão, livre para estudar. E vem com uma condição: a proteção acaba se o processo puder ser <strong>revertido</strong> com os meios de quem o fez ou com <strong>esforços razoáveis</strong>, levando em conta custo, tempo e a tecnologia disponível.</p>
+<div class="def"><strong>Dado anonimizado</strong> é o que não permite mais chegar a uma pessoa com esforço razoável, nem por quem o produziu, nem juntando com outras fontes.</div>
+
+<p>Compare com o vizinho:</p>
+
+<div class="duo">
+<div><b>Pseudônimo</b>O nome virou código, e em algum lugar há uma chave ou uma tabela que volta. Continua sendo dado pessoal. É o assunto de <a href="../mascaramento/">Mascaramento</a>.</div>
+<div><b>Anônimo</b>Não há volta, nem indireta. A linha não serve mais para dizer algo sobre alguém.</div>
+</div>
+
+<p>"Esforço razoável" muda com o tempo. Uma base publicada hoje pode ser cruzada em dez anos com outra que ainda não existe. Depois de publicada, não há como recolher. Por isso a pergunta certa sobre uma tabela que sai é quanto risco ela carrega, para quem e por quanto tempo. "É anônima?" pede um sim ou não que raramente existe.</p>
+<h2 id="nao-basta">Tirar o nome não basta</h2>
+<p>O caso do começo é o prêmio da Netflix, estudado por Arvind Narayanan e Vitaly Shmatikov. Bastavam de duas a oito avaliações conhecidas, mesmo com datas imprecisas, para achar a linha de alguém. O conjunto de filmes que uma pessoa viu funciona como uma impressão digital.</p>
+<p>O mesmo acontece com compras. No <a href="../../../aurora/#banco">banco de exemplo</a>, tirando o código do cliente e deixando só o dia e o valor de cada pedido:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*) <span class="k">AS</span> unicos
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> 1
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> situacao &lt;&gt; 'cancelado'
+  <span class="k">GROUP</span> <span class="k">BY</span> date(feito_em), valor
+  <span class="k">HAVING</span> count(<span class="k">DISTINCT</span> cliente_id) = 1
+) <span class="k">AS</span> sozinhos;</pre>
+
+<p>A resposta é 2.729. São 2.747 pedidos ao todo. Quem souber que um mercado comprou R$&nbsp;412,30 num certo dia, porque viu a nota em cima do balcão, acha o pedido. Se a tabela tiver um código por cliente, acha <strong>todos</strong> os pedidos dele.</p>
+<p>Agora com menos precisão: o mês no lugar do dia, e o valor arredondado para a centena.</p>
+<figure class="fig" aria-label="Combinações que apontam um único cliente">
+<dl class="barras"><dt>Dia e valor</dt><dd style="--p:1.000">2729</dd><dt>Mês e centena</dt><dd style="--p:0.016">45</dd></dl>
+<figcaption>Na segunda versão, os 2.747 pedidos cabem em 277 combinações, e 45 delas são de um cliente só.</figcaption>
+</figure>
+
+<p>Melhorou muito e ainda não chegou a zero. As 45 que restam são os extremos: a compra enorme, o mês fraco. <strong>Os casos raros são os que identificam</strong>, e costumam ser também os mais interessantes para a análise.</p>
+<p>Um estudo de 2019, na <em>Nature Communications</em>, estimou que 15 características demográficas bastariam para reencontrar corretamente 99,98% dos americanos em qualquer base, mesmo incompleta. É uma estimativa por modelo, e não uma contagem. A direção é clara: com muitas colunas, todo mundo é único.</p>
+<h2 id="grupo">O grupo mínimo</h2>
+<p>A primeira defesa formal veio de Latanya Sweeney e Pierangela Samarati. Escolha os campos que alguém de fora poderia conhecer, os quase identificadores, e exija que cada combinação apareça em pelo menos <strong>k</strong> linhas:</p>
+<div class="def"><strong>k-anonimato</strong>: cada linha é igual a pelo menos outras <em>k</em> − 1 nos campos que alguém poderia conhecer. Quem procura uma pessoa encontra um grupo.</div>
+
+<p>Dois movimentos levam até lá: <strong>generalizar</strong> (dia vira ano, cidade vira região) e <strong>suprimir</strong> (as linhas que continuam sozinhas não saem). Medir é uma consulta:</p>
+<pre class="trace">import sqlite3
+
+banco = sqlite3.connect("aurora.db")
+
+def medir(campos):
+    linhas = banco.execute(
+        "SELECT count(*), "
+        "substr(cadastrado_em, 1, 4) ano "
+        "FROM erp_clientes "
+        f"GROUP BY {campos}")
+    grupos = [linha[0] for linha in linhas]
+    fora = sum(
+        n for n in grupos if n &lt; 5)
+    print(min(grupos), fora, "|", campos)
+
+medir("cidade")
+medir("cidade, tipo")
+medir("cidade, tipo, ano")</pre>
+
+<p>Cada linha mostra o menor grupo e quantos clientes ficariam de fora com um mínimo de cinco:</p>
+<pre class="trace">8 0 | cidade
+4 8 | cidade, tipo
+1 97 | cidade, tipo, ano</pre>
+
+<p>Com cidade e tipo, perdem-se 8 clientes de 120. Acrescentar o ano de cadastro custaria 97. Aqui aparece o preço da anonimização, que nenhuma técnica elimina: <strong>cada campo a mais tira linhas ou detalhe</strong>. Escolha os campos pela pergunta que alguém vai responder.</p>
+<p>O valor de <em>k</em> é uma decisão de risco. Cinco e dez são comuns em publicações. Para um dado de saúde, muita gente exige mais.</p>
+<h2 id="passa">O que o grupo deixa passar</h2>
+<p>Um grupo grande ainda pode contar segredos. O artigo que apontou o furo usa um hospital: Alice sabe que o vizinho Bob foi internado, e sabe a idade e o bairro dele. Na tabela publicada, há quatro pessoas daquele bairro e idade. Ela não sabe qual é Bob. Mas as quatro têm a mesma doença.</p>
+
+<div class="etapa"><h3>Todos iguais</h3>
+<p>O grupo tem cinco pessoas e um valor só no campo delicado. Exigir <strong>variedade</strong> dentro do grupo ajuda (em inglês, <em>l-diversity</em>).</p></div>
+
+<div class="etapa"><h3>Quase todos iguais</h3>
+<p>Nove em dez têm a doença. Ninguém tem certeza, e a chance já causa dano.</p></div>
+
+<div class="etapa"><h3>Duas publicações</h3>
+<p>Cada tabela respeita o mínimo. Juntas, com recortes diferentes, a interseção tem uma pessoa.</p></div>
+
+<div class="etapa"><h3>Quem já sabe algo</h3>
+<p>O modelo supõe quais campos o outro conhece. Um colega, um ex-marido ou um concorrente sabem mais.</p></div>
+
+<h3>Totais também falam</h3>
+<p>Publicar só somas parece seguro. Veja o que duas somas corretas revelam:</p>
+<figure class="fig quadros" aria-label="O ataque por diferença">
+<div class="palco">
+<div><p class="raia">1. Total da região</p>
+<dl class="barras"><dt>Quatro representantes</dt><dd style="--p:1.000">1744&nbsp;mil</dd></dl>
+
+<p>Um número agregado, com quatro representantes dentro. Nada demais.</p></div>
+<div><p class="raia">2. Total sem os inativos</p>
+<dl class="barras"><dt>Quatro representantes</dt><dd style="--p:1.000">1744&nbsp;mil</dd><dt>Só os ativos</dt><dd style="--p:0.818">1427&nbsp;mil</dd></dl>
+
+<p>Outro número agregado, com três. Também respeitaria um mínimo de três.</p></div>
+<div><p class="raia">3. A subtração</p>
+<dl class="barras"><dt>Quatro representantes</dt><dd style="--p:1.000">1744&nbsp;mil</dd><dt>Só os ativos</dt><dd style="--p:0.818">1427&nbsp;mil</dd><dt>A diferença</dt><dd style="--p:0.182">317&nbsp;mil</dd></dl>
+
+<p>Só um saiu da empresa em agosto, Jonas. A diferença é a venda dele no ano inteiro, e cada total tinha passado na regra.</p></div>
+</div>
+<figcaption>Valores em reais, vendas da região Serra em 2025. Jonas vendeu R$&nbsp;316.718,35.</figcaption>
+</figure>
+
+<p>Um painel com filtros livres é uma máquina de fazer subtrações. O censo dos Estados Unidos viveu isso em escala: a partir das tabelas publicadas em 2010, pesquisadores da própria instituição reconstruíram registros de pessoas. Para 2020, ela trocou de método.</p>
+<h2 id="ruido">Ruído com medida</h2>
+<p>O método que o censo adotou se chama <strong>privacidade diferencial</strong>. A ideia: somar ao resultado um erro sorteado, do tamanho certo para esconder <strong>a presença de uma pessoa</strong>.</p>
+<div class="def"><strong>Privacidade diferencial</strong> garante que o resultado seria quase o mesmo com ou sem qualquer pessoa na base. Quem olha a resposta não consegue dizer se ela estava lá.</div>
+
+<p>O tamanho do erro vem de um parâmetro, o <strong>épsilon</strong>. Menor protege mais e erra mais:</p>
+<pre class="trace">import math
+import random
+
+random.seed(7)
+
+def ruido(escala):
+    u = random.random() - 0.5
+    sinal = 1 if u &gt; 0 else -1
+    return (-escala * sinal
+            * math.log(1 - 2 * abs(u)))
+
+verdade = 30
+for epsilon in (0.1, 1):
+    print(epsilon, [
+        round(verdade + ruido(1 / epsilon))
+        for _ in range(8)])</pre>
+
+<p>O número verdadeiro é 30, os restaurantes de Santa Lívia. Oito respostas em cada nível:</p>
+<pre class="trace">0.1 [26, 18, 34, 11, 31, 27, 8, 30]
+1 [27, 30, 28, 28, 30, 31, 29, 29]</pre>
+
+<p>Com épsilon 1, o erro é de um ou dois, e a contagem continua útil. Com 0,1, ela serve para dizer "algumas dezenas". O mesmo erro de dois, sobre 30&nbsp;mil, sumiria: a técnica favorece <strong>grupos grandes</strong> e estraga os pequenos.</p>
+<p>Há um detalhe que muda o projeto. Cada resposta gasta um pouco da proteção. Quem fizer a mesma pergunta mil vezes e tirar a média chega ao 30. Por isso existe um <strong>orçamento</strong>: soma-se o épsilon de cada resposta e, no limite, param as perguntas.</p>
+<p class="tambem"><strong>Não escreva o seu.</strong> O programa acima serve para entender. Implementações de verdade tratam o orçamento, os valores extremos e até falhas da aritmética do computador. Se precisar, use uma biblioteca mantida para isso. O livro <em>Practical Data Privacy</em> mostra o caminho com código.</p>
+
+<h3>Dado inventado a partir do verdadeiro</h3>
+<p>Outra saída é gerar <strong>dados sintéticos</strong>: um programa aprende as proporções da base e escreve linhas novas, de pessoas que não existem. Serve bem para testes, aulas e protótipos. Dois cuidados. O programa pode decorar os casos raros e devolvê-los quase iguais, e aí o maior cliente reaparece com outro nome. E as relações que ele não aprendeu somem: a média bate, a sazonalidade não. Meça as duas coisas antes de confiar.</p>
+<h2 id="decidir">Decidir se pode sair</h2>
+<p>Para a maioria dos pedidos, a melhor resposta vem antes de qualquer técnica:</p>
+<ol>
+<li><strong>Qual é a pergunta?</strong> Quem pede "a base anonimizada" costuma querer três números. Entregue os três.</li>
+<li><strong>Quem recebe?</strong> Um parceiro com contrato e uma página aberta são riscos diferentes. Público é para sempre.</li>
+<li><strong>O que essa pessoa pode saber por fora?</strong> Liste. São os seus quase identificadores.</li>
+<li><strong>Qual o menor grupo?</strong> Meça. Suprima os pequenos, e diga que suprimiu.</li>
+<li><strong>O que já foi publicado?</strong> Procure a subtração com as tabelas anteriores.</li>
+<li><strong>Tente achar alguém.</strong> Dê a tabela a um colega e uma hora. É o teste que mais convence.</li>
+</ol>
+<p>Quando a pergunta exige linhas detalhadas, inverta: em vez de mandar o dado, <strong>traga a pessoa</strong> para um ambiente controlado, com contrato, conta própria e só os resultados saindo depois de revistos. O dado continua pessoal, e isso é dito com honestidade.</p>
+<h2 id="aurora">Na Aurora: o número para a associação</h2>
+<p>Suponha que uma associação de comércio da Serra peça à <a href="../../../aurora/">Aurora, a distribuidora fictícia deste site,</a> "os dados de vendas, anonimizados", para um estudo sobre alimentação na região. É um pedido simpático, e a primeira reação seria tirar a coluna de nome e mandar.</p>
+<p>Os clientes da Aurora são empresas, e um total de compras não é dado pessoal na maior parte dos casos. Só que há representantes com comissão por trás, donos que se confundem com o negócio e, sobretudo, clientes que não gostariam de ver o próprio volume na mão do concorrente. As mesmas técnicas servem para as duas proteções.</p>
+<div class="tw"><table>
+<tr><th>Versão</th><th>Menor grupo</th><th>Problema</th></tr>
+<tr><td><strong>Pedido a pedido, sem nome</strong></td><td>1</td><td>dia e valor apontam o cliente</td></tr>
+<tr><td><strong>Total por cidade e tipo</strong></td><td>4</td><td>São Brás tem 4 de cada</td></tr>
+<tr><td><strong>Total por cidade</strong></td><td>8</td><td>nenhum aparente</td></tr>
+</table></div>
+<p><strong>A decisão:</strong> sai o total <strong>por cidade e trimestre</strong>, com número de clientes ao lado, em percentual do total da Aurora no lugar de reais. O mínimo é de cinco clientes por célula. Nenhuma linha por pedido, nenhum corte por representante, porque são só quatro e a subtração do exemplo entregaria um deles.</p>
+<p>A mesma regra vale para dentro. O painel não mostra a média da região para <a href="../../../aurora/#acesso">os representantes, que hoje veem as vendas uns dos outros</a>, pelo motivo explicado em <a href="../../seguranca/linhas-e-colunas/#aurora">Acesso por linha e coluna</a>.</p>
+<p><strong>O que custa:</strong> o estudo perde a divisão entre mercado e restaurante, que era a parte mais interessante. Daria para publicá-la nas três cidades maiores, e deixar em branco nas outras duas. Mas quem tem o total da cidade e uma das partes calcula a outra, então as duas saem ou nenhuma sai.</p>
+<p><strong>O que fica de fora:</strong> ruído calculado. Com cinco cidades e quatro trimestres, vinte números revisados por uma pessoa são mais fáceis de defender do que um épsilon que ninguém na sala sabe explicar <em>(opinião deste site)</em>.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Anônimo é o que não volta com esforço razoável, nem cruzando com outras fontes.</li>
+<li>Dia e valor de uma compra já apontam quem comprou. Precisão identifica.</li>
+<li>Exija um grupo mínimo e olhe também a variedade dentro dele.</li>
+<li>Duas somas corretas podem revelar uma pessoa por subtração.</li>
+<li>Antes de anonimizar, pergunte qual número a pessoa quer.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A empresa trocou os nomes por códigos sorteados e <strong>apagou</strong> a tabela de correspondência. O dado está anônimo?</legend>
+<label><input type="radio" name="e1"><span>Sim, porque ninguém tem mais a correspondência</span><small>O resto da linha pode bastar para reconhecer alguém.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Só se as outras colunas também não permitirem chegar à pessoa</span><small>Foi o que falhou no prêmio da Netflix: não havia tabela de correspondência, e havia o histórico.</small></label>
+<label><input type="radio" name="e1"><span>Não, porque código sorteado é sempre reversível</span><small>Sem a tabela, o código em si não volta.</small></label>
+<label><input type="radio" name="e1"><span>Sim, desde que o código tenha mais de 16 letras</span><small>O tamanho do código não muda o que as outras colunas contam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela tem grupos de pelo menos 10 pessoas por bairro e idade. Num deles, as 10 têm a mesma doença. O que alguém de fora descobre?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque o grupo tem 10 pessoas</span><small>O tamanho esconde qual linha é a da pessoa, e não o que todas têm.</small></label>
+<label><input type="radio" name="e2"><span>Qual das 10&nbsp;linhas é a da pessoa que procura</span><small>Isso continua escondido.</small></label>
+<label><input type="radio" name="e2"><span>Que a tabela está errada</span><small>Pode estar certíssima.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A doença de qualquer pessoa que ele saiba estar no grupo</span><small>Falta variedade no campo delicado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O que acontece com uma contagem protegida por ruído quando o épsilon diminui?</legend>
+<label><input type="radio" name="e3"><span>Ela fica mais exata e menos protegida</span><small>É o contrário.</small></label>
+<label><input type="radio" name="e3"><span>Nada, o épsilon só muda a velocidade</span><small>Ele define o tamanho do erro.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Ela erra mais e protege mais</span><small>Os exemplos com 0,1 foram de 8 a 34, para um valor verdadeiro de 30.</small></label>
+<label><input type="radio" name="e3"><span>Ela passa a ser um número negativo</span><small>Pode acontecer num sorteio, e não é o efeito esperado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Generalize até passar.</strong> Com o <a href="../../../aurora/#banco">banco da Aurora</a>, publique "clientes por cidade, tipo e período de cadastro" com mínimo de cinco por célula. Use dois períodos, antes de 2020 e de 2020 em diante, e diga quantos clientes ficariam de fora.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  cidade,
+  tipo,
+  cadastrado_em &gt;= '2020' <span class="k">AS</span> recente,
+  count(*) <span class="k">AS</span> clientes
+<span class="k">FROM</span> erp_clientes
+<span class="k">GROUP</span> <span class="k">BY</span> cidade, tipo, recente
+<span class="k">ORDER</span> <span class="k">BY</span> clientes;</pre>
+
+<p>São 20 células, e 10 delas têm menos de cinco. Somam 27 clientes de 120.</p>
+<p>Duas saídas. Juntar as duas cidades menores numa linha "outras cidades" salva parte deles e mantém o total. Ou abrir mão de um dos campos: sem o período, só 8 clientes ficam de fora.</p>
+<p>Se escolher suprimir, escreva quantas células foram escondidas e por quê. Uma tabela com buracos sem explicação leva o leitor a concluir que o valor é zero.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Ache a subtração.</strong> Um hospital publica todo mês (a) o total de internações por bairro e (b) o total por bairro e faixa de idade, escondendo as células com menos de cinco. Mostre como descobrir uma célula escondida e proponha dois consertos.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Se um bairro tem 40 internações e quatro faixas de idade, com três publicadas (12, 15 e 10), a quarta é 40 − 37 = <strong>3</strong>. A célula foi escondida e o total a entregou.</p>
+<p><strong>Conserto 1:</strong> esconder uma segunda célula na mesma linha, a menor das outras. Com duas incógnitas, a subtração só dá a soma. Chama-se supressão complementar, e precisa valer também nas colunas.</p>
+<p><strong>Conserto 2:</strong> arredondar tudo para múltiplos de cinco, inclusive os totais. A conta deixa de fechar com exatidão, e uma nota avisa disso.</p>
+<p>Confira também o <strong>mês anterior</strong>. Se o total do ano é publicado depois, a soma dos meses pode revelar o que ficou escondido em um deles. Quem anonimiza uma publicação periódica precisa olhar para a série.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que relatório seu permite achar uma pessoa trocando um filtro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Abra o painel e filtre até sobrar um. Se der em três cliques, decida quem pode ter esses filtros.</p></details></li>
+<li>Se alguém pedisse a sua base "sem os nomes", o que você entregaria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Comece perguntando qual conclusão a pessoa quer escrever. Quase sempre cabe numa tabela pequena.</p></details></li>
+<li>Que dado público, somado ao seu, identificaria alguém?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pense em redes sociais, diários oficiais e cadastros de empresas. É a lista do que o outro já sabe.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/practical-data-privacy/9781098129453/">Practical Data Privacy</a>, de Katharine Jarmul (O'Reilly, 2023), capítulo 2, sobre anonimização e privacidade diferencial, e capítulo 4, sobre ataques.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/cs/0610105">Robust De-anonymization of Large Datasets</a>, de Arvind Narayanan e Vitaly Shmatikov, sobre a base da Netflix.</li>
+<li><span class="tp">Artigo</span><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC6650473">Estimating the success of re-identifications</a>, de Rocher, Hendrickx e de Montjoye (<em>Nature Communications</em>, 2019).</li>
+<li><span class="tp">Artigo</span><a href="https://www.cs.rochester.edu/~muthuv/ldiversity-TKDD.pdf">l-Diversity</a>, de Machanavajjhala e outros (2007), com o exemplo do hospital e a definição de k-anonimato.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2312.11283">Reconstruction and Reidentification Attack on the 2010 Census</a>, de John Abowd e outros, sobre o censo dos Estados Unidos.</li>
+<li><span class="tp">Lei</span><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709.htm">LGPD, artigo 12</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas e as contas usam o banco da Aurora para baixar, região Serra, 2025. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Privacidade</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

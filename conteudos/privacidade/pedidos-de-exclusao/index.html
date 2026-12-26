@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pedidos de exclusão</title>
+<meta name="description" content="Apagar uma pessoa de todas as cópias, inclusive no data lake. Confirmar quem pede, achar tudo o que há, apagar em arquivos que não se alteram, impedir que a pessoa volte na próxima carga e responder com o que foi feito.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#pedido">O pedido</a></li>
+    <li><a href="#achar">Achar</a></li>
+    <li><a href="#arquivos">Em arquivos</a></li>
+    <li><a href="#volta">Impedir a volta</a></li>
+    <li><a href="#chave">Destruir a chave</a></li>
+    <li><a href="#responder">Responder</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Privacidade · apagar uma pessoa</div>
+<h1>Pedidos de exclusão</h1>
+<p class="lead">O pedido chega em uma linha: "quero que apaguem os meus dados". O atendente apaga a ficha no CRM e responde que está feito. Naquela madrugada, a carga lê um arquivo da semana passada e cadastra a pessoa de novo. Na segunda, ela recebe uma oferta.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="pedido">O que a pessoa pode pedir</h2>
+<p>A LGPD, no artigo 18, dá à pessoa o direito de pedir a eliminação dos dados tratados com o consentimento dela, e também dos desnecessários, excessivos ou irregulares. O direito tem limites: o artigo 16 permite manter o que outra lei manda guardar.</p>
+<p>Um pedido, portanto, raramente termina com "apagamos tudo" ou "não podemos". A resposta honesta tem duas listas: o que foi apagado, e o que ficou, com o motivo e o prazo.</p>
+<figure class="fig" aria-label="O caminho de um pedido">
+<div class="fluxo em-pe"><div class="caixa"><b>Receber</b>um canal só, com data</div><div class="caixa" data-passo="chegou"><b>Confirmar</b>é mesmo a pessoa?</div><div class="caixa" data-passo="confirmado"><b>Achar</b>em todos os sistemas</div><div class="caixa" data-passo="achado"><b>Separar</b>o que sai e o que fica</div><div class="caixa verde" data-passo="decidido"><b>Apagar</b>origem, warehouse, arquivos, parceiros</div><div class="caixa" data-passo="apagado"><b>Responder</b>o que foi feito, e o que ficou</div></div>
+<figcaption>Só a quinta caixa é um comando de apagar. A maior parte do trabalho está em volta dela.</figcaption>
+</figure>
+
+<h3>Confirmar sem pedir demais</h3>
+<p>Dois erros opostos. Apagar os dados de Ana porque alguém escreveu dizendo ser Ana causa dano a ela. E exigir cópia do documento, foto do rosto e comprovante de residência, para apagar um telefone, coleta mais do que se tinha.</p>
+<p>Use o que já existe: mande a confirmação para o e-mail ou o telefone que <strong>está no cadastro</strong>. Quem responde de lá é quem se esperava. O cuidado cresce com o estrago possível, e um pedido para <em>ver</em> os dados merece mais desconfiança do que um para apagar.</p>
+<h2 id="achar">Achar a pessoa inteira</h2>
+<p>Um nome não basta. No <a href="../../../aurora/#banco">banco de exemplo</a>, há duas pessoas chamadas Luciana Campos:</p>
+<pre class="trace"><span class="k">SELECT</span> crm_id, nome, email
+<span class="k">FROM</span> crm_clientes
+<span class="k">WHERE</span> contato = 'Luciana Campos';</pre>
+
+<pre class="trace">C1037 | Minimercado Alvorada
+C1814 | Pizzaria do Tropeiro</pre>
+
+<p>Os e-mails, que omitimos aqui, são diferentes, um por empresa. Quem apagar pelo nome apaga as duas. O caminho é começar por <strong>um identificador confirmado</strong> e seguir os outros a partir dele:</p>
+<figure class="fig quadros" aria-label="Do e-mail a todos os registros">
+<div class="palco">
+<div><p class="raia">1. Partida</p>
+<div class="fluxo"><div class="caixa verde"><b>E-mail</b>confirmado com a pessoa</div><div class="caixa" data-passo="acha"><b>CRM</b>código C1037</div></div>
+
+<p>O e-mail leva a um cadastro, e só a um.</p></div>
+<div><p class="raia">2. Expansão</p>
+<div class="leque" style="--n:3"><div class="caixa verde"><b>CRM</b>código C1037</div><div class="caixa"><b>Telefone</b>outra chave</div><div class="caixa"><b>CNPJ da empresa</b>outra chave</div><div class="caixa"><b>Código no ERP</b>pelo CNPJ</div></div>
+
+<p>O cadastro entrega novas chaves, e cada uma abre outros sistemas.</p></div>
+<div><p class="raia">3. Limite</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>CNPJ da empresa</b>pertence ao mercado</div><div class="caixa"><b>Pedidos e notas</b>são da empresa</div><div class="caixa verde"><b>Contato e telefone</b>são da pessoa</div></div>
+
+<p>Nem tudo o que está ligado à pessoa é dela. As compras são da empresa em que ela trabalha.</p></div>
+</div>
+<figcaption>A expansão acha demais, de propósito. A separação vem depois, com alguém olhando.</figcaption>
+</figure>
+
+<p>Procure também onde ninguém procura: textos livres, anexos, registros de erro, planilhas, a caixa de e-mail do atendimento. Se as colunas pessoais foram <a href="../dados-pessoais/#marcar">marcadas</a>, a maior parte da busca é uma consulta. Sem marcas, cada pedido é uma escavação.</p>
+<p>A <a href="../../governanca/linhagem/">linhagem</a> dá a segunda metade da lista. Achada a tabela de partida, ela diz quais outras foram feitas dela.</p>
+<h2 id="arquivos">Apagar em arquivo que não muda</h2>
+<p>Num banco comum, <code>DELETE</code> tira a linha da consulta, e o espaço é reaproveitado depois. Num data lake, os arquivos não se alteram. Para tirar uma linha, escreve-se um arquivo novo sem ela, e o velho <strong>continua lá</strong>, para quem quiser voltar no tempo. O mecanismo está em <a href="../../formatos-de-tabela/atualizar-e-apagar/">Atualizar e apagar</a>.</p>
+<p>Medimos com os 121 contatos do banco de exemplo, numa tabela Delta de um arquivo só. Depois de cada passo, procuramos o e-mail apagado <strong>dentro dos arquivos</strong>:</p>
+<div class="tw"><table>
+<tr><th>Passo</th><th>A consulta acha?</th><th>O arquivo tem?</th></tr>
+<tr><td><strong>Antes</strong></td><td>sim</td><td>sim</td></tr>
+<tr><td><code>DELETE</code></td><td>não</td><td>sim</td></tr>
+<tr><td><code>VACUUM</code>, prazo de 7&nbsp;dias</td><td>não</td><td>sim</td></tr>
+<tr><td><code>VACUUM</code>, sem prazo</td><td>não</td><td>não</td></tr>
+</table></div>
+<p>O programa é curto:</p>
+<pre class="trace">from deltalake import DeltaTable
+
+t = DeltaTable("contatos")
+t.delete("crm_id = 'C1037'")
+
+<span class="c"># 7 dias de espera: nada sai hoje</span>
+print(t.vacuum(dry_run=False))
+
+<span class="c"># sem espera: o arquivo velho sai</span>
+print(len(t.vacuum(
+    retention_hours=0,
+    enforce_retention_duration=False,
+    dry_run=False)))</pre>
+
+<p>A saída é uma lista vazia e, depois, <code>1</code>. O <code>VACUUM</code> padrão espera sete dias, para não derrubar quem está lendo a versão antiga e para permitir desfazer um erro. Forçar o prazo zero tira essa proteção. No dia a dia, <strong>deixe a limpeza semanal fazer o serviço</strong> e conte a semana no prazo que você promete.</p>
+<h3>O que sobra depois da limpeza</h3>
+<p>Dois restos escapam a quem só confere a consulta:</p>
+<p><strong>O diário da tabela.</strong> O Delta anota, para cada arquivo, o menor e o maior valor de cada coluna, para pular leituras. Ao apagar o contato cujo e-mail era o primeiro em ordem alfabética, o arquivo de dados sumiu, e o e-mail dele <strong>continuou no diário</strong>, como valor mínimo. O diário tem o próprio prazo de limpeza, de 30&nbsp;dias por padrão. Se a coluna é um identificador, vale desligar as estatísticas dela.</p>
+<p><strong>A marca de apagado.</strong> Formatos recentes não reescrevem o arquivo na hora: só anotam quais linhas ignorar. O <code>DELETE</code> fica rápido, e o dado permanece. A documentação do Databricks e a do Microsoft Fabric pedem uma reescrita (<code>REORG … APPLY (PURGE)</code>) antes do <code>VACUUM</code> nesses casos.</p>
+<div class="nota"><b>Teste procurando o valor, e não pela consulta.</b> A consulta diz que sumiu desde o primeiro passo. Abra os arquivos da pasta e procure o e-mail. É a única prova que vale.</div>
+
+<h2 id="volta">Impedir que a pessoa volte</h2>
+<p>Apagou de tudo. Aí a carga relê o arquivo da semana passada, o parceiro manda a lista antiga, alguém restaura uma cópia. Para o warehouse, é um cliente novo.</p>
+<p>A proteção é uma <strong>lista de supressão</strong>: quem pediu para sair, consultada em toda entrada. E aqui surge uma contradição: para lembrar de não ter o e-mail, a empresa precisaria guardar o e-mail. O <a href="../mascaramento/#chave">código com chave</a> resolve:</p>
+<pre class="trace">import hashlib
+import hmac
+
+CHAVE = b"do-cofre"
+
+def marca(email):
+    limpo = email.strip().lower()
+    return hmac.new(
+        CHAVE, limpo.encode(),
+        hashlib.sha256).hexdigest()
+
+suprimidos = {marca("lu@mercado.example")}
+
+chegada = [
+    {"id": 1, "email": "Lu@Mercado.example"},
+    {"id": 2, "email": "rui@bar.example"},
+]
+aceitos = [
+    c["id"] for c in chegada
+    if marca(c["email"]) not in suprimidos]
+print(aceitos)</pre>
+
+<p>A saída é <code>[2]</code>. A primeira ficha foi barrada, mesmo escrita com maiúsculas. A lista guarda só as marcas e serve para uma coisa: reconhecer quem volta.</p>
+<p>Ela também resolve as cópias de segurança. Ninguém abre uma cópia antiga para tirar uma linha. O que se faz é deixá-la vencer no ciclo normal e, se for restaurada, <strong>aplicar a lista antes de liberar o acesso</strong>. Uma restauração sem esse passo desfaz todos os pedidos do período.</p>
+<h3>Quem mais traz a pessoa de volta</h3>
+<p>Vale listar as portas de entrada antes que uma delas surpreenda:</p>
+<ul>
+<li>a <strong>repetição</strong> de uma carga antiga, depois de uma correção;</li>
+<li>um <strong>parceiro</strong> que manda a base completa todo mês;</li>
+<li>uma <strong>importação manual</strong>, feita por alguém com uma planilha de feira;</li>
+<li>a <strong>sincronização</strong> entre sistemas, que recria no CRM o que ainda existe na ferramenta de e-mail.</li>
+</ul>
+<p>A última é a mais comum quando há <a href="../../disponibilizacao/reverse-etl/">envio do warehouse para os sistemas</a>. Dois lados que se copiam mantêm vivo o que um deles apagou. A exclusão precisa chegar aos dois na mesma janela.</p>
+<h2 id="chave">Destruir a chave</h2>
+<p>Há lugares em que apagar uma linha é inviável: um tópico de mensagens guardado por meses, cópias em fita, arquivos com trava de prazo. Para eles existe uma técnica que começa <strong>na gravação</strong>: cifrar os dados de cada pessoa com uma chave própria. No dia do pedido, apaga-se a chave.</p>
+
+<div class="duo">
+<div><b>O que se ganha</b>Todas as cópias ficam ilegíveis de uma vez, inclusive as que ninguém lembrava. O tempo não depende do tamanho.</div>
+<div><b>O que se paga</b>Milhões de chaves para guardar e proteger. Nenhuma busca ou filtro pelo campo cifrado. E só vale para o que foi cifrado desde o início.</div>
+</div>
+
+<p>A técnica se chama <em>crypto-shredding</em>. É a mesma <a href="../../seguranca/criptografia/#envelope">criptografia em envelope</a> dos discos da nuvem, com uma chave por pessoa no lugar de uma por arquivo. Vale a pergunta que os textos de fornecedores costumam pular: o que foi copiado <strong>já decifrado</strong>? Uma tabela pronta, um arquivo de saída ou um painel com o nome continuam legíveis. Destruir a chave cobre o depósito, e a lista de destinos continua necessária.</p>
+<p>Uma versão mais simples atende a muitos casos: guardar os campos pessoais numa <strong>tabela só</strong>, e em todos os outros lugares apenas um código. Apagar a pessoa é apagar uma linha. O histórico segue inteiro, com um código que não leva mais a ninguém. Confira apenas se o resto da linha não entrega a pessoa, como discute <a href="../anonimizacao/">Anonimização</a>.</p>
+<h2 id="responder">Responder e provar</h2>
+<p>O pedido termina com uma resposta. A lei manda também avisar, sem demora, aqueles com quem o dado foi compartilhado, para que façam o mesmo. A agência de marketing, a transportadora e o CRM entram na conta.</p>
+<p>O registro interno precisa de pouco:</p>
+<pre class="trace">pedido: 2026-014
+recebido: 2026-03-04
+confirmado: 2026-03-05
+apagado:
+  crm: 2026-03-05
+  arquivos do crm: 2026-03-12
+  agencia de email: 2026-03-06
+ficou:
+  notas fiscais da empresa: lei fiscal
+copias de seguranca vencem: 2026-04-11
+respondido: 2026-03-12</pre>
+
+<h3>O que o registro não guarda</h3>
+<p>Falta de propósito o nome da pessoa. O número do pedido liga o registro à conversa, e a conversa tem o próprio prazo para sumir.</p>
+<p>Com três pedidos por ano, uma lista de passos numa página basta. Com três por dia, vira um programa, com a lista de tabelas vinda das marcas. Entre um e outro, junte os pedidos e processe <strong>uma vez por semana</strong>: reescrever o mesmo arquivo dez vezes custa dez vezes mais.</p>
+<h2 id="aurora">Na Aurora: dois pedidos, uma Luciana</h2>
+<p>A <a href="../../../aurora/">Aurora vende alimentos no atacado, é fictícia e serve de caso para as aulas deste site</a>. Suponha que Luciana Campos, do Minimercado Alvorada, escreva pedindo para sair dos cadastros, porque mudou de emprego.</p>
+<p>Bruna, que cuida do CRM, acha duas Lucianas. Responde pelo e-mail do cadastro C1037, a pessoa confirma, e começa a separação:</p>
+<div class="tw"><table>
+<tr><th>Onde</th><th>O que se faz</th></tr>
+<tr><td><strong>CRM, contato, e-mail e telefone</strong></td><td>apagar; o cadastro do mercado fica</td></tr>
+<tr><td><strong>Pedidos e notas do mercado</strong></td><td>ficam: são da empresa</td></tr>
+<tr><td><strong>Warehouse</strong></td><td>nada: contato nunca entrou</td></tr>
+<tr><td><strong>Arquivo mensal do CRM na pasta bruta</strong></td><td>a carga já descarta as três colunas</td></tr>
+<tr><td><strong>Agência que manda as ofertas</strong></td><td>avisar no mesmo dia</td></tr>
+<tr><td><strong>Planilhas dos representantes</strong></td><td>pedir a quem atende a cidade</td></tr>
+</table></div>
+<p><strong>A decisão:</strong> o pedido cabe numa página, com Bruna como responsável e cinco dias úteis como prazo interno. O campo de contato do mercado fica vazio até alguém informar quem assumiu. O e-mail entra na lista de supressão, com código, e a carga mensal do CRM passa a consultá-la.</p>
+<p>A melhor linha da tabela é a terceira. A decisão de <a href="../dados-pessoais/#aurora">não trazer o contato para o warehouse</a> fez o pedido parar na porta. Sem ela, haveria tabelas, versões antigas e uma semana de espera.</p>
+<p><strong>O que custa:</strong> perto de uma hora por pedido, quase toda na confirmação e nas mensagens. A lista de supressão é mais uma coisa para manter, com uma chave que não pode se perder: sem ela, nenhuma marca é reconhecida.</p>
+<p><strong>O que fica de fora:</strong> as planilhas. Pedir a três representantes que apaguem uma linha é um ato de confiança. A resposta à Luciana diz isso com honestidade: "pedimos à equipe de vendas que apague anotações próprias". Enquanto <a href="../../../aurora/#acesso">os contatos circularem em planilhas</a>, nenhuma resposta da Aurora será completa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Confirme a pessoa por um contato que já está no cadastro.</li>
+<li>Parta de um identificador confirmado. O nome acha gente demais.</li>
+<li>Em arquivos, <code>DELETE</code> esconde. A limpeza é que apaga, e o diário pode lembrar.</li>
+<li>Uma lista de supressão com código impede a volta pela carga ou pela cópia.</li>
+<li>Responda com duas listas: o que saiu, e o que ficou e por quê.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Depois do <code>DELETE</code> numa tabela Delta, a consulta não acha mais a pessoa. O que falta?</legend>
+<label><input type="radio" name="e1"><span>Nada, o dado foi apagado</span><small>A consulta mostra a versão atual. A anterior ainda aponta para o arquivo velho.</small></label>
+<label><input type="radio" name="e1"><span>Rodar o <code>DELETE</code> outra vez</span><small>A linha já saiu da versão atual.</small></label>
+<label><input type="radio" name="e1"><span>Apagar a tabela inteira e recarregar</span><small>Resolve com muito estrago, e a recarga pode trazer a pessoa.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Esperar ou fazer a limpeza que remove os arquivos antigos, e conferir neles</span><small>É o <code>VACUUM</code>, precedido de uma reescrita quando há marcas de apagado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A empresa apaga a pessoa de tudo, e na semana seguinte ela reaparece. Qual é o conserto?</legend>
+<label><input type="radio" name="e2"><span>Repetir a exclusão toda semana</span><small>Entre uma e outra, a pessoa é contatada.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma lista de supressão consultada em toda carga</span><small>Barra na entrada, venha o registro de onde vier.</small></label>
+<label><input type="radio" name="e2"><span>Bloquear a origem para sempre</span><small>Os outros clientes também vêm dela.</small></label>
+<label><input type="radio" name="e2"><span>Apagar a lista de pedidos atendidos</span><small>Ela é a única memória de quem pediu para sair.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que guardar um código com chave na lista de supressão, no lugar do e-mail?</legend>
+<label><input type="radio" name="e3"><span>Porque o código ocupa menos espaço</span><small>Costuma ocupar mais.</small></label>
+<label><input type="radio" name="e3"><span>Porque a comparação fica mais rápida</span><small>A diferença não importa aqui.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque a lista reconhece quem volta sem manter o dado que a pessoa pediu para apagar</span><small>A chave impede que alguém refaça a lista por tentativa.</small></label>
+<label><input type="radio" name="e3"><span>Porque a lei proíbe qualquer registro do pedido</span><small>É preciso poder provar que o pedido foi atendido.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Ordene o estrago.</strong> Um pedido precisa ser atendido nestes lugares: tabela pronta refeita toda noite; tabela limpa em Delta; arquivo bruto do mês; CRM; cópia de segurança com 30&nbsp;dias de trava. Em que ordem você apaga, e o que acontece se inverter?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ol>
+<li><strong>CRM</strong>, a origem. Enquanto o dado estiver lá, a próxima carga o traz.</li>
+<li><strong>Lista de supressão</strong>, para cobrir arquivos atrasados.</li>
+<li><strong>Arquivo bruto</strong> do mês, reescrito sem a linha. Se for a única cópia de outras coisas, confira a contagem antes de trocar: um registro a menos.</li>
+<li><strong>Tabela limpa</strong>, com <code>DELETE</code>. O arquivo velho sai na limpeza da semana.</li>
+<li><strong>Tabela pronta</strong>: some sozinha na madrugada, refeita da limpa.</li>
+<li><strong>Cópia de segurança</strong>: vence em 30&nbsp;dias. Anote a data. Se for restaurada antes, a lista de supressão passa por cima.</li>
+</ol>
+<p>Começar pela tabela pronta parece dar resultado imediato, e na manhã seguinte ela foi refeita com a pessoa dentro. Começar pela limpa, sem mexer no bruto, funciona até o primeiro <a href="../../orquestracao/reprocessamento/">reprocessamento</a>.</p>
+<p>A regra geral: <strong>de cima para baixo</strong>, no sentido em que o dado corre.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Procure dentro do arquivo.</strong> Com o SQLite, que vem no Python, crie uma tabela com cem e-mails, apague um e procure o texto dentro do arquivo do banco. Depois rode <code>VACUUM</code> e procure de novo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+banco = sqlite3.connect("teste.db")
+banco.execute("PRAGMA secure_delete=OFF")
+banco.execute(
+    "CREATE TABLE crm (id, email)")
+banco.executemany(
+    "INSERT INTO crm VALUES (?, ?)",
+    [(i, f"pessoa{i}@bar.example")
+     for i in range(100)])
+banco.commit()
+
+def no_arquivo():
+    with open("teste.db", "rb") as f:
+        return b"pessoa42@" in f.read()
+
+banco.execute(
+    "DELETE FROM crm WHERE id = 42")
+banco.commit()
+print("depois do DELETE:", no_arquivo())
+banco.execute("VACUUM")
+print("depois do VACUUM:", no_arquivo())</pre>
+
+<p>A saída é <code>True</code> e depois <code>False</code>. Num banco comum acontece o mesmo que no data lake: a linha some da consulta e o texto fica no disco até o espaço ser reescrito.</p>
+<p>A linha do <code>secure_delete</code> está ali porque algumas instalações do SQLite vêm com a opção ligada, que zera o espaço na hora. Vale descobrir se o seu banco tem algo parecido.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se você pedisse a exclusão dos próprios dados na sua empresa, eles sumiriam mesmo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Refaça o caminho e pare no primeiro lugar em que ninguém sabe apagar. É o primeiro item do seu plano.</p></details></li>
+<li>Que tabela sua seria refeita com a pessoa dentro, na noite seguinte?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Siga a carga para trás até achar de onde ela lê. O pedido precisa chegar até ali.</p></details></li>
+<li>O que você responderia sobre as cópias que não controla?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva a frase agora, com calma. Prometer que tudo sumiu, sem saber, é pior do que admitir o limite.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Lei</span><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/L13709.htm">LGPD, artigos 16, 18 e 19</a>.</li>
+<li><span class="tp">Pesquisa</span><a href="https://direitosp.fgv.br/sites/default/files/arquivos/eliminacao-de-dados-pessoais-um-dialogo-tecnico-juridico-entre-controlador-e-titular.pdf">Eliminação de dados pessoais</a>, projeto de mestrado de Ana Flávia Costa na FGV Direito SP (2021).</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/practical-data-privacy/9781098129453/">Practical Data Privacy</a>, de Katharine Jarmul (O'Reilly, 2023), capítulo 3, sobre privacidade dentro dos pipelines.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch07.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 7, sobre padrões de segurança de dados.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.databricks.com/aws/en/security/privacy/gdpr-delta">Apagar registros em tabelas Delta</a>, do Databricks, e <a href="https://learn.microsoft.com/en-us/fabric/data-engineering/delta-lake-reorg">REORG</a>, do Microsoft Fabric.</li>
+<li><span class="tp">Guia</span><a href="https://ico.org.uk/for-organisations/uk-gdpr-guidance-and-resources/individual-rights/individual-rights/right-to-erasure">Right to erasure</a>, da ICO, autoridade britânica, sobre cópias de segurança.</li>
+<li><span class="tp">Artigo</span><a href="https://dev.to/danlebrero/kafka-gdpr-and-event-sourcing-1818">Kafka, GDPR and Event Sourcing</a>, de Dan Lebrero, com os cuidados de destruir a chave.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os experimentos usaram a biblioteca deltalake 1.7 e o banco da Aurora para baixar. Links conferidos em dezembro de 2026. Esta aula não substitui orientação jurídica.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Privacidade</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
