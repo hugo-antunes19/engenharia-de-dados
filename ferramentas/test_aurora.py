@@ -540,6 +540,16 @@ NUMEROS_CITADOS = [
     (AULA("governanca/dados-mestres"), 'Empresas no ERP, pelo CNPJ {}', 'SELECT count(DISTINCT cnpj) FROM erp_clientes'),
     (AULA("governanca/dados-mestres"), 'Com par no CRM, pelo CNPJ {}', "SELECT count(*) FROM crm_clientes WHERE replace(replace(replace(cnpj,'.',''),'/',''),'-','') IN (SELECT cnpj FROM erp_clientes)"),
     (AULA("governanca/dados-mestres"), 'A cidade diverge em {}', "SELECT count(*) FROM crm_clientes k WHERE cidade <> (SELECT cidade FROM erp_clientes e WHERE e.cnpj=replace(replace(replace(k.cnpj,'.',''),'/',''),'-','') LIMIT 1)"),
+    (AULA("seguranca/linhas-e-colunas"), 'Vendas que ela fez {}, R$', "SELECT count(*) FROM erp_pedidos WHERE situacao <> 'cancelado' AND representante_id = 21"),
+    (AULA("seguranca/linhas-e-colunas"), '719, R$ {} Mais', "SELECT sum(valor) FROM erp_pedidos WHERE situacao <> 'cancelado' AND representante_id = 21"),
+    (AULA("seguranca/linhas-e-colunas"), 'hoje são dela {}, R$', "SELECT count(*) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.situacao <> 'cancelado' AND c.representante_id = 21 AND p.representante_id IN (21, 23)"),
+    (AULA("seguranca/linhas-e-colunas"), '964, R$ {} Todos', "SELECT sum(p.valor) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.situacao <> 'cancelado' AND c.representante_id = 21 AND p.representante_id IN (21, 23)"),
+    (AULA("seguranca/linhas-e-colunas"), 'pedidos dos clientes dela {}, R$', "SELECT count(*) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.situacao <> 'cancelado' AND c.representante_id = 21"),
+    (AULA("seguranca/linhas-e-colunas"), '1.266, R$ {} A segunda', "SELECT sum(p.valor) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.situacao <> 'cancelado' AND c.representante_id = 21"),
+    (AULA("seguranca/linhas-e-colunas"), 'O que custa: {} pedidos da loja', "SELECT count(*) FROM erp_pedidos WHERE situacao <> 'cancelado' AND representante_id IS NULL"),
+    (AULA("seguranca/linhas-e-colunas"), 'loja online, R$ {}, não têm', "SELECT sum(valor) FROM erp_pedidos WHERE situacao <> 'cancelado' AND representante_id IS NULL"),
+    (AULA("seguranca/linhas-e-colunas"), 'Jonas passa de {} para zero', "SELECT count(*) FROM erp_pedidos WHERE situacao <> 'cancelado' AND representante_id = 23"),
+    (AULA("seguranca/auditoria"), 'A Serra tem {} códigos', 'SELECT count(*) FROM erp_clientes'),
 ]
 
 

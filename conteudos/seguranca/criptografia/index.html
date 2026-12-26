@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Criptografia</title>
+<meta name="description" content="Proteger o dado guardado e o dado em trânsito. O que a chave faz, contra quem cada camada protege, por que quase tudo vira uma pergunta sobre chaves, como funciona uma chave dentro de outra e o que a criptografia não resolve.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#chave">Embaralhar com uma chave</a></li>
+    <li><a href="#contra-quem">Contra quem</a></li>
+    <li><a href="#caminho">No caminho</a></li>
+    <li><a href="#disco">No disco</a></li>
+    <li><a href="#envelope">Chave dentro de chave</a></li>
+    <li><a href="#coluna">Na coluna</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Segurança · o dado ilegível</div>
+<h1>Criptografia</h1>
+<p class="lead">"Os nossos dados são criptografados" aparece em quase toda página comercial, e quase sempre é verdade. A frase não diz contra quem. O disco cifrado protege de quem levar o disco. Para quem entrou com a senha de uma analista, ele entrega tudo legível, porque é assim que deve funcionar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="chave">Embaralhar com uma chave</h2>
+<p>Criptografar é transformar um texto em algo ilegível, de um jeito que só quem tem a chave desfaz. O programa que faz isso é público e conhecido. O segredo é a chave.</p>
+<p>Dá para ver com o <code>openssl</code>, que já vem em quase todo Linux e Mac. Primeiro, um arquivo com um contato inventado e uma chave sorteada:</p>
+<pre class="trace">echo 'Bar do Ze;(00) 90000-0000' \
+  &gt; contatos.csv
+openssl rand -hex 32 &gt; chave.txt</pre>
+
+<p>Depois, a versão cifrada:</p>
+<pre class="trace">openssl enc -aes-256-cbc -pbkdf2 \
+  -pass file:chave.txt \
+  -in contatos.csv -out contatos.enc</pre>
+
+<p>Procurar "Bar" em <code>contatos.enc</code> não acha nada. O arquivo passou de 26 para 48 bytes de ruído. Com a chave, volta ao que era:</p>
+<pre class="trace">openssl enc -d -aes-256-cbc -pbkdf2 \
+  -pass file:chave.txt \
+  -in contatos.enc</pre>
+
+<p>Com outra chave, o programa avisa <code>bad decrypt</code> e devolve lixo. Não há "meio certo", nem botão de recuperar. Se a única cópia da chave sumir, o conteúdo sumiu junto.</p>
+<p>Um detalhe do exemplo merece aviso. Esse modo do <code>openssl</code> esconde o conteúdo e não garante que ninguém o alterou no caminho. Os sistemas que você vai usar no trabalho empregam modos que fazem as duas coisas, como o AES-GCM, e avisam se um único byte mudou. Não escreva a própria criptografia: use a que vem pronta no banco, na nuvem ou numa biblioteca conhecida. Quase todo erro grave da área está no uso, com chave fraca, chave repetida ou chave guardada ao lado do dado.</p>
+<div class="def"><strong>Chave</strong> é um número grande e sorteado que controla a transformação. AES-256 usa uma chave de 256 bits, com mais combinações do que daria para testar com todos os computadores que existem.</div>
+
+<h3>Uma chave ou um par</h3>
+<p>O exemplo usa a mesma chave para fechar e abrir. É a criptografia <strong>simétrica</strong>, rápida, usada para o grosso dos dados. O problema é combinar a chave com alguém distante.</p>
+<p>A <strong>assimétrica</strong> usa um par: o que uma chave fecha, só a outra abre. Uma delas pode ser pública. É mais lenta, e serve para combinar a chave simétrica e para assinar. A conexão com o seu banco usa as duas: o par no começo, a chave rápida depois.</p>
+<h3>O parente que não volta</h3>
+<p>O <strong>resumo</strong> (<em>hash</em>) costuma ser confundido com criptografia. Ele transforma qualquer texto num código de tamanho fixo e não tem chave nem caminho de volta. Serve para conferir se algo mudou. Para esconder um CNPJ, protege pouco: quem quiser descobrir calcula o resumo de todos os números possíveis e compara. A aula de <a href="../../privacidade/#mascaramento">Mascaramento</a> faz essa conta.</p>
+<h2 id="contra-quem">Contra quem</h2>
+<p>Antes de ligar qualquer coisa, pergunte de quem se quer proteger. Cada camada cobre um caso:</p>
+<div class="tw"><table>
+<tr><th>Camada</th><th>Protege de</th></tr>
+<tr><td><strong>Em trânsito</strong></td><td>quem escuta a rede no caminho</td></tr>
+<tr><td><strong>No disco</strong></td><td>quem leva o disco ou o arquivo dele</td></tr>
+<tr><td><strong>Na coluna</strong></td><td>quem lê a tabela e não tem a chave</td></tr>
+<tr><td><strong>Antes de enviar</strong></td><td>também quem administra o banco</td></tr>
+</table></div>
+<figure class="fig" aria-label="Onde o dado está legível">
+<div class="fluxo em-pe"><div class="caixa"><b>Programa</b>legível, precisa ser</div><div class="caixa verde" data-passo="envia"><b>Rede</b>cifrado pela conexão</div><div class="caixa ambar" data-passo="chega"><b>Memória do banco</b>legível, para poder calcular</div><div class="caixa verde" data-passo="grava"><b>Disco</b>cifrado pelo armazenamento</div></div>
+<figcaption>O banco precisa do dado legível na memória para somar e filtrar. É ali que a permissão, e não a criptografia, faz o trabalho.</figcaption>
+</figure>
+
+<p>A figura explica a frase do começo da aula. Com a conexão e o disco cifrados, uma pessoa com senha válida faz <code>SELECT</code> e lê. O invasor com a senha dela, também. Os casos de vazamento mais comuns passam pela porta da frente, e por isso <a href="../acesso/">acesso</a> e <a href="../identidade-e-segredos/">identidade</a> vêm antes desta aula.</p>
+<p>Isso não torna as duas primeiras camadas inúteis. Elas custam quase nada e fecham caminhos reais, como o disco descartado sem limpeza e a rede de um hotel.</p>
+<h2 id="caminho">No caminho</h2>
+<p>Quando um programa conversa com um banco, os dados passam por roteadores, cabos e redes de outras empresas. A proteção padrão é o <strong>TLS</strong>, o mesmo do cadeado do navegador. Ele faz duas coisas: cifra a conversa e confere, com um certificado, se do outro lado está quem diz estar.</p>
+<p>A segunda parte é a mais esquecida. A conexão do PostgreSQL tem um parâmetro, <code>sslmode</code>, com vários níveis:</p>
+<div class="tw"><table>
+<tr><th>Nível</th><th>O que garante</th></tr>
+<tr><td><code>prefer</code></td><td>tenta cifrar e aceita sem, se não der</td></tr>
+<tr><td><code>require</code></td><td>cifra, sem conferir quem responde</td></tr>
+<tr><td><code>verify-full</code></td><td>cifra e confere o certificado e o nome</td></tr>
+</table></div>
+<p>O padrão é <code>prefer</code>, mantido por compatibilidade, e a documentação não o recomenda onde a segurança importa. Com <code>require</code>, a conversa é cifrada com quem atender. Se alguém no caminho se passar pelo banco, o programa entrega a senha a ele, bem cifrada. O nível indicado pela documentação para ambientes sensíveis é <code>verify-full</code>.</p>
+<div class="nota"><b>O conserto que desliga a proteção.</b> Um erro de certificado de madrugada tem um remédio fácil na internet: desligar a verificação. A carga volta a rodar, e a linha fica lá por anos. Certificado vence em data marcada. Ponha a data no calendário e um aviso um mês antes.</div>
+
+<p>A conversa dentro da rede da empresa também merece TLS. Um computador infectado na recepção escuta a mesma rede, como discute <a href="../protecao-de-rede/">Proteção de rede</a>.</p>
+<h2 id="disco">No disco</h2>
+<p>Na nuvem, esta parte já vem feita. Desde 5 de janeiro de 2023, todo objeto novo no S3 é cifrado sem que ninguém peça, sem custo adicional, e não dá para desligar. Os objetos anteriores a essa data não foram refeitos. Warehouses gerenciados seguem a mesma linha.</p>
+<p>A pergunta que sobra é <strong>de quem é a chave</strong>:</p>
+
+<div class="duo">
+<div><b>Do provedor</b>Ele cria, guarda e troca. Você não faz nada. Quem tiver permissão de ler o objeto lê.</div>
+<div><b>Sua, no cofre dele</b>Você controla quem pode usar a chave. Ler passa a exigir duas permissões: a do objeto e a da chave. Cada uso é registrado e cobrado.</div>
+</div>
+
+<p>A segunda opção tem um uso concreto: uma permissão errada na pasta deixa de bastar para abrir o conteúdo. Em troca, você assume um risco novo. Quem apagar a chave apaga os dados, todos, inclusive as cópias cifradas com ela. Os provedores impõem uma espera de vários dias antes de destruir uma chave por esse motivo.</p>
+<p>No servidor da empresa, a camada equivalente é a criptografia do disco. A documentação do PostgreSQL lembra o limite: enquanto a máquina está ligada e o disco, montado, o sistema enxerga tudo legível. Ela protege a máquina <strong>desligada</strong>, a que foi roubada ou aposentada.</p>
+<p>O lugar onde a cifra em disco faz mais falta costuma ser outro: o <strong>notebook</strong> de quem baixou a planilha e a <strong>cópia de segurança</strong> que foi para fora.</p>
+<h2 id="envelope">Chave dentro de chave</h2>
+<p>Uma empresa tem milhões de arquivos. Usar uma chave só para todos cria um ponto único de desastre. Usar uma por arquivo cria milhões de segredos. A saída é cifrar <strong>as próprias chaves</strong>.</p>
+<div class="def"><strong>Criptografia em envelope</strong> (<em>envelope encryption</em>): cada arquivo é cifrado com uma chave de dados, a chave de dados é cifrada com uma chave mestra, e só a mestra fica no cofre.</div>
+
+<figure class="fig quadros" aria-label="Fechar e abrir um envelope">
+<div class="palco">
+<div><p class="raia">1. Uma chave para este arquivo</p>
+<div class="fluxo"><div class="caixa"><b>Arquivo</b>contatos.csv</div><div class="caixa verde" data-passo="fecha"><b>Cifrado</b>com a chave de dados</div></div>
+
+<p>O sistema sorteia uma chave de dados e cifra o arquivo com ela.</p></div>
+<div><p class="raia">2. A chave também é fechada</p>
+<div class="fluxo"><div class="caixa"><b>Chave de dados</b>em claro</div><div class="caixa verde" data-passo="fecha"><b>Chave cifrada</b>com a mestra</div></div>
+
+<p>A chave em claro é jogada fora. A versão cifrada vai junto do arquivo, como um bilhete colado na caixa.</p></div>
+<div><p class="raia">3. Para ler</p>
+<div class="fluxo"><div class="caixa verde"><b>Cofre</b>abre o bilhete</div><div class="caixa" data-passo="devolve"><b>Chave de dados</b>em claro, na memória</div><div class="caixa" data-passo="abre"><b>Arquivo</b>legível</div></div>
+
+<p>O programa manda o bilhete ao cofre. Se tiver permissão, recebe a chave de volta e abre o arquivo.</p></div>
+</div>
+<figcaption>O arquivo grande nunca passa pelo cofre, e a chave mestra nunca sai dele.</figcaption>
+</figure>
+
+<p>Dá para repetir no terminal com a chave do primeiro exemplo no papel de mestra:</p>
+<pre class="trace">openssl rand -hex 32 &gt; dado.txt
+openssl enc -aes-256-cbc -pbkdf2 \
+  -pass file:dado.txt \
+  -in contatos.csv -out contatos.enc
+openssl enc -aes-256-cbc -pbkdf2 \
+  -pass file:chave.txt \
+  -in dado.txt -out dado.enc
+rm dado.txt</pre>
+
+<p>Sobram <code>contatos.enc</code> e <code>dado.enc</code>, que podem ficar lado a lado. Sem <code>chave.txt</code>, os dois são inúteis.</p>
+<p>O desenho tem duas consequências práticas. <strong>Trocar a mestra é barato</strong>, porque basta fechar de novo os bilhetes, sem reescrever os arquivos. E <strong>destruir uma chave apaga o dado</strong> em todos os lugares onde ele foi copiado, até na fita guardada em outro prédio. Se cada cliente tiver a própria chave de dados, jogar fora a chave atende um <a href="../../privacidade/#pedidos-de-exclusao">pedido de exclusão</a>. A técnica tem nome, <em>crypto-shredding</em>, e exige que ninguém tenha guardado o dado em claro por fora.</p>
+<h2 id="coluna">Na coluna, com cuidado</h2>
+<p>Cifrar uma coluna, como o número de um documento, protege até de quem lê a tabela. O preço é alto, porque o banco deixa de entender o que guarda:</p>
+<ul>
+<li>filtrar por faixa, ordenar e somar deixam de funcionar;</li>
+<li>buscar por igualdade só funciona se o mesmo texto gerar sempre o mesmo código, o que revela repetições;</li>
+<li>a compressão piora muito, porque ruído não tem padrão;</li>
+<li>todo programa que precisa ler passa a precisar da chave.</li>
+</ul>
+<p>Com a extensão <code>pgcrypto</code>, do PostgreSQL, a conta é feita dentro do servidor. A documentação avisa que o dado e a chave ficam legíveis ali por um instante, ao alcance de quem administra a máquina. Para se proteger também dessa pessoa, o programa cifra <strong>antes</strong> de enviar.</p>
+<p>Antes de seguir por aí, faça uma pergunta mais barata: o warehouse precisa dessa coluna? Um telefone que nunca entrou não precisa ser cifrado, nem mascarado, nem apagado depois. Para juntar tabelas, um código substituto resolve. Cifrar coluna faz sentido quando o valor precisa estar ali, ser lido por poucos e nunca participar de conta. <em>(opinião deste site)</em></p>
+<h2 id="aurora">Na Aurora: o que ligar e o que recusar</h2>
+<p>A <a href="../../../aurora/">Aurora vende alimentos no atacado, tem 300 funcionários e só existe nos exemplos deste site</a>. O plano dela tem dados andando do servidor da empresa para a nuvem e do banco da agência para a empresa. Percorrendo as camadas:</p>
+<div class="tw"><table>
+<tr><th>Trecho</th><th>Hoje e no plano</th></tr>
+<tr><td><strong>Empresa para a nuvem</strong></td><td>HTTPS, já cifrado e conferido</td></tr>
+<tr><td><strong>Banco da agência para a empresa</strong></td><td>exigir <code>verify-full</code></td></tr>
+<tr><td><strong>Objetos e warehouse</strong></td><td>cifrados, chave do provedor</td></tr>
+<tr><td><strong>Notebooks</strong></td><td>disco cifrado, verificar um a um</td></tr>
+<tr><td><strong>Cópias de segurança do ERP</strong></td><td>cifrar antes de sair do prédio</td></tr>
+</table></div>
+<p>O segundo item é o único que exige conversa. A agência precisa informar o certificado do banco dela. Até lá, vale perguntar se a senha viaja pela internet sem conferência, porque provavelmente viaja.</p>
+<p><strong>A decisão:</strong> ficar com a chave do provedor. A equipe tem uma pessoa de dados. Uma chave própria criaria um jeito novo de perder tudo, e o ganho seria pequeno: quem tem acesso ao warehouse é a mesma meia dúzia que teria acesso à chave.</p>
+<p>A coluna cifrada também é recusada, por um motivo melhor. O dado mais delicado, o nome, o e-mail e o telefone de quem compra, não entra no warehouse. A <a href="../../governanca/politicas/">regra da empresa</a> é que ele fica no CRM. O que preocupa são as <a href="../../../aurora/#acesso">planilhas de contatos que circulam</a> entre representantes, e a criptografia não alcança uma planilha aberta no celular de alguém.</p>
+<p><strong>O que custa:</strong> conferir os notebooks leva uma tarde de Nelson, e a chave de recuperação de cada um precisa ser guardada fora do próprio notebook. A senha das cópias do ERP fica em dois lugares, o cofre e um envelope lacrado com Otávio. Uma cópia cifrada cuja senha se perdeu é a mesma coisa que cópia nenhuma.</p>
+<p><strong>O que fica de fora:</strong> uma linha no contrato dizendo "dados criptografados". Se um cliente grande perguntar, a resposta será a tabela acima, que diz onde e contra quem.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O método é público, e o segredo é a chave. Sem ela, o dado acabou.</li>
+<li>Trânsito e disco são o mínimo. Quem entra com senha válida lê tudo.</li>
+<li><code>require</code> cifra sem conferir. <code>verify-full</code> confere quem está do outro lado.</li>
+<li>No envelope, a mestra fica no cofre e cada arquivo leva a própria chave fechada.</li>
+<li>Coluna cifrada custa caro. Pergunte antes se ela precisa estar ali.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. O disco do banco é cifrado. Um invasor usa a senha de uma analista e faz um <code>SELECT</code>. O que ele vê?</legend>
+<label><input type="radio" name="e1"><span>Texto embaralhado</span><small>Só veria isso quem lesse o disco por fora do banco.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Os dados legíveis, os mesmos que ela veria</span><small>O banco abre o que precisa para responder. A barreira aqui é a permissão e o segundo fator.</small></label>
+<label><input type="radio" name="e1"><span>Um erro, porque ele não tem a chave do disco</span><small>A chave é usada pelo sistema, sem que ninguém a digite.</small></label>
+<label><input type="radio" name="e1"><span>Só as colunas numéricas</span><small>A cifra do disco não distingue colunas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Com <code>sslmode=require</code>, o que ainda pode dar errado?</legend>
+<label><input type="radio" name="e2"><span>A senha passa em texto puro pela rede</span><small>A conversa é cifrada, inclusive a senha.</small></label>
+<label><input type="radio" name="e2"><span>O banco responde mais devagar a cada consulta</span><small>O custo existe na abertura da conexão e é pequeno depois.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O programa pode falar com um servidor falso</span><small>O certificado não é conferido, e quem atender recebe a senha.</small></label>
+<label><input type="radio" name="e2"><span>Nada, é o nível mais alto</span><small>O mais alto é <code>verify-full</code>.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que trocar a chave mestra é rápido, mesmo com 50&nbsp;TB guardados em envelopes?</legend>
+<label><input type="radio" name="e3"><span>Porque a mestra cifra só os arquivos mais novos</span><small>Ela não cifra arquivo nenhum.</small></label>
+<label><input type="radio" name="e3"><span>Porque 50&nbsp;TB são cifrados em segundos</span><small>Reescrever esse volume levaria horas.</small></label>
+<label><input type="radio" name="e3"><span>Porque a chave antiga continua valendo para sempre</span><small>Em geral a versão antiga ainda abre os bilhetes antigos, e a rapidez vem de outra coisa.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Porque só as chaves de dados, pequenas, são cifradas de novo</span><small>Os arquivos continuam como estão.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Monte e abra um envelope.</strong> No terminal, crie um arquivo de texto, cifre-o com uma chave de dados, cifre a chave com uma mestra e apague a chave em claro. Depois recupere o arquivo. Por fim, troque a mestra sem tocar no arquivo cifrado.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Montar é o que está na aula. Para abrir:</p>
+<pre class="trace">openssl enc -d -aes-256-cbc -pbkdf2 \
+  -pass file:chave.txt \
+  -in dado.enc -out dado.txt
+openssl enc -d -aes-256-cbc -pbkdf2 \
+  -pass file:dado.txt \
+  -in contatos.enc</pre>
+
+<p>O primeiro comando recupera a chave de dados, e o segundo mostra o arquivo. Para trocar a mestra:</p>
+<pre class="trace">openssl rand -hex 32 &gt; nova.txt
+openssl enc -aes-256-cbc -pbkdf2 \
+  -pass file:nova.txt \
+  -in dado.txt -out dado.enc
+rm dado.txt chave.txt</pre>
+
+<p><code>contatos.enc</code> não mudou um byte. Só o bilhete foi refeito. Repare que apagar <code>chave.txt</code> antes de testar a leitura com a nova seria imprudente: teste primeiro.</p>
+<p>Se alguém copiou <code>dado.txt</code> enquanto ele esteve em claro, a troca da mestra não ajuda. Nesse caso, o arquivo precisa de uma chave de dados nova.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escolha a camada.</strong> Para cada medo, diga qual camada ajuda e se alguma não ajuda nada: (a) o servidor antigo vai ser vendido; (b) a carga atravessa a rede de um parceiro; (c) o administrador do banco, terceirizado, não pode ler laudos médicos; (d) um estagiário exporta a tabela de clientes.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>a)</strong> Cifra do disco. Destruir a chave antes da venda torna o conteúdo ilegível, mesmo que alguém esqueça de limpar.</p>
+<p><strong>b)</strong> Cifra em trânsito, com conferência do certificado.</p>
+<p><strong>c)</strong> Cifrar antes de enviar, com a chave fora do alcance do terceirizado. Disco e trânsito não ajudam, porque ele lê a memória e as tabelas. A pesquisa dentro dos laudos deixa de funcionar no banco, e isso precisa ser aceito ou resolvido em outro lugar.</p>
+<p><strong>d)</strong> Nenhuma. O estagiário tem permissão, e o banco faz o que deve. As respostas são tirar a permissão, limitar a exportação e <a href="../auditoria/">registrar</a>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quando um fornecedor diz "dados criptografados", que pergunta você faria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"De quem é a chave, e quem na sua empresa consegue ler?" A resposta separa disco de proteção contra o próprio fornecedor.</p></details></li>
+<li>Alguma conexão sua ignora a verificação de certificado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure por <code>verify=False</code>, <code>sslmode=require</code> e <code>TrustServerCertificate</code>. Cada uma foi um conserto de madrugada.</p></details></li>
+<li>Se a chave das cópias de segurança sumisse, quem teria outra?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for uma pessoa só, há um risco maior que o roubo. Guarde uma segunda cópia fora do cofre.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.cl.cam.ac.uk/archive/rja14/book.html">Security Engineering</a>, de Ross Anderson (Wiley, 3ª edição, 2020), capítulo 5, sobre criptografia.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch10.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 10, sobre segurança e privacidade.</li>
+<li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/current/encryption-options.html">Encryption Options</a>, do PostgreSQL, com o que cada camada protege, e <a href="https://www.postgresql.org/docs/18/libpq-ssl.html">SSL Support</a>, com os níveis de <code>sslmode</code>.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.aws.amazon.com/kms/latest/developerguide/kms-cryptography.html">Conceitos de criptografia do AWS KMS</a>, sobre chaves de dados e envelope.</li>
+<li><span class="tp">Anúncio</span><a href="https://aws.amazon.com/blogs/aws/amazon-s3-encrypts-new-objects-by-default">S3 cifra objetos novos por padrão</a>, da AWS, de janeiro de 2023.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os comandos rodaram com o OpenSSL 3.0. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Segurança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

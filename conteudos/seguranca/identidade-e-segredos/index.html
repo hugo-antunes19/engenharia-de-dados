@@ -1,0 +1,341 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Identidades e segredos</title>
+<meta name="description" content="Provar quem está pedindo e guardar senhas e chaves fora do código. Os fatores de autenticação, o login único, a credencial que vence sozinha, o cofre, a troca de chaves e o que fazer na primeira hora depois de um vazamento.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#provar">Provar quem é</a></li>
+    <li><a href="#unica">Login único</a></li>
+    <li><a href="#programa">O segredo do programa</a></li>
+    <li><a href="#vencem">Credencial que vence</a></li>
+    <li><a href="#trocar">Trocar a chave</a></li>
+    <li><a href="#vazou">Quando vaza</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Segurança · provar quem é</div>
+<h1>Identidades e segredos</h1>
+<p class="lead">O programa precisava de uma senha para funcionar, e o prazo era hoje. Ela foi escrita no código, "só por enquanto", e subiu para o repositório. Dois anos depois, o programa foi reescrito, a pessoa mudou de empresa e a senha continua lá, no histórico, valendo.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="provar">Provar quem é</h2>
+<p>Um sistema não enxerga a pessoa. Ele recebe uma alegação ("sou a Ana") e uma prova. As provas são de três famílias:</p>
+
+<div class="cols">
+<div><b>O que você sabe</b>Senha, PIN, resposta secreta. Pode ser copiada sem que você perceba.</div>
+<div><b>O que você tem</b>Celular, chave física, certificado. Precisa ser roubado ou clonado.</div>
+<div><b>O que você é</b>Digital, rosto. Não dá para trocar depois de um vazamento.</div>
+</div>
+
+<div class="def"><strong>Autenticação em dois fatores</strong> (MFA, <em>multi-factor authentication</em>) exige provas de duas famílias diferentes. Duas senhas são um fator só.</div>
+
+<p>O segundo fator muda a conta para quem ataca. Uma senha roubada pode ser usada do outro lado do mundo, por muita gente, meses depois. O celular precisa estar na mão.</p>
+<p>Em 2024, cerca de 165 empresas que usavam o Snowflake foram avisadas de que podiam ter tido dados expostos. A investigação da Mandiant não achou falha na plataforma. As senhas tinham sido copiadas por programas espiões em computadores, muitos deles pessoais, e a infecção mais antiga era de 2020. As contas invadidas tinham três coisas em comum: sem segundo fator, com senha que ninguém trocara e sem limite de endereço de origem.</p>
+<p>Cada um dos três controles teria barrado aquele caminho. Os três já existiam no produto e estavam desligados.</p>
+<h3>O que mudou sobre senhas</h3>
+<p>A regra de trocar a senha a cada 90&nbsp;dias caiu. A revisão de 2025 do guia de identidade do NIST proíbe exigir troca periódica e deixa de lado as regras de "uma maiúscula, um número, um símbolo". As pessoas respondiam com <code>Verao2025!</code> e depois <code>Outono2025!</code>.</p>
+<p>O guia prefere <strong>comprimento</strong>, quinze caracteres quando a senha é o único fator, comparação com listas de senhas já vazadas e troca quando há sinal de vazamento. Se a sua empresa ainda exige a troca trimestral, há um documento para levar à conversa.</p>
+<h2 id="unica">Uma identidade por pessoa</h2>
+<p>Com doze sistemas e doze senhas, a saída de alguém exige doze lembranças. Uma sempre falha.</p>
+<div class="def"><strong>Login único</strong> (SSO, <em>single sign-on</em>) é o arranjo em que um sistema central confere a identidade e os outros confiam nele.</div>
+
+<figure class="fig" aria-label="Quem confere a identidade">
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Conta da empresa</b>senha e segundo fator</div><div class="caixa"><b>Warehouse</b>confia</div><div class="caixa"><b>Painel</b>confia</div><div class="caixa"><b>Repositório</b>confia</div></div>
+<figcaption>Desligar a conta central fecha as três portas de uma vez.</figcaption>
+</figure>
+
+<p>O ganho é maior na saída do que na entrada. O segundo fator é configurado num lugar só, e a lista de contas fica igual à lista de funcionários. O risco também se concentra: quem controla a conta central entra em tudo. Por isso ela é a primeira a ganhar o segundo fator mais forte, uma chave física ou o que já vem no aparelho.</p>
+<p>Duas situações escapam do login único e precisam de uma lista própria. As <strong>contas locais</strong> de administração, criadas antes dele e nunca desligadas. E as <strong>contas compartilhadas</strong>, como <code>financeiro@</code>, em que ninguém sabe quem entrou. Para a segunda, a solução é dar uma conta a cada pessoa e deixar o endereço comum só para receber mensagens.</p>
+<h2 id="programa">O segredo do programa</h2>
+<p>Um programa não tem celular. Ele prova quem é com um <strong>segredo</strong>: uma senha de banco, uma chave de API, um certificado. O problema é onde guardar.</p>
+<div class="tw"><table>
+<tr><th>Onde</th><th>O que pode dar errado</th></tr>
+<tr><td><strong>No código</strong></td><td>vai para o histórico, os colegas e as cópias</td></tr>
+<tr><td><strong>Num arquivo ao lado</strong></td><td>um dia entra no repositório por engano</td></tr>
+<tr><td><strong>Em variável de ambiente</strong></td><td>aparece em registros de erro e em telas de depuração</td></tr>
+<tr><td><strong>Num cofre</strong></td><td>precisa de um cofre, e de provar quem é para abri-lo</td></tr>
+</table></div>
+<p>A empresa GitGuardian procura segredos nos repositórios públicos do GitHub. Contou 28,65&nbsp;milhões de novos em 2025, 34% a mais que no ano anterior. E testou de novo os que eram válidos em 2022: 64% continuavam funcionando em 2026. O número vem de quem vende a ferramenta de busca, e convém lê-lo com esse desconto. O segundo dado preocupa mais do que o primeiro, porque mostra que quase ninguém troca.</p>
+<div class="def"><strong>Cofre de segredos</strong> (<em>secrets manager</em>) é um serviço que guarda senhas e chaves cifradas, entrega cada uma só a quem tem permissão e registra cada entrega.</div>
+
+<p>O programa pede o segredo quando começa a rodar, usa e não grava em lugar nenhum. Um código que respeita isso cabe em poucas linhas:</p>
+<pre class="trace">import os
+
+def segredo(nome):
+    valor = os.environ.get(nome)
+    if not valor:
+        raise SystemExit(
+            f"falta o segredo {nome}. "
+            "Veja o LEIAME, parte 2")
+    return valor
+
+os.environ["SENHA_ERP"] = "exemplo"
+senha = segredo("SENHA_ERP")
+print("tamanho:", len(senha))</pre>
+
+<p>A saída é <code>tamanho: 7</code>. A mensagem de erro diz o <strong>nome</strong> do segredo e nunca o valor. A penúltima linha existe só para o exemplo rodar: no trabalho, quem preenche a variável é o cofre ou o agendador.</p>
+<h3>O problema da primeira chave</h3>
+<p>Para abrir o cofre, o programa precisa provar quem é. Com uma senha? Então onde ela fica?</p>
+<p>A resposta mais limpa vem de quem hospeda o programa. O provedor de nuvem sabe em qual máquina ele roda, porque foi ele que a ligou, e entrega uma identidade àquela máquina. Não há segredo para guardar. Dentro da empresa, quando essa ajuda não existe, resta um único segredo no servidor, com leitura permitida só à conta do programa. Um é melhor do que doze.</p>
+<h2 id="vencem">Credenciais que vencem</h2>
+<p>Uma chave que vale para sempre é um risco para sempre. A alternativa é a credencial de vida curta: o programa prova quem é, recebe uma ficha que vale alguns minutos e pede outra quando precisar.</p>
+<figure class="fig" aria-label="A ficha curta">
+<div class="fluxo em-pe"><div class="caixa"><b>Programa</b>mostra a identidade da máquina</div><div class="caixa verde" data-passo="pede"><b>Emissor</b>confere e assina a ficha</div><div class="caixa" data-passo="entrega"><b>Ficha</b>vale 15&nbsp;minutos</div><div class="caixa" data-passo="apresenta"><b>Banco</b>confere a assinatura e a hora</div></div>
+<figcaption>Se a ficha vazar num registro de erro, ela já não serve quando alguém o ler.</figcaption>
+</figure>
+
+<p>A ideia por dentro é uma assinatura sobre o nome e a hora de vencimento. Uma versão reduzida:</p>
+<pre class="trace">import hashlib
+import hmac
+
+CHAVE = b"so-o-emissor-e-o-banco-sabem"
+
+def selar(texto):
+    return hmac.new(
+        CHAVE, texto.encode(),
+        hashlib.sha256).hexdigest()
+
+def emitir(quem, agora, dura=900):
+    texto = f"{quem}|{agora + dura}"
+    return f"{texto}|{selar(texto)}"
+
+def aceitar(ficha, agora):
+    texto, selo = ficha.rsplit("|", 1)
+    certo = hmac.compare_digest(
+        selo, selar(texto))
+    if not certo:
+        return "recusada: selo errado"
+    quem, vence = texto.split("|")
+    if agora &gt; int(vence):
+        return "recusada: vencida"
+    return f"aceita: {quem}"
+
+ficha = emitir("carga", agora=1000)
+print(aceitar(ficha, agora=1500))
+print(aceitar(ficha, agora=2000))
+falsa = ficha.replace("carga", "admin")
+print(aceitar(falsa, agora=1500))</pre>
+
+<p>A saída mostra os três casos:</p>
+<pre class="trace">aceita: carga
+recusada: vencida
+recusada: selo errado</pre>
+
+<p>Trocar o nome estraga o selo, porque só quem tem a chave consegue refazê-lo. É o princípio por trás dos <em>tokens</em> que você encontra em APIs. No trabalho, use a biblioteca do provedor. Este código serve para entender, e lhe faltam vários cuidados.</p>
+<h3>O repositório que publica</h3>
+<p>Um caso frequente é o robô de publicação, que precisa entrar na nuvem. O jeito antigo guarda uma chave permanente nas configurações do repositório. O atual é uma relação de confiança: o GitHub assina uma ficha dizendo "este é o repositório tal, na branch tal", e a AWS a troca por uma credencial que vale uma hora. A documentação do GitHub descreve o arranjo como um modo de não guardar chaves de longa duração.</p>
+<p>O cuidado está em dizer <strong>qual</strong> repositório e qual branch são aceitos. Aceitar qualquer um que o GitHub assine é abrir a porta para o mundo.</p>
+<h2 id="trocar">Trocar sem parar</h2>
+<p>Mesmo num cofre, segredos precisam mudar: alguém saiu, uma cópia vazou, o contrato exige. O medo de quebrar algo é o motivo de ninguém trocar. A técnica que tira o medo é ter <strong>duas chaves válidas ao mesmo tempo</strong>, por um período curto.</p>
+<figure class="fig quadros" aria-label="A troca com duas chaves">
+<div class="palco">
+<div><p class="raia">1. Antes</p>
+<div class="fluxo"><div class="caixa"><b>Carga</b>usa a chave A</div><div class="caixa verde" data-passo="entra"><b>Banco</b>aceita só A</div></div>
+
+<p>Uma chave só. Trocar aqui derruba a carga até alguém atualizar o programa.</p></div>
+<div><p class="raia">2. As duas valem</p>
+<div class="fluxo"><div class="caixa"><b>Carga</b>ainda usa A</div><div class="caixa verde" data-passo="entra"><b>Banco</b>aceita A e B</div></div>
+
+<p>A chave B é criada e posta no cofre. Nada quebra, porque A continua valendo.</p></div>
+<div><p class="raia">3. A carga já usa a nova</p>
+<div class="fluxo"><div class="caixa"><b>Carga</b>lê B no cofre</div><div class="caixa verde" data-passo="entra"><b>Banco</b>aceita A e B</div></div>
+
+<p>O registro do banco mostra se alguém ainda entra com A. É ali que aparece o programa esquecido.</p></div>
+<div><p class="raia">4. Depois</p>
+<div class="fluxo"><div class="caixa"><b>Carga</b>usa B</div><div class="caixa verde" data-passo="entra"><b>Banco</b>aceita só B</div></div>
+
+<p>Quando A fica sem uso por alguns dias, é desligada.</p></div>
+</div>
+<figcaption>A espera entre a terceira e a quarta etapa revela quem ninguém lembrava que usava a chave.</figcaption>
+</figure>
+
+<p>Pratique a troca num dia calmo. Uma empresa que nunca trocou uma chave descobre durante um vazamento quantos programas dependiam dela.</p>
+<h2 id="vazou">Quando vaza</h2>
+<p>Um segredo foi parar no repositório, numa mensagem ou numa captura de tela. A vontade é apagar e torcer. A ordem certa é outra:</p>
+<ol>
+<li><strong>Desligue a chave.</strong> Troque ou revogue agora, mesmo que algo pare. Apagar a mensagem não desfaz a cópia de quem já leu.</li>
+<li><strong>Olhe o uso.</strong> O que foi feito com ela desde que apareceu, e de onde.</li>
+<li><strong>Limpe.</strong> Só depois, e sabendo que o histórico do repositório guarda o que foi apagado num commit novo, como mostra <a href="../../engenharia-de-software/versionamento/">Versionamento</a>.</li>
+<li><strong>Conte.</strong> A quem responde pelos dados alcançados. Se houver dado pessoal, há <a href="../../privacidade/#lgpd">obrigações legais</a>.</li>
+</ol>
+<p>Para que o passo 1 não dependa de coragem, combine antes que quem avisa o próprio erro não é punido. Um vazamento contado em dez minutos é uma troca de chave. Escondido por um mês, é um incidente.</p>
+<p>Prevenir custa menos. Um conferidor que roda antes de cada commit pega os casos óbvios:</p>
+<pre class="trace">import re
+
+SINAIS = [
+    r"AKIA[0-9A-Z]{16}",
+    r"-----BEGIN .*PRIVATE KEY-----",
+    r"(?i)(senha|password|token)"
+    r"\s*=\s*['\"][^'\"]{6,}['\"]",
+]
+
+linhas = [
+    'senha = os.environ["SENHA_ERP"]',
+    'senha = "abacaxi-2025"',
+    'token = ""',
+    'chave = "AKIAABCDEFGHIJKLMNOP"',
+]
+for n, linha in enumerate(linhas, 1):
+    if any(re.search(s, linha)
+           for s in SINAIS):
+        print("linha", n, "suspeita")</pre>
+
+<p>Ele acusa as linhas 2 e 4. O primeiro padrão é o formato público do identificador de chaves da AWS. Expressões assim erram para os dois lados, e existem ferramentas prontas melhores. Comece ligando a do próprio GitHub.</p>
+<h2 id="aurora">Na Aurora: cinco senhas</h2>
+<p>Os dados da <a href="../../../aurora/">Aurora, a distribuidora de alimentos imaginária deste site,</a> vêm de seis lugares. Cada um pede uma prova diferente:</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Como se entra</th></tr>
+<tr><td><strong>ERP</strong></td><td>login só de leitura na réplica</td></tr>
+<tr><td><strong>Loja online</strong></td><td>conta no banco da agência</td></tr>
+<tr><td><strong>CRM</strong></td><td>exportação feita por uma pessoa</td></tr>
+<tr><td><strong>Planilha</strong></td><td>pasta compartilhada</td></tr>
+<tr><td><strong>Frete</strong></td><td>pasta de arquivos do transportador</td></tr>
+<tr><td><strong>Sensores</strong></td><td>chave do fornecedor</td></tr>
+</table></div>
+<p>O CRM e a planilha dependem da conta de uma pessoa. As outras quatro são segredos de programa, e a do armazenamento de objetos é a quinta. A que mais preocupa é a da agência, que também cuida da <a href="../../../aurora/#loja">loja em que pedidos somem</a>: a senha abre um banco de outra empresa, e a Aurora não sabe quem mais a usa.</p>
+<p><strong>A decisão:</strong> segundo fator na conta de e-mail da empresa, para todos os que entram no warehouse, e login do warehouse por essa conta. São menos de dez pessoas, e dá para fazer numa manhã. As cinco senhas saem dos arquivos e vão para o cofre do provedor. O servidor da carga guarda um único segredo, o que abre o cofre. À agência, pede-se uma conta com o nome da Aurora, só de leitura.</p>
+<p>Os 110 representantes entram no painel com a mesma conta de e-mail. Para eles, o segundo fator começa um mês depois, para que o suporte dê conta das dúvidas.</p>
+<p><strong>O que custa:</strong> o cofre cobra por segredo e por consulta, e com cinco segredos lidos uma vez por noite a conta é de centavos ou poucos reais. O preço maior é a dependência: se o cofre não responder às 2h, a carga não começa. As <a href="../../orquestracao/falhas-e-tentativas/">novas tentativas</a> das 3h30 e das 5h cobrem uma falha passageira.</p>
+<p><strong>O que fica de fora:</strong> credencial de vida curta para o ERP. O SQL Server da empresa autentica pela conta do Windows ou por login e senha, e mexer nisso antes da réplica é trocar duas coisas de uma vez. A senha do ERP será trocada uma vez por ano, com as duas chaves valendo por uma semana, e a primeira troca acontece no mês da instalação, enquanto todos se lembram de como se faz.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Dois fatores são de famílias diferentes. O segundo inutiliza uma senha copiada.</li>
+<li>Troca periódica de senha saiu da recomendação. Comprimento e lista de vazadas entraram.</li>
+<li>Login único fecha todas as portas na saída de alguém.</li>
+<li>Segredo de programa fica no cofre, e o código guarda só o nome dele.</li>
+<li>Trocar com duas chaves válidas evita a parada. Vazou, desligue primeiro.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas combinações é autenticação em dois fatores?</legend>
+<label><input type="radio" name="e1"><span>Senha e a data de nascimento</span><small>As duas são coisas que a pessoa sabe, e a segunda está em qualquer cadastro.</small></label>
+<label><input type="radio" name="e1"><span>Digital e rosto</span><small>São duas provas da mesma família.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Senha e uma chave física</span><small>Uma é sabida e a outra é possuída. Quem copiar a senha ainda precisa da chave.</small></label>
+<label><input type="radio" name="e1"><span>Duas senhas diferentes, digitadas em telas separadas</span><small>O mesmo programa espião copia as duas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma chave de API foi publicada por engano num repositório público. O que vem primeiro?</legend>
+<label><input type="radio" name="e2"><span>Apagar o arquivo num commit novo</span><small>O histórico guarda a versão anterior, e robôs leem os commits em minutos.</small></label>
+<label><input type="radio" name="e2"><span>Tornar o repositório privado</span><small>As cópias feitas antes continuam existindo.</small></label>
+<label><input type="radio" name="e2"><span>Descobrir quem foi e quando</span><small>Interessa depois. Enquanto isso, a chave funciona.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Desligar a chave e emitir outra</span><small>A cópia que alguém fez deixa de servir. O resto pode ser feito com calma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que manter duas chaves válidas por alguns dias durante a troca?</legend>
+<label><input type="radio" name="e3"><span>Para ter uma reserva permanente</span><small>O período é curto. Duas chaves permanentes são o dobro do risco.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Para que os programas passem para a nova sem parar e o uso da antiga apareça no registro</span><small>Quem ainda usa a antiga é o programa que ninguém lembrava.</small></label>
+<label><input type="radio" name="e3"><span>Porque o cofre exige um par</span><small>O cofre guarda quantas versões você quiser.</small></label>
+<label><input type="radio" name="e3"><span>Para dividir a carga entre as duas</span><small>Chave não tem relação com volume de trabalho.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Tire a senha daqui.</strong> O trecho abaixo está num repositório com quatro pessoas. Liste os problemas e reescreva.</p>
+<pre class="trace">import logging
+URL = "postgres://etl:abacaxi@banco/dw"
+try:
+    conectar(URL)
+except Exception as erro:
+    logging.error(f"{URL}: {erro}")</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São três problemas. A senha está no código e no histórico. Ela aparece no registro quando a conexão falha, e o registro costuma ter mais leitores que o código. E a conta <code>etl</code> parece servir para tudo.</p>
+<pre class="trace">import logging
+import os
+
+def conectar(**dados):
+    raise OSError("sem rota")
+
+dados = {
+    "host": "banco",
+    "dbname": "dw",
+    "user": "carga",
+    "password": os.environ.get(
+        "SENHA_CARGA", ""),
+}
+try:
+    conectar(**dados)
+except OSError as erro:
+    logging.error(
+        "sem conexão com %s/%s: %s",
+        dados["host"], dados["dbname"],
+        erro)</pre>
+
+<p>A função <code>conectar</code> do exemplo falha de propósito, para mostrar a mensagem: <code>sem conexão com banco/<wbr>dw: sem rota</code>. Ela diz onde e por quê, sem a senha.</p>
+<p>Falta o passo fora do código. A senha <code>abacaxi</code> esteve no repositório, então deve ser trocada, mesmo que as quatro pessoas sejam de confiança.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escreva o plano da saída.</strong> Uma engenheira que cuidava das cargas vai sair na sexta. Ela tem conta no repositório, no warehouse e no painel, conhece a senha do ERP e criou, com a conta pessoal, uma chave de API usada pela carga do frete. Escreva o que fazer e em que ordem.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Antes de sexta, com ela presente:</strong></p>
+<ol>
+<li>Criar uma chave de API com a conta do programa e pôr no cofre. A carga do frete passa a usá-la, e as duas valem juntas por alguns dias.</li>
+<li>Procurar tabelas e agendamentos que pertençam à conta pessoal dela e passar para o papel de produção.</li>
+<li>Perguntar o que mais ela usa e só ela sabe. A lista sempre cresce.</li>
+</ol>
+<p><strong>Na sexta, na hora combinada:</strong></p>
+<ul>
+<li>Desligar a conta central. Se houver login único, repositório, warehouse e painel fecham juntos.</li>
+<li>Desligar a chave antiga da API.</li>
+</ul>
+<p><strong>Na segunda:</strong></p>
+<ul>
+<li>Trocar a senha do ERP, que ela conhecia de cabeça. Com duas senhas válidas, a troca pode começar antes.</li>
+<li>Conferir se as cargas do fim de semana rodaram e se houve tentativa de entrada com as credenciais antigas.</li>
+</ul>
+<p>A ordem importa: desligar a conta na sexta sem os dois primeiros passos derruba o frete na madrugada de sábado. Nada nisso supõe má intenção. Uma credencial esquecida no computador antigo dela é risco do mesmo jeito.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se o seu repositório ficasse público agora, alguma coisa precisaria ser trocada?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure por <code>password</code>, <code>senha</code> e <code>token</code>, inclusive no histórico. O que aparecer já deve ser trocado hoje, com o repositório privado mesmo.</p></details></li>
+<li>Quais contas de administração não passam pelo login único?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Costumam ser as mais antigas e as mais fortes. Anote quem conhece cada senha.</p></details></li>
+<li>Quando foi a última vez que alguém trocou a senha usada pela carga?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se foi "nunca", marque um dia calmo. O aprendizado da primeira troca é descobrir quem mais a usa.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.cl.cam.ac.uk/archive/rja14/book.html">Security Engineering</a>, de Ross Anderson (Wiley, 3ª edição, 2020), sobre senhas, protocolos e o comportamento de quem os usa.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch07.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 7, sobre padrões de segurança de dados, inclusive as conexões.</li>
+<li><span class="tp">Norma</span><a href="https://pages.nist.gov/800-63-4/sp800-63b/authenticators">NIST SP 800-63B-4</a>, de 2025, sobre senhas e autenticadores.</li>
+<li><span class="tp">Guia</span><a href="https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html">Secrets Management Cheat Sheet</a>, da OWASP, com o ciclo de vida de um segredo.</li>
+<li><span class="tp">Relatório</span><a href="https://cloud.google.com/blog/topics/threat-intelligence/unc5537-snowflake-data-theft-extortion">A investigação do caso Snowflake</a>, da Mandiant, de junho de 2024.</li>
+<li><span class="tp">Relatório</span><a href="https://blog.gitguardian.com/the-state-of-secrets-sprawl-2026/">The State of Secrets Sprawl 2026</a>, da GitGuardian, que vende ferramentas para o problema.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws">OpenID Connect na AWS</a>, do GitHub, sobre publicar sem chave permanente.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas desta página foram executados. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Segurança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

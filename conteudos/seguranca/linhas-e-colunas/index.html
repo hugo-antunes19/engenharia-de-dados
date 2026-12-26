@@ -1,0 +1,301 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acesso por linha e coluna</title>
+<meta name="description" content="Mostrar a mesma tabela de formas diferentes para cada público. A visão que esconde colunas, a política que filtra linhas, a tabela que diz quem vê o quê, os vazamentos por fora do filtro e como testar que ele funciona.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#cortes">Dois cortes</a></li>
+    <li><a href="#colunas">Esconder colunas</a></li>
+    <li><a href="#linhas">Filtrar linhas</a></li>
+    <li><a href="#mapa">Quem vê quem</a></li>
+    <li><a href="#vaza">Por onde vaza</a></li>
+    <li><a href="#testar">Testar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Segurança · a mesma tabela, vários públicos</div>
+<h1>Acesso por linha e coluna</h1>
+<p class="lead">O gerente vê as vendas de todos. A vendedora só pode ver as dela. O financeiro vê os valores e não precisa do telefone do cliente. Uma cópia da tabela para cada um resolveria, até o dia em que uma delas ficasse desatualizada. Dá para guardar uma tabela só e mudar o que cada pessoa enxerga.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="cortes">Dois cortes</h2>
+<p>Abrir ou fechar a tabela inteira é o primeiro nível, tratado em <a href="../acesso/">Controle de acesso</a>. Dentro de uma tabela aberta, há dois cortes possíveis:</p>
+<div class="tw"><table>
+<tr><th>Corte</th><th>Esconde</th><th>Exemplo</th></tr>
+<tr><td><strong>Por coluna</strong></td><td>um campo, em todas as linhas</td><td>a comissão</td></tr>
+<tr><td><strong>Por linha</strong></td><td>registros inteiros</td><td>as vendas dos colegas</td></tr>
+</table></div>
+<p>Eles respondem a perguntas diferentes. A coluna separa <strong>assuntos</strong>: valor de venda, contato, salário. A linha separa <strong>públicos</strong> do mesmo assunto: cada filial, cada vendedor, cada cliente.</p>
+<figure class="fig" aria-label="A mesma tabela, três leituras">
+<div class="leque" style="--n:3"><div class="caixa verde"><b>Tabela vendas</b>4&nbsp;linhas, 5 colunas</div><div class="caixa"><b>Gerente</b>4&nbsp;linhas, 5 colunas</div><div class="caixa"><b>Vendedora</b>2&nbsp;linhas, 4 colunas</div><div class="caixa"><b>Logística</b>4&nbsp;linhas, 2 colunas</div></div>
+<figcaption>A tabela é guardada uma vez. O corte é aplicado na hora da consulta.</figcaption>
+</figure>
+
+<p>Os exemplos desta aula usam uma tabela mínima, em que Ana e Rui são vendedores:</p>
+<div class="tw"><table>
+<tr><th>Venda</th><th>Dados</th></tr>
+<tr><td><strong>1</strong></td><td>ana, Bar do Zé, valor 100, comissão 3</td></tr>
+<tr><td><strong>2</strong></td><td>ana, Cantina, valor 200, comissão 6</td></tr>
+<tr><td><strong>3</strong></td><td>rui, Mercado, valor 500, comissão 15</td></tr>
+<tr><td><strong>4</strong></td><td>rui, Padaria, valor 50, comissão 1,50</td></tr>
+</table></div>
+<h2 id="colunas">Esconder colunas</h2>
+<p>O jeito mais simples é dar permissão só para algumas:</p>
+<pre class="trace"><span class="k">GRANT</span> <span class="k">SELECT</span>
+  (venda_id, vendedor, cliente, valor)
+<span class="k">ON</span> vendas <span class="k">TO</span> le_vendas;</pre>
+
+<p>A Ana consulta <code>venda_id</code> e <code>valor</code> normalmente. Se pedir <code>SELECT *</code>, recebe <code>permission denied</code>, porque o asterisco inclui a comissão. Também é recusada se usar a coluna proibida só no filtro, em <code>WHERE comissao &gt; 5</code>. Isso é bom: a contagem de linhas já contaria algo sobre as comissões.</p>
+<p>O incômodo aparece nas ferramentas de painel, que gostam de pedir tudo. Por isso é mais comum criar uma <strong>visão</strong> com as colunas liberadas e dar acesso só a ela:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">VIEW</span> vendas_equipe <span class="k">AS</span>
+<span class="k">SELECT</span>
+  venda_id,
+  vendedor,
+  cliente,
+  valor
+<span class="k">FROM</span> vendas;</pre>
+
+<p>Liste as colunas pelo nome. Uma visão feita com <code>SELECT *</code> guarda a lista do dia em que foi criada em alguns bancos e em outros não, e uma coluna nova na tabela pode aparecer para todos sem que ninguém decida.</p>
+<h3>Mostrar um pedaço</h3>
+<p>Entre ver e não ver existe um meio-termo, a <strong>máscara</strong>: o telefone vira <code>(00) *****-2340</code>. Snowflake, BigQuery, SQL Server e Databricks permitem ligar uma máscara à coluna, com a regra de quem vê o valor inteiro. É prática e tem um furo conhecido. A documentação da Microsoft avisa que a máscara do SQL Server não impede quem consulta livremente de descobrir o valor, porque o filtro trabalha sobre o dado verdadeiro: <code>WHERE salario &gt; 5000</code>, depois <code>&gt; 6000</code>, e assim por diante.</p>
+<p>Máscara serve para tela e para quem usa consultas prontas. Contra quem escreve SQL, retire a coluna. As técnicas estão em <a href="../../privacidade/#mascaramento">Mascaramento</a>.</p>
+<h2 id="linhas">Filtrar linhas</h2>
+<p>Uma visão com <code>WHERE vendedor = 'ana'</code> funciona para a Ana. Para 110 vendedores seriam 110 visões. O que resolve é comparar a linha com <strong>quem está perguntando</strong>.</p>
+<p>O PostgreSQL chama isso de segurança por linha (<em>row-level security</em>). São dois passos:</p>
+<pre class="trace"><span class="k">ALTER</span> <span class="k">TABLE</span> vendas
+  ENABLE <span class="k">ROW</span> LEVEL SECURITY;
+
+<span class="k">CREATE</span> POLICY so_as_minhas <span class="k">ON</span> vendas
+  FOR <span class="k">SELECT</span>
+  <span class="k">USING</span> (vendedor = current_user);</pre>
+
+<p>Entre um comando e outro, a Ana vê <strong>zero</strong> linhas. Com a proteção ligada e nenhuma política, o banco nega tudo. É o lado seguro do erro. Depois da política, a mesma consulta dá respostas diferentes:</p>
+<figure class="fig quadros" aria-label="A mesma consulta, três pessoas">
+<div class="palco">
+<div><p class="raia">1. Ana pergunta</p>
+<div class="blocos" style="--n:4"><span class="lido">ana</span><span class="lido">ana</span><span>rui</span><span>rui</span></div>
+
+<p><code>SELECT sum(valor) FROM vendas</code> responde 300. As linhas do Rui não entram na soma.</p></div>
+<div><p class="raia">2. Rui pergunta</p>
+<div class="blocos" style="--n:4"><span>ana</span><span>ana</span><span class="lido">rui</span><span class="lido">rui</span></div>
+
+<p>A mesma frase responde 550. Ninguém escreveu um filtro.</p></div>
+<div><p class="raia">3. O dono da tabela pergunta</p>
+<div class="blocos" style="--n:4"><span class="lido">ana</span><span class="lido">ana</span><span class="lido">rui</span><span class="lido">rui</span></div>
+
+<p>Responde 850. No PostgreSQL, o dono da tabela passa por cima das políticas, e o administrador também.</p></div>
+</div>
+<figcaption>O filtro é acrescentado pelo banco. Quem consulta não vê que ele existe.</figcaption>
+</figure>
+
+<p>O terceiro quadro explica o erro mais comum da área. Quem cria a política testa com a própria conta, que é dona da tabela, vê tudo e conclui que não funcionou. Ou pior: o painel se conecta com a conta dona e mostra tudo a todos, com a política ligada. O comando <code>FORCE ROW LEVEL SECURITY</code> obriga o dono a obedecer também. O administrador continua de fora.</p>
+<h3>Quem é "current_user" num painel</h3>
+<p>A política acima supõe que cada pessoa entra no banco com a própria conta. Num painel, isso raramente acontece: o programa entra com uma conta só e atende 110 pessoas. O banco enxerga sempre <code>painel</code>.</p>
+<p>Há dois arranjos. No primeiro, o painel <strong>repassa a identidade</strong> da pessoa ao banco, e a regra mora no banco. No segundo, o painel filtra, e o banco confia nele. O primeiro protege qualquer ferramenta que se conecte. O segundo é mais simples e vale enquanto o painel for a única porta.</p>
+<h2 id="mapa">A tabela de quem vê quem</h2>
+<p>A regra "cada um vê o que é seu" dura até a primeira exceção. A gerente vê a equipe. Alguém cobre as férias de um colega. Uma pessoa atende duas regiões. Escrever cada caso na política a transforma num emaranhado de <code>OR</code>.</p>
+<p>É melhor pôr as exceções numa tabela e deixar a política fixa:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> quem_ve (
+  usuario text,
+  vendedor text
+);
+
+<span class="k">CREATE</span> POLICY por_tabela <span class="k">ON</span> vendas
+  FOR <span class="k">SELECT</span>
+  <span class="k">USING</span> (vendedor <span class="k">IN</span> (
+    <span class="k">SELECT</span> q.vendedor
+    <span class="k">FROM</span> quem_ve <span class="k">AS</span> q
+    <span class="k">WHERE</span> q.usuario = current_user
+  ));</pre>
+
+<p>A gerente tem duas linhas em <code>quem_ve</code>, uma por vendedor, e vê as quatro vendas. A Ana tem uma linha e vê duas. Cobrir férias é inserir uma linha com data de fim. A documentação do Snowflake recomenda o mesmo desenho, com a tabela de correspondência no mesmo banco da tabela protegida.</p>
+<h3>De onde vem a lista</h3>
+<p>A tabela de correspondência precisa ser alimentada por alguém, e a pior escolha é a digitação. Se a estrutura de equipes já existe num sistema, como o de RH ou o ERP, carregue de lá toda noite. A promoção de uma pessoa muda o que ela vê no dia seguinte, sem pedido. As exceções, como a cobertura de férias, ficam numa segunda lista, curta, com data de fim e o nome de quem autorizou.</p>
+<p>A tabela <code>quem_ve</code> vira o ponto delicado: quem consegue gravar nela concede acesso. Proteja-a como se protege uma lista de senhas e registre cada mudança. Ela também entra em toda consulta, então deve ser pequena.</p>
+<div class="nota"><b>Cuidado com o cache.</b> Se o painel guarda o resultado da consulta para reutilizar, o resultado da Ana não pode ser entregue ao Rui. A identidade precisa fazer parte da chave, como explica <a href="../../desempenho-e-custo/reuso-de-resultados/">Reuso de resultados</a>.</div>
+
+<h2 id="vaza">Por onde vaza</h2>
+<p>O filtro está ligado, e a informação sai por outro lado. Quatro caminhos merecem um teste:</p>
+
+<div class="etapa"><h3>A visão que passa por cima</h3>
+<p>No PostgreSQL, uma visão roda com a permissão de quem a criou. Criada pelo dono da tabela, ela mostrou as quatro linhas à Ana, com a política ligada. Com a opção <code>security_invoker = true</code>, mostrou duas.</p></div>
+
+<div class="etapa"><h3>A mensagem de erro</h3>
+<p>A Ana tentou inserir uma venda de número 3, que é do Rui e ela não enxerga. O banco recusou por chave repetida. Ela agora sabe que a venda 3 existe.</p></div>
+
+<div class="etapa"><h3>O total</h3>
+<p>Se a tela mostra o total da região e a pessoa conhece o próprio valor, a diferença é a soma dos outros. Com dois vendedores, é o valor exato do colega.</p></div>
+
+<div class="etapa"><h3>O tempo e a conta</h3>
+<p>O Google avisa que a duração de uma consulta e o volume cobrado podem revelar algo sobre linhas escondidas no BigQuery. Exige muitas tentativas, e por isso recomenda tabelas separadas quando o isolamento precisa ser forte.</p></div>
+
+<p>O terceiro caminho é o mais frequente, e nenhum recurso do banco o resolve. É uma decisão de desenho: qual total pode ser mostrado, a quem, e com quantas pessoas dentro.</p>
+<p>A última recomendação do Google traz um critério. Quando os públicos são empresas concorrentes, use tabelas ou bancos separados. O filtro por linha está a uma configuração errada de distância do vazamento. Entre colegas da mesma empresa, ele basta. <em>(opinião deste site)</em></p>
+<h2 id="testar">Provar que funciona</h2>
+<p>Regra de acesso falha em silêncio. Se o filtro some, ninguém recebe erro: as pessoas passam a ver mais, e poucas avisam. Ela precisa de teste automático, como qualquer regra de negócio.</p>
+<p>O teste troca de identidade e confere três coisas: a pessoa vê <strong>o que deve</strong>, não vê <strong>o que não deve</strong>, e um <strong>desconhecido</strong> não vê nada. Um esqueleto com a regra em Python:</p>
+<pre class="trace">VENDAS = [
+    ("ana", 100), ("ana", 200),
+    ("rui", 500), ("rui", 50),
+    (None, 80),
+]
+QUEM_VE = {
+    "ana": {"ana"},
+    "rui": {"rui"},
+    "gerente": {"ana", "rui"},
+}
+
+def ver(usuario):
+    pode = QUEM_VE.get(usuario, set())
+    return [v for v in VENDAS
+            if v[0] in pode]
+
+assert len(ver("ana")) == 2
+assert ver("desconhecido") == []
+donos = {v[0] for v in ver("ana")}
+assert donos == {"ana"}
+
+vistas = set()
+for usuario in QUEM_VE:
+    vistas |= set(ver(usuario))
+sobrou = [v for v in VENDAS
+          if v not in vistas]
+print("ninguém vê:", sobrou)</pre>
+
+<p>A saída é <code>ninguém vê: [(None, 80)]</code>. A quarta conferência, que quase ninguém escreve, procura as linhas que sumiram para <strong>todos</strong>. Uma venda sem vendedor não casa com regra nenhuma, e o total da gerente fica menor que o da empresa sem que nada acuse. Em SQL acontece igual, porque comparar com <a href="../../sql/nulos-e-tipos/">nulo</a> nunca é verdadeiro.</p>
+<p>Rode o teste com a conta que o painel usa. Com a conta de administração, tudo passa.</p>
+<h2 id="aurora">Na Aurora: o que é "minha venda"</h2>
+<p>Ivone é representante da <a href="../../../aurora/">Distribuidora Aurora, empresa fictícia que abastece mercados e restaurantes</a>. Quando ela abre o painel, <a href="../../../aurora/#acesso">vê as vendas e as comissões dos colegas</a>. A regra combinada na <a href="../../governanca/politicas/">política da empresa</a> diz que o representante vê só as próprias vendas. Falta definir "próprias", e a definição muda o número. No banco da região Serra, em 2025, sem os cancelados:</p>
+<div class="tw"><table>
+<tr><th>Regra para a Ivone</th><th>Pedidos e valor</th></tr>
+<tr><td><strong>Vendas que ela fez</strong></td><td>719, R$&nbsp;591.423,73</td></tr>
+<tr><td><strong>Mais as que Jonas fez aos clientes que hoje são dela</strong></td><td>964, R$&nbsp;811.965,27</td></tr>
+<tr><td><strong>Todos os pedidos dos clientes dela</strong></td><td>1.266, R$&nbsp;1.082.224,19</td></tr>
+</table></div>
+<p>A segunda linha existe porque Jonas saiu em agosto, e parte dos clientes passou para ela. A terceira soma o que esses clientes compraram na loja online, sem representante.</p>
+<p>Há argumento para as três. A primeira combina com a comissão. A terceira ajuda a atender: saber que o cliente comprou ontem pela loja evita uma ligação inútil. E as duas últimas mostram a Ivone quanto Jonas vendia.</p>
+<p><strong>A decisão:</strong> a tela de vendas usa a primeira, pelo <code>representante_id</code> do pedido. Para o atendimento, a Ivone já tem no CRM a data da última compra de cada cliente, vinda de qualquer canal e sem valores, como planejado em <a href="../../disponibilizacao/reverse-etl/">Reverse ETL</a>. A comissão sai da tabela do painel. Cada um consulta a própria no demonstrativo do financeiro.</p>
+<p>O filtro mora no painel, que recebe a conta de e-mail e procura o representante numa tabela de correspondência. O banco dá ao painel acesso a três tabelas. Representante não entra no warehouse, então o arranjo mais simples serve.</p>
+<p><strong>O que custa:</strong> 669 pedidos da loja online, R$&nbsp;589.802,60, não têm representante. No filtro, desaparecem para todos, e a soma das quatro telas não bate com o total da região. O total de Renato é calculado sem filtro, e a tela dele mostra a loja como uma linha própria. Um teste diário compara: representantes mais loja tem de ser igual ao total.</p>
+<p><strong>O que fica de fora:</strong> a média da região na tela do representante. Com três ativos na Serra, quem conhece a média e o próprio número descobre a soma dos outros dois. Se um dia a comparação fizer falta, será com a média da empresa inteira, com 110 pessoas dentro.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Coluna separa assuntos. Linha separa públicos do mesmo assunto.</li>
+<li>Para colunas, prefira uma visão com a lista escrita. Máscara não segura quem escreve SQL.</li>
+<li>Para linhas, compare cada uma com quem pergunta e guarde as exceções numa tabela.</li>
+<li>O dono da tabela passa por cima do filtro. Teste com a conta de verdade.</li>
+<li>Totais, erros e visões podem revelar o que o filtro esconde.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Você ligou a segurança por linha, criou a política e testou com a sua conta. Aparecem todas as linhas. Qual é a explicação mais provável no PostgreSQL?</legend>
+<label><input type="radio" name="e1"><span>A política demora alguns minutos para valer</span><small>Ela vale na próxima consulta.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A sua conta é dona da tabela, e o dono não é filtrado</span><small>Teste com outra conta, ou use <code>FORCE ROW LEVEL SECURITY</code>.</small></label>
+<label><input type="radio" name="e1"><span>Faltou criar um índice na coluna do filtro</span><small>Índice muda a velocidade. O resultado é o mesmo sem ele.</small></label>
+<label><input type="radio" name="e1"><span>A política só vale para <code>DELETE</code></span><small>Ela vale para o comando escrito nela, e o exemplo da aula é <code>FOR SELECT</code>.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A coluna <code>salario</code> está mascarada para as analistas, que escrevem as próprias consultas. O que ainda pode acontecer?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque o valor aparece como <code>XXXX</code></span><small>Aparece assim na saída. O filtro continua usando o valor verdadeiro.</small></label>
+<label><input type="radio" name="e2"><span>A máscara apaga o valor original com o tempo</span><small>A máscara é aplicada na leitura. O dado guardado não muda.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Elas descobrem o valor com filtros sucessivos</span><small><code>WHERE salario &gt; 5000</code> responde sim ou não. Em poucas tentativas chega-se ao número.</small></label>
+<label><input type="radio" name="e2"><span>Elas conseguem gravar um salário novo</span><small>Gravar é outra permissão.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O painel entra no banco com uma conta única, e a política usa <code>current_user</code>. O que cada pessoa vai ver?</legend>
+<label><input type="radio" name="e3"><span>As próprias linhas</span><small>O banco não sabe quem está na frente da tela.</small></label>
+<label><input type="radio" name="e3"><span>Um erro de permissão</span><small>A conta do painel tem permissão de ler a tabela.</small></label>
+<label><input type="radio" name="e3"><span>As linhas de quem abriu o painel primeiro</span><small>Isso seria um problema de cache, outro assunto.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>As linhas que a política der à conta do painel, iguais para todos</span><small>Falta repassar a identidade da pessoa ou filtrar no painel.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Meça a sua regra.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule os pedidos não cancelados e o valor de cada representante pela regra "vendas que fiz" e pela regra "pedidos dos clientes que atendo hoje". Quem ganha e quem perde com a troca?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  r.nome,
+  (<span class="k">SELECT</span> count(*)
+   <span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+   <span class="k">WHERE</span> p.situacao &lt;&gt; 'cancelado'
+     <span class="k">AND</span> p.representante_id
+         = r.representante_id) <span class="k">AS</span> fiz,
+  (<span class="k">SELECT</span> count(*)
+   <span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+   <span class="k">JOIN</span> erp_clientes <span class="k">AS</span> c
+     <span class="k">USING</span> (cliente_id)
+   <span class="k">WHERE</span> p.situacao &lt;&gt; 'cancelado'
+     <span class="k">AND</span> c.representante_id
+         = r.representante_id) <span class="k">AS</span> atendo
+<span class="k">FROM</span> erp_representantes <span class="k">AS</span> r;</pre>
+
+<p>Para a Ivone, 719 e 1.266. Os três ativos veem mais pela segunda regra, porque ela inclui a loja e o que Jonas vendeu. Jonas passa de 374 para zero: ninguém é atendido por ele hoje.</p>
+<p>Isso mostra um efeito da segunda regra. Ela reescreve o passado a cada troca de carteira. Uma tela de janeiro muda em agosto, sem que nenhuma venda tenha mudado. Se a regra for essa, a carteira precisa ter <a href="../../modelagem-dimensional/historico-de-mudancas/">histórico</a>.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Procure o vazamento.</strong> Uma rede de franquias mostra a cada loja as próprias vendas, a posição dela no ranking da cidade e o total da cidade. Há cidades com duas lojas. O que uma loja consegue descobrir, e o que mudar?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Numa cidade com duas lojas, o total menos o próprio valor é a venda exata da outra. O ranking confirma quem vendeu mais, mas é dispensável para a conta.</p>
+<p>Com três lojas, descobre-se a soma das duas. Se duas combinarem, descobrem a terceira.</p>
+<p>Mudanças possíveis:</p>
+<ul>
+<li>mostrar o total só em cidades com cinco lojas ou mais;</li>
+<li>nas menores, comparar com a região;</li>
+<li>trocar valores por variação percentual, o que reduz e não elimina: quem souber o valor de um mês refaz os outros.</li>
+</ul>
+<p>O filtro por linha está correto nesse caso, e a informação sai pelo resumo. A discussão sobre quantas pessoas um grupo precisa ter continua em <a href="../../privacidade/#anonimizacao">Anonimização</a>.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No painel que você mais usa, o filtro está no banco ou na ferramenta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se está na ferramenta, pergunte quem consegue consultar a tabela por outro caminho. Essa pessoa vê tudo.</p></details></li>
+<li>Alguma linha dos seus dados não pertence a ninguém?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure valores vazios na coluna do filtro. Elas somem para quase todos e distorcem os totais.</p></details></li>
+<li>Se o filtro parasse de funcionar hoje, como você ficaria sabendo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quem vê demais raramente avisa. Um teste noturno, com a conta de uma pessoa comum, avisa.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.cl.cam.ac.uk/archive/rja14/book.html">Security Engineering</a>, de Ross Anderson (Wiley, 3ª edição, 2020), capítulo 6, sobre controle de acesso, e a parte sobre deduzir dados a partir de estatísticas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch07.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 7, sobre padrões de segurança de dados.</li>
+<li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/18/ddl-rowsecurity.html">Row Security Policies</a>, do PostgreSQL, com as exceções do dono e do administrador.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/user-guide/security-row-intro">Row access policies</a>, do Snowflake, com a tabela de correspondência.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.cloud.google.com/bigquery/docs/best-practices-row-level-security">Boas práticas de segurança por linha</a>, do BigQuery, sobre os vazamentos indiretos.</li>
+<li><span class="tp">Artigo</span><a href="https://www.red-gate.com/simple-talk/databases/sql-server/t-sql-programming-sql-server/dynamic-data-unmasking/">Dynamic Data Unmasking</a>, da Redgate, que descobre valores mascarados com filtros.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os comandos rodaram num PostgreSQL 16. Os números são do banco da Aurora para baixar, região Serra, 2025. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Segurança</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
