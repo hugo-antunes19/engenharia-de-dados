@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Divisão em trechos</title>
+<meta name="description" content="Cortar documentos em partes que ainda fazem sentido sozinhas. Por que dividir, cortar por tamanho ou por seção, para que serve a sobreposição, o que escrever no começo de cada trecho e como escolher o tamanho medindo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Por que dividir</a></li>
+    <li><a href="#tamanho">Por tamanho</a></li>
+    <li><a href="#secao">Por seção</a></li>
+    <li><a href="#contexto">Sobreposição e contexto</a></li>
+    <li><a href="#medir">Escolher medindo</a></li>
+    <li><a href="#mudar">Quando o documento muda</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para IA · onde passar a tesoura</div>
+<h1>Divisão em trechos</h1>
+<p class="lead">"Passado esse prazo, a troca depende do gerente." A frase está certa, foi copiada do documento e não responde nada. Que prazo? Troca de quê? O corte separou a frase do parágrafo que a explicava, e quem a encontrar numa busca vai ter que adivinhar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">Por que dividir</h2>
+<p>Um manual de sessenta páginas responde a centenas de perguntas. Quem pergunta uma coisa quer um parágrafo. Se a unidade da busca for o manual, a resposta será sempre "está em algum lugar deste arquivo".</p>
+<div class="def"><strong>Trecho</strong> (<em>chunk</em>) é o pedaço de documento que a busca encontra e entrega de uma vez. <strong>Divisão em trechos</strong> (<em>chunking</em>) é decidir onde cortar.</div>
+
+<p>São três os motivos para cortar, e cada um empurra o tamanho para um lado:</p>
+<div class="tw"><table>
+<tr><th>Motivo</th><th>Pede trecho</th></tr>
+<tr><td><strong>Achar com precisão</strong></td><td>pequeno</td></tr>
+<tr><td><strong>Entender sem o resto</strong></td><td>grande</td></tr>
+<tr><td><strong>Caber no que o modelo lê</strong></td><td>pequeno</td></tr>
+</table></div>
+<p>O primeiro motivo merece uma explicação. A busca por significado resume o trecho inteiro numa lista de números, como mostra a aula de <a href="../embeddings/">Embeddings</a>. Se o trecho fala de prazo, avaria, validade e crédito, o resumo é uma média dos quatro, e nenhum deles se destaca. Um texto sobre um assunto só tem um resumo nítido.</p>
+<p>O segundo motivo puxa para o lado contrário. "Não recongelar" é um trecho nítido e pequeno demais: falta saber o quê, e quem lê precisa voltar ao documento. O ponto certo é o menor pedaço que ainda responde a uma pergunta inteira.</p>
+<p>O terceiro motivo é dinheiro e atenção. Modelos cobram pelo que leem e, segundo um estudo de 2023 chamado <em>Lost in the Middle</em>, tendem a aproveitar pior a informação que fica no meio de um texto longo. Modelos mais novos melhoraram nisso, e o efeito varia de um para outro. A conta por letra lida continua.</p>
+<h3>A medida é o token</h3>
+<p>Os modelos contam <strong>tokens</strong>, pedaços de palavra. "Entrega" pode ser um token só, e "refrigerado", três. Em português, conte por alto três a quatro letras por token e meça com a ferramenta do seu modelo, porque cada um corta à sua maneira. Nesta aula usamos letras, que não dependem de fornecedor.</p>
+<h2 id="tamanho">Cortar por tamanho</h2>
+<p>O jeito mais simples é contar: a cada 200 letras, corte. Serve para qualquer texto e cabe em poucas linhas:</p>
+<pre class="trace">def por_tamanho(texto, n):
+    return [
+        texto[i:i + n]
+        for i in range(
+            0, len(texto), n)]</pre>
+
+<p>Aplicamos a regra, com 120 letras, a um documento de regras de troca. Dois trechos seguidos saíram assim:</p>
+<pre class="trace">[4] que não tem troca
+    Não há troca de produto refrigerado
+    que ficou fora da câmara do cliente.
+    Também não se troca item com
+
+[5] embalagem aberta.
+    Pedido errado
+    Quando a quantidade veio diferente
+    do pedido, o cliente escolhe entre
+    ficar com a difere</pre>
+
+<p>O trecho 5 começa por "embalagem aberta" e segue com outra regra. Quem perguntar "posso trocar item com embalagem aberta?" vai encontrá-lo, porque as palavras estão lá. A resposta, "não se troca", ficou no trecho 4.</p>
+<p>O corte melhora se respeitar a pontuação. As ferramentas populares fazem isso em cascata: tentam cortar entre parágrafos; se o pedaço ainda for grande, entre linhas; depois entre frases; e só em último caso no meio de uma. O nome comum é <strong>divisão recursiva</strong>, e ela é um bom começo para textos sem títulos.</p>
+<h2 id="secao">Cortar onde o autor cortou</h2>
+<p>Quem escreveu o documento já fez a divisão. Títulos, cláusulas e itens numerados marcam onde um assunto termina. Se a <a href="../dados-nao-estruturados/">extração</a> preservou os títulos, use-os:</p>
+<pre class="trace">import re
+
+TEXTO = """# Prazo para avisar
+São 48 horas.
+
+<span class="c"># Avaria</span>
+Trocamos sem custo.
+"""
+
+def por_secao(doc, texto):
+    saida = []
+    partes = re.split(
+        r"^# ", texto, flags=re.M)
+    for parte in partes[1:]:
+        titulo, corpo = parte.split(
+            "\n", 1)
+        corpo = " ".join(corpo.split())
+        saida.append(
+            f"{doc}. {titulo}. {corpo}")
+    return saida
+
+for t in por_secao("Troca", TEXTO):
+    print(t)</pre>
+
+<pre class="trace">Troca. Prazo para avisar. São 48 horas.
+Troca. Avaria. Trocamos sem custo.</pre>
+
+<p>Repare na linha que monta a saída: o nome do documento e o título da seção entram <strong>no começo do texto</strong>. A próxima seção mostra por quê.</p>
+<p>Duas exceções pedem uma regra a mais. A seção enorme, de três páginas, volta para o corte por parágrafo, com o título repetido em cada pedaço. A seção minúscula, de uma frase, pode se juntar à seguinte se as duas tiverem o mesmo título pai.</p>
+<h3>Tabelas, listas e perguntas</h3>
+<p>Uma tabela cortada ao meio perde o cabeçalho, e a segunda metade vira uma pilha de números. Há duas saídas: manter a tabela inteira num trecho só ou transformar <strong>cada linha numa frase</strong> com o nome das colunas, como "Frios: prazo de 24&nbsp;horas, aprovação do motorista". A segunda funciona bem quando as perguntas são sobre uma linha.</p>
+<h3>Referências que apontam para longe</h3>
+<p>Documentos conversam consigo mesmos: "conforme o item 4.2", "nos prazos acima", "exceto os casos do anexo". Fora do lugar, essas expressões não apontam para nada. Procure por elas com uma busca simples ("acima", "abaixo", "item", "anexo") e conte quantos trechos dependem de outro. Se forem poucos, peça ao dono que reescreva. Se forem muitos, como em contratos, guarde em cada trecho os códigos dos itens citados e entregue os dois juntos.</p>
+<p>Uma lista de passos fica junta, com a frase que a apresenta. Numa página de perguntas frequentes, cada par de pergunta e resposta é um trecho. Num contrato, a cláusula.</p>
+<h2 id="contexto">Sobreposição e contexto</h2>
+<p>Todo corte pode separar uma frase da sua explicação. Há dois remédios.</p>
+<figure class="fig quadros" aria-label="O mesmo corte, com três cuidados diferentes">
+<div class="palco">
+<div><p class="raia">1. Corte seco</p>
+<pre class="trace">[7] Passado esse prazo, a troca
+    depende do gerente comercial.</pre>
+
+<p>Falta dizer de que prazo se fala.</p></div>
+<div><p class="raia">2. Com sobreposição</p>
+<pre class="trace">[7] ... tem 48 horas para avisar
+    sobre avaria. Passado esse prazo,
+    a troca depende do gerente
+    comercial.</pre>
+
+<p>O trecho repete o fim do anterior. A frase cortada aparece inteira em um dos dois.</p></div>
+<div><p class="raia">3. Com contexto no começo</p>
+<pre class="trace">[7] Regra de troca. Prazo para
+    reclamar. Passado esse prazo, a
+    troca depende do gerente
+    comercial.</pre>
+
+<p>O documento e a seção dizem do que se trata, mesmo que o corte tenha caído mal.</p></div>
+</div>
+<figcaption>Os dois remédios podem andar juntos. O segundo custa poucas palavras e ajuda até quem lê o resultado na tela.</figcaption>
+</figure>
+
+<p>A <strong>sobreposição</strong> (<em>overlap</em>) repete um pedaço do trecho anterior. Ela tem preço: o texto guardado cresce, e a busca passa a devolver vizinhos quase iguais, que ocupam lugares na lista. Se você corta por seção, ela raramente é necessária.</p>
+<p>O <strong>contexto no começo</strong> resolve um problema diferente. Um trecho que diz "manter entre 2 e 8 graus" não contém o nome do produto, porque ele estava no título da ficha, duas páginas antes. Sem o título, a pergunta "como guardar o iogurte" não tem como chegar até ele.</p>
+<p>A Anthropic publicou em 2024 uma versão automática da ideia: um modelo lê o documento e escreve, para cada trecho, uma ou duas frases que o situam. Nos testes da empresa, somada à busca por palavras, a técnica baixou de 5,7% para 2,9% as buscas em que o trecho certo não aparecia entre os vinte primeiros. É o resultado de quem vende o modelo, com os documentos dela. Comece pelo título, que é de graça.</p>
+<h2 id="medir">Escolha medindo</h2>
+<p>Qual tamanho usar? Os textos da internet trazem números prontos, de 200 a 1.000 tokens. Um estudo da Chroma, que faz um banco de vetores, comparou várias estratégias e concluiu que a divisão recursiva costuma ir bem com os parâmetros certos, e que valores que vêm de fábrica em ferramentas conhecidas podem ir mal. O caminho é testar com os seus documentos.</p>
+<p>Montamos um teste pequeno. São sete documentos curtos, com 24 regras, e 30 perguntas como um representante faria. A busca devolvia trechos até somar <strong>600 letras</strong>, e contamos em quantas perguntas a regra certa veio <strong>inteira</strong>:</p>
+<figure class="fig" aria-label="Perguntas com a regra completa, em 30">
+<dl class="barras"><dt>120 letras</dt><dd style="--p:0.538">14</dd><dt>200 letras</dt><dd style="--p:0.808">21</dd><dt>200 com repetição</dt><dd style="--p:0.769">20</dd><dt>400 letras</dt><dd style="--p:0.769">20</dd><dt>Por seção</dt><dd style="--p:0.885">23</dd><dt>Seção e título</dt><dd style="--p:1.000">26</dd></dl>
+<figcaption>As regras tinham 94 letras em média. O limite de 600 letras era igual para todos.</figcaption>
+</figure>
+
+<p>O corte de 120 letras partiu 16 das 24 regras. Mesmo quando a busca achava um pedaço, faltava o outro. A sobreposição de 40 letras não ajudou neste caso, porque os trechos repetidos gastavam o limite. A maior melhora veio de onde quase ninguém mexe: escrever o título no começo levou de 23 para 26.</p>
+<p>Trinta perguntas são poucas. Uma ou duas de diferença podem ser sorte, e outro conjunto de documentos daria outra ordem no meio da lista. O que o teste mostra bem são os extremos: cortar regra ao meio sai caro.</p>
+<div class="nota"><b>Mantenha o limite igual.</b> Comparar "cinco trechos de 200" com "cinco de 1.000" dá ao segundo cinco vezes mais texto para acertar. Compare pelo total de letras entregues.</div>
+
+<h3>Pequeno para achar, grande para ler</h3>
+<p>Os dois tamanhos podem conviver. A busca procura em trechos pequenos, que têm resumo nítido, e entrega a <strong>seção inteira</strong> de onde cada um saiu. Basta que o trecho guarde o código da seção. É uma <a href="../../sql/juncoes/">junção</a> a mais e costuma resolver a briga entre precisão e contexto.</p>
+<h2 id="mudar">Trechos envelhecem</h2>
+<p>Um documento corrigido exige refazer os seus trechos. Parece óbvio, e o defeito clássico é acrescentar os novos sem tirar os antigos: a busca encontra o prazo de 24&nbsp;horas e o de 48, ambos com cara de oficiais.</p>
+<p>Trate os trechos como uma tabela derivada, que se <a href="../../orquestracao/idempotencia/">refaz por inteiro</a> para cada documento:</p>
+<pre class="trace"><span class="k">BEGIN</span>;
+<span class="k">DELETE</span> <span class="k">FROM</span> trechos
+<span class="k">WHERE</span> documento_id = 17;
+
+<span class="k">INSERT</span> <span class="k">INTO</span> trechos
+  (documento_id, ordem, texto, corte)
+<span class="k">SELECT</span> documento_id, ordem, texto,
+       'secao-v2'
+<span class="k">FROM</span> trechos_novos
+<span class="k">WHERE</span> documento_id = 17;
+<span class="k">COMMIT</span>;</pre>
+
+<p>A coluna <code>corte</code> guarda a versão da regra de divisão. Quando você mudar a regra, refaça <strong>todos</strong> os documentos: metade cortada de um jeito e metade de outro atrapalha a comparação das notas de busca e torna o teste impossível de repetir.</p>
+<p>Guarde também, em cada trecho, o documento, a página e a validade. Quem lê a resposta vai querer abrir o original, e a busca precisa poder descartar o que venceu.</p>
+<h2 id="aurora">Na Aurora: a tesoura segue os títulos</h2>
+<p>A <a href="../../../aurora/">Aurora é uma distribuidora de alimentos fictícia que acompanha as aulas deste site</a>. O problema dela aqui é que <a href="../../../aurora/#documentos">as regras estão em PDFs</a> e a representante Ivone precisa de uma resposta com o cliente na frente.</p>
+<p>Suponha que as regras de troca caibam em 40 seções curtas, e que cada ficha de produto tenha as mesmas quatro partes: conservação, ingredientes, embalagem, transporte. Os dois tipos já vêm divididos pelo autor.</p>
+<div class="tw"><table>
+<tr><th>Documento</th><th>Um trecho é</th></tr>
+<tr><td><strong>Regra de troca</strong></td><td>uma seção</td></tr>
+<tr><td><strong>Ficha de produto</strong></td><td>uma parte da ficha</td></tr>
+<tr><td><strong>Tabela de prazos</strong></td><td>uma linha, em frase</td></tr>
+<tr><td><strong>Manual de entrega</strong></td><td>uma seção, até duas mil letras</td></tr>
+</table></div>
+<p><strong>A decisão é</strong> cortar por seção, com o nome do documento e o título no começo, sem sobreposição. No caso das fichas, o nome do produto entra em todas as partes. Sem ele, haveria dezenas de trechos iguais dizendo "empilhar no máximo seis caixas", e a busca escolheria um ao acaso.</p>
+<p><strong>O que custa:</strong> a regra depende de títulos bem escritos. Uma seção chamada "Observações" não ajuda ninguém, e o dono do documento precisa trocá-la por "Troca depois do prazo". É um trabalho de redação, feito uma vez, que também melhora o PDF para quem o lê no papel.</p>
+<p><strong>O que fica de fora:</strong> o contexto escrito por um modelo. Com títulos específicos, o ganho esperado é pequeno, e cada mudança no documento exigiria nova rodada paga. Se as perguntas de teste mostrarem trechos que ninguém encontra, a ideia volta.</p>
+<p>A conferência é barata. Alguém lê dez trechos sorteados, <strong>sem abrir o documento</strong>, e responde: dá para entender do que se trata? Se a pessoa precisar perguntar "de qual produto?", o corte falhou.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Trecho é a unidade que a busca encontra e entrega. Precisa fazer sentido sozinho.</li>
+<li>Cortar por contagem parte regras ao meio. Prefira os títulos de quem escreveu.</li>
+<li>O nome do documento e da seção no começo do trecho custam pouco e ajudam muito.</li>
+<li>Compare tamanhos com o mesmo total de letras e perguntas de verdade.</li>
+<li>Documento mudou, troque todos os trechos dele de uma vez.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A busca encontra o trecho "O limite é de R$&nbsp;500 por dia", e ninguém sabe a que ele se refere. Qual é o conserto mais barato?</legend>
+<label><input type="radio" name="e1"><span>Aumentar todos os trechos para mil tokens</span><small>Pode trazer o assunto junto, à custa de misturar vários.</small></label>
+<label><input type="radio" name="e1"><span>Trocar o modelo de embeddings</span><small>O trecho foi encontrado. Falta informação dentro dele.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Escrever o documento e a seção no começo de cada trecho</span><small>"Política de viagens. Refeições. O limite é de R$&nbsp;500 por dia" se explica sozinho.</small></label>
+<label><input type="radio" name="e1"><span>Entregar vinte trechos em vez de cinco</span><small>O contexto talvez venha, no meio de quinze trechos que não interessam.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela de preços com 200&nbsp;linhas foi cortada a cada 1.000 letras. O segundo pedaço traz só números. O que fazer?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque o modelo deduz as colunas</span><small>Ele pode deduzir errado e não avisar.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Transformar cada linha em frase, com o nome das colunas</span><small>"Queijo muçarela, peça de 4 kg: R$&nbsp;150" não depende do cabeçalho.</small></label>
+<label><input type="radio" name="e2"><span>Acrescentar sobreposição de 50 letras</span><small>O cabeçalho está muito antes disso.</small></label>
+<label><input type="radio" name="e2"><span>Retirar as tabelas dos documentos</span><small>São justamente a parte mais consultada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A equipe comparou cinco trechos de 300 letras com cinco de 1.500. Os maiores acertaram mais. O que se pode concluir?</legend>
+<label><input type="radio" name="e3"><span>Trechos grandes são melhores</span><small>Eles entregaram cinco vezes mais texto. Acertar mais era esperado.</small></label>
+<label><input type="radio" name="e3"><span>Trechos pequenos nunca funcionam</span><small>O teste não mostra isso.</small></label>
+<label><input type="radio" name="e3"><span>O teste precisa de mais documentos</span><small>Ajudaria, e o defeito continuaria.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Pouco, porque o total de texto entregue era diferente</span><small>Compare 25 trechos de 300 com cinco de 1.500, ou fixe o total de letras.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Corte com a mão.</strong> Divida este texto em trechos que façam sentido sozinhos e escreva o começo de cada um.</p>
+<blockquote>
+<p><strong>Manual da biblioteca.</strong> Empréstimo. O leitor leva até três livros por 14&nbsp;dias. Pode renovar uma vez, pelo site. Obras raras não saem do prédio. Atraso. A multa é de R$&nbsp;1 por dia e por livro. Depois de 30&nbsp;dias, o cadastro fica suspenso.</p>
+</blockquote>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma divisão possível, com três trechos:</p>
+<ul>
+<li><strong>Manual da biblioteca. Empréstimo.</strong> O leitor leva até três livros por 14&nbsp;dias. Pode renovar uma vez, pelo site.</li>
+<li><strong>Manual da biblioteca. Empréstimo. Obras raras.</strong> Não saem do prédio.</li>
+<li><strong>Manual da biblioteca. Atraso.</strong> A multa é de R$&nbsp;1 por dia e por livro. Depois de 30&nbsp;dias de atraso, o cadastro fica suspenso.</li>
+</ul>
+<p>Dois trechos, um por seção, também servem: o texto é curto. A frase das obras raras pode ganhar trecho próprio porque responde a uma pergunta diferente.</p>
+<p>Observe a última frase. "Depois de 30&nbsp;dias" ficou ambígua fora do lugar, já que o empréstimo também conta dias. Acrescentar "de atraso" é uma edição, e quem deve fazê-la é o dono do manual, no original.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Ache o que envelheceu.</strong> Um sistema grava trechos com <code>INSERT</code> toda vez que um arquivo muda. Hoje a tabela tem 9&nbsp;mil trechos para 300 documentos, e a média era de dez por documento. O que aconteceu, como confirmar e como consertar sem parar a busca?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>O esperado são 3&nbsp;mil. Há três vezes mais, então o provável é que versões antigas tenham ficado.</p>
+<p>Para confirmar, conte por documento e procure posições repetidas:</p>
+<pre class="trace"><span class="k">SELECT</span> documento_id, ordem, count(*)
+<span class="k">FROM</span> trechos
+<span class="k">GROUP</span> <span class="k">BY</span> documento_id, ordem
+<span class="k">HAVING</span> count(*) &gt; 1;</pre>
+
+<p>Se a consulta voltar vazia, a causa é outra. Talvez a regra de corte tenha mudado e gere três vezes mais trechos.</p>
+<p>Para consertar, monte uma tabela nova com todos os documentos vigentes, confira a contagem e as perguntas de teste, e <a href="../../dataops/publicacao-segura/">troque as duas de uma vez</a>. Depois mude a carga para apagar e gravar na mesma transação. Limpar a tabela atual linha por linha, com a busca no ar, deixaria alguns documentos sem trecho nenhum por alguns minutos.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Abra um documento do trabalho e leia só o terceiro parágrafo da quinta página. Dá para saber do que ele trata?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não dá, um sistema de busca terá o mesmo problema. Anote que informação faltou: em geral é o título.</p></details></li>
+<li>Quem escreve os documentos da sua empresa sabe que um programa vai lê-los?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Três combinados simples ajudam: um assunto por seção, título específico, nome do produto repetido no corpo.</p></details></li>
+<li>Qual documento seu muda com mais frequência?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Comece os testes por ele. Um sistema que responde com a versão de ontem perde a confiança depressa.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Estudo</span><a href="https://research.trychroma.com/evaluating-chunking">Evaluating Chunking Strategies for Retrieval</a>, da Chroma, com a comparação entre formas de dividir.</li>
+<li><span class="tp">Artigo</span><a href="https://www.anthropic.com/engineering/contextual-retrieval">Contextual Retrieval</a>, da Anthropic (2024), sobre escrever o contexto no começo do trecho, com os números citados.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2307.03172">Lost in the Middle</a>, de Nelson Liu e outros (TACL, 2024), sobre a posição da informação em textos longos.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/ai-engineering/9781098166298/">AI Engineering</a>, de Chip Huyen (O'Reilly, 2025), capítulo 6, sobre RAG e agentes.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">O teste usou 24 regras e 30 perguntas inventadas para esta aula. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para IA generativa</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

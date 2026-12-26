@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Textos e documentos</title>
+<meta name="description" content="Extrair conteúdo de PDFs, imagens e páginas sem perder a estrutura. O que existe dentro de um PDF, por que tabelas se desmancham, quando usar reconhecimento de letras, o que guardar junto com o texto e como conferir a extração.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#pdf">Dentro do PDF</a></li>
+    <li><a href="#tabelas">Tabelas</a></li>
+    <li><a href="#fotos">Páginas em foto</a></li>
+    <li><a href="#outros">Outros formatos</a></li>
+    <li><a href="#guardar">O que guardar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para IA · antes de qualquer modelo</div>
+<h1>Textos e documentos</h1>
+<p class="lead">Você abre a regra de troca, lê "Congelados", olha para o lado e vê que o prazo está em branco. Um programa abre o mesmo arquivo e recebe "Congelados motorista". A coluna vazia sumiu, e o motorista virou o prazo. O modelo que ler esse texto depois vai responder com toda a segurança.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é um dado não estruturado</h2>
+<p>Numa tabela, cada valor tem endereço: a coluna diz o que ele é, e a linha diz de quem ele é. Num contrato, num e-mail ou na foto de uma nota, a informação está lá, mas o endereço não. Quem lê descobre pelo contexto.</p>
+<div class="def"><strong>Dado não estruturado</strong> é o conteúdo que não vem dividido em campos com nome e tipo: textos, documentos, imagens, áudios e vídeos.</div>
+
+<p>O nome engana um pouco. Um contrato tem bastante estrutura: título, cláusulas, uma tabela de preços, um rodapé. Ela foi desenhada para olhos, e o programa precisa reconstruí-la. Por isso o trabalho desta aula tem duas partes: tirar as letras do arquivo e <strong>recuperar a organização</strong> que dava sentido a elas.</p>
+<p>No meio do caminho ficam os formatos com marcação, como JSON e HTML, que trazem nomes junto com os valores. A aula de <a href="../../sql/json/">JSON</a> cuida do primeiro. O segundo aparece mais adiante, porque uma página da web mistura o conteúdo com muita coisa que ninguém quer ler.</p>
+<figure class="fig" aria-label="O que sobra em cada passo">
+<div class="fluxo"><div class="caixa"><b>Arquivo</b>letras, posições, figuras</div><div class="caixa" data-passo="extrair"><b>Texto</b>só as letras, em alguma ordem</div><div class="caixa verde" data-passo="organizar"><b>Documento</b>título, seções, tabelas, página</div></div>
+<figcaption>Muitos projetos param na segunda caixa. A busca e o modelo dependem da terceira.</figcaption>
+</figure>
+
+<p>A extração vem antes de tudo neste tema. Uma busca bem feita sobre um texto embaralhado acha o trecho certo com o conteúdo errado, e nenhum modelo mais caro conserta isso depois.</p>
+<h2 id="pdf">O que existe dentro de um PDF</h2>
+<p>O PDF nasceu para que a página saísse igual em qualquer impressora. Ele guarda instruções de desenho: ponha estas letras, nesta fonte, a tantos pontos da borda. Não há obrigação de dizer que aquilo é um título, nem de escrever as frases na ordem em que se lê.</p>
+<p>Montamos uma página com duas colunas, gravada linha a linha, como fazem vários programas que geram PDF. Uma biblioteca comum de Python leu assim:</p>
+<pre class="trace">from pypdf import PdfReader
+
+pagina = PdfReader("regra.pdf").pages[0]
+print(pagina.extract_text())</pre>
+
+<pre class="trace">Prazo de troca O que não se troca
+O cliente tem Refrigerado que
+48 horas para ficou fora do frio
+avisar da avaria. e item já aberto.</pre>
+
+<p>Leia tudo em voz alta. As duas regras foram costuradas linha a linha, e o resultado quase parece português. Outro programa, o <code>pdftotext</code>, leu a <strong>mesma página</strong> na ordem certa, uma coluna depois da outra. Ele observou os espaços em branco e deduziu as colunas.</p>
+<p>Nenhum dos dois está quebrado. A documentação do pypdf explica que o formato não guarda essa informação e que qualquer leitor trabalha com palpites. Três consequências práticas:</p>
+<ul>
+<li><strong>Teste com os seus arquivos.</strong> O leitor que acerta o relatório de um sistema pode errar o do outro. Separe dez documentos de tipos diferentes e compare as saídas lado a lado.</li>
+<li><strong>Procure o original.</strong> Se o PDF saiu de um documento de texto ou de uma planilha, o arquivo de origem tem títulos e células de verdade. Dez minutos pedindo o original economizam semanas de extração.</li>
+<li><strong>Desconfie do que se repete.</strong> Cabeçalho, rodapé e número de página entram no meio das frases. Uma linha que aparece igual em quase todas as páginas pode ser retirada por regra.</li>
+</ul>
+<h2 id="tabelas">Tabelas são o caso mais difícil</h2>
+<p>A mesma página de teste trazia uma tabela pequena:</p>
+<div class="tw"><table>
+<tr><th>Categoria</th><th>Prazo</th></tr>
+<tr><td><strong>Frios</strong></td><td>24 h</td></tr>
+<tr><td><strong>Congelados</strong></td><td>(em branco)</td></tr>
+<tr><td><strong>Mercearia</strong></td><td>48 h</td></tr>
+</table></div>
+<p>A terceira coluna dizia quem aprova: o motorista nos dois primeiros casos, o representante no último. O texto extraído ficou assim:</p>
+<pre class="trace">Categoria Prazo Aprova
+Frios 24 h motorista
+Congelados motorista
+Mercearia 48 h representante</pre>
+
+<p>Dentro do arquivo não há tabela. Há onze pedaços de texto em posições fixas, e a célula vazia não é um pedaço: ela simplesmente não existe. Na linha dos congelados, "motorista" desliza para o lugar do prazo.</p>
+<p>Há três saídas, com esforço crescente:</p>
+<figure class="fig quadros" aria-label="A mesma linha, lida de três jeitos">
+<div class="palco">
+<div><p class="raia">1. Texto corrido</p>
+<pre class="trace">Congelados motorista</pre>
+
+<p>Barato e enganoso. Quem lê não sabe que faltava um valor.</p></div>
+<div><p class="raia">2. Texto com os espaços mantidos</p>
+<pre class="trace">Categoria    Prazo   Aprova
+Congelados           motorista</pre>
+
+<p>O buraco fica visível. O pypdf faz isso com <code>extraction_<wbr>mode="layout"</code>. Funciona em tabelas simples, sem células que ocupam duas linhas.</p></div>
+<div><p class="raia">3. Célula por célula</p>
+<pre class="trace">categoria: Congelados
+prazo: (não informado)
+aprova: motorista</pre>
+
+<p>Um programa de análise de página reconhece a grade e liga cada valor ao nome da coluna. Dá mais trabalho, e o resultado se entende sozinho.</p></div>
+</div>
+<figcaption>A terceira forma é a única em que o vazio aparece como vazio.</figcaption>
+</figure>
+
+<p>Ferramentas como o Docling, de código aberto, seguem o terceiro caminho. Um modelo treinado localiza os blocos da página (título, parágrafo, tabela, figura) e outro reconstrói linhas e colunas. O resultado sai em Markdown ou JSON. O custo é tempo de máquina por página, além de um novo tipo de erro: o modelo também pode desenhar a grade errada.</p>
+<div class="nota"><b>Escreva o vazio.</b> Um campo ausente precisa sair como "não informado". Se ele sumir, quem lê, pessoa ou programa, preenche a lacuna com o valor vizinho.</div>
+
+<h2 id="fotos">Quando a página é uma foto</h2>
+<p>Um documento digitalizado não tem letra nenhuma. É uma imagem dentro de um PDF, e o extrator devolve um texto vazio. O <strong>reconhecimento de letras</strong> (<em>optical character recognition</em>, OCR) olha os pontos e tenta dizer que letra é aquela.</p>
+<p>O que mais pesa é a qualidade da imagem. Transformamos um texto de 252 palavras em imagem, com cinco resoluções, e passamos pelo Tesseract com o dicionário de português:</p>
+<figure class="fig" aria-label="Palavras certas em 252, por pontos por polegada (dpi)">
+<dl class="barras"><dt>50 dpi</dt><dd style="--p:0.032">8</dd><dt>72 dpi</dt><dd style="--p:0.484">120</dd><dt>100 dpi</dt><dd style="--p:1.000">248</dd><dt>150 dpi</dt><dd style="--p:1.000">248</dd><dt>300 dpi</dt><dd style="--p:1.000">248</dd></dl>
+<figcaption>Palavras lidas corretamente, das 252. A imagem do teste era limpa e reta. Uma foto torta, com sombra ou carimbo, precisa de mais resolução.</figcaption>
+</figure>
+
+<p>A 50 pontos por polegada saiu uma sopa de letras. A partir de 100, quase tudo certo. A documentação do Tesseract recomenda pelo menos 300, o que dá folga para papel amassado e letra miúda. Com o dicionário de inglês no lugar do português, a 300 pontos, os acertos caíram de 248 para 236: o programa não esperava "ç" nem "ã". Informe o idioma.</p>
+<p>Veja agora <strong>quais</strong> foram as palavras erradas nas melhores imagens. O texto tinha um código de lote, <code>0O1I8B</code>, repetido quatro vezes. O programa leu <code>00118B</code> em todas. As frases ajudam o OCR, porque "entrega" é uma palavra conhecida. Um código não tem esse apoio, e zero e a letra O são quase o mesmo desenho.</p>
+<p class="tambem"><strong>Os erros caem onde doem.</strong> Uma leitura com 98% das palavras certas pode ter errado todos os códigos, valores e datas. Confira esses campos à parte: a data existe? O CNPJ passa no dígito verificador? O lote está no cadastro?</p>
+
+<h3>Foto ou texto?</h3>
+<p>Antes de ligar o OCR, veja se há texto na página. Muitos aparelhos já gravam uma camada invisível de letras atrás da imagem, e o extrator comum a lê. Uma regra simples separa os casos: se a página devolve menos de algumas dezenas de letras, vai para o OCR. As outras seguem pelo caminho barato.</p>
+<p>Modelos de linguagem que aceitam imagens são outra opção para páginas difíceis, como formulários à mão. Eles entendem a disposição da página e costumam ir bem. O risco muda de natureza: um OCR ruim devolve <code>4B horas</code>, que salta aos olhos, e um modelo pode devolver "48&nbsp;horas" num lugar em que estava escrito 72. O erro plausível é mais difícil de achar <em>(opinião deste site)</em>.</p>
+<h2 id="outros">Páginas da web, e-mails e áudio</h2>
+<p>Cada formato traz um tipo de sujeira:</p>
+<div class="tw"><table>
+<tr><th>Formato</th><th>O que atrapalha</th></tr>
+<tr><td><strong>Página da web</strong></td><td>menu, propaganda, aviso de cookies</td></tr>
+<tr><td><strong>E-mail</strong></td><td>respostas citadas e assinaturas</td></tr>
+<tr><td><strong>Apresentação</strong></td><td>frases soltas, sentido na figura</td></tr>
+<tr><td><strong>Planilha</strong></td><td>mais de uma tabela por aba</td></tr>
+<tr><td><strong>Áudio</strong></td><td>nomes próprios e quem falou</td></tr>
+</table></div>
+<p>Na página da web, a estrutura está nas marcas do HTML. Aproveite-as: <code>h2</code> é um título, <code>table</code> é uma tabela de verdade. O erro comum é apagar todas as marcas de uma vez e ficar com uma massa de texto em que o menu vem antes do artigo. Fique com o elemento principal da página e transforme os títulos em linhas marcadas.</p>
+<p>No e-mail, a mensagem de hoje carrega as cinco anteriores. Se todas forem guardadas inteiras, a primeira aparece seis vezes, e a busca por ela devolve seis resultados iguais. Corte a parte citada e guarde a ligação com a mensagem anterior.</p>
+<p>No áudio, a transcrição é um OCR de som, com o mesmo problema dos códigos. Nome de produto e de pessoa saem escritos como soam. Uma lista de termos da empresa, entregue ao programa de transcrição, corrige boa parte.</p>
+<p>Em todos os casos, vale a pergunta de sempre da <a href="../../transformacao/limpeza/">limpeza</a>: o que se perde aqui faz falta a alguém?</p>
+<h2 id="guardar">O que guardar junto com o texto</h2>
+<p>O texto sozinho responde "48&nbsp;horas". Faltam as perguntas seguintes: segundo qual documento? Ainda vale? Quem pode ler? Guarde em camadas, como em <a href="../../transformacao/camadas/">qualquer transformação</a>:</p>
+
+<div class="etapa"><h3>O arquivo original</h3>
+<p>Intocado, com a data em que chegou. A ferramenta de extração vai melhorar, e você vai querer refazer tudo a partir dele.</p></div>
+
+<div class="etapa"><h3>O texto extraído</h3>
+<p>Uma linha por seção ou por página, com a posição de onde saiu e a versão do programa que leu.</p></div>
+
+<div class="etapa"><h3>A ficha</h3>
+<p>Título, tipo, dono, data de início, data de fim, quem pode ver. Boa parte só uma pessoa sabe preencher.</p></div>
+
+<p>Em SQL, a segunda e a terceira camadas cabem em duas tabelas:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> documentos (
+  documento_id  INTEGER <span class="k">PRIMARY</span> <span class="k">KEY</span>,
+  arquivo       TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  impressao     TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  titulo        TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  tipo          TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  vale_desde    TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  vale_ate      TEXT,
+  publico       TEXT <span class="k">NOT</span> <span class="k">NULL</span>
+);
+
+<span class="k">CREATE</span> <span class="k">TABLE</span> secoes (
+  documento_id  INTEGER <span class="k">NOT</span> <span class="k">NULL</span>,
+  ordem         INTEGER <span class="k">NOT</span> <span class="k">NULL</span>,
+  pagina        INTEGER <span class="k">NOT</span> <span class="k">NULL</span>,
+  titulo        TEXT,
+  texto         TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  lido_com      TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  <span class="k">PRIMARY</span> <span class="k">KEY</span> (documento_id, ordem)
+);</pre>
+
+<p>A coluna <code>impressao</code> guarda um <a href="../../ingestao/ingestao-de-arquivos/">código calculado sobre o conteúdo do arquivo</a>. Se o arquivo mudou, o código muda, e só ele é lido de novo. A mesma coluna denuncia a cópia: dois arquivos com nomes diferentes e código igual são o mesmo documento.</p>
+<p>A coluna <code>publico</code> precisa nascer aqui. Um arquivo que só a diretoria abria na pasta da rede perde essa proteção quando vira linha de tabela. Se a permissão não viajar com o texto, a busca vai mostrar o salário a quem perguntou sobre férias.</p>
+<h3>Confira por amostra</h3>
+<p>Não existe <code>count(*)</code> que diga se a leitura ficou boa. Combine três verificações: quantas páginas saíram vazias ou curtas demais, quantos campos com regra (data, CNPJ, valor) falharam na regra, e vinte páginas sorteadas, com o original de um lado e o texto do outro. Refaça o sorteio quando trocar de ferramenta.</p>
+<h2 id="aurora">Na Aurora: trezentos PDFs, três filas</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora, inventada para os exemplos deste site,</a> entrega alimentos a mercados e restaurantes. Lá, <a href="../../../aurora/#documentos">a resposta está num PDF</a>: regras de troca, fichas de produto e contratos de fornecedor moram numa pasta da rede, e cada representante responde de um jeito.</p>
+<p>A aula de <a href="../../bancos-nosql/busca-textual/#aurora">Busca textual</a> já supôs o tamanho do problema, 300 documentos com dez páginas em média, e decidiu onde a busca vai rodar. Falta o passo anterior. Suponha que um exame de dez minutos na pasta mostre três situações:</p>
+
+<div class="etapa"><h3>Documentos feitos na empresa</h3>
+<p>As regras de troca e os manuais. Existe o arquivo de texto original no computador de alguém. O plano é pedir o original e ler os títulos de verdade.</p></div>
+
+<div class="etapa"><h3>PDFs de fabricante</h3>
+<p>As fichas de produto. Têm letras, com tabela de conservação e ingredientes. Vão para a leitura de tabela, célula por célula, com conferência dos campos.</p></div>
+
+<div class="etapa"><h3>Contratos digitalizados</h3>
+<p>Fotos de papel assinado. Exigem OCR, têm preço de compra e interessam a poucas pessoas.</p></div>
+
+<p><strong>A decisão é</strong> fazer a primeira fila inteira, a segunda só para os produtos à venda, e deixar a terceira para depois. As regras de troca são poucas e respondem à maior parte das dúvidas dos representantes. Para os contratos, basta por enquanto uma ficha escrita por Dalva: fornecedor, início, fim, página do reajuste.</p>
+<p>Cada documento ganha dono e validade antes de entrar. Um arquivo sem data de início fica na pasta e aparece numa lista de pendências. É o mesmo cuidado da <a href="../../governanca/catalogo/#aurora">linha por PDF no catálogo</a>, agora como condição para ser lido.</p>
+<p><strong>O que custa:</strong> alguém precisa ler as seções extraídas das regras de troca, uma por uma, contra o original. Suponha 40 seções e dois minutos em cada: menos de uma hora e meia. Nas fichas, o prazo de validade extraído é comparado com a coluna <code>validade_dias</code> do ERP, e só as diferenças vão para uma pessoa.</p>
+<p><strong>O que fica de fora:</strong> e-mails e conversas de aplicativo. Há respostas boas neles, dadas por pessoas experientes. Há também regra velha, cliente citado pelo nome e brincadeira, sem dono que diga o que vale.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Documento tem estrutura para os olhos. O programa precisa reconstruí-la.</li>
+<li>PDF guarda posições de letras. A ordem de leitura e as tabelas são deduzidas.</li>
+<li>Célula vazia some na extração. Faça o vazio aparecer escrito.</li>
+<li>No OCR, os erros se concentram em códigos, valores e datas. Confira-os por regra.</li>
+<li>Guarde o original, o texto com página e versão, e uma ficha com validade e permissão.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um relatório em duas colunas foi extraído, e as frases saem misturadas. O que tentar primeiro?</legend>
+<label><input type="radio" name="e1"><span>Ligar o OCR em todas as páginas</span><small>O arquivo já tem letras. O OCR acrescentaria erros de leitura e continuaria precisando descobrir as colunas.</small></label>
+<label><input type="radio" name="e1"><span>Pedir a um modelo que reescreva as frases</span><small>Ele escreveria frases bonitas, com regras que ninguém redigiu.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Testar um leitor que reconheça colunas e comparar com o original</span><small>As letras estão certas, e o problema é a ordem. Leitores diferentes deduzem ordens diferentes.</small></label>
+<label><input type="radio" name="e1"><span>Aumentar a resolução da página</span><small>Resolução importa para imagem. Aqui o texto já existe.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O OCR de mil notas acertou 98% das palavras. O financeiro quer usar os valores lidos. O que você responde?</legend>
+<label><input type="radio" name="e2"><span>Pode usar, porque 98% é um índice alto</span><small>A média esconde onde estão os 2%.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Falta medir o acerto só nos valores</span><small>Números e códigos não têm o apoio do dicionário e erram mais que as palavras comuns.</small></label>
+<label><input type="radio" name="e2"><span>Não pode, porque OCR nunca serve para números</span><small>Serve, com imagem boa e conferência por regra.</small></label>
+<label><input type="radio" name="e2"><span>Pode, se a resolução passar de 600</span><small>Ajuda pouco depois de certo ponto e não substitui a conferência.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Por que guardar o PDF original depois de extrair todo o texto?</legend>
+<label><input type="radio" name="e3"><span>Porque o texto extraído ocupa mais espaço</span><small>Ocupa bem menos.</small></label>
+<label><input type="radio" name="e3"><span>Porque a lei proíbe apagar PDFs</span><small>Depende do documento. O motivo técnico vale para todos.</small></label>
+<label><input type="radio" name="e3"><span>Para que os usuários baixem o arquivo sem passar pela busca</span><small>É um uso possível, mas não explica a necessidade.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Para extrair de novo quando a ferramenta melhorar ou um erro aparecer</span><small>Sem o original, um erro de leitura fica para sempre.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Reconstrua a ficha.</strong> Um extrator devolveu este texto de uma tabela com as colunas Produto, Conservar, Validade e Alergênicos:</p>
+<pre class="trace">Iogurte 2 a 8 graus 40 dias leite
+Arroz local seco 360 dias
+Hambúrguer 18 negativos soja</pre>
+
+<p>Escreva o que falta em cada linha, diga de qual delas você tem certeza e proponha como conferir as outras.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Iogurte</strong> está completo: quatro valores, um por coluna.</p>
+<p><strong>Arroz</strong> tem três. "360&nbsp;dias" é validade, pela unidade, então faltam os alergênicos. Só que "faltam" pode ser duas coisas: a célula estava vazia, ou dizia "não contém" e se perdeu. O texto não permite saber.</p>
+<p><strong>Hambúrguer</strong> também tem três. "Soja" é alergênico, então falta a validade.</p>
+<p>As unidades ajudaram a adivinhar, e isso é um palpite. Se a coluna Conservar trouxesse "10&nbsp;dias depois de aberto", o mesmo raciocínio trocaria os valores de lugar.</p>
+<p>Para conferir: ler de novo com um extrator que preserve os espaços ou a grade; comparar a validade com o cadastro de produtos; e mandar para uma pessoa toda linha com alergênico ausente. Nesse campo, um erro pode levar alguém ao hospital.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escolha o caminho.</strong> Uma clínica tem: (a) 2&nbsp;mil laudos gerados por um sistema, em PDF; (b) 500 fichas de papel digitalizadas em 1998; (c) um sistema de agenda com exportação em CSV e um relatório mensal em PDF com os mesmos dados. Como extrair cada um?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a)</strong> Leitor comum de PDF. Todos saem do mesmo programa e têm o mesmo desenho, então algumas regras escritas uma vez servem para os 2&nbsp;mil. Pergunte antes se o sistema exporta os laudos em outro formato.</p>
+<p><strong>(b)</strong> OCR, com teste em vinte fichas. Letra à mão pede outro tipo de modelo, e os campos críticos precisam de conferência humana. Antes de tudo, pergunte se alguém vai usar fichas de 1998. São dados de saúde, e guardar sem necessidade tem <a href="../../privacidade/retencao-e-descarte/">um preço</a>.</p>
+<p><strong>(c)</strong> O CSV. O PDF tem os mesmos dados sem as colunas. Extrair do relatório seria refazer, com erros, algo que já existe pronto.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que decisão do seu trabalho depende de um documento que só duas pessoas sabem achar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva o nome do arquivo e o das pessoas. Se uma delas sair de férias, você descobre quanto vale organizar a pasta.</p></details></li>
+<li>Quantas versões do mesmo documento existem na sua empresa agora?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure pelo nome com "final", "v2" e "novo". Nenhuma extração resolve isso. Alguém precisa dizer qual vale.</p></details></li>
+<li>Se o texto de um documento fosse copiado para uma tabela, quem passaria a poder lê-lo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare com quem abre a pasta hoje. A diferença é o que a coluna de permissão precisa cobrir.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://pypdf.readthedocs.io/en/6.6.0/user/extract-text.html">Extract Text from a PDF</a>, do pypdf, sobre os limites da extração, as tabelas e a diferença para o OCR.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2408.09869">Docling Technical Report</a> (IBM, 2024), sobre a análise da página e a reconstrução de tabelas.</li>
+<li><span class="tp">Documentação</span><a href="https://github.com/tesseract-ocr/tesseract/wiki/ImproveQuality/5bc360ad90a69dd2c924066e7a50388b785f29b7">Improving the quality of the output</a>, do Tesseract, com a recomendação de 300 pontos por polegada. É a cópia antiga, que aponta para a atual.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/ai-engineering/9781098166298/">AI Engineering</a>, de Chip Huyen (O'Reilly, 2025), capítulo 6, sobre buscar informação em fontes externas para apoiar a resposta de um modelo.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os testes de extração rodaram em páginas montadas para esta aula, com pypdf, Poppler e Tesseract. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para IA generativa</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

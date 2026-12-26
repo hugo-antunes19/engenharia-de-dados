@@ -594,6 +594,19 @@ NUMEROS_CITADOS = [
     (AULA("dados-para-ml/desvio-de-dados"), '+5,8, +{} e +4,3', "WITH v AS (SELECT CAST((julianday(p.feito_em)-julianday('2025-01-06'))/7 AS INTEGER) AS s, i.produto_id AS d, sum(i.quantidade) AS q, count(DISTINCT p.cliente_id) AS c FROM erp_pedidos p JOIN erp_itens_pedido i USING (pedido_id) WHERE p.situacao <> 'cancelado' AND p.feito_em >= '2025-01-06' GROUP BY 1, 2), sem AS (SELECT DISTINCT s FROM v), g AS (SELECT sem.s, e.produto_id AS d, coalesce(v.q, 0) AS q, coalesce(v.c, 0) AS c FROM sem CROSS JOIN erp_produtos e LEFT JOIN v ON v.s = sem.s AND v.d = e.produto_id), m AS (SELECT d, avg(q) AS m FROM g WHERE s < 39 GROUP BY d) SELECT replace(printf('%.1f', avg(q - m)), '.', ',') FROM g JOIN m USING (d) WHERE s = 49"),
     (AULA("dados-para-ml/desvio-de-dados"), 'Dezembro vendeu {} embalagens', "SELECT v FROM (SELECT substr(p.feito_em, 1, 7) AS mes, sum(i.quantidade) AS v FROM erp_pedidos p JOIN erp_itens_pedido i USING (pedido_id) WHERE p.situacao <> 'cancelado' GROUP BY 1) WHERE mes = '2025-12'"),
     (AULA("dados-para-ml/desvio-de-dados"), 'contra uma média de {} : 39%', "SELECT CAST(round(avg(v)) AS INTEGER) FROM (SELECT substr(p.feito_em, 1, 7) AS mes, sum(i.quantidade) AS v FROM erp_pedidos p JOIN erp_itens_pedido i USING (pedido_id) WHERE p.situacao <> 'cancelado' GROUP BY 1) WHERE mes < '2025-12'"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'Todos os pedidos R$ {}', "SELECT sum(valor) FROM erp_pedidos WHERE feito_em LIKE '2025-03%'"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'Pedidos sem os cancelados R$ {}', "SELECT sum(valor) FROM erp_pedidos WHERE feito_em LIKE '2025-03%' AND situacao <> 'cancelado'"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'Notas emitidas R$ {}', "SELECT sum(valor) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%' AND situacao = 'emitida'"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'Notas menos devoluções do mês R$ {}', "SELECT (SELECT sum(valor) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%' AND situacao = 'emitida') - (SELECT sum(valor) FROM devolucoes WHERE devolvida_em LIKE '2025-03%')"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'Notas ligadas aos itens R$ {}', "SELECT sum(n.valor) FROM erp_notas_fiscais n JOIN erp_itens_pedido i USING (nota_id) WHERE n.emitida_em LIKE '2025-03%' AND n.situacao = 'emitida'"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'no pedido , dá R$ {}.', "SELECT sum(valor) FROM erp_pedidos WHERE situacao <> 'cancelado' AND representante_id = 21"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'do cliente , R$ {}, porque', "SELECT sum(p.valor) FROM erp_pedidos p JOIN erp_clientes c USING (cliente_id) WHERE p.situacao <> 'cancelado' AND c.representante_id = 21"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'confira: março de 2025 dá {}', "SELECT sum(valor) FROM devolucoes WHERE devolvida_em LIKE '2025-03%'"),
+    (AULA("dados-para-ia/agentes-e-dados"), 'digitadas em dezembro: R$ {}', "SELECT sum(valor) FROM devolucoes WHERE devolvida_em LIKE '2025-11%' AND lancada_em LIKE '2025-12%'"),
+    (AULA("dados-para-ia/ia-no-pipeline"), 'São {} linhas e', 'SELECT count(*) FROM planilha_devolucoes'),
+    (AULA("dados-para-ia/ia-no-pipeline"), '{} jeitos de escrever , como', 'SELECT count(DISTINCT motivo) FROM planilha_devolucoes'),
+    (AULA("dados-para-ia"), 'para o mesmo mês, de R$ {} a', "SELECT (SELECT sum(valor) FROM erp_notas_fiscais WHERE emitida_em LIKE '2025-03%' AND situacao = 'emitida') - (SELECT sum(valor) FROM devolucoes WHERE devolvida_em LIKE '2025-03%')"),
+    (AULA("dados-para-ia"), 'a R$ {}.', "SELECT sum(valor) FROM erp_pedidos WHERE feito_em LIKE '2025-03%'"),
 ]
 
 

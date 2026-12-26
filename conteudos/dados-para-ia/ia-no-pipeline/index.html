@@ -1,0 +1,299 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IA dentro do pipeline</title>
+<meta name="description" content="Usar um modelo para classificar ou extrair dados, com custo e erro sob controle. Quando uma regra basta, como pedir uma saída que caiba na tabela, o que conferir antes de gravar, como estimar o erro por amostra, quanto custa e o que muda na operação.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#quando">Quando usar</a></li>
+    <li><a href="#formato">O formato da saída</a></li>
+    <li><a href="#conferir">Conferir antes de gravar</a></li>
+    <li><a href="#erro">Quanto ele erra</a></li>
+    <li><a href="#custo">Quanto custa</a></li>
+    <li><a href="#operar">Na operação</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para IA · uma etapa que às vezes erra</div>
+<h1>IA dentro do pipeline</h1>
+<p class="lead">Um modelo lê a ficha do hambúrguer e devolve a validade: 18&nbsp;dias. O formato está certo, o número está mesmo no texto, a carga termina sem erro. Só que os 18 eram graus negativos. Uma etapa comum do pipeline quebra ou acerta. Esta tem um terceiro resultado, o errado bem apresentado.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="quando">Quando um modelo ajuda</h2>
+<p>Há dois trabalhos em que um modelo de linguagem se encaixa bem dentro de uma carga de dados. <strong>Classificar</strong>: um texto livre entra, uma categoria sai. <strong>Extrair</strong>: um documento entra, alguns campos saem. Nos dois casos, a entrada é escrita por gente, e a saída vai para uma coluna.</p>
+<div class="def"><strong>IA no pipeline</strong> é usar um modelo como etapa de transformação: ele recebe um texto por vez e devolve valores que serão gravados e consultados como quaisquer outros.</div>
+
+<p>Não há conversa nem usuário esperando. Isso dá liberdade: a etapa pode rodar de madrugada, tentar de novo e deixar os casos duvidosos para uma pessoa. E tira uma proteção, porque ninguém está lendo a resposta quando ela sai.</p>
+<p>Antes do modelo, tente uma regra. No <a href="../../../aurora/#banco">banco de exemplo</a> deste site, a coluna de motivos de uma planilha de devoluções foi digitada à mão. São 87&nbsp;linhas e <strong>16 jeitos de escrever</strong>, como "Avaria", "avariado" e "caixa amassada". Parece um caso para IA. Uma <a href="../../transformacao/limpeza/">tabela de-para</a> de 16&nbsp;linhas resolve tudo, de graça, sempre igual, e qualquer pessoa confere em dois minutos.</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>Comece por</th></tr>
+<tr><td><strong>poucas formas diferentes, que se repetem</strong></td><td>tabela de-para</td></tr>
+<tr><td><strong>padrão fixo (data, CNPJ, código)</strong></td><td>expressão regular</td></tr>
+<tr><td><strong>muitos textos já classificados por gente</strong></td><td>modelo de ML simples</td></tr>
+<tr><td><strong>texto livre, sempre diferente</strong></td><td>modelo de linguagem</td></tr>
+</table></div>
+<p>A última linha é o terreno do modelo: reclamações de cliente, currículos, cláusulas de contrato. E a primeira pergunta continua sendo outra: <strong>o que alguém vai fazer com a coluna nova?</strong> Classificar cem mil comentários que ninguém vai ler custa dinheiro e produz um gráfico.</p>
+<h2 id="formato">Pedir uma saída que caiba na tabela</h2>
+<p>Peça "qual a validade?" e o modelo responde: "Claro! A validade do produto é de 180&nbsp;dias." Muito simpático, e inútil para uma coluna de números. O pedido precisa dizer o formato e as opções.</p>
+<pre class="trace">Leia a ficha e devolva só um JSON:
+
+{"dias": número inteiro ou null,
+ "trecho": texto copiado da ficha}
+
+- "dias" é o prazo de validade do
+  produto fechado, em dias.
+- "trecho" é a frase de onde saiu,
+  copiada sem mudar nada.
+- Se a ficha não disser, use null
+  nos dois campos.</pre>
+
+<p>Quatro coisas nesse pedido valem para quase todos:</p>
+<ul>
+<li><strong>Definição do campo.</strong> "Validade" pode ser do produto fechado ou depois de aberto. A pessoa que preenche uma planilha pergunta. O modelo escolhe.</li>
+<li><strong>Uma saída para a ausência.</strong> Sem o <code>null</code>, a ficha sem validade ganha uma validade.</li>
+<li><strong>A prova junto com a resposta.</strong> O trecho copiado permite conferir por programa.</li>
+<li><strong>Só o necessário.</strong> Dez campos num pedido misturam dez erros. Comece por três.</li>
+</ul>
+<p>Para classificar, dê a lista fechada de categorias, com uma frase explicando cada uma, e inclua "outro". Sem ele, o caso estranho é empurrado para a categoria mais próxima e some.</p>
+<p>Vários fornecedores oferecem <strong>saída estruturada</strong> (<em>structured outputs</em>): você entrega o desenho do JSON, e o serviço garante que a resposta o segue. Isso elimina a classe de erros em que falta uma chave ou sobra uma saudação. A garantia é sobre a <strong>forma</strong>. O 18 no lugar do 180 é um inteiro perfeitamente válido.</p>
+<h2 id="conferir">Conferir antes de gravar</h2>
+<p>Trate a resposta como um <a href="../../ingestao/ingestao-de-arquivos/">arquivo vindo de fora</a>: nada entra sem passar por testes. A função abaixo confere a forma, a faixa e a prova:</p>
+<pre class="trace">import json
+
+FICHA = ("Hambúrguer congelado 56 g."
+         " Conservar a 18 graus"
+         " negativos. Validade:"
+         " 180 dias.")
+
+def confere(resposta, ficha):
+    try:
+        r = json.loads(resposta)
+    except ValueError:
+        return "não é JSON"
+    if (not isinstance(r, dict)
+            or set(r)
+            != {"dias", "trecho"}):
+        return "campos errados"
+    dias = r["dias"]
+    trecho = r["trecho"]
+    if dias is None:
+        return "sem informação"
+    if type(dias) is not int:
+        return "não é inteiro"
+    if not 1 &lt;= dias &lt;= 1500:
+        return "fora da faixa"
+    if (not trecho
+            or trecho not in ficha):
+        return "trecho inventado"
+    if str(dias) not in trecho:
+        return "número fora do trecho"
+    return "passou"
+
+certa = ('{"dias": 180, "trecho":'
+         ' "Validade: 180 dias"}')
+trocada = ('{"dias": 180, "trecho":'
+           ' "Vence em 180 dias"}')
+graus = ('{"dias": 18, "trecho":'
+         ' "a 18 graus"}')
+conversa = "Claro! São 180 dias."
+
+for r in [certa, trocada,
+          graus, conversa]:
+    print(confere(r, FICHA))</pre>
+
+<pre class="trace">passou
+trecho inventado
+passou
+não é JSON</pre>
+
+<p>A terceira resposta <strong>passou e está errada</strong>. O trecho existe, o número está nele, e a faixa aceita 18&nbsp;dias. A conferência interna chegou ao limite: ela verifica se a resposta combina com o documento, e a confusão entre graus e dias está no sentido.</p>
+<p>O que pega esse erro vem de fora. Compare com outra fonte: o cadastro de produtos diz 180. Ou acrescente uma regra de quem entende: congelado com menos de 30&nbsp;dias vai para uma pessoa. Dois sistemas independentes raramente erram do mesmo jeito no mesmo produto.</p>
+<figure class="fig" aria-label="Três destinos para cada resposta">
+<div class="leque" style="--n:3"><div class="caixa"><b>Resposta do modelo</b>um registro por documento</div><div class="caixa verde"><b>Gravar</b>passou e bate com o cadastro</div><div class="caixa ambar"><b>Pessoa decide</b>diferença ou dúvida</div><div class="caixa"><b>Tentar de novo</b>formato inválido, até duas vezes</div></div>
+<figcaption>A fila do meio é a <a href="../../qualidade/quarentena/">quarentena</a> deste tipo de etapa. Se ela crescer, o modelo não está economizando trabalho.</figcaption>
+</figure>
+
+<h2 id="erro">Quanto ele erra</h2>
+<p>"Parece bom" não diz se dá para usar. Antes de rodar tudo, pegue uma amostra de 200 casos, faça uma pessoa responder <strong>sem ver</strong> a resposta do modelo e compare.</p>
+<p>Suponha oito diferenças em 200: 4% de erro. A amostra é um pedaço do todo, e a taxa verdadeira pode estar, com a folga usual de 95%, entre 2% e quase 8%. Em cem mil textos, isso vai de 2&nbsp;mil a 8&nbsp;mil errados. Diga a faixa a quem vai usar a coluna.</p>
+<p>Depois abra os oito e veja <strong>para onde</strong> foram:</p>
+<div class="tw"><table>
+<tr><th>A pessoa disse</th><th>O modelo disse</th></tr>
+<tr><td><strong>elogio (5 vezes)</strong></td><td>reclamação</td></tr>
+<tr><td><strong>entrega (2 vezes)</strong></td><td>produto</td></tr>
+<tr><td><strong>produto (1 vez)</strong></td><td>outro</td></tr>
+</table></div>
+<p>Cinco dos oito são elogios com ironia ou com um "mas" no meio. Quem usar a coluna para contar reclamações vai vê-las infladas, e mais nas lojas em que os clientes escrevem mais. Um erro espalhado ao acaso some na média. Um erro que puxa sempre para o mesmo lado muda a conclusão.</p>
+<p>Meça também as pessoas. Dê os mesmos cinquenta textos a duas delas. Se discordam em 10%, a definição das categorias está vaga, e exigir 2% de erro do modelo não faz sentido. Conserte a definição primeiro. É a mesma lição dos <a href="../../dados-para-ml/rotulos/">rótulos</a>.</p>
+<p class="tambem"><strong>A confiança que o modelo declara é outro texto.</strong> Perguntar "de 0 a 100, quanta certeza você tem?" devolve um número que precisa ser medido como qualquer resposta. Veja se os casos com nota baixa erram mesmo mais antes de usá-lo para separar a fila.</p>
+
+<h2 id="custo">A conta</h2>
+<p>O preço é por token lido e por token escrito. Com valores supostos de R$&nbsp;10 por milhão lidos e R$&nbsp;50 por milhão escritos, classificar 100&nbsp;mil comentários fica assim:</p>
+<div class="tw"><table>
+<tr><th>Item</th><th>Conta</th></tr>
+<tr><td><strong>Lido por comentário</strong></td><td>400 de instruções + 60 de texto</td></tr>
+<tr><td><strong>Escrito por comentário</strong></td><td>20</td></tr>
+<tr><td><strong>Leitura, total</strong></td><td>46&nbsp;milhões = R$&nbsp;460</td></tr>
+<tr><td><strong>Escrita, total</strong></td><td>2&nbsp;milhões = R$&nbsp;100</td></tr>
+</table></div>
+<p>São R$&nbsp;560. Repare onde está o dinheiro: as <strong>instruções</strong>, repetidas cem mil vezes, custam R$&nbsp;400. Daí saem as economias:</p>
+<figure class="fig" aria-label="Os mesmos 100 mil comentários, em reais">
+<dl class="barras"><dt>Um por pedido</dt><dd style="--p:1.000">560</dd><dt>Dez por pedido</dt><dd style="--p:0.357">200</dd><dt>Em lote, à noite</dt><dd style="--p:0.500">280</dd><dt>Só os diferentes</dt><dd style="--p:0.700">392</dd></dl>
+<figcaption>Custo em reais de 100&nbsp;mil comentários, com os preços supostos. "Só os diferentes" supõe 30% de textos repetidos. As economias podem se combinar.</figcaption>
+</figure>
+
+<ul>
+<li><strong>Vários por pedido.</strong> Dez comentários dividem as mesmas instruções. Cuidado com trocas de posição: peça que cada resposta traga o código do comentário.</li>
+<li><strong>Processamento em lote.</strong> Alguns fornecedores cobram metade quando a resposta pode demorar até um dia. Uma carga noturna raramente tem pressa.</li>
+<li><strong>Não repetir.</strong> Textos iguais pedem uma resposta só, guardada.</li>
+<li><strong>Modelo menor.</strong> Teste do mais barato para cima, com a mesma amostra de 200, e pare no primeiro que servir.</li>
+</ul>
+<p>Some o que não vem na fatura do fornecedor. A 4% de erro, com metade dele separada para revisão e um minuto por caso, seriam 2&nbsp;mil minutos: 33&nbsp;horas de uma pessoa. Nessa escala, o trabalho de revisar custa mais do que o modelo.</p>
+<h2 id="operar">O que muda na operação</h2>
+<p>Uma etapa com modelo quebra três hábitos de quem opera pipelines.</p>
+<p><strong>Rodar de novo pode dar outro resultado.</strong> Uma <a href="../../orquestracao/idempotencia/">carga que se repete com o mesmo efeito</a> supõe contas iguais, e aqui o mesmo texto pode mudar de categoria. A saída é guardar a resposta e nunca pedir duas vezes a mesma coisa:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> respostas_modelo (
+  impressao  TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  pedido_v   TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  modelo     TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  resposta   TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  situacao   TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  criada_em  TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  <span class="k">PRIMARY</span> <span class="k">KEY</span>
+    (impressao, pedido_v, modelo)
+);</pre>
+
+<p>A <code>impressao</code> é um código calculado sobre o texto. Antes de chamar o modelo, a carga procura a chave. Se existe, usa a resposta guardada. Um <a href="../../orquestracao/reprocessamento/">reprocessamento</a> de seis meses sai de graça e igual.</p>
+<p><strong>A versão faz parte do dado.</strong> Mudou o pedido ou o modelo, mudou a régua. Um salto nas reclamações em março pode ser um produto ruim ou o pedido novo. Com <code>pedido_v</code> gravado, dá para saber. Ao mudar, refaça o histórico inteiro ou marque a data no gráfico.</p>
+<p><strong>O fornecedor tem limites e pausas.</strong> Há um máximo de pedidos por minuto, e o serviço cai de vez em quando. Valem as regras de <a href="../../orquestracao/falhas-e-tentativas/">falhas e tentativas</a>: esperar mais a cada vez, limitar as tentativas, gravar o que já ficou pronto para retomar dali. Ponha também um <strong>teto de gasto</strong> na conta. Um laço com defeito, que numa consulta comum só demoraria, aqui gera fatura.</p>
+<p>Por fim, veja o que sai da empresa. Texto de cliente costuma ter nome, telefone e, às vezes, diagnóstico. Retire o que a tarefa não usa antes de enviar e confira no contrato do fornecedor por quanto tempo ele guarda.</p>
+<h2 id="aurora">Na Aurora: a ficha contra o cadastro</h2>
+<p>A <a href="../../../aurora/">empresa dos exemplos deste site é a Aurora, uma distribuidora de alimentos</a>. Dois trabalhos parecem pedir um modelo, e só um deles pede.</p>
+<p>O primeiro são os motivos da <a href="../../../aurora/#planilha">planilha de devoluções, digitada à mão</a>. Já ficou resolvido em cima: 16 jeitos de escrever cabem numa tabela de-para. Sônia, analista financeira, acrescenta uma linha quando surge um motivo novo.</p>
+<p>O segundo são as <a href="../../../aurora/#documentos">fichas de produto, que hoje são PDFs numa pasta</a>. Cada fabricante escreve do seu jeito, com a informação em lugares diferentes. Três campos interessam a quem vende: validade, temperatura e alergênicos. O texto é livre e muda sempre. Aqui o modelo ajuda.</p>
+<p><strong>A decisão é</strong> uma extração feita uma vez, com nova rodada só quando a ficha de um produto mudar. O caminho de cada campo:</p>
+
+<div class="passo"><h3>Validade</h3>
+<p>Comparada com <code>validade_dias</code>, do cadastro do ERP. Igual, entra. Diferente, vai para Dalva com a frase da ficha ao lado. O erro pode estar em qualquer um dos dois.</p></div>
+
+<div class="passo"><h3>Temperatura</h3>
+<p>Comparada com a marca de refrigerado do cadastro. Um produto seco com "2 a 8 graus" é suspeito.</p></div>
+
+<div class="passo"><h3>Alergênicos</h3>
+<p>Não há com o que comparar. Dalva, que compra os produtos, lê <strong>todos</strong>, contra a ficha original.</p></div>
+
+<p>O terceiro caso mostra o critério: quanto maior o estrago de um erro e menor a chance de um programa percebê-lo, mais gente no caminho.</p>
+<p><strong>O que custa:</strong> o modelo, quase nada. Suponha 300 fichas de 2&nbsp;mil tokens: 600&nbsp;mil tokens lidos, R$&nbsp;6 com os preços supostos. O custo é o tempo de Dalva, a três minutos por ficha: 15&nbsp;horas. Por isso o plano começa pelos produtos à venda e só segue se a tela de busca mostrar que os representantes consultam as fichas.</p>
+<p><strong>O que fica de fora:</strong> extrair preço e reajuste dos contratos de fornecedor. São poucos, valem muito dinheiro, e um erro só aparece na hora de pagar. Dalva os lê de qualquer forma, e o resultado dessa leitura vira a ficha.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Tente uma tabela de-para ou uma regra antes. O modelo serve para texto que nunca se repete.</li>
+<li>Peça formato fixo, campo definido, saída para a ausência e o trecho que prova a resposta.</li>
+<li>Formato válido não prova valor certo. Compare com outra fonte sempre que existir.</li>
+<li>Meça o erro numa amostra respondida por gente, e veja para que lado ele puxa.</li>
+<li>Guarde cada resposta com a versão do pedido e do modelo. Não pergunte duas vezes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma coluna de estado civil tem 11 formas de escrever, em 3&nbsp;milhões de linhas. Alguém sugere um modelo de linguagem para padronizar. Qual é a melhor resposta?</legend>
+<label><input type="radio" name="e1"><span>Usar, porque são milhões de linhas</span><small>O volume não importa. As formas é que são 11.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Uma tabela de 11&nbsp;linhas, com um aviso quando surgir a décima segunda</span><small>É gratuita, igual todas as vezes e fácil de conferir.</small></label>
+<label><input type="radio" name="e1"><span>Usar, com saída estruturada</span><small>Resolveria o formato de um problema que não precisa de modelo.</small></label>
+<label><input type="radio" name="e1"><span>Deixar como está e tratar em cada relatório</span><small>Cada relatório trataria de um jeito.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A etapa usa saída estruturada, e nenhuma linha foi recusada em um mês. O que isso prova?</legend>
+<label><input type="radio" name="e2"><span>Que o modelo acerta tudo</span><small>Só a forma foi garantida.</small></label>
+<label><input type="radio" name="e2"><span>Que não é preciso amostra de conferência</span><small>A amostra é o que mede os valores.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Que todas as respostas têm os campos e os tipos pedidos</span><small>O conteúdo de cada campo ainda precisa de comparação ou de gente.</small></label>
+<label><input type="radio" name="e2"><span>Que o pedido está bem escrito</span><small>Um pedido vago também produz JSON válido.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Num reprocessamento, 3% dos textos mudaram de categoria, sem alteração no pedido nem no modelo. Como evitar?</legend>
+<label><input type="radio" name="e3"><span>Aumentar o número de tentativas</span><small>Daria mais chances de variar.</small></label>
+<label><input type="radio" name="e3"><span>Pedir que o modelo seja consistente</span><small>Ele não se lembra da resposta anterior.</small></label>
+<label><input type="radio" name="e3"><span>Trocar para um modelo maior</span><small>Também pode variar entre uma chamada e outra.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Guardar a resposta por texto, pedido e modelo, e reutilizá-la</span><small>Mesma chave, mesma resposta. O reprocessamento nem chama o modelo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Escreva o pedido.</strong> Uma prefeitura recebe mensagens como "faz 3 semana q o poste da rua das flores ta apagado, perigoso demais". Quer extrair: tipo do problema, endereço e há quantos dias. Escreva o pedido e três conferências por programa.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">Leia a mensagem e devolva só um JSON:
+
+{"tipo": "iluminacao" | "buraco" |
+         "lixo" | "agua" | "outro",
+ "endereco": texto copiado ou null,
+ "dias": inteiro ou null}
+
+- "tipo": o problema principal.
+  Use "outro" se nenhum servir.
+- "endereco": copie como foi escrito,
+  sem corrigir nem completar.
+- "dias": converta semanas e meses.
+  Use null se a pessoa não disser.</pre>
+
+<p>Para a mensagem do exemplo, a resposta certa é <code>iluminacao</code>, "rua das flores", 21.</p>
+<p>As conferências: o tipo está na lista; o endereço, se não for nulo, aparece na mensagem; os dias estão entre 0 e 3.650.</p>
+<p>Uma quarta, melhor que as três: procurar o endereço no cadastro de ruas da cidade. Se não existir ou existir em dois bairros, a mensagem vai para uma pessoa. O pedido manda <strong>não corrigir</strong> justamente para que essa busca saiba o que foi escrito.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Faça a conta da amostra e do dinheiro.</strong> São 40&nbsp;mil currículos de 1.500 tokens. As instruções têm 500 tokens, e a resposta, 100. Com os preços supostos da aula, calcule o custo. Na amostra de 100, houve 9 erros, sendo 7 em currículos de pessoas que mudaram de área. Você usaria a coluna para filtrar candidatos?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Leitura: 40.000 × 2.000 = 80&nbsp;milhões de tokens = R$&nbsp;800. Escrita: 40.000 × 100 = 4&nbsp;milhões = R$&nbsp;200. Total: R$&nbsp;1.000.</p>
+<p>Juntar vários currículos num pedido economizaria pouco, porque o grosso é o próprio texto. O desconto por lote cortaria pela metade.</p>
+<p>Quanto a filtrar, não. O erro de 9% está concentrado em um grupo. Quem mudou de área seria eliminado com muito mais frequência, por um defeito do sistema, sem saber e sem ter como contestar. A LGPD dá à pessoa o direito de pedir revisão de decisões tomadas só por meios automatizados.</p>
+<p>A coluna pode ajudar em outra função: organizar a pilha para quem lê, com o currículo original à mão e sem descartar ninguém.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que campo de texto livre dos seus sistemas ninguém analisa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Leia trinta linhas. Se você já consegue listar as categorias, talvez um combinado com quem preenche resolva na origem.</p></details></li>
+<li>Qual erro da sua etapa automática passaria um mês sem ninguém notar?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure o campo que não tem outra fonte para comparar. É nele que a amostra mensal deve se concentrar.</p></details></li>
+<li>Se o fornecedor do modelo dobrasse o preço ou saísse do ar, o que pararia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Com as respostas guardadas, só os textos novos. Sem elas, também o passado.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/ai-engineering/9781098166298/">AI Engineering</a>, de Chip Huyen (O'Reilly, 2025), capítulos 3 e 4, sobre medir a qualidade e o custo de uma aplicação.</li>
+<li><span class="tp">Documentação</span><a href="https://developers.openai.com/api/docs/guides/structured-outputs/index.html">Structured Outputs</a>, da OpenAI, sobre a garantia de que a resposta segue o desenho pedido.</li>
+<li><span class="tp">Documentação</span><a href="https://developers.openai.com/api/docs/guides/batch">Batch API</a>, da OpenAI, um exemplo de desconto de 50% para o que pode esperar.</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2404.12272">Who Validates the Validators?</a>, de Shreya Shankar e outros (UIST, 2024), sobre definir o critério enquanto se avaliam os casos.</li>
+<li><span class="tp">Lei</span><a href="https://www.planalto.gov.br/ccivil_03/_ato2015-2018/2018/lei/l13709.htm">LGPD</a>, artigo 20, sobre a revisão de decisões automatizadas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas rodaram com respostas escritas à mão no lugar do modelo. Os custos usam preços supostos, indicados no texto. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para IA generativa</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
