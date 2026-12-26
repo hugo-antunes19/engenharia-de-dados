@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Níveis de serviço</title>
+<meta name="description" content="Prometer um horário e uma qualidade, e medir se foram cumpridos. A diferença entre medida, meta e contrato, o orçamento de falhas e o que fazer quando ele acaba em abril.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#siglas">Três siglas</a></li>
+    <li><a href="#medida">Escolher a medida</a></li>
+    <li><a href="#meta">Escolher a meta</a></li>
+    <li><a href="#orcamento">Orçamento de falhas</a></li>
+    <li><a href="#manter">Manter a promessa</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">DataOps · uma promessa que dá para conferir</div>
+<h1>Níveis de serviço</h1>
+<p class="lead">Uma meta de 95% dos dias úteis parece folgada. Num ano com 261&nbsp;dias úteis, ela permite 13&nbsp;dias ruins. Aplicada à carga da Aurora em 2025, a folga do ano inteiro acabou em 10 de abril. De janeiro a dezembro, só um mês cumpriu a meta.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="siglas">Três siglas e um exemplo</h2>
+<p>"O painel tem que funcionar" não dá para cumprir nem para descumprir. O vocabulário que a área adotou veio dos livros do Google sobre confiabilidade, e separa três coisas:</p>
+
+<div class="etapa"><h3>A medida: SLI</h3>
+<p><em>Service level indicator</em>, indicador de nível de serviço. Um número que se calcula. "Dias úteis em que o painel tinha o dia anterior às 8h, divididos pelos dias úteis."</p></div>
+
+<div class="etapa"><h3>A meta: SLO</h3>
+<p><em>Service level objective</em>, objetivo de nível de serviço. O valor combinado para a medida. "95%, no trimestre."</p></div>
+
+<div class="etapa"><h3>O contrato: SLA</h3>
+<p><em>Service level agreement</em>, acordo de nível de serviço. A meta com consequência para quem descumpre, em geral dinheiro. "Abaixo de 95%, desconto de 10%."</p></div>
+
+<p>Dentro de uma empresa quase nunca há SLA, embora a sigla apareça em toda conversa. O teste é perguntar o que acontece se a meta não for cumprida. Se a resposta for "uma conversa", é um SLO.</p>
+<p>Quando existe contrato com cliente, a meta interna é <strong>mais apertada</strong> que ele. Se o contrato diz 95%, a equipe trabalha para 98% e percebe o problema antes da multa.</p>
+<div class="def"><strong>Nível de serviço</strong> é uma promessa sobre um dado, escrita de modo que qualquer pessoa consiga conferir se foi cumprida.</div>
+
+<figure class="fig" aria-label="Do uso até a promessa">
+<div class="fluxo"><div class="caixa"><b>Uso</b>reunião das 9h</div><div class="caixa"><b>Medida</b>pronto às 8h?</div><div class="caixa ambar"><b>Meta</b>95% dos dias</div><div class="caixa verde"><b>Reação</b>o que muda se falhar</div></div>
+<figcaption>A ordem importa. Começar pela meta leva a prometer o que é fácil de medir.</figcaption>
+</figure>
+
+<h2 id="medida">Escolher a medida</h2>
+<p>O formato que mais ajuda é uma divisão: <strong>casos bons sobre casos totais</strong>. Ele dá um número de 0 a 100%, fácil de comparar e de entender. O trabalho está em definir "bom".</p>
+<p>Para dados, quatro medidas cobrem quase tudo:</p>
+<div class="tw"><table>
+<tr><th>Medida</th><th>Um caso bom é</th></tr>
+<tr><td><strong>No prazo</strong></td><td>o dia em que o dado chegou até a hora combinada</td></tr>
+<tr><td><strong>Fresco</strong></td><td>a consulta que viu dado com menos de N minutos</td></tr>
+<tr><td><strong>Completo</strong></td><td>o dia em que nenhuma linha faltou, comparado com a origem</td></tr>
+<tr><td><strong>Certo</strong></td><td>o registro que passou na conferência com outra fonte</td></tr>
+</table></div>
+<p>O livro prático do Google (<em>The Site Reliability Workbook</em>) trata de frescor e de correção no capítulo sobre pipelines. A correção é a mais trabalhosa, porque alguém precisa saber a resposta certa por outro caminho. O livro sugere dados de entrada com resultado conhecido. A <a href="../../qualidade/reconciliacao/">Reconciliação</a> com a origem é outra saída.</p>
+<h3>Medir onde a pessoa está</h3>
+<p>Uma carga pode terminar às 5h, a tabela ser publicada às 5h30 e o painel, que guarda cópia, só atualizar às 8h40. Para a carga, tudo certo. Para Renato, o painel falhou.</p>
+<p>O mesmo livro recomenda medir de ponta a ponta e desconfiar de metas por etapa. Há uma conta que explica por quê. Se cinco etapas em sequência cumprem 99% cada uma, e as falhas não coincidem, o conjunto cumpre:</p>
+<pre class="trace">print(round(0.99 ** 5 * 100, 1))</pre>
+
+<p>São 95,1%. Cinco equipes orgulhosas dos seus 99%, e um painel atrasado um dia por mês.</p>
+<h3>O que contar como total</h3>
+<p>O denominador também é uma escolha. Contar <strong>dias</strong> trata uma manhã inteira perdida como uma unidade, e serve para um painel lido uma vez. Contar <strong>consultas</strong> dá peso ao horário de movimento: uma queda às 10h afeta mais gente que uma às 22h. Contar <strong>tabelas entregues</strong> faz sentido quando são muitas e cada uma tem o seu público. As três respondem a perguntas diferentes, e a mesma semana pode parecer boa numa e ruim em outra. Escolha a que mais se aproxima da reclamação que você quer deixar de ouvir.</p>
+<h3>Escrever sem brecha</h3>
+<p>"Os dados estarão atualizados pela manhã" tem três brechas. Compare:</p>
+<blockquote>
+<p>Em cada dia útil, às 8h, a tabela <code>painel_vendas</code> tem pelo menos uma linha do dia útil anterior, e o total confere com o ERP. Feriados nacionais e da cidade não contam.</p>
+</blockquote>
+<p>Cada expressão evita uma discussão futura. Que dias contam? Que horas? O que é atualizado? Quem diz que está certo?</p>
+<h2 id="meta">Escolher o número</h2>
+<p>O primeiro impulso é pedir 100%. O preço explica por que não.</p>
+<div class="tw"><table>
+<tr><th>Meta</th><th>Dias ruins por ano, em 261</th></tr>
+<tr><td><strong>90%</strong></td><td>26</td></tr>
+<tr><td><strong>95%</strong></td><td>13</td></tr>
+<tr><td><strong>99%</strong></td><td>2 ou 3</td></tr>
+<tr><td><strong>99,9%</strong></td><td>1 a cada quatro anos</td></tr>
+</table></div>
+<p>Cada linha custa muito mais que a anterior. De 90 para 95 bastam novas tentativas e um aviso. De 99 para 99,9 é preciso uma segunda origem, gente de plantão e um ensaio de cada mudança. A aula <a href="../../arquitetura/requisitos-nao-funcionais/">Requisitos não funcionais</a> mostra essa escada de custos.</p>
+<p>Três perguntas ajudam a achar o degrau:</p>
+<ol>
+<li><strong>O que a pessoa faz num dia ruim?</strong> Se usa o número da véspera e segue, a meta pode ser modesta.</li>
+<li><strong>Quanto temos hoje?</strong> Prometer 99% com histórico de 82% é prometer decepção. Prometa um passo adiante.</li>
+<li><strong>Quem paga a diferença?</strong> Mostre as duas opções com preço e deixe quem usa escolher.</li>
+</ol>
+<h3>Poucos casos enganam</h3>
+<p>Um mês tem uns 21&nbsp;dias úteis. Com uma falha, são 95,2%. Com duas, 90,5%. Não existe nada no meio. Uma meta mensal de 95% significa, na prática, "no máximo um dia ruim".</p>
+<p>E a sorte pesa. Suponha uma carga que funciona em 97% dos dias, melhor que a meta. Em quantos meses ela cumpre os 95%?</p>
+<pre class="trace">from math import comb
+
+def cumpre(p, dias=21, falhas=1):
+    return sum(
+        comb(dias, k)
+        * (1 - p) ** k * p ** (dias - k)
+        for k in range(falhas + 1))
+
+for p in (.99, .97, .95):
+    print(p, round(cumpre(p) * 100))</pre>
+
+<p>As saídas são 98, 87 e 72. Uma carga boa, de 97%, descumpre a meta em um mês a cada oito, por acaso. E uma de 95%, exatamente na meta, em mais de um a cada quatro. Para um evento diário, meça por trimestre ou por ano, ou use uma janela que anda, com os últimos 60&nbsp;dias úteis.</p>
+<h2 id="orcamento">O orçamento de falhas</h2>
+<p>Se a meta é 95%, os outros 5% são permitidos. Eles têm nome: <strong>orçamento de erro</strong> (<em>error budget</em>). São 13&nbsp;dias por ano para gastar.</p>
+<p>Pensar assim muda a conversa. Em vez de "falhou de novo!", a pergunta é quanto ainda resta. E a resposta decide o que a equipe faz:</p>
+
+<div class="sinais">
+<div class="bom"><b>Sobra orçamento</b>Publique mudanças, experimente a ferramenta nova, faça a migração. O risco cabe.</div>
+<div class="ruim"><b>Acabou</b>Pare as novidades. A equipe só mexe no que faz a carga falhar menos, até a janela seguinte.</div>
+</div>
+
+<p>A regra precisa ser combinada <strong>antes</strong>, com quem pede as novidades. No calor do momento, sempre haverá uma mudança que não pode esperar.</p>
+<figure class="fig quadros" aria-label="O orçamento de 2025, com meta de 95%">
+<div class="palco">
+<div><p class="raia">1. Janeiro e fevereiro</p>
+<dl class="barras"><dt>Orçamento do ano</dt><dd style="--p:0.236">13&nbsp;dias</dd><dt>Gasto até fevereiro</dt><dd style="--p:0.055">3&nbsp;dias</dd></dl>
+
+<p>Três falhas em 43&nbsp;dias úteis. No ritmo, daria 18 no ano. Já é um sinal.</p></div>
+<div><p class="raia">2. Abril</p>
+<dl class="barras"><dt>Orçamento do ano</dt><dd style="--p:0.236">13&nbsp;dias</dd><dt>Gasto até 24 de abril</dt><dd style="--p:0.255">14&nbsp;dias</dd></dl>
+
+<p>A 13ª falha veio em 10 de abril, e a 14ª, no dia 24. Março sozinho gastou seis.</p></div>
+<div><p class="raia">3. Dezembro</p>
+<dl class="barras"><dt>Orçamento do ano</dt><dd style="--p:0.260">13&nbsp;dias</dd><dt>Gasto no ano</dt><dd style="--p:0.920">46&nbsp;dias</dd></dl>
+
+<p>Três vezes e meia o permitido. A meta de 95% descreveria outra empresa.</p></div>
+</div>
+<figcaption>Falhas da carga das 2h em dias úteis, na empresa inteira.</figcaption>
+</figure>
+
+<p>Em fevereiro já dava para perceber. Comparar o <strong>ritmo</strong> do gasto com o do calendário avisa meses antes do fim. Se um quarto do ano passou e metade do orçamento foi embora, algo mudou.</p>
+<h3>O que entra na conta</h3>
+<p>Toda falha entra, inclusive a que não foi culpa da equipe. Se o ERP caiu e o painel não atualizou, a pessoa ficou sem o número, e o orçamento diminui. Descontar causas externas deixa a medida bonita e esconde a melhor informação dela: se metade do gasto vem do ERP, o conserto a negociar está lá. Guarde a causa ao lado de cada dia ruim. Assim, no fim do trimestre, a conversa sobre prioridades já vem com a lista pronta.</p>
+<p>O orçamento também não é uma autorização para falhar de propósito. Ele diz quanto risco cabe, e a decisão de correr esse risco continua sendo de alguém.</p>
+<h3>Sobrar também é um sinal</h3>
+<p>Um ano com duas falhas, para uma meta que permitia 13, parece uma vitória. Pode indicar que a meta está frouxa, ou que a equipe gasta em segurança mais do que o uso pede. E cria um hábito: as pessoas passam a contar com 99%, e o primeiro dia ruim vira escândalo. A promessa que vale é a que elas percebem.</p>
+<h2 id="manter">Uma promessa que se mantém</h2>
+<p>Um documento de uma página basta. O que não pode faltar:</p>
+
+<div class="conf"><h3>A medida e a consulta que a calcula</h3>
+<p>Se duas pessoas chegam a números diferentes, não há acordo.</p></div>
+
+<div class="conf"><h3>A meta e a janela</h3>
+<p>95%, por trimestre.</p></div>
+
+<div class="conf"><h3>O que não conta</h3>
+<p>Feriados, manutenção avisada, falha do fornecedor. Quanto menor a lista, mais honesta a medida.</p></div>
+
+<div class="conf"><h3>Quem é o dono, dos dois lados</h3>
+<p>Uma pessoa que entrega e uma que recebe.</p></div>
+
+<div class="conf"><h3>O que acontece quando a meta não é cumprida</h3>
+<p>Uma ação com nome e prazo.</p></div>
+
+<div class="conf"><h3>Quando revisar</h3>
+<p>A cada seis meses, ou quando o uso mudar.</p></div>
+
+<p>O resultado precisa estar onde quem usa o dado vê, e não num relatório da equipe técnica. Um número pequeno no pé do painel já serve: "no prazo em 58 dos últimos 60&nbsp;dias úteis".</p>
+<h3>Promessas em cadeia</h3>
+<p>Um dado costuma depender de outros. Se o painel promete as 8h e usa o arquivo de uma agência que promete "até o fim da manhã", a sua promessa é impossível, por melhor que seja a sua carga. Liste de quem você depende e o que cada um garante. Onde não há garantia, há três saídas: negociar uma, tirar aquela parte da promessa ou mostrar o resto no horário e completar depois. A terceira costuma agradar mais do que se imagina, desde que a tela diga o que está faltando.</p>
+<h3>Quando o número vira o alvo</h3>
+<p>Toda medida cobrada é otimizada, às vezes contra o próprio motivo. Se a meta é "a carga termina até as 6h", dá para cumpri-la publicando a tabela pela metade. Se feriado não conta, aparecem muitos feriados. Duas defesas: medir junto o prazo <strong>e</strong> a conferência com a origem, e perguntar a quem usa, uma vez por semestre, se a promessa cumprida resolveu o dia.</p>
+<div class="nota">Comece com uma medida, para um uso. Uma tabela de vinte metas é um documento que ninguém lê, e a equipe acaba respondendo por nenhuma. <em>(opinião deste site)</em></div>
+
+<h3>Nem tudo merece uma meta</h3>
+<p>A tabela que uma pessoa consulta uma vez por mês não precisa de promessa. Para ela basta a data do último dado à vista. Prometa onde há uma hora marcada e alguém esperando.</p>
+<h2 id="aurora">Na Aurora: o painel das 9h</h2>
+<p>Renato, gerente comercial da <a href="../../../aurora/">Distribuidora Aurora</a> (a distribuidora de alimentos fictícia que serve de exemplo neste site), pediu <a href="../../../aurora/#tempo-real">um painel atualizado a cada segundo</a>. O que falta a ele é menor e mais difícil: ter as vendas de ontem na reunião das 9h, todo dia.</p>
+<p>O registro de 2025 dá o ponto de partida. A carga funcionou em 215 dos 261&nbsp;dias úteis, ou 82,4%. O melhor mês foi janeiro, com 95,7%. O pior, março, com 71,4%.</p>
+<p><strong>A promessa</strong>, em uma página, assinada por Renato e por quem cuida dos dados:</p>
+<div class="tw"><table>
+<tr><th>Parte</th><th>Texto</th></tr>
+<tr><td><strong>Medida</strong></td><td>dias úteis em que, às 8h, o painel tem o dia anterior e o total confere com o ERP</td></tr>
+<tr><td><strong>Meta</strong></td><td>90% nos três primeiros meses, depois 95%</td></tr>
+<tr><td><strong>Janela</strong></td><td>os últimos 60&nbsp;dias úteis</td></tr>
+<tr><td><strong>Se falhar</strong></td><td>aviso até as 7h50, e o painel mostra a véspera com a data no alto</td></tr>
+<tr><td><strong>Se a meta não for cumprida</strong></td><td>nenhuma tabela nova até ela voltar</td></tr>
+</table></div>
+<p>O primeiro degrau, de 90%, permite 6&nbsp;dias ruins em 60. As <a href="../../orquestracao/falhas-e-tentativas/">três tentativas</a> por noite devem bastar para chegar lá.</p>
+<p><strong>O que custa:</strong> a última linha dói. Suponha que, em maio, Bruna, do marketing, peça uma tabela de campanhas, e a medida esteja em 88%. O pedido espera. Otávio, diretor financeiro, precisa concordar com isso em janeiro, porque em maio ninguém concordará.</p>
+<p><strong>O que não foi prometido:</strong> a loja online, o frete e o CRM. Eles têm horário, e não têm meta. Só há uma pessoa para responder por elas, e uma promessa cumprida vale mais do que quatro esquecidas.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>SLI é a medida, SLO é a meta e SLA é o contrato com consequência.</li>
+<li>Meça casos bons sobre o total, na ponta em que a pessoa usa o dado.</li>
+<li>Tire a meta do uso e do histórico. Cada degrau acima custa muito mais que o anterior.</li>
+<li>O que a meta permite é um orçamento. Combine antes o que muda quando ele acaba.</li>
+<li>Com poucos casos por mês, a sorte decide. Use janelas mais longas.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. "Garantimos 99% de disponibilidade", diz o documento da equipe de dados. Se não cumprir, faz-se uma reunião. Isso é:</legend>
+<label><input type="radio" name="e1"><span>um SLA, porque há uma garantia por escrito</span><small>Falta a consequência. Uma reunião não é uma.</small></label>
+<label><input type="radio" name="e1"><span>um SLI, porque há um número</span><small>O indicador é o que se mede. Aqui está o valor que se quer.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>um SLO, e falta dizer o que se mede</span><small>É uma meta sem contrato. E "disponibilidade" de quê, a que horas?</small></label>
+<label><input type="radio" name="e1"><span>um orçamento de erro</span><small>O orçamento seria o 1% permitido.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Quatro etapas em sequência cumprem 98% dos dias cada uma, com falhas independentes. Quanto cumpre o conjunto?</legend>
+<label><input type="radio" name="e2"><span>98%, porque todas têm a mesma meta</span><small>Só se falhassem sempre nos mesmos dias.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Cerca de 92%</span><small>É 0,98 multiplicado por si mesmo quatro vezes. Em 21&nbsp;dias úteis, um ou dois ruins por mês.</small></label>
+<label><input type="radio" name="e2"><span>99,5%, porque uma compensa a outra</span><small>Em sequência, basta uma falhar para o dia ser ruim.</small></label>
+<label><input type="radio" name="e2"><span>90%, somando 2% de cada e mais uma folga</span><small>A soma dá 92%, bem perto. Não existe folga na conta.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A meta permite 13&nbsp;dias ruins por ano. No fim de março, já foram 9. O que fazer?</legend>
+<label><input type="radio" name="e3"><span>Esperar o ano acabar para avaliar</span><small>O ritmo indica 36 falhas. Dezembro só vai confirmar.</small></label>
+<label><input type="radio" name="e3"><span>Aumentar a meta para motivar a equipe</span><small>Ela já não cumpre a atual.</small></label>
+<label><input type="radio" name="e3"><span>Descontar as falhas que foram culpa do ERP</span><small>Para quem usa o painel, o dia foi ruim do mesmo jeito.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Parar mudanças e trabalhar no que causa as falhas</span><small>Um quarto do ano gastou mais de dois terços do orçamento. Esse era o combinado.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Meça um ano.</strong> No banco da Aurora, calcule por mês a porcentagem de dias úteis em que a carga deu certo, e ache o dia em que a 13ª falha do ano aconteceu.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> u <span class="k">AS</span> (
+  <span class="k">SELECT</span> dia, situacao
+  <span class="k">FROM</span> cargas
+  <span class="k">WHERE</span> strftime('%w', dia)
+        <span class="k">BETWEEN</span> '1' <span class="k">AND</span> '5')
+<span class="k">SELECT</span>
+  strftime('%m', dia) <span class="k">AS</span> mes,
+  count(*) <span class="k">AS</span> dias,
+  round(100.0
+    * sum(situacao = 'ok')
+    / count(*), 1) <span class="k">AS</span> pct
+<span class="k">FROM</span> u
+<span class="k">GROUP</span> <span class="k">BY</span> mes;
+
+<span class="k">SELECT</span> dia
+<span class="k">FROM</span> cargas
+<span class="k">WHERE</span> situacao = 'falhou'
+  <span class="k">AND</span> strftime('%w', dia)
+      <span class="k">BETWEEN</span> '1' <span class="k">AND</span> '5'
+<span class="k">ORDER</span> <span class="k">BY</span> dia
+<span class="k">LIMIT</span> 1 <span class="k">OFFSET</span> 12;</pre>
+
+<p>Só janeiro passa de 95%, com 95,7%. Fevereiro tem 90,0%, e março, 71,4%. A segunda consulta devolve <code>2025-04-10</code>.</p>
+<p>A consulta conta como dia útil todo dia de segunda a sexta, inclusive feriados. Para uma promessa de verdade, falta a lista de feriados. E ela mede se a carga <strong>terminou</strong>, porque é o que o registro tem. A promessa fala do painel às 8h, e para essa medida ainda não há dados.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escreva uma promessa.</strong> Uma clínica envia às 18h, por mensagem, a lista de pacientes do dia seguinte para cada médico. Hoje, segundo as reclamações, falha "de vez em quando". Escreva a medida, a meta, a janela e a reação.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>Medida:</strong> dias de atendimento em que todos os médicos com paciente marcado receberam a lista até as 18h15, dividido pelos dias de atendimento. Um médico sem a lista torna o dia ruim, porque para ele o serviço falhou por inteiro.</p>
+<p><strong>Meta:</strong> primeiro medir por um mês, já que ninguém sabe o valor de hoje. Depois, um degrau acima dele.</p>
+<p><strong>Janela:</strong> os últimos 60&nbsp;dias de atendimento.</p>
+<p><strong>Reação:</strong> se às 18h15 faltar alguma lista, a recepção recebe os nomes e telefona. Se a meta não for cumprida, a causa mais frequente do período é consertada antes de qualquer pedido novo.</p>
+<p>Uma alternativa seria contar <strong>listas</strong> entregues, em vez de dias. Com dez médicos, são 200 casos por mês, e a sorte pesa menos. O risco é que 99% das listas esconda sempre o mesmo médico sem receber.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual dado da sua empresa tem hora marcada, com alguém esperando?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Comece por ele. Pergunte à pessoa a partir de que horas o atraso atrapalha e o que ela faz quando falta.</p></details></li>
+<li>Se você prometesse hoje, com o histórico do último trimestre, qual número conseguiria cumprir?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não há histórico, a primeira entrega é a medida, sem meta.</p></details></li>
+<li>Quem poderia dizer "parem as novidades" na sua equipe, e seria ouvido?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Sem essa pessoa, o orçamento de falhas é só um gráfico.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/service-level-objectives/">Site Reliability Engineering</a>, do Google (O'Reilly, 2016), capítulo 4, com as três siglas, e <a href="https://sre.google/sre-book/embracing-risk/">capítulo 3</a>, com o orçamento de erro.</li>
+<li><span class="tp">Livro</span><a href="https://sre.google/workbook/implementing-slos/">The Site Reliability Workbook</a>, do Google (O'Reilly, 2018), capítulo 2, sobre como começar, e <a href="https://sre.google/workbook/data-processing/">capítulo 13</a>, sobre pipelines de dados.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch10.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 10, com o detector de prazos perdidos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas usam o registro de cargas de 2025, no banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">DataOps</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Publicação segura</title>
+<meta name="description" content="Conferir o dado novo antes de trocá-lo pelo antigo. O que quem lê enxerga durante uma carga, como trocar de uma vez só, como voltar à versão de ontem e como soltar uma regra nova aos poucos.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#leitor">O que quem lê enxerga</a></li>
+    <li><a href="#trocar">Cinco maneiras de trocar</a></li>
+    <li><a href="#tropecos">Dois tropeços</a></li>
+    <li><a href="#juntas">Várias tabelas juntas</a></li>
+    <li><a href="#voltar">Voltar atrás</a></li>
+    <li><a href="#aos-poucos">Soltar aos poucos</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">DataOps · trocar sem que ninguém perceba</div>
+<h1>Publicação segura</h1>
+<p class="lead">Apagamos uma tabela de 1,2&nbsp;milhão de linhas e a carregamos de novo, em doze partes. Levou 1,8&nbsp;segundo. Enquanto isso, um segundo programa contava as linhas sem parar. De 94 consultas, 52 devolveram um número errado: zero, cem mil, duzentos mil. Nenhuma deu erro.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="leitor">O que quem lê enxerga</h2>
+<p>Uma carga tem dois pontos de vista. Para quem escreve, ela começa e termina. Para quem lê, existe só o que está na tabela naquele instante.</p>
+<figure class="fig" aria-label="O que o leitor viu enquanto a tabela era refeita em partes">
+<dl class="barras"><dt>Leituras certas</dt><dd style="--p:0.764">42 leituras</dd><dt>Leituras erradas</dt><dd style="--p:0.945">52 leituras</dd></dl>
+<figcaption>O PostgreSQL confirmou cada parte separadamente. Entre duas partes, a tabela estava incompleta e disponível.</figcaption>
+</figure>
+
+<p>Numa carga de verdade, os segundos viram minutos. Quem abre o painel às 5h10 vê meia empresa. E há um caso pior: a carga cai na sétima parte, e a tabela fica com sete doze avos até alguém notar.</p>
+<div class="def"><strong>Publicar</strong> um dado é o momento em que a versão nova passa a ser a que as pessoas leem. Publicação segura separa esse momento da carga: primeiro se monta e se confere à parte, depois se troca.</div>
+
+<p>A sequência tem três passos, conhecidos como <a href="../../qualidade/testes-de-dados/">gravar, conferir, publicar</a>. Os testes que cabem no passo do meio estão naquela aula. Aqui o assunto é o terceiro: <strong>como trocar</strong>, como voltar e o que fazer quando a dúvida não é se o dado está completo, e sim se a regra nova está certa.</p>
+<h2 id="trocar">Cinco maneiras de trocar</h2>
+<p>Repetimos o teste com o mesmo leitor insistente:</p>
+<div class="tw"><table>
+<tr><th>Como a tabela foi refeita</th><th>O que o leitor viu</th></tr>
+<tr><td><strong>Apagar e carregar em partes</strong></td><td>52 de 94 leituras erradas</td></tr>
+<tr><td><strong>Tudo numa transação, com <code>DELETE</code></strong></td><td>nenhuma errada, espera de até 45&nbsp;ms</td></tr>
+<tr><td><strong>Tudo numa transação, com <code>TRUNCATE</code></strong></td><td>nenhuma errada, uma espera de 1,3 s</td></tr>
+<tr><td><strong>Carregar ao lado e trocar o nome</strong></td><td>nenhuma errada, espera de até 34&nbsp;ms</td></tr>
+<tr><td><strong>Carregar ao lado e trocar a visão</strong></td><td>só a troca foi medida: menos de 1&nbsp;ms</td></tr>
+</table></div>
+<p><strong>Transação com <code>DELETE</code>.</strong> O leitor continua vendo a versão antiga até o fim, pelo mecanismo de <a href="../../internos-de-bancos/concorrencia/">versões do PostgreSQL</a>. É a solução mais simples, e basta para tabelas pequenas. O preço apareceu no disco: a tabela dobrou, de 50 para 101&nbsp;MB, porque as linhas apagadas continuam lá até uma limpeza.</p>
+<p><strong>Transação com <code>TRUNCATE</code>.</strong> Não deixa lixo. Mas o <code>TRUNCATE</code> tranca a tabela, e todo leitor espera a carga inteira. Numa carga de vinte minutos, o painel fica vinte minutos sem responder.</p>
+<p><strong>Trocar o nome.</strong> A tabela nova é montada com calma e sem atrapalhar ninguém. A troca em si levou 10 milissegundos:</p>
+<pre class="trace"><span class="k">BEGIN</span>;
+<span class="k">ALTER</span> <span class="k">TABLE</span> vendas
+  <span class="k">RENAME</span> <span class="k">TO</span> vendas_velha;
+<span class="k">ALTER</span> <span class="k">TABLE</span> vendas_nova
+  <span class="k">RENAME</span> <span class="k">TO</span> vendas;
+<span class="k">COMMIT</span>;</pre>
+
+<p><strong>Trocar a visão.</strong> As pessoas leem uma <strong>visão</strong> (<em>view</em>), que é uma consulta com nome. Publicar é fazê-la apontar para outra tabela:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">OR</span> REPLACE <span class="k">VIEW</span> vendas <span class="k">AS</span>
+<span class="k">SELECT</span> * <span class="k">FROM</span> vendas_20251231;</pre>
+
+<p>O painel não percebe diferença alguma, porque o nome que ele conhece não mudou. A visão também resolve um incômodo comum: dá para olhar a definição e saber qual versão está no ar, já que a data está no nome da tabela.</p>
+<p>Em arquivos, a ideia se repete com outros meios. Os <a href="../../formatos-de-tabela/atualizar-e-apagar/">formatos de tabela</a> trocam o ponteiro da versão atual, e o Apache Iceberg permite montar a versão nova num <strong>ramo</strong> da tabela e avançar o principal até ele, sem copiar arquivo.</p>
+<h2 id="tropecos">Dois tropeços da troca de nome</h2>
+<p>A troca de nome é a mais ensinada das cinco. Testamos dois casos que os exemplos costumam omitir.</p>
+<h3>A fila atrás da troca</h3>
+<p>Deixamos um relatório lento lendo a tabela e pedimos a troca. O <code>RENAME</code> precisa de acesso exclusivo, então esperou o relatório acabar. Até aí, tudo bem. Um segundo depois, chegou uma consulta de poucos milissegundos.</p>
+<figure class="fig quadros" aria-label="Uma consulta lenta para a fila inteira">
+<div class="palco">
+<div><p class="raia">1. O relatório lento lê</p>
+<div class="fluxo"><div class="caixa verde"><b>Relatório lento</b>lendo há um tempo</div><div class="caixa"><b>Tabela</b>aberta para leitura</div></div>
+
+<p>Outras leituras passam ao lado dele sem problema.</p></div>
+<div><p class="raia">2. A troca entra na fila</p>
+<div class="fluxo"><div class="caixa ambar"><b>Troca de nome</b>espera acesso exclusivo</div><div class="caixa verde"><b>Relatório lento</b>ainda lendo</div><div class="caixa"><b>Tabela</b>ocupada</div></div>
+
+<p>A troca não pode começar enquanto houver alguém lendo.</p></div>
+<div><p class="raia">3. Quem chega depois espera</p>
+<div class="fluxo"><div class="caixa"><b>Consulta rápida</b>presa 4&nbsp;segundos</div><div class="caixa ambar"><b>Troca de nome</b>esperou 5&nbsp;segundos</div><div class="caixa verde"><b>Relatório lento</b>ainda lendo</div></div>
+
+<p>A consulta rápida ficou atrás da troca. Para quem abriu o painel, o banco travou.</p></div>
+</div>
+<figcaption>As setas mostram quem espera por quem. Os tempos são do nosso teste, em que o relatório segurou a tabela por 5&nbsp;segundos.</figcaption>
+</figure>
+
+<p>A defesa é dizer à troca para desistir logo e tentar outra vez:</p>
+<pre class="trace"><span class="k">SET</span> lock_timeout = '500ms';</pre>
+
+<p>No teste, ela desistiu com <code>canceling statement due to lock timeout</code>, e a fila andou. O programa espera um minuto e tenta de novo.</p>
+<h3>A visão que ficou para trás</h3>
+<p>Havia uma visão <code>painel</code> que somava a tabela <code>vendas</code>. Depois da troca de nome, olhamos a definição dela:</p>
+<pre class="trace">SELECT mes, sum(v) AS sum
+FROM vendas_velha
+GROUP BY mes;</pre>
+
+<p>No PostgreSQL, a visão guarda a ligação com a <strong>tabela</strong>, e não com o nome. Quando a tabela foi renomeada, a visão foi junto. O painel continuaria mostrando ontem para sempre, sem erro nenhum. Outros bancos resolvem o nome a cada consulta e não têm o problema. Vale testar no seu.</p>
+<p>Por causa dos dois tropeços, a troca da visão costuma ser a escolha mais tranquila quando há muitas dependências. Ela também pede acesso exclusivo, mas à visão, e tem uma restrição: a lista de colunas só pode crescer no fim.</p>
+<h2 id="juntas">Várias tabelas ao mesmo tempo</h2>
+<p>O painel lê vendas e devoluções. Se a primeira é publicada às 5h e a segunda às 5h20, durante vinte minutos ele subtrai as devoluções de ontem das vendas de hoje.</p>
+<p>Três saídas, da mais simples à mais trabalhosa:</p>
+
+<div class="passo"><h3>Trocar todas na mesma transação</h3>
+<p>Funciona quando as tabelas estão no mesmo banco e ele permite mudar estrutura dentro de uma transação. O PostgreSQL permite. Muitos warehouses confirmam cada mudança de estrutura sozinha, então confira o seu.</p></div>
+
+<div class="passo"><h3>Trocar o esquema</h3>
+<p>Todas as tabelas da noite nascem num esquema com a data, e as visões apontam para ele no final. É a versão, para dados, do que se chama em software de publicação <strong>azul e verde</strong>: dois lugares completos, e um botão que escolhe qual está no ar.</p></div>
+
+<div class="passo"><h3>Marcar a versão</h3>
+<p>Cada linha traz o número da carga, e uma tabela pequena diz qual número vale. As consultas filtram por ele. Publicar é mudar uma linha.</p></div>
+
+<p>Se nenhuma couber, publique por último a tabela que o painel usa para dizer "dados até". Quem lê vê a data de ontem até o conjunto ficar pronto. Não impede a mistura, e ao menos não a anuncia como nova.</p>
+<h3>O que conferir entre montar e trocar</h3>
+<p>A comparação com a versão que está no ar é a conferência mais barata desta etapa, porque as duas tabelas estão lado a lado. Três perguntas pegam muita coisa: a nova tem pelo menos tantas linhas quanto a antiga? Os meses fechados têm exatamente o mesmo total? Alguma coluna que nunca foi vazia ficou? Se a resposta surpreender, o programa <strong>não troca</strong> e avisa. As pessoas continuam com o número de ontem, que é velho e certo, e com a data à vista. Na maioria dos relatórios, isso é melhor do que um número novo e errado. Existem exceções, como o estoque de uma loja virtual, em que o dado velho vende o que já acabou. Decida caso a caso, antes da noite em que for preciso.</p>
+<h2 id="voltar">Voltar atrás</h2>
+<p>A versão antiga é a melhor coisa que a troca deixa. Se às 9h alguém descobre que o número está errado, voltar é apontar para a tabela de ontem. O conserto pode então levar a tarde.</p>
+<p>Quantas guardar? Pense em quanto tempo um erro costuma levar para ser notado. Um painel diário mostra o defeito no mesmo dia, ou na segunda-feira. Sete versões cobrem isso com folga e custam sete vezes o espaço, que para uma tabela pronta costuma ser pouco.</p>
+<p>Há três cuidados:</p>
+<ul>
+<li><strong>O dado de ontem é velho, e quem lê precisa saber.</strong> A data no alto da tela muda junto.</li>
+<li><strong>O que já saiu não volta.</strong> O arquivo enviado à agência às 6h, o e-mail com o total e a planilha exportada continuam com o número errado. A aula <a href="../incidentes/">Incidentes</a> trata do aviso.</li>
+<li><strong>A versão antiga precisa combinar com o código.</strong> Se a mudança acrescentou uma coluna que o painel novo usa, voltar só a tabela quebra o painel. É mais um motivo para <a href="../ci-cd/">mudar a estrutura em passos</a>.</li>
+</ul>
+<p>Treine a volta num dia comum. Uma volta que nunca foi feita é uma suposição.</p>
+<h2 id="aos-poucos">Quando a dúvida é a regra</h2>
+<p>Até aqui, o risco era o dado chegar incompleto. Existe outro: os testes passam, o dado está completo, e a <strong>regra nova</strong> produz um número que ninguém reconhece. Para esse, conferir uma noite não basta.</p>
+
+<div class="etapa"><h3>Rodar as duas em paralelo</h3>
+<p>A regra nova grava numa tabela ao lado por alguns dias ou semanas. Ninguém a usa para decidir. Todo dia, um programa compara as duas e lista as diferenças. É o método mais seguro, e custa manter duas contas.</p></div>
+
+<div class="etapa"><h3>Mostrar primeiro a poucos</h3>
+<p>Em software, chama-se publicação canário: a versão nova vai para uma fração das pessoas. Em dados, a fração é uma pessoa que conhece o número de cor. Mostre a ela antes de mostrar a todos.</p></div>
+
+<div class="etapa"><h3>Publicar com outro nome</h3>
+<p>Se a regra nova responde a uma pergunta diferente, ela não substitui a antiga. As duas convivem, cada uma com o seu nome e a sua explicação.</p></div>
+
+<p>O paralelo precisa de data para acabar. Duas contas do mesmo número, sem prazo, viram a discussão que o projeto queria encerrar. Combine antes: tantos dias seguidos com diferença zero, ou com diferença explicada, e a antiga é desligada.</p>
+<div class="nota">Para carga diária comum, troca com conferência. Para regra nova, paralelo. Usar o paralelo em tudo cansa a equipe, e ela para de olhar as diferenças. <em>(opinião deste site)</em></div>
+
+<p>Escolha também quem olha as diferenças. Um relatório diário de comparação que chega a cinco pessoas não é lido por nenhuma. Uma pessoa, com quinze minutos marcados na agenda durante o período, anota cada diferença e a explicação. Essa lista vira a documentação da mudança.</p>
+<h3>O preço da espera</h3>
+<p>Conferir antes de publicar atrasa o dado. Dez minutos de testes são dez minutos a mais de relatório velho. Numa carga noturna ninguém nota. Num fluxo que atualiza a cada minuto, a espera pode ser maior que o intervalo, e aí a troca inteira não serve. O caminho comum é publicar direto e conferir logo depois, com um jeito rápido de marcar as linhas ruins.</p>
+<h2 id="aurora">Na Aurora: a tabela que some às 2h</h2>
+<p>O relatório de vendas da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia deste site, sai de uma tabela que é <a href="../../../aurora/#sem-historico">apagada e refeita toda noite</a>. São os dois problemas desta aula de uma vez. Se a carga cai depois de apagar, não há relatório. Se o número muda, ninguém consegue dizer qual era o de ontem.</p>
+<p><strong>A decisão</strong>, para o warehouse novo:</p>
+<ol>
+<li>Cada noite monta tabelas com a data no nome, como <code>vendas_20251231</code>.</li>
+<li>Os testes que <a href="../../qualidade/testes-de-dados/">param a carga</a> rodam sobre elas.</li>
+<li>As pessoas leem visões, sem data. No fim, um comando aponta todas para a data nova.</li>
+<li>Sete datas ficam guardadas. A mais antiga é apagada depois da publicação, nunca antes.</li>
+</ol>
+<p>Voltar é rodar o mesmo comando com a data de ontem. Está escrito no guia, em uma linha, para que Nelson, que cuida dos sistemas, possa fazer sem ninguém ao lado.</p>
+<p>A regra de faturamento combinada entre Vendas e Financeiro segue outro caminho. Ela roda em paralelo por um fechamento inteiro, e Sônia, analista financeira, vê o número antes de todos.</p>
+<p><strong>O que custa:</strong> sete cópias de poucas tabelas. Suponha 2&nbsp;GB cada conjunto, e são 14&nbsp;GB, centavos por mês. O custo de verdade está na disciplina: quem consultar <code>vendas_20251231</code> direto, e não a visão, ficará parado naquele dia. Por isso as tabelas com data moram num esquema que só o programa lê.</p>
+<p><strong>O que isso não substitui:</strong> o <a href="../../ingestao/completa-e-incremental/">arquivo bruto de cada noite</a>. Sete versões respondem "como estava na terça?". Para março, é preciso refazer.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Refazer uma tabela em partes mostra números errados a quem lê, sem nenhum aviso.</li>
+<li>Monte ao lado, confira e troque de uma vez, por transação, nome ou visão.</li>
+<li>A troca de nome pode travar a fila de leitores e deixar visões presas à tabela antiga. Use um tempo-limite e teste as dependências.</li>
+<li>Publique juntas as tabelas que são lidas juntas.</li>
+<li>Guarde as versões recentes e treine a volta. Para regra nova, rode as duas em paralelo, com data para acabar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A carga usa <code>TRUNCATE</code> e recarrega tudo numa única transação de 15&nbsp;minutos. O que as pessoas percebem?</legend>
+<label><input type="radio" name="e1"><span>Números incompletos durante a carga</span><small>A transação impede que alguém veja a tabela pela metade.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O painel sem resposta por 15&nbsp;minutos</span><small>O <code>TRUNCATE</code> tranca a tabela até o fim. Monte ao lado e troque.</small></label>
+<label><input type="radio" name="e1"><span>Nada, porque há uma transação</span><small>Ela garante o conteúdo, e não a disponibilidade.</small></label>
+<label><input type="radio" name="e1"><span>O dado de ontem até o fim</span><small>Isso acontece com <code>DELETE</code>, que não impede a leitura.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Depois de adotar a troca de nome no PostgreSQL, uma visão continua mostrando os dados de ontem, e a tabela está certa. Por quê?</legend>
+<label><input type="radio" name="e2"><span>A visão guarda uma cópia dos dados</span><small>Isso vale para visões materializadas. A comum é só uma consulta.</small></label>
+<label><input type="radio" name="e2"><span>Falta recarregar a página do painel</span><small>A visão está errada no próprio banco.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>A visão ficou ligada à tabela que mudou de nome</span><small>Ela segue a tabela, agora chamada <code>vendas_velha</code>. Recrie a visão ou troque o ponteiro nela.</small></label>
+<label><input type="radio" name="e2"><span>A troca foi feita sem transação</span><small>Mesmo com transação, a ligação continua com a tabela antiga.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Às 10h descobre-se que as vendas de ontem estão em dobro. A versão anterior está guardada. Qual é a primeira medida?</legend>
+<label><input type="radio" name="e3"><span>Corrigir o programa e rodar de novo</span><small>Enquanto isso, as pessoas usam o número dobrado.</small></label>
+<label><input type="radio" name="e3"><span>Apagar a tabela, para ninguém usar</span><small>O painel para, e a versão boa está ali.</small></label>
+<label><input type="radio" name="e3"><span>Avisar que o número será corrigido amanhã</span><small>O aviso é necessário, e a volta leva um minuto.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Voltar à versão anterior e avisar que o dado é de anteontem</span><small>O número errado sai do ar já, e o conserto pode ser feito com calma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma regra nova de comissão muda quanto cada vendedor recebe. Os testes passam. Como publicar?</legend>
+<label><input type="radio" name="e4"><span>Trocar à noite, com conferência de contagem</span><small>A contagem não diz se a regra está certa.</small></label>
+<label><input type="radio" name="e4"><span>Publicar para metade dos vendedores</span><small>Colegas comparariam recibos feitos por contas diferentes.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Calcular as duas por um mês, mostrar as diferenças a quem é dono da regra e então trocar</span><small>O paralelo dá tempo de achar o caso que ninguém previu.</small></label>
+<label><input type="radio" name="e4"><span>Publicar e corrigir quando alguém reclamar</span><small>É dinheiro das pessoas. O erro custa confiança.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Troque sem susto.</strong> Com <code>sqlite3</code>, crie duas tabelas, <code>vendas_a</code> com total 100 e <code>vendas_b</code> com total 0. Escreva <code>publicar(tabela)</code>, que confere se o total é maior que zero e só então aponta a visão <code>vendas</code> para ela, numa transação. Mostre que a tabela vazia não é publicada.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+
+db = sqlite3.connect(
+    ":memory:", isolation_level=None)
+db.executescript("""
+create table vendas_a (v real);
+create table vendas_b (v real);
+insert into vendas_a values (100);
+create view vendas as
+  select * from vendas_a;
+""")
+
+def total(nome):
+    sql = f"select total(v) from {nome}"
+    return db.execute(sql).fetchone()[0]
+
+def publicar(tabela):
+    if total(tabela) &lt;= 0:
+        return "recusada"
+    db.executescript(f"""
+    begin;
+    drop view vendas;
+    create view vendas as
+      select * from {tabela};
+    commit;""")
+    return "publicada"
+
+print(publicar("vendas_b"))
+print(total("vendas"))
+db.execute(
+    "insert into vendas_b values (130)")
+print(publicar("vendas_b"))
+print(total("vendas"))
+print(publicar("vendas_a"))</pre>
+
+<p>As saídas são <code>recusada</code>, <code>100.0</code>, <code>publicada</code>, <code>130.0</code> e <code>publicada</code>.</p>
+<p>A última chamada é a volta atrás. Ela usa o mesmo comando da publicação, com as mesmas conferências, e por isso já foi testada muitas vezes.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O que aconteceria se alguém abrisse o seu relatório no meio da carga?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Rode a carga num ambiente de teste e consulte a tabela em laço. Se aparecer zero ou metade, há uma janela de erro todos os dias.</p></details></li>
+<li>Se o número de hoje estiver errado, quanto tempo leva para voltar ao de ontem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte desde a decisão até a tela. Se a resposta for "refazer a carga", a volta não existe.</p></details></li>
+<li>Qual regra da sua empresa mudou de um dia para o outro sem que ninguém comparasse as duas contas?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se o histórico permite, calcule os dois jeitos para o último mês. A diferença pode explicar uma discussão antiga.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch09.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 9, com a conferência na entrada e na saída da carga.</li>
+<li><span class="tp">Documentação</span><a href="https://www.postgresql.org/docs/current/explicit-locking.html">Travas explícitas</a> e <a href="https://www.postgresql.org/docs/current/sql-altertable.html">ALTER TABLE</a>, do PostgreSQL.</li>
+<li><span class="tp">Artigo</span><a href="https://martinfowler.com/bliki/BlueGreenDeployment.html">Publicação azul e verde</a> e <a href="https://martinfowler.com/bliki/CanaryRelease.html">publicação canário</a>, do site de Martin Fowler.</li>
+<li><span class="tp">Artigo</span><a href="https://aws.amazon.com/blogs/big-data/build-write-audit-publish-pattern-with-apache-iceberg-branching-and-aws-glue-data-quality">Gravar, conferir, publicar com ramos do Iceberg</a>, do blog de dados da AWS.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Medições no PostgreSQL 16, com uma tabela de 1,2&nbsp;milhão de linhas e um leitor consultando sem parar, numa máquina só. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">DataOps</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

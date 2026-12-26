@@ -495,6 +495,20 @@ NUMEROS_CITADOS = [
     (AULA("infraestrutura/kubernetes"), 'registra as {} cargas do ano', 'SELECT count(*) FROM cargas'),
     (AULA("infraestrutura/kubernetes"), 'cargas do ano: {} deram certo', "SELECT count(*) FROM cargas WHERE situacao='ok'"),
     (AULA("infraestrutura/kubernetes"), 'deram certo e {} falharam', "SELECT count(*) FROM cargas WHERE situacao<>'ok'"),
+    (AULA("dataops/ambientes"), 'Foram {} clientes, com', 'SELECT count(*) FROM erp_clientes WHERE cliente_id%10=3'),
+    (AULA("dataops/ambientes"), 'clientes, com {} pedidos inteiros', 'SELECT count(*) FROM erp_pedidos WHERE cliente_id%10=3'),
+    (AULA("dataops/ambientes"), 'Havia {} notas canceladas', "SELECT count(*) FROM erp_notas_fiscais n JOIN erp_pedidos p USING(pedido_id) WHERE p.cliente_id%10=3 AND n.situacao='cancelada'"),
+    (AULA("dataops/ambientes"), 'A primeira devolve {} pedidos', 'SELECT count(*) FROM erp_pedidos WHERE cliente_id%10=7'),
+    (AULA("dataops/ci-cd"), 'Sumiram {} notas, da loja', "SELECT count(*) FROM erp_notas_fiscais n JOIN erp_pedidos p USING(pedido_id) WHERE n.situacao='emitida' AND p.representante_id IS NULL"),
+    (AULA("dataops/ci-cd"), 'Apareceram {} notas.', "SELECT (SELECT count(*) FROM erp_notas_fiscais n JOIN erp_pedidos p USING(pedido_id) JOIN erp_clientes c USING(cliente_id) JOIN erp_clientes x ON x.cnpj=c.cnpj WHERE n.situacao='emitida')-(SELECT count(*) FROM erp_notas_fiscais WHERE situacao='emitida')"),
+    (AULA("dataops/observabilidade"), 'Só as {} noites que deram certo', "SELECT count(*) FROM cargas WHERE situacao='ok'"),
+    (AULA("dataops/observabilidade"), 'O alarme tocaria {} vezes', "SELECT count(*) FROM cargas WHERE situacao='ok' AND (julianday(terminou_em)-julianday(comecou_em))*1440>30"),
+    (AULA("dataops/alertas"), 'São {} avisos em 311 noites', "SELECT count(*) FROM cargas WHERE situacao='ok' AND (julianday(terminou_em)-julianday(comecou_em))*1440>30"),
+    (AULA("dataops/alertas"), 'São 46 falhas, e {} foram percebidas antes das 8h', "SELECT count(*) FROM cargas WHERE situacao='falhou' AND strftime('%w',dia) BETWEEN '1' AND '5' AND strftime('%H',percebida_em)<'08' AND date(percebida_em)=dia"),
+    (AULA("dataops/niveis-de-servico"), 'A carga funcionou em {} dos 261 dias úteis', "SELECT count(*) FROM cargas WHERE situacao='ok' AND strftime('%w',dia) BETWEEN '1' AND '5'"),
+    (AULA("dataops/incidentes"), 'São {}, de um total de 54', "WITH c AS (SELECT situacao s,lag(situacao) OVER (ORDER BY dia) a FROM cargas) SELECT count(*) FROM c WHERE s='falhou' AND a='falhou'"),
+    (AULA("dataops/incidentes"), 'foi de {} horas. A mediana', "SELECT replace(round(avg((julianday(percebida_em)-julianday(comecou_em))*24),1),'.',',') FROM cargas WHERE situacao='falhou'"),
+    (AULA("dataops"), 'foi ele quem descobriu {} das 54 falhas', "SELECT count(*) FROM cargas WHERE situacao='falhou' AND percebida_por LIKE 'Ot%'"),
 ]
 
 

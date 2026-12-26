@@ -1,0 +1,310 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Observabilidade</title>
+<meta name="description" content="Enxergar atrasos, falhas e mudanças estranhas. O que cada execução precisa registrar, como achar a causa a partir do sintoma e o que a duração de uma carga conta meses antes de ela falhar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#perguntas">Três perguntas</a></li>
+    <li><a href="#registrar">O que registrar</a></li>
+    <li><a href="#silencio">O silêncio</a></li>
+    <li><a href="#tendencia">Tendências</a></li>
+    <li><a href="#investigar">Do sintoma à causa</a></li>
+    <li><a href="#quanto">Quanto guardar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">DataOps · ver o que a carga está fazendo</div>
+<h1>Observabilidade</h1>
+<p class="lead">Uma carga começou o ano levando 27&nbsp;minutos e terminou levando 37. Ela não falhou por isso, ninguém mudou o código e nenhum alarme tocou. O registro de cada noite mostra uma linha quase reta subindo. Continuando assim, ela passa do limite de 65&nbsp;minutos em abril de 2028, e já dá para saber hoje.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="perguntas">Três perguntas de uma manhã ruim</h2>
+<p>O painel está com o número de ontem. Quem cuida dele precisa responder, nesta ordem:</p>
+<ol>
+<li><strong>A carga rodou?</strong> Se não rodou, é um problema de servidor ou de agendador.</li>
+<li><strong>Ela terminou?</strong> Se parou no meio, é um problema dela ou da origem.</li>
+<li><strong>O que ela trouxe?</strong> Se terminou com metade das linhas, tudo parece verde e está errado.</li>
+</ol>
+<p>Sem registro, cada resposta exige entrar no servidor e procurar. Com ele, são três consultas.</p>
+<div class="def"><strong>Observabilidade</strong> é a capacidade de entender o que acontece dentro de um sistema olhando só o que ele emite: registros, medidas e o rastro de cada execução.</div>
+
+<p>O nome vem da engenharia de controle, em que se pergunta se dá para deduzir o estado interno de uma máquina pelas saídas dela. Em software, ele convive com <strong>monitoramento</strong>, e a diferença ajuda a escolher o que construir:</p>
+
+<div class="duo">
+<div><b>Monitorar</b>Fazer sempre as mesmas perguntas. "A carga terminou até as 6h?" Serve para o que já se sabe que pode dar errado.</div>
+<div><b>Observar</b>Poder fazer uma pergunta nova sem mudar o programa. "As noites lentas são as que têm mais pedidos cancelados?" Serve para o que ninguém previu.</div>
+</div>
+
+<p>Charity Majors e as coautoras de <em>Observability Engineering</em> insistem nessa segunda parte e criticam quem reduz o assunto a três tipos de arquivo. A autora fundou uma empresa que vende ferramenta da área, e o argumento vale mesmo assim: guardar detalhe por execução custa pouco e permite perguntas que uma média já perdeu.</p>
+<p>Este tema cuida do <strong>funcionamento</strong>. Se o conteúdo dos dados está certo, a casa é <a href="../../qualidade/qualidade-em-producao/">Qualidade em produção</a>.</p>
+<h2 id="registrar">O que cada execução registra</h2>
+<p>São três tipos de saída, e cada um responde a uma coisa:</p>
+<figure class="fig" aria-label="Do geral para o detalhe">
+<div class="fluxo"><div class="caixa"><b>Medidas</b>quando e quanto mudou</div><div class="caixa"><b>Rastro</b>em qual etapa</div><div class="caixa verde"><b>Registros</b>o que aconteceu lá</div></div>
+<figcaption>A ordem é a da investigação. As medidas dizem que algo mudou, e o registro conta o motivo.</figcaption>
+</figure>
+
+<p><strong>Medidas</strong> (<em>metrics</em>) são números ao longo do tempo: duração, linhas lidas, linhas gravadas. São pequenas e fáceis de pôr num gráfico.</p>
+<p><strong>Rastro</strong> (<em>trace</em>) mostra as etapas de uma execução, com o começo e o fim de cada uma. Diz que, dos 37&nbsp;minutos, 31 foram esperando o ERP.</p>
+<p><strong>Registros</strong> (<em>logs</em>) são as mensagens do programa. A aula <a href="../../engenharia-de-software/erros-e-logs/">Erros e logs</a> ensina a escrevê-los.</p>
+<h3>Uma tabela resolve o começo</h3>
+<p>Antes de qualquer ferramenta, uma tabela com uma linha por etapa cobre os três:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> execucoes (
+  execucao_id TEXT,
+  etapa TEXT,
+  dia_dos_dados <span class="k">DATE</span>,
+  comecou_em <span class="k">TIMESTAMP</span>,
+  terminou_em <span class="k">TIMESTAMP</span>,
+  situacao TEXT,
+  linhas_lidas INTEGER,
+  linhas_gravadas INTEGER,
+  versao_codigo TEXT,
+  erro TEXT
+);</pre>
+
+<p>Quatro colunas costumam ser esquecidas e fazem falta:</p>
+<ul>
+<li><strong><code>execucao_id</code></strong> é o mesmo em todas as etapas da noite e aparece em cada linha do registro. Com ele, uma busca traz a história inteira.</li>
+<li><strong><code>dia_dos_dados</code></strong> é diferente do dia em que rodou. Num reprocessamento, os dois se separam.</li>
+<li><strong><code>versao_codigo</code></strong> é o identificador do commit. Ela responde à primeira pergunta de qualquer investigação: o que mudou?</li>
+<li><strong><code>linhas_lidas</code></strong> ao lado de <strong><code>linhas_gravadas</code></strong> mostra a etapa em que elas sumiram.</li>
+</ul>
+<p>Grave a linha <strong>no começo</strong> da etapa, com situação "rodando", e atualize no fim. Quem só grava no fim nunca registra o programa que foi morto por falta de memória.</p>
+<h3>A história de uma noite</h3>
+<p>Com três etapas, a mesma noite fica assim:</p>
+<div class="tw"><table>
+<tr><th>Etapa</th><th>Situação, minutos e linhas</th></tr>
+<tr><td><strong>Copiar do ERP</strong></td><td>ok, 31 min, 2.360.000 lidas</td></tr>
+<tr><td><strong>Limpar</strong></td><td>ok, 4 min, 2.360.000 lidas, 2.359.100 gravadas</td></tr>
+<tr><td><strong>Montar o painel</strong></td><td>rodando desde 5h38, sem fim</td></tr>
+</table></div>
+<p>É um exemplo inventado, com números próximos dos reais. Quem lê às 7h sabe três coisas sem abrir nenhum arquivo: a origem respondeu, 900&nbsp;linhas ficaram pelo caminho na limpeza e a última etapa travou ou morreu. Cada uma leva a uma investigação diferente.</p>
+<h3>O detalhe que se perde na média</h3>
+<p>"Duração média: 32&nbsp;minutos" esconde se todas as noites levam 32 ou se metade leva 20 e metade, 44. Guarde a linha de cada execução e calcule a média na hora de mostrar. O caminho inverso não existe.</p>
+<h2 id="silencio">Quem avisa que o vigia dormiu</h2>
+<p>Um programa que falha escreve um erro. Um programa que <strong>não rodou</strong> não escreve nada. O servidor desligado, o agendador com o fuso errado e a tarefa desativada por engano são todos silenciosos.</p>
+<figure class="fig" aria-label="Dois jeitos de perguntar">
+<div class="leque" style="--n:2"><div class="caixa"><b>O dado de ontem está lá?</b>a pergunta das 6h</div><div class="caixa ambar"><b>A carga avisa que falhou</b>cala se nem começou</div><div class="caixa verde"><b>Outro programa olha a tabela</b>percebe qualquer motivo</div></div>
+<figcaption>A segunda forma funciona porque confere o resultado, e não a execução.</figcaption>
+</figure>
+
+<p>O vigia precisa ficar em outro lugar. Se ele roda no mesmo servidor da carga, os dois caem juntos. E quem vigia o vigia? Uma saída é inverter o sinal: ele manda um "tudo certo" curto todo dia, e a ausência chama atenção. Serviços prontos fazem isso esperando uma batida de coração (<em>heartbeat</em>) e avisando quando ela não chega.</p>
+<h3>Medir na ponta</h3>
+<p>Há uma tentação de vigiar cada peça: servidor, disco, conexão, tarefa. Todas verdes, e o painel vazio, porque o defeito estava entre duas delas. Comece pelo que a pessoa vê, "o painel tem o dia de ontem às 8h?", e só depois desça. É a mesma lógica de medir uma entrega na porta do cliente, e não na saída do depósito.</p>
+<h2 id="tendencia">O que o tempo conta</h2>
+<p>Voltemos à carga da abertura. A média de cada mês:</p>
+<figure class="fig" aria-label="Duração média da carga, em minutos">
+<dl class="barras"><dt>Janeiro</dt><dd style="--p:0.484">26,6&nbsp;minutos</dd><dt>Abril</dt><dd style="--p:0.536">29,5&nbsp;minutos</dd><dt>Julho</dt><dd style="--p:0.585">32,2&nbsp;minutos</dd><dt>Outubro</dt><dd style="--p:0.640">35,2&nbsp;minutos</dd><dt>Dezembro</dt><dd style="--p:0.680">37,4&nbsp;minutos</dd></dl>
+<figcaption>Só as 311 noites que deram certo. A empresa inteira, em 2025.</figcaption>
+</figure>
+
+<p>A linha sobe 0,032&nbsp;minuto por dia, ou 1&nbsp;minuto por mês. Uma reta ajustada aos pontos permite a conta:</p>
+<pre class="trace">inicio = 26.0
+por_dia = 0.0323
+limite = 65
+
+dias = (limite - inicio) / por_dia
+print(round(dias))</pre>
+
+<p>A saída é 1207. Contados a partir de 1º de janeiro de 2025, chegam a abril de 2028. A conta supõe que nada muda, o que nunca é verdade. Ela serve para dizer se o problema é da semana que vem ou de outro ano.</p>
+<h3>Por que ficou mais lenta?</h3>
+<p>A mesma tabela guarda as linhas copiadas:</p>
+<div class="tw"><table>
+<tr><th>Mês</th><th>Linhas por noite</th><th>Linhas por minuto</th></tr>
+<tr><td><strong>Janeiro</strong></td><td>1,92&nbsp;milhão</td><td>72&nbsp;mil</td></tr>
+<tr><td><strong>Junho</strong></td><td>2,12&nbsp;milhões</td><td>68&nbsp;mil</td></tr>
+<tr><td><strong>Dezembro</strong></td><td>2,36&nbsp;milhões</td><td>63&nbsp;mil</td></tr>
+</table></div>
+<p>São dois efeitos somados. Há 23% mais linhas, e cada minuto rende 13% menos. O primeiro se explica: a carga copia as tabelas inteiras, e elas só crescem. O segundo pede investigação. Pode ser um <a href="../../internos-de-bancos/indexacao/">índice</a> que ficou grande para a memória, ou mais gente usando o ERP às 2h. Sem a coluna de linhas, os dois pareceriam uma coisa só, e alguém compraria uma máquina maior.</p>
+<p>Repare no que o gráfico <strong>não</strong> diz. Nenhum mês se destaca. Quem olha um dia por vez vê 36&nbsp;minutos hoje e 36 ontem. A tendência só aparece para quem compara meses, e por isso vale uma olhada mensal com hora marcada.</p>
+<h2 id="investigar">Do sintoma à causa</h2>
+<p>Investigar bem é cortar o problema ao meio várias vezes. Um roteiro para "o número está velho":</p>
+
+<div class="passo"><h3>Qual é a última etapa que terminou bem?</h3>
+<p>A tabela <code>execucoes</code> responde. Tudo antes dela está descartado.</p></div>
+
+<div class="passo"><h3>O que mudou desde a última noite boa?</h3>
+<p>Versão do código, volume, horário, senha. Compare as duas linhas, coluna por coluna.</p></div>
+
+<div class="passo"><h3>É só aqui?</h3>
+<p>Se outras cargas que usam a mesma origem também atrasaram, a causa está nela.</p></div>
+
+<div class="passo"><h3>O que diz o registro dessa etapa?</h3>
+<p>Só agora abra o texto, filtrado pelo <code>execucao_id</code>.</p></div>
+
+<p>Muita gente começa pelo último passo, lendo duas mil linhas atrás da palavra "erro". Encontra uma, que já aparecia todas as noites sem problema.</p>
+<p>A segunda pergunta é a que mais resolve. Por isso convém guardar também <strong>o que mudou no ambiente</strong>: publicação de código, troca de senha, atualização do banco. Uma marca vertical no gráfico, no dia da publicação, encerra metade das discussões.</p>
+<h3>Quando a causa não aparece</h3>
+<p>Alguns problemas somem antes de serem entendidos. A noite falhou, a seguinte funcionou e o registro só diz "conexão encerrada". Duas atitudes ajudam mais do que insistir na leitura. A primeira é registrar a dúvida com data, porque a terceira ocorrência costuma mostrar o padrão: sempre às segundas, sempre depois das 4h. A segunda é acrescentar o que faltou, por exemplo quantas conexões o banco tinha naquele minuto. Cada investigação sem resposta deveria deixar o registro um pouco melhor para a próxima.</p>
+<h3>A linhagem encurta o caminho</h3>
+<p>Se o painel tem um número estranho, de quais tabelas ele vem? E se a carga de clientes falhou, quais painéis estão errados? As duas perguntas usam o mesmo mapa, nos dois sentidos. O desenho dele tem uma aula própria, <a href="../../governanca/#linhagem">Linhagem</a>.</p>
+<h2 id="quanto">Quanto guardar e o que mostrar</h2>
+<p>Observar também custa. Registros detalhados de tudo podem passar do volume do próprio dado. Um equilíbrio que funciona:</p>
+<div class="tw"><table>
+<tr><th>O que</th><th>Por quanto tempo</th></tr>
+<tr><td><strong>Uma linha por etapa</strong></td><td>para sempre, é minúscula</td></tr>
+<tr><td><strong>Medidas por minuto</strong></td><td>alguns meses</td></tr>
+<tr><td><strong>Registro completo</strong></td><td>30&nbsp;dias</td></tr>
+<tr><td><strong>Registro das execuções com falha</strong></td><td>um ano</td></tr>
+</table></div>
+<p>São pontos de partida. <em>(opinião deste site)</em> O prazo do registro completo precisa cobrir o tempo que um erro leva para ser notado. Se o fechamento descobre problemas do mês anterior, 30&nbsp;dias é pouco.</p>
+<p><strong>Cuidado com o que o registro leva.</strong> Uma linha "cliente João, CPF tal, recusado" põe dado pessoal num lugar que muita gente lê. Registre o código, e não a pessoa.</p>
+<p><strong>Um painel, seis números.</strong> O quadro da carga precisa caber numa tela: terminou? Que horas? Quantas linhas? Quanto demorou em relação ao normal? Qual a data do dado mais recente? Quando foi a última falha? Quadros com quarenta gráficos são construídos num dia de entusiasmo e fechados no seguinte.</p>
+<p>O padrão aberto <strong>OpenTelemetry</strong> define um formato comum para medidas, rastros e registros. Vale conhecer quando houver vários programas e mais de uma ferramenta. Para uma carga e uma tabela, é cedo.</p>
+<h2 id="aurora">Na Aurora: a tabela que já existia</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, empresa fictícia criada para os exemplos deste site, já tem um registro. Uma tabela anota cada <a href="../../../aurora/#madrugada">carga das 2h</a>: começo, fim, situação e linhas. Dele saíram os números desta aula. Mesmo assim, quem descobre as falhas é quem abre o painel.</p>
+<p>O registro mostra o que falta nele. Nas 54 noites com falha, o fim e as linhas estão vazios, e não há coluna de erro. Sabemos que caiu. Não sabemos se foi aos 2 ou aos 30&nbsp;minutos, nem por quê. Com 54 casos e nenhum motivo, qualquer conserto é um palpite.</p>
+<p><strong>A decisão</strong> é modesta:</p>
+<ol>
+<li>O programa novo grava a tabela <code>execucoes</code>, com uma linha por etapa, criada no começo e fechada no fim. O texto do erro entra em uma coluna.</li>
+<li>O vigia das 6h, em outra máquina, pergunta se o dia de ontem está pronto. A resposta boa também é registrada.</li>
+<li>No primeiro dia útil do mês, quinze minutos para olhar três linhas: duração, volume e falhas agrupadas pelo texto do erro.</li>
+</ol>
+<p><strong>O que custa:</strong> suponha um dia de trabalho, mais três horas por ano nas olhadas mensais. Não há ferramenta nova. A Aurora perde a investigação bonita, com tudo ligado numa tela. Para saber qual consulta do ERP ficou lenta, alguém ainda terá de perguntar ao banco.</p>
+<p><strong>O sinal para rever:</strong> quando houver mais de uma pessoa investigando, ou quando a pergunta "em qual programa?" passar a tomar mais tempo que o conserto.</p>
+<p>E os 65&nbsp;minutos? Copiar só <a href="../../ingestao/completa-e-incremental/">os últimos 30&nbsp;dias de notas</a>, como já está no plano, tira o crescimento da conta. A tendência vira uma forma de conferir se o conserto funcionou.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Observar é responder perguntas novas com o que o sistema já emite. Monitorar é repetir as perguntas conhecidas.</li>
+<li>Uma tabela com uma linha por etapa, aberta no começo e fechada no fim, resolve o início.</li>
+<li>Registre a versão do código, o dia dos dados, as linhas lidas e as gravadas.</li>
+<li>O programa que não rodou não avisa. Um segundo programa, em outro lugar, confere o resultado.</li>
+<li>Olhe a tendência uma vez por mês. Ela mostra o problema muito antes da falha.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A tabela de execuções só recebe uma linha quando a etapa termina. O que ela nunca vai mostrar?</legend>
+<label><input type="radio" name="e1"><span>As etapas que terminaram com erro tratado</span><small>O programa trata o erro e grava a linha antes de sair.</small></label>
+<label><input type="radio" name="e1"><span>As etapas lentas</span><small>Elas terminam, e a duração aparece.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>As etapas que foram mortas no meio</span><small>O programa não teve chance de gravar. A linha "rodando", criada no começo, fica aberta e denuncia.</small></label>
+<label><input type="radio" name="e1"><span>As etapas com zero linhas</span><small>Terminam normalmente, e o zero fica registrado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. A carga passou de 27 para 37&nbsp;minutos em um ano. As linhas cresceram 23%, e a duração, cerca de 40%. O que isso indica?</legend>
+<label><input type="radio" name="e2"><span>O crescimento das linhas explica tudo</span><small>Explicaria uma duração perto de 33&nbsp;minutos.</small></label>
+<label><input type="radio" name="e2"><span>O registro está errado</span><small>As duas medidas são coerentes entre si.</small></label>
+<label><input type="radio" name="e2"><span>A máquina precisa ser trocada</span><small>Pode ser. Antes, descubra por que cada minuto rende menos.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Além de mais linhas, cada minuto está rendendo menos</span><small>São duas causas. A segunda não se resolve copiando menos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Todos os indicadores do servidor estão verdes, e o painel mostra a data de anteontem. Qual medida faltava?</legend>
+<label><input type="radio" name="e3"><span>O uso do processador em intervalos menores</span><small>O servidor está bem. O defeito está em outro lugar.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A data do dado mais recente na tabela que o painel lê</span><small>Ela mede na ponta. Vale para qualquer causa, inclusive as que ninguém imaginou.</small></label>
+<label><input type="radio" name="e3"><span>A quantidade de memória livre</span><small>É mais um indicador da máquina.</small></label>
+<label><input type="radio" name="e3"><span>O número de pessoas com o painel aberto</span><small>Diz quem foi afetado, e não que há um problema.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Leia o registro de um ano.</strong> No banco da Aurora, calcule por trimestre, só para as cargas que deram certo: a duração média em minutos, as linhas por minuto e quantas noites passaram de 30&nbsp;minutos. O que um alarme fixo de 30&nbsp;minutos teria feito?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> c <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    (strftime('%m', dia) + 2) / 3
+      <span class="k">AS</span> tri,
+    (julianday(terminou_em)
+     - julianday(comecou_em))
+      * 1440 <span class="k">AS</span> minutos,
+    linhas
+  <span class="k">FROM</span> cargas
+  <span class="k">WHERE</span> situacao = 'ok')
+<span class="k">SELECT</span>
+  tri,
+  count(*) <span class="k">AS</span> noites,
+  round(avg(minutos), 1) <span class="k">AS</span> media,
+  round(avg(linhas / minutos))
+    <span class="k">AS</span> por_minuto,
+  sum(minutos &gt; 30) <span class="k">AS</span> lentas
+<span class="k">FROM</span> c
+<span class="k">GROUP</span> <span class="k">BY</span> tri;</pre>
+
+<div class="tw"><table>
+<tr><th>Trimestre</th><th>Noites acima de 30 min</th></tr>
+<tr><td><strong>1º</strong></td><td>3 de 78</td></tr>
+<tr><td><strong>2º</strong></td><td>44 de 78</td></tr>
+<tr><td><strong>3º</strong></td><td>79 de 80</td></tr>
+<tr><td><strong>4º</strong></td><td>75 de 75</td></tr>
+</table></div>
+<p>O alarme tocaria 201 vezes no ano. Em julho, todas as noites. Ele começou útil e virou ruído sem que ninguém mexesse nele. Um limite que compare a noite com as anteriores não envelhece assim: "20% acima da mediana das últimas 14" não tocaria nenhuma vez. Em compensação, também não veria a subida lenta. Para essa, serve a olhada mensal.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Escreva o vigia.</strong> Escreva <code>vigia(tabela, hoje)</code>, que recebe as linhas de <code>execucoes</code> como dicionários e devolve uma frase. Ele deve distinguir três casos: o dia de ontem está pronto, começou e não terminou, ou nem começou.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from datetime import date, timedelta
+
+def vigia(tabela, hoje):
+    ontem = hoje - timedelta(days=1)
+    linhas = [e for e in tabela
+              if e["dia"] == ontem]
+    if not linhas:
+        return "nem começou"
+    if any(e["situacao"] == "ok"
+           for e in linhas):
+        return "pronto"
+    ultima = linhas[-1]
+    if ultima["situacao"] == "rodando":
+        return "começou e não terminou"
+    return "falhou: " + ultima["erro"]
+
+d = date(2025, 11, 12)
+h = date(2025, 11, 13)
+rod = {"dia": d, "situacao": "rodando"}
+ok = {"dia": d, "situacao": "ok"}
+print(vigia([], h))
+print(vigia([rod], h))
+print(vigia([rod, ok], h))</pre>
+
+<p>As saídas são <code>nem começou</code>, <code>começou e não terminou</code> e <code>pronto</code>.</p>
+<p>Há um quarto caso escondido: <code>falhou</code>, com o erro. E uma decisão discutível, que é considerar o dia pronto se <strong>alguma</strong> tentativa deu certo, mesmo que uma posterior tenha falhado. Para uma carga que troca o dia inteiro, faz sentido. O programa supõe uma etapa só. Com várias, a pergunta vira "todas as etapas têm um ok?".</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quanto tempo a sua carga principal levava há um ano?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se não há como saber, comece a guardar hoje. Uma linha por noite já responde daqui a alguns meses.</p></details></li>
+<li>Se o servidor das cargas for desligado agora, quem percebe, e quando?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "alguém que abrir o painel", falta um vigia do lado de fora.</p></details></li>
+<li>Dos gráficos que a sua equipe tem, quais alguém abriu no último mês?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Os outros podem sair. Se ninguém sente falta deles em um mês, a resposta está dada.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch10.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 10, com os padrões para detectar interrupção, mudança de volume e atraso.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/observability-engineering/9781492076438/ch01.html">Observability Engineering</a>, de Charity Majors, Liz Fong-Jones e George Miranda (O'Reilly, 2022), capítulo 1, com a definição e a crítica ao uso comum do termo.</li>
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/monitoring-distributed-systems/">Site Reliability Engineering</a>, do Google (O'Reilly, 2016), capítulo 6, sobre monitorar sintomas e causas.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-quality-fundamentals/9781098112035/ch04.html">Data Quality Fundamentals</a>, de Moses, Gavish e Vorwerck (O'Reilly, 2022), capítulo 4, sobre acompanhar frescor, volume e estrutura.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos e as linhas são do registro de cargas de 2025, no banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">DataOps</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

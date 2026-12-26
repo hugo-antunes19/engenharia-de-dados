@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ambientes</title>
+<meta name="description" content="Separar desenvolvimento, teste e produção quando o difícil de copiar é o dado. O que precisa ser igual, como tirar uma amostra que ainda sirva e o que fazer com os dados pessoais.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Por que separar</a></li>
+    <li><a href="#igual">O que precisa ser igual</a></li>
+    <li><a href="#dados">De onde vêm os dados</a></li>
+    <li><a href="#amostra">Amostra que serve</a></li>
+    <li><a href="#pessoas">Dados de pessoas</a></li>
+    <li><a href="#mentira">Quando ela mente</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">DataOps · um lugar para errar</div>
+<h1>Ambientes</h1>
+<p class="lead">Tiramos uma amostra de 10% dos pedidos e outra de 10% dos itens de pedido, para testar uma consulta sem carregar tudo. Eram 1.053 itens. Só 112 encontraram o seu pedido na outra amostra. Quem testasse com esses dados acharia que a junção estava quebrada, e ela estava certa.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">Por que não testar em produção</h2>
+<p>Uma pessoa altera a consulta do faturamento, roda para ver se funciona e grava por cima da tabela que o painel lê. Funcionou, com um filtro esquecido. Durante vinte minutos, a empresa vendeu a metade.</p>
+<div class="def"><strong>Ambiente</strong> é um conjunto completo de lugar, dados, configuração e permissões em que o pipeline roda sem afetar os outros conjuntos.</div>
+
+<p>O arranjo comum tem três:</p>
+<figure class="fig" aria-label="O caminho de uma mudança">
+<div class="fluxo"><div class="caixa"><b>Desenvolvimento</b>uma pessoa experimenta</div><div class="caixa ambar"><b>Homologação</b>ensaio com tudo ligado</div><div class="caixa verde"><b>Produção</b>o que as pessoas usam</div></div>
+<figcaption>Homologação também se chama <em>staging</em> ou ambiente de testes. O código é o mesmo nos três.</figcaption>
+</figure>
+
+<p><strong>Produção</strong> é onde os números valem. <strong>Desenvolvimento</strong> é onde dá para errar à vontade, e cada pessoa tem o seu. <strong>Homologação</strong> responde a uma pergunta que o computador da pessoa não responde: isto funciona junto com o resto?</p>
+<p>Num site, copiar o ambiente é fácil. Basta instalar o programa e inventar dez usuários. Num pipeline, o comportamento depende dos dados. O erro mora na linha estranha que ninguém inventaria: o cliente com dois cadastros, a data digitada ao contrário, o valor negativo. Um ambiente de testes com dados limpos aprova programas que falham na primeira noite.</p>
+<p>E o dado é justamente o que não se copia com facilidade. Ele é grande, custa caro e pode conter informação de pessoas. O resto da aula trata dessas três dificuldades.</p>
+<h2 id="igual">O que precisa ser igual</h2>
+<p>Nem tudo vale o preço da cópia. Separe em duas listas:</p>
+
+<div class="duo">
+<div><b>Igual nos três</b>O código, as versões das bibliotecas, o tipo e a versão do banco, os nomes das tabelas e das colunas, o fuso horário e a ordem das tarefas.</div>
+<div><b>Pode mudar</b>O tamanho da máquina, a quantidade de dados, a frequência das cargas, quem recebe os avisos, as senhas e os endereços.</div>
+</div>
+
+<p>A primeira lista tem itens que parecem detalhe. Um teste no SQLite não prova nada sobre o SQL Server: os dois discordam em datas, em divisão de inteiros e em como ordenam vazios. O mesmo vale para o fuso. Um computador em São Paulo e um servidor em UTC contam dias diferentes entre 21h e meia-noite.</p>
+<h3>Um código, três configurações</h3>
+<p>O ambiente entra por fora, como <a href="../../engenharia-de-software/codigo-de-pipeline/">parâmetro</a>. O programa não sabe onde está. Ele recebe o endereço, o esquema de destino e a data.</p>
+<pre class="trace">import os
+
+AMB = os.environ["AMBIENTE"]
+DESTINO = {
+    "dev": "dev_ana",
+    "homolog": "homolog",
+    "prod": "publico",
+}[AMB]
+
+def tabela(nome):
+    return f"{DESTINO}.{nome}"</pre>
+
+<p>Repare que não há valor padrão. Se a variável faltar, o programa para. Um padrão "prod" transforma um esquecimento em acidente, e um padrão "dev" faz a carga noturna gravar no lugar errado sem avisar.</p>
+<p>Desconfie de <code>if AMB == "prod"</code> espalhado pelo código. Cada um é um trecho que só roda em produção, isto é, um trecho que nunca foi testado.</p>
+<h3>Criar e apagar por comando</h3>
+<p>Um ambiente que leva dois dias para ficar pronto é um ambiente que ninguém recria. Ele envelhece, acumula ajustes e deixa de provar alguma coisa. O objetivo é um comando:</p>
+<pre class="trace">python ambiente.py criar dev_ana
+python ambiente.py apagar dev_ana</pre>
+
+<p>O primeiro cria o esquema, as tabelas vazias e a carga da amostra. O segundo remove tudo. Se os dois funcionam, a pessoa nova começa a trabalhar no primeiro dia, e um ambiente estragado se resolve com dois comandos. Esse par também testa, de graça, se as instruções de criação do banco ainda estão completas.</p>
+<h3>Permissão, além da boa vontade</h3>
+<p>A separação só existe se for impossível errar. A pessoa em desenvolvimento usa um usuário que <strong>lê</strong> a produção, ou nem isso, e não consegue gravar nela. Uma cor diferente no terminal ajuda. A falta de permissão resolve.</p>
+<p>O caso mais citado de confusão entre lugares é o do GitLab, em 2017. Durante uma manutenção difícil, à noite, um engenheiro achou que estava no banco reserva e apagou os arquivos do principal. A empresa publicou o relato completo, que é uma das melhores leituras do assunto.</p>
+<h2 id="dados">Onde os dados de teste nascem</h2>
+<p>São quatro caminhos, e um projeto usa mais de um:</p>
+<div class="tw"><table>
+<tr><th>Origem</th><th>Boa para</th></tr>
+<tr><td><strong>Linhas inventadas à mão</strong></td><td>testar uma regra, em milissegundos</td></tr>
+<tr><td><strong>Amostra da produção</strong></td><td>achar o caso que ninguém imaginou</td></tr>
+<tr><td><strong>Cópia inteira</strong></td><td>medir tempo, comparar totais</td></tr>
+<tr><td><strong>Ler a produção, gravar ao lado</strong></td><td>ensaiar com o dado de hoje</td></tr>
+</table></div>
+<p><strong>Inventadas.</strong> São os <a href="../../engenharia-de-software/testes/">testes</a> de sempre. Dez linhas, com os casos difíceis escolhidos por você. Ficam no repositório.</p>
+<p><strong>Cópia inteira.</strong> É mais viável do que já foi. Bancos analíticos na nuvem oferecem o <strong>clone sem cópia</strong> (<em>zero-copy clone</em>): a tabela nova aponta para os mesmos arquivos da antiga, e só o que mudar depois ocupa espaço. No Snowflake, o clone nasce sem gastar armazenamento extra. Os <a href="../../formatos-de-tabela/versoes-da-tabela/">formatos de tabela</a> têm recursos parecidos.</p>
+<p><strong>Ler a produção, gravar ao lado.</strong> O programa em teste lê as tabelas de entrada verdadeiras e grava num esquema separado. É o arranjo mais barato e o que mais se parece com a noite real. Ele pede duas condições: permissão só de leitura e um horário em que a leitura não atrapalhe ninguém.</p>
+<div class="nota">Para um time pequeno, o último caminho costuma ser o melhor começo. Homologação vira um esquema a mais no mesmo banco, sem máquina nova. <em>(opinião deste site)</em></div>
+
+<h2 id="amostra">Uma amostra que ainda faz sentido</h2>
+<p>Voltemos ao problema da abertura. Sortear 10% de cada tabela parece justo e destrói as ligações. A chance de um item sorteado ter o seu pedido sorteado também é de 10%. Na junção de duas tabelas sobra 1% do total. Com três tabelas, sobraria um milésimo.</p>
+<p>O conserto é sortear <strong>uma vez</strong>, na entidade que liga tudo, e levar junto o que pertence a ela. Aqui, o cliente:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(<span class="k">DISTINCT</span> p.pedido_id)
+    <span class="k">AS</span> pedidos,
+  count(*) <span class="k">AS</span> itens
+<span class="k">FROM</span> erp_pedidos p
+<span class="k">JOIN</span> erp_itens_pedido i
+  <span class="k">USING</span> (pedido_id)
+<span class="k">WHERE</span> p.cliente_id % 10 = 3;</pre>
+
+<figure class="fig quadros" aria-label="Duas amostras de 10%">
+<div class="palco">
+<div><p class="raia">1. Sorteio em cada tabela</p>
+<dl class="barras"><dt>Itens na amostra</dt><dd style="--p:1.000">1.053 itens</dd><dt>Itens com pedido</dt><dd style="--p:0.106">112 itens</dd></dl>
+
+<p>Nove em cada dez itens ficaram sem pedido. Qualquer total sai errado.</p></div>
+<div><p class="raia">2. Sorteio por cliente</p>
+<dl class="barras"><dt>Itens na amostra</dt><dd style="--p:1.000">1.202 itens</dd><dt>Itens com pedido</dt><dd style="--p:1.000">1.202 itens</dd></dl>
+
+<p>Foram 12 clientes, com 317 pedidos inteiros e todos os seus itens.</p></div>
+</div>
+<figcaption>Banco da região Serra para baixar, com 10.530 itens de pedido em 2025.</figcaption>
+</figure>
+
+<p>A regra <code>% 10 = 3</code> tem outra vantagem sobre o sorteio: amanhã ela escolhe os mesmos clientes. Um teste que muda de dados a cada execução falha às terças e passa às quartas.</p>
+<h3>O que a amostra não traz</h3>
+<p>Olhamos dentro dela. Havia 5 notas canceladas, 16 devoluções e 42 pedidos da loja online. Faltou o caso que mais causa erro nesta base: seis empresas têm dois cadastros com o mesmo CNPJ. Uma delas entrou na amostra pela metade, com um dos dois códigos. O defeito está lá, e ninguém o vê.</p>
+<p>Casos raros não aparecem em amostras pequenas. Acrescente-os à mão: uma lista curta de códigos que entram sempre, cada um com o motivo.</p>
+<pre class="trace"><span class="k">WHERE</span> cliente_id % 10 = 3
+   <span class="k">OR</span> cliente_id <span class="k">IN</span> (
+     <span class="k">SELECT</span> cliente_id
+     <span class="k">FROM</span> casos_dificeis)</pre>
+
+<p>A tabela <code>casos_dificeis</code> cresce a cada defeito encontrado, e vira o melhor resumo do que esta base tem de estranho.</p>
+<p>A amostra também não mostra <strong>lentidão</strong>. Uma consulta que lê a tabela toda leva um instante em mil linhas e uma hora em um bilhão. Para tempo, só o volume real responde.</p>
+<h2 id="pessoas">Dados de pessoas fora da produção</h2>
+<p>Copiar a produção para o computador de cinco pessoas é criar cinco lugares a mais de onde ela pode vazar. Esses lugares costumam ter senha fraca, nenhum registro de acesso e nenhuma data para serem apagados.</p>
+<p>A lei brasileira de proteção de dados não abre exceção para ambiente de teste. Se há nome, telefone ou CPF, as mesmas obrigações valem ali. Em ordem de preferência:</p>
+
+<div class="passo"><h3>Não levar</h3>
+<p>O teste do faturamento não usa o telefone do comprador. Deixe a coluna fora da cópia.</p></div>
+
+<div class="passo"><h3>Trocar por outro valor</h3>
+<p>Se a coluna precisa existir, preencha com valores falsos do mesmo formato. O valor falso deve ser sempre o mesmo para a mesma pessoa, ou as junções quebram.</p></div>
+
+<div class="passo"><h3>Levar a pessoa até o dado</h3>
+<p>Quando só o dado verdadeiro serve, a análise acontece na produção, com acesso registrado e prazo.</p></div>
+
+<p>Trocar nomes por códigos tem armadilhas próprias, e a aula <a href="../../privacidade/#mascaramento">Mascaramento</a> trata delas. O ponto aqui é o momento: a limpeza acontece <strong>antes</strong> de o dado sair da produção. Copiar primeiro e mascarar depois deixa o original no caminho.</p>
+<h3>O que identifica alguém sem ter nome</h3>
+<p>Tirar o nome não basta quando o resto aponta para uma pessoa só. "Restaurante, São Brás da Serra, compra peixe às quintas" pode ter um único dono possível. Em cadastros de empresas o risco é menor do que em dados de saúde ou de crianças, e a pergunta é a mesma: alguém de fora, com esta tabela na mão, chegaria a uma pessoa? O tema <a href="../../privacidade/#anonimizacao">Anonimização</a> mostra como medir isso.</p>
+<h3>O ambiente esquecido</h3>
+<p>Ambientes de teste têm o hábito de sobreviver. A cópia feita para um projeto de março continua lá em novembro, custando e guardando dados velhos. Dê a cada esquema de desenvolvimento um dono no nome e um prazo, e deixe uma tarefa apagar o que venceu.</p>
+<h2 id="mentira">Quando homologação mente</h2>
+<p>O ambiente de ensaio aprova, e a produção falha. Quase sempre é por um destes motivos:</p>
+<ul>
+<li><strong>Dados velhos.</strong> A cópia é de fevereiro. Em maio, a origem criou uma situação nova para o pedido.</li>
+<li><strong>Uma pessoa de cada vez.</strong> Dois testes no mesmo esquema se sobrescrevem. Um esquema por mudança, criado e apagado pela máquina, resolve. É assunto de <a href="../ci-cd/">CI/CD de dados</a>.</li>
+<li><strong>Diferença acumulada.</strong> Alguém ajustou a produção à mão e não contou. Descrever os dois lugares em arquivos, como em <a href="../../infraestrutura/infraestrutura-como-codigo/">Infraestrutura como código</a>, mostra a diferença.</li>
+<li><strong>Sistemas de fora.</strong> O ERP de testes do fornecedor tem vinte clientes e nenhuma nota cancelada.</li>
+</ul>
+<p>O último não tem conserto completo. Por isso existe mais uma etapa depois de homologação, a <a href="../publicacao-segura/">publicação segura</a>, que confere o dado de verdade antes de mostrá-lo.</p>
+<h3>O que o ensaio precisa responder</h3>
+<p>Um ensaio útil termina com respostas, e não com a sensação de que rodou. Antes de começar, escreva três perguntas. A carga terminou dentro do tempo? Os totais são iguais aos da produção, fora o que a mudança altera? Rodar uma segunda vez deixou tudo igual? Se ninguém olha essas respostas, o ambiente virou uma etapa a cumprir, e as pessoas vão aprender a passar por ele sem ler.</p>
+<p>Há quem defenda pular a homologação e testar em produção, com cuidado. O argumento é bom: nenhum ensaio é igual, e manter um terceiro ambiente em dia dá trabalho. Mas a proposta supõe volta rápida e dados fáceis de refazer. Em dados, a primeira vem da publicação segura, e a segunda, da <a href="../../orquestracao/idempotencia/">carga que pode ser repetida</a>. Com as duas prontas, homologação pode ser pequena. Sem elas, é a única rede.</p>
+<h2 id="aurora">Na Aurora: um esquema a mais</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a> é a empresa fictícia dos exemplos deste site, uma atacadista de alimentos. Ela tem uma pessoa de dados e um warehouse na nuvem prestes a começar. Três ambientes completos custariam mais atenção do que a equipe tem.</p>
+<p>Entre os problemas registrados está este: <a href="../../../aurora/#acesso">contatos de clientes circulam em planilhas</a>. Uma cópia do CRM no computador de quem desenvolve seria mais uma.</p>
+<p><strong>A decisão</strong> tem três partes:</p>
+<div class="tw"><table>
+<tr><th>Ambiente</th><th>O que é</th></tr>
+<tr><td><strong>Desenvolvimento</strong></td><td>DuckDB no computador, com a amostra de 12 clientes e os casos difíceis</td></tr>
+<tr><td><strong>Ensaio</strong></td><td>um esquema <code>ensaio</code> no mesmo warehouse, que lê os arquivos brutos da produção</td></tr>
+<tr><td><strong>Produção</strong></td><td>o esquema que o painel lê, onde só o programa agendado grava</td></tr>
+</table></div>
+<p>A amostra sai de um comando do repositório <code>aurora-dados</code>. Ele deixa de fora contato, e-mail e telefone, porque nenhuma consulta da empresa usa essas colunas. Os seis clientes com dois códigos entram pela lista de casos difíceis.</p>
+<p><strong>O que custa:</strong> o SQL precisa rodar em dois bancos, o DuckDB e o do warehouse, que não concordam em tudo. As diferenças aparecem no ensaio, e não no computador, o que atrasa a descoberta em alguns minutos. O ensaio também gasta do mesmo teto do warehouse. Suponha 10&nbsp;minutos por mudança e oito mudanças por mês: são 80&nbsp;minutos de uma máquina pequena.</p>
+<p><strong>O que fica de fora:</strong> um segundo ERP para testes. Ler o ERP verdadeiro fora de hora é <a href="../../../aurora/#erp-travado">parte de um problema conhecido</a>, então o ensaio usa os arquivos que a carga da noite já trouxe.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um ambiente junta lugar, dados, configuração e permissões. O código é o mesmo em todos.</li>
+<li>Mantenha iguais o tipo de banco, as versões e o fuso. Tamanho de máquina e quantidade de dados podem mudar.</li>
+<li>O ambiente entra como parâmetro, sem valor padrão. A permissão impede o erro que o cuidado não impede.</li>
+<li>Amostre pela entidade que liga as tabelas e some à mão os casos raros.</li>
+<li>Dado pessoal se retira antes de sair da produção.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Você precisa de uma amostra com clientes, pedidos e itens. Qual método preserva as ligações?</legend>
+<label><input type="radio" name="e1"><span>As primeiras mil linhas de cada tabela</span><small>Os mil primeiros itens podem ser de pedidos que não estão entre os mil primeiros clientes.</small></label>
+<label><input type="radio" name="e1"><span>Sortear 10% de cada tabela</span><small>Foi o caso da abertura. Nove em cada dez itens perdem o pedido.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Escolher clientes e levar tudo o que é deles</span><small>Os pedidos e os itens vêm inteiros, e os totais por cliente ficam certos.</small></label>
+<label><input type="radio" name="e1"><span>Os pedidos da última semana e todos os itens</span><small>Sobram itens sem pedido, e a tabela maior vem inteira.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O programa usa <code>os.<wbr>environ.<wbr>get("AMBIENTE", "prod")</code>. Qual é o risco?</legend>
+<label><input type="radio" name="e2"><span>Ele fica mais lento em desenvolvimento</span><small>Ler uma variável não muda o tempo.</small></label>
+<label><input type="radio" name="e2"><span>Ele falha quando a variável falta</span><small>Seria melhor se falhasse.</small></label>
+<label><input type="radio" name="e2"><span>Nenhum, porque produção é o caso mais comum</span><small>O comum não é o problema. O esquecimento é.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Quem esquecer a variável grava em produção</span><small>Sem padrão, o programa para e a pessoa percebe na hora.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Para testar o faturamento, alguém pede uma cópia do cadastro de clientes com nome, telefone e e-mail dos compradores. O que fazer primeiro?</legend>
+<label><input type="radio" name="e3"><span>Copiar tudo e apagar as colunas no destino</span><small>O original passou pelo caminho e pode ter ficado em cópias.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Perguntar quais colunas a consulta usa e levar só essas</span><small>O faturamento não precisa de telefone. O dado que não sai não vaza.</small></label>
+<label><input type="radio" name="e3"><span>Copiar tudo, porque é só um ambiente interno</span><small>A lei e o risco são os mesmos nos dois lugares.</small></label>
+<label><input type="radio" name="e3"><span>Recusar qualquer dado de clientes</span><small>O código e a cidade podem ser necessários e não identificam o comprador.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Meça a sua amostra.</strong> No banco da Aurora, troque a regra para <code>cliente_id % 10 = 7</code> e responda: quantos pedidos e itens vieram? Algum cliente com CNPJ repetido entrou? Depois escreva a consulta que lista os casos difíceis dessa base.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span> count(*)
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> cliente_id % 10 = 7;
+
+<span class="k">SELECT</span> cliente_id, nome, cnpj
+<span class="k">FROM</span> erp_clientes
+<span class="k">WHERE</span> cnpj <span class="k">IN</span> (
+  <span class="k">SELECT</span> cnpj
+  <span class="k">FROM</span> erp_clientes
+  <span class="k">GROUP</span> <span class="k">BY</span> cnpj
+  <span class="k">HAVING</span> count(*) &gt; 1)
+<span class="k">ORDER</span> <span class="k">BY</span> cnpj;</pre>
+
+<p>A primeira devolve 268 pedidos, que têm 1.014 itens. A segunda lista 12 cadastros, dois para cada um dos seis CNPJs.</p>
+<p>Entre os clientes terminados em 7 estão dois desses cadastros, 1077 e 1117. O par de cada um tem outro final e ficou de fora. É o defeito mais traiçoeiro de uma amostra: ela traz metade do caso difícil, e a consulta parece certa. Por isso a lista de casos leva <strong>os dois</strong> códigos.</p>
+<p>Outros candidatos à lista: um pedido com duas notas, um pedido cancelado, uma devolução que cruza a virada do mês e um cliente que mudou de representante.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Desenhe os ambientes de uma escola.</strong> Uma escola com 2&nbsp;mil alunos tem um banco de notas, uma pessoa que programa e um relatório mensal para os pais. Quais ambientes você criaria, com que dados, e o que deixaria de fora?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Dois bastam. <strong>Desenvolvimento</strong> no computador, com uns trinta alunos inventados que cubram os casos difíceis: transferido no meio do ano, reprovado, sem nota numa matéria, com dois responsáveis. <strong>Ensaio</strong> como um esquema separado no banco, com acesso só de quem já pode ver as notas, criado na semana do relatório e apagado depois.</p>
+<p>Dados reais de alunos não vão para o computador. São de menores de idade, e a lei dá a eles proteção especial.</p>
+<p>Fica de fora uma homologação permanente. O relatório sai uma vez por mês, e um ambiente parado por três semanas envelhece. O que substitui: gerar o relatório do mês anterior com o programa novo e comparar com o que foi enviado.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quem, na sua empresa, consegue gravar na tabela que a diretoria lê?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Liste usuários e programas. Se a lista tiver pessoas que só precisam ler, a separação de ambientes ainda não existe.</p></details></li>
+<li>Existe alguma cópia da produção de que ninguém se lembra?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure bancos com "teste", "bkp" ou "old" no nome e veja a data do último acesso. Cada um guarda dados que alguém deveria proteger.</p></details></li>
+<li>Qual foi o último erro que só apareceu em produção?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte o que o ambiente de teste precisaria ter para pegá-lo. Às vezes a resposta é uma linha a mais na lista de casos difíceis.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, sobre DataOps.</li>
+<li><span class="tp">Relato</span><a href="https://about.gitlab.com/blog/postmortem-of-database-outage-of-january-31/">Postmortem do banco de dados de 31 de janeiro</a>, do GitLab (2017).</li>
+<li><span class="tp">Documentação</span><a href="https://docs.snowflake.com/en/user-guide/tables-storage-considerations">Armazenamento e clones</a>, do Snowflake, sobre o que um clone ocupa.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/best-practices/best-practice-workflows">Boas práticas de fluxo de trabalho</a>, do dbt, com a separação entre desenvolvimento e produção.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As amostras foram tiradas do banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">DataOps</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

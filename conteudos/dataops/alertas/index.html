@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Alertas</title>
+<meta name="description" content="Avisar a pessoa certa, só quando há algo a fazer. Como decidir o que merece uma mensagem, quem recebe, a que horas, e como podar os avisos que ninguém lê.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#preco">O preço de interromper</a></li>
+    <li><a href="#sintoma">Sintoma ou causa</a></li>
+    <li><a href="#limite">Escolher o limite</a></li>
+    <li><a href="#mensagem">A mensagem</a></li>
+    <li><a href="#quem">Quem recebe</a></li>
+    <li><a href="#podar">Podar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">DataOps · poucos avisos, e todos lidos</div>
+<h1>Alertas</h1>
+<p class="lead">Suponha um alarme que avisa quando a carga passa de 30&nbsp;minutos. Rodamos essa regra sobre um ano de registros. No primeiro trimestre, ela tocaria 3 vezes em 78 noites. No último, 75 vezes em 75. A regra é a mesma, e a carga foi ficando mais lenta. Uma mensagem que chega todo dia já não informa nada, e ninguém mais a abre.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="preco">O preço de interromper</h2>
+<p>Mandar uma mensagem não custa nada a quem escreve o programa. Custa a quem recebe. Um aviso às 3h tira uma pessoa da cama. Um aviso às 15h quebra uma hora de concentração. E todo aviso inútil gasta um pouco da atenção de que o próximo vai precisar.</p>
+<div class="def"><strong>Alerta</strong> é uma mensagem que interrompe alguém porque existe algo que essa pessoa precisa fazer agora. O que não atende às duas condições é informação e tem outro lugar.</div>
+
+<p>Rob Ewaschuk, engenheiro do Google, resumiu numa lista curta o que uma chamada de emergência deve ser: urgente, importante, acionável e real. O texto virou referência na área e deu origem a um capítulo do livro de confiabilidade da empresa. As quatro palavras funcionam como peneira:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Se a resposta é não</th></tr>
+<tr><td><strong>É real?</strong></td><td>ajuste a regra</td></tr>
+<tr><td><strong>Importa para alguém?</strong></td><td>guarde a medida, sem aviso</td></tr>
+<tr><td><strong>Dá para fazer algo?</strong></td><td>vira um relatório</td></tr>
+<tr><td><strong>Precisa ser agora?</strong></td><td>espera o horário comercial</td></tr>
+</table></div>
+<figure class="fig" aria-label="Para onde vai cada coisa">
+<div class="leque" style="--n:3"><div class="caixa"><b>Algo saiu do comum</b>passa pelas quatro perguntas</div><div class="caixa ambar"><b>Interromper agora</b>telefone, mensagem direta</div><div class="caixa"><b>Fila do dia</b>lista para as 9h</div><div class="caixa verde"><b>Só guardar</b>gráfico e tabela</div></div>
+<figcaption>A maior parte do que se mede pertence à última caixa.</figcaption>
+</figure>
+
+<p>O mesmo livro do Google recomenda no máximo dois incidentes por turno de 12&nbsp;horas. A conta por trás é simples: tratar um de verdade, da causa ao registro, toma cerca de 6&nbsp;horas. Uma pessoa que recebe dez não trata dez. Ela silencia oito.</p>
+<h2 id="sintoma">Sintoma ou causa</h2>
+<p>Dá para avisar sobre a causa ("disco com 90%") ou sobre o sintoma ("o painel não tem o dia de ontem"). O segundo costuma ser melhor, por três motivos.</p>
+<p><strong>Pega causas que ninguém previu.</strong> A senha vencida, o cabo solto e o erro de fuso produzem o mesmo sintoma. Uma regra cobre os três.</p>
+<p><strong>Não toca à toa.</strong> O disco pode ficar em 90% por um ano. A carga pode falhar às 2h e dar certo às 3h30.</p>
+<p><strong>Fala a língua de quem é afetado.</strong> "Painel sem o dia de ontem" diz o que está em jogo.</p>
+<p>A causa merece alerta quando o estrago é certo e ainda dá para evitar. O disco que enche amanhã, no ritmo de hoje, é um caso. O certificado que vence em dez dias é outro. Os dois vão para a fila do dia, e não para a madrugada.</p>
+<p>Há um meio-termo útil, o <strong>aviso adiantado</strong>: o sintoma ainda não aconteceu, mas a folga está acabando. "A carga das 5h não começou, e são 5h20" chega a tempo de fazer alguma coisa. Use-o só onde existe uma ação que a pessoa possa tomar nesse intervalo. Se a única resposta possível é esperar, o aviso adiantado só antecipa a preocupação.</p>
+<h3>Avisar a cada tentativa?</h3>
+<p>A carga tenta às 2h, às 3h30 e às 5h. Há dois jeitos de avisar:</p>
+
+<div class="duo">
+<div><b>A cada falha</b>Em 2025, com 54 noites ruins, seriam pelo menos 54 mensagens entre 2h e 5h. Quase todas se resolveriam na tentativa seguinte.</div>
+<div><b>No fim, pelo resultado</b>Às 6h, um programa pergunta se o dia está pronto. Só toca quando as três falharam.</div>
+</div>
+
+<p>Se cada tentativa falhasse por acaso, na mesma proporção do ano, as três cairiam juntas em 0,3% das noites, cerca de uma vez por ano. A vida real é pior, porque uma senha vencida derruba as três. Mesmo assim, são poucas mensagens, e todas exigem alguém.</p>
+<p>As falhas que se resolveram sozinhas não somem. Elas ficam na <a href="../observabilidade/">tabela de execuções</a> e entram na olhada mensal.</p>
+<h2 id="limite">Escolher o limite</h2>
+<p>Um limite tem dois erros possíveis: tocar sem motivo e calar quando devia tocar. Melhorar um piora o outro.</p>
+<figure class="fig quadros" aria-label="Três limites para a duração da carga">
+<div class="palco">
+<div><p class="raia">1. Fixo em 30&nbsp;minutos</p>
+<dl class="barras"><dt>1º trimestre</dt><dd style="--p:0.038">3 avisos</dd><dt>2º trimestre</dt><dd style="--p:0.557">44 avisos</dd><dt>3º trimestre</dt><dd style="--p:1.000">79 avisos</dd><dt>4º trimestre</dt><dd style="--p:0.949">75 avisos</dd></dl>
+
+<p>São 201 avisos em 311 noites. O sistema mudou, e o limite ficou.</p></div>
+<div><p class="raia">2. Relativo às noites anteriores</p>
+<dl class="barras"><dt>1º trimestre</dt><dd style="--p:0.000">0 avisos</dd><dt>2º trimestre</dt><dd style="--p:0.000">0 avisos</dd><dt>3º trimestre</dt><dd style="--p:0.000">0 avisos</dd><dt>4º trimestre</dt><dd style="--p:0.000">0 avisos</dd></dl>
+
+<p>A regra é 20% acima da mediana das últimas 14 noites. Não incomoda, e também não vê a subida lenta.</p></div>
+<div><p class="raia">3. Pelo que importa</p>
+<div class="fluxo"><div class="caixa"><b>Precisa estar pronto</b>às 8h</div><div class="caixa"><b>Última tentativa</b>começa às 5h</div><div class="caixa ambar"><b>Limite</b>65&nbsp;minutos</div></div>
+
+<p>O número vem do prazo, e não do histórico. Aos 65&nbsp;minutos, a carga das 5h ainda termina a tempo de conferir.</p></div>
+</div>
+<figcaption>Durações reais de 2025. A maior noite do ano levou 40&nbsp;minutos.</figcaption>
+</figure>
+
+<p>O terceiro jeito é o mais durável. Pergunte a partir de quando o atraso atrapalha alguém, e volte daí. O limite passa a significar alguma coisa, e quem recebe entende.</p>
+<p>Quando não há prazo, só histórico, a aula <a href="../../qualidade/qualidade-em-producao/">Qualidade em produção</a> compara regras de volume e conta os alarmes falsos de cada uma.</p>
+<h3>Uma vez ou várias</h3>
+<p>Muitas medidas oscilam. O atraso passa de 10&nbsp;minutos, volta a 9, passa de novo, e cada subida gera uma mensagem. Dois ajustes acalmam a regra. O primeiro é exigir duração: só avisar se o limite foi ultrapassado por 15&nbsp;minutos seguidos. O segundo é usar dois limites, um para começar e outro, mais baixo, para dar o problema por encerrado. O preço dos dois é o mesmo, saber um pouco mais tarde. Para uma carga diária, que só tem uma medida por noite, nenhum deles faz falta.</p>
+<h3>Contar os dois erros</h3>
+<p>Simule a regra sobre o passado antes de ligá-la. Dois números bastam:</p>
+<ul>
+<li>Dos avisos que ela daria, quantos eram problemas de verdade? É a <strong>precisão</strong>.</li>
+<li>Dos problemas que houve, quantos ela pegaria? É a <strong>cobertura</strong>, ou <em>recall</em>.</li>
+</ul>
+<p>Para acordar alguém, exija precisão alta. Para uma lista lida de manhã, dá para aceitar um falso a cada três e ganhar cobertura.</p>
+<h2 id="mensagem">Uma mensagem que já ajuda</h2>
+<p>Compare o que chega ao telefone às 6h02:</p>
+<pre class="trace">ERROR task_7 exit code 1</pre>
+
+<pre class="trace">Painel de vendas sem o dia 12/11
+Afeta    reunião das 9h (Renato)
+Causa    ERP recusou a senha, 3 vezes
+Prazo    dá tempo até as 7h50
+Faça     guia, item 4: trocar a senha
+Se não   avisar Renato, texto no item 9</pre>
+
+<p>A segunda responde a tudo o que a pessoa perguntaria, ainda deitada. O que importa vem primeiro, porque a tela bloqueada mostra só duas linhas.</p>
+<p>O <strong>guia</strong> (<em>runbook</em>) é o texto que ela aponta: o que olhar, o que tentar, quando desistir e chamar outra pessoa. Uma página por alerta. Escreva-o quando criar o alerta, porque escrever obriga a responder "o que eu faria?". Se a resposta for "nada", o alerta não deveria existir.</p>
+<h3>Um problema, uma mensagem</h3>
+<p>O ERP cai, e doze cargas falham. Doze mensagens em dois minutos escondem a única que importa. Agrupe por causa e por intervalo: "ERP sem resposta, 12 cargas paradas, lista no link". Pelo mesmo motivo, um problema que continua não deve repetir a mensagem a cada cinco minutos. Repita uma vez por hora, ou quando ele piorar.</p>
+<p>Avise também quando acabar. "Resolvido às 6h41, painel atualizado" evita que três pessoas continuem procurando.</p>
+<h2 id="quem">Quem recebe</h2>
+<p>Um aviso para todos não é de ninguém. Num grupo de vinte pessoas, cada uma supõe que outra já viu.</p>
+
+<div class="passo"><h3>Um dono por alerta</h3>
+<p>Com nome. Se o dono é uma equipe, a escala diz quem é hoje.</p></div>
+
+<div class="passo"><h3>Um substituto</h3>
+<p>Se ninguém confirmar em 15&nbsp;minutos, a mensagem vai para o próximo. Isso se chama <strong>escalonamento</strong>.</p></div>
+
+<div class="passo"><h3>Um jeito de dizer "vi"</h3>
+<p>Pode ser uma resposta no canal. Sem ela, duas pessoas consertam ao mesmo tempo ou nenhuma conserta.</p></div>
+
+<p><strong>Quem é afetado também recebe</strong>, e outra mensagem. O dono do sistema quer a causa e o guia. Quem usa o painel quer saber se pode confiar no número e até quando. Mandar o texto técnico para os dois assusta um e atrasa o outro.</p>
+<h3>O canal diz a urgência</h3>
+<p>Combine um significado para cada lugar. Ligação é para agora. Mensagem direta é para hoje cedo. Canal do time é para quando der. E-mail é para arquivo. Se a mesma coisa chega nos quatro, a pessoa aprende a ignorar três, e não dá para prever quais.</p>
+<h3>O aviso que vai para a origem</h3>
+<p>Às vezes, quem pode consertar está fora da equipe: o arquivo da transportadora não veio, a agência mudou o formato. Mandar o alerta direto para o fornecedor parece eficiente e costuma acabar mal, porque ele não conhece o seu sistema e recebe mensagens de robô. Melhor avisar a pessoa da empresa que fala com ele, com um texto pronto para encaminhar: o que faltou, desde quando e até que hora ainda serve. O <a href="../../geracao/acordo-com-a-origem/">acordo com a origem</a> diz quem é essa pessoa dos dois lados.</p>
+<h3>Plantão é trabalho</h3>
+<p>Pedir que alguém acorde às 3h exige escala, revezamento e compensação. Onde não há isso, não invente um plantão disfarçado de alerta. Pergunte antes quanto custa esperar até as 7h. Para um painel que é lido às 9h, quase sempre custa pouco.</p>
+<div class="nota">Se uma pessoa só cuida de tudo, desenhe o sistema para falhar de um jeito aceitável até de manhã. É mais barato e mais humano do que um telefone ao lado da cama. <em>(opinião deste site)</em></div>
+
+<h2 id="podar">Podar</h2>
+<p>Alertas só entram. Cada incidente cria um "para nunca mais acontecer", e nenhum sai. Em dois anos são cem.</p>
+<p>Uma vez por mês, liste os avisos do período, com uma coluna: <strong>o que alguém fez por causa dele?</strong></p>
+<div class="tw"><table>
+<tr><th>Resposta</th><th>Decisão</th></tr>
+<tr><td><strong>Consertou algo</strong></td><td>fica</td></tr>
+<tr><td><strong>Olhou e fechou</strong></td><td>ajustar o limite ou virar gráfico</td></tr>
+<tr><td><strong>Ninguém abriu</strong></td><td>remover</td></tr>
+<tr><td><strong>Fez sempre a mesma coisa</strong></td><td>automatizar</td></tr>
+</table></div>
+<p>A última linha é a mais valiosa. Se o guia manda "rodar de novo" e isso resolve toda vez, um programa pode rodar de novo. O alerta passa a tocar só quando a repetição falha.</p>
+<p>Remover dá medo. "E se for justo esse?" Ajuda lembrar que um alerta que ninguém lê já está desligado. A única diferença é que ele atrapalha os outros.</p>
+<h3>Testar o alarme</h3>
+<p>Um alerta que nunca tocou pode estar perfeito ou quebrado. O endereço mudou, a pessoa saiu da empresa, a regra lê uma coluna que não existe mais. Provoque um por trimestre: desligue a carga num ambiente de ensaio e veja se a mensagem chega, a quem e em quanto tempo.</p>
+<h2 id="aurora">Na Aurora: de quatorze horas para quatro</h2>
+<p>Na <a href="../../../aurora/">Distribuidora Aurora</a>, a atacadista de alimentos inventada para este site, a <a href="../../../aurora/#madrugada">carga das 2h falhou 54 vezes em 2025</a>. Entre o começo da carga e alguém perceber passaram, em média, 14&nbsp;horas. Em 46 falhas de dias úteis, 39 foram notadas depois das 8h, quando já havia gente usando o painel.</p>
+<p>Não faltava informação. O registro dizia "falhou" às 2h. Faltava alguém ser avisado.</p>
+<p><strong>A decisão</strong> tem quatro avisos, e só o primeiro interrompe:</p>
+<div class="tw"><table>
+<tr><th>Aviso</th><th>Quem e quando</th></tr>
+<tr><td><strong>Painel sem o dia de ontem</strong></td><td>você, às 6h, por ligação automática</td></tr>
+<tr><td><strong>Senha recusada ou coluna que sumiu</strong></td><td>você, na hora, por mensagem</td></tr>
+<tr><td><strong>Arquivo de frete não chegou</strong></td><td>Tânia, sexta ao meio-dia</td></tr>
+<tr><td><strong>Lista de pedidos da loja sem nota</strong></td><td>Renato, todo dia às 7h</td></tr>
+</table></div>
+<p>Nelson, que cuida do ERP, é o substituto do primeiro, com o guia ao lado. Ele não recebe mais nada, nem as tentativas que falharam e se recuperaram. Se às 7h50 o painel ainda não estiver pronto, sai uma mensagem para quem vai à reunião das 9h, escrita de antemão:</p>
+<pre class="trace">O painel mostra as vendas até 11/11.
+As de ontem entram hoje às 13h.
+O restante está certo.</pre>
+
+<p><strong>O que custa:</strong> se a carga cair às 2h por uma causa que a repetição não resolve, são quatro horas perdidas até alguém saber. Ligar às 2h salvaria essas horas e acordaria uma pessoa por um painel que só é lido às 9h. A empresa prefere esperar.</p>
+<p><strong>O teste:</strong> no primeiro dia útil de cada trimestre, o aviso das 6h é provocado de propósito. E uma vez por mês, na mesma olhada das durações, cada aviso responde à pergunta da tabela: o que alguém fez por causa dele?</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um alerta interrompe alguém que precisa agir agora. O resto vai para uma lista ou para um gráfico.</li>
+<li>Prefira avisar pelo sintoma, medido no resultado, depois que as tentativas automáticas acabaram.</li>
+<li>Tire o limite do prazo de quem usa. Um número fixo envelhece.</li>
+<li>A mensagem diz quem é afetado, até quando dá tempo e o que fazer.</li>
+<li>Cada alerta tem um dono e um substituto. Uma vez por mês, os que não geraram ação saem.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A carga tem três tentativas automáticas. Quando avisar uma pessoa?</legend>
+<label><input type="radio" name="e1"><span>Em cada tentativa que falha</span><small>A maioria se resolve sozinha, e as mensagens ensinam a ignorar.</small></label>
+<label><input type="radio" name="e1"><span>Na primeira, para dar mais tempo</span><small>Dá mais tempo e tira a utilidade das outras duas.</small></label>
+<label><input type="radio" name="e1"><span>Nunca, porque o painel mostra a data</span><small>A data informa quem olha, e o dono descobre pelos outros.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Quando o resultado não está pronto depois da última</span><small>É o momento em que uma pessoa passa a ser necessária.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um alerta de "disco acima de 85%" toca há quatro meses, e o disco nunca encheu. O que fazer?</legend>
+<label><input type="radio" name="e2"><span>Subir para 95%</span><small>Continua sem dizer se há urgência. E 95% pode ser tarde demais.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Avisar quando, no ritmo atual, faltarem poucos dias para encher</span><small>O aviso passa a ter prazo e ação, e vai para a fila do dia.</small></label>
+<label><input type="radio" name="e2"><span>Mandar para um grupo maior</span><small>Mais pessoas vão ignorar a mesma mensagem.</small></label>
+<label><input type="radio" name="e2"><span>Deixar como está, por segurança</span><small>Ninguém lê mais. A segurança é aparente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O sistema de origem cai, e chegam 23 mensagens em três minutos. Qual mudança ajuda mais?</legend>
+<label><input type="radio" name="e3"><span>Mandar cada mensagem para uma pessoa diferente</span><small>Vinte e três pessoas procuram o mesmo defeito.</small></label>
+<label><input type="radio" name="e3"><span>Atrasar todas em dez minutos</span><small>Chegam as mesmas 23, mais tarde.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Agrupar por causa e mandar uma, com a lista das afetadas</span><small>A pessoa vê o problema e o alcance dele de uma vez.</small></label>
+<label><input type="radio" name="e3"><span>Remover os alertas das cargas menos importantes</span><small>Reduz o barulho deste caso e perde a lista do que foi afetado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um alerta tocou 30 vezes no mês. Em todas, alguém rodou a carga de novo, e funcionou. O que fazer com ele?</legend>
+<label><input type="radio" name="e4"><span>Mantê-lo, porque sempre houve uma ação</span><small>A ação é sempre igual, e uma pessoa não acrescenta nada.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Automatizar a repetição e avisar só se ela falhar</span><small>E investigar por que a primeira tentativa falha todo dia.</small></label>
+<label><input type="radio" name="e4"><span>Removê-lo, porque o problema se resolve</span><small>Ele se resolve porque alguém age.</small></label>
+<label><input type="radio" name="e4"><span>Passá-lo para outra equipe</span><small>Muda quem é interrompido, e não o motivo.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Avalie duas regras.</strong> Com o banco da Aurora, compare duas regras de aviso para as falhas de dias úteis: (a) ninguém avisa, e alguém descobre; (b) um programa confere às 6h. Calcule, para cada uma, quantas falhas são conhecidas até as 8h. Suponha, na segunda, que não há novas tentativas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> falhas,
+  sum(strftime('%H', percebida_em)
+      &lt; '08'
+      <span class="k">AND</span> date(percebida_em) = dia)
+    <span class="k">AS</span> antes_das_8h
+<span class="k">FROM</span> cargas
+<span class="k">WHERE</span> situacao = 'falhou'
+  <span class="k">AND</span> strftime('%w', dia)
+      <span class="k">BETWEEN</span> '1' <span class="k">AND</span> '5';</pre>
+
+<p>São 46 falhas, e 7 foram percebidas antes das 8h, por pessoas. Com o programa das 6h, seriam as 46, com duas horas de folga.</p>
+<p>A conta supõe que o programa funciona sempre. Se ele também falhar uma vez a cada cem, uma falha a cada dois anos passaria pelos dois. É o motivo para mantê-lo em outra máquina e testá-lo.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva a mensagem.</strong> A carga de estoque de uma farmácia falhou às 4h, porque o arquivo do fornecedor veio com uma coluna a mais. As lojas abrem às 8h e usam o estoque para vender pela internet. Escreva a mensagem para quem cuida da carga e a mensagem para as lojas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Para quem cuida, às 6h:</p>
+<pre class="trace">Estoque das lojas parado em ontem
+Afeta   venda pela internet, 8h
+Causa   arquivo do fornecedor com
+        coluna nova: "lote_2"
+Prazo   7h30
+Faça    guia, item 2: aceitar a
+        coluna e rodar de novo
+Se não  avisar as lojas, item 5</pre>
+
+<p>Para as lojas, só se não resolver até as 7h30:</p>
+<pre class="trace">O estoque no site é o de ontem à
+noite. Confira na prateleira antes
+de confirmar pedidos pela internet.
+Atualizamos até as 11h.</pre>
+
+<p>A segunda não fala de coluna nem de fornecedor. Diz o que está errado, o que fazer enquanto isso e quando acaba.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantos avisos automáticos chegaram para você na última semana, e quantos mudaram o que você fez?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte de verdade, na caixa de entrada. A proporção costuma ser menor que a imaginada e serve de argumento para podar.</p></details></li>
+<li>Se a pessoa que recebe os alertas estiver num avião, o que acontece?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta for "nada até ela pousar", falta um substituto com acesso e com o guia.</p></details></li>
+<li>Qual aviso você gostaria de ter recebido no último problema?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Descreva o sintoma que apareceu primeiro. Talvez baste uma regra, no lugar das dez que surgiram na conversa depois do susto.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://sre.google/sre-book/monitoring-distributed-systems/">Site Reliability Engineering</a>, do Google (O'Reilly, 2016), capítulo 6, sobre sintomas e causas, e <a href="https://sre.google/sre-book/being-on-call/">capítulo 11</a>, sobre o plantão e o limite por turno.</li>
+<li><span class="tp">Artigo</span><a href="https://docs.google.com/document/d/199PqyG3UsyXlwieHaqbGiWVa8eMWi8zzAn0YfcApr8Q/mobilebasic">My Philosophy on Alerting</a>, de Rob Ewaschuk, com as quatro condições de uma chamada.</li>
+<li><span class="tp">Documentação</span><a href="https://prometheus.io/docs/practices/alerting/">Alertas</a>, do Prometheus, com recomendações curtas para começar.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-quality-fundamentals/9781098112035/ch04.html">Data Quality Fundamentals</a>, de Moses, Gavish e Vorwerck (O'Reilly, 2022), capítulo 4, sobre falsos positivos e falsos negativos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As regras foram simuladas sobre o registro de cargas de 2025, no banco da Aurora para baixar. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">DataOps</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
