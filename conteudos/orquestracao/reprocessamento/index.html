@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reprocessamento</title>
+<meta name="description" content="Como refazer dias passados depois de um erro ou de uma regra nova, sem duplicar, sem parar a carga de hoje e sem mudar em silêncio o que já foi publicado.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Por que refazer</a></li>
+    <li><a href="#alcance">Até onde vai</a></li>
+    <li><a href="#bruto">O bruto ainda existe?</a></li>
+    <li><a href="#sem-parar">Sem atrapalhar hoje</a></li>
+    <li><a href="#conferir">Conferir antes de trocar</a></li>
+    <li><a href="#publicado">O número já publicado</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Orquestração · refazer o passado</div>
+<h1>Reprocessamento</h1>
+<p class="lead">A regra estava errada desde julho. Corrigir o código leva dez minutos, e a carga de amanhã sai certa. Faltam os seis meses que já estão na tabela, os relatórios calculados em cima deles e as pessoas que tomaram decisões com os números. Refazer o passado é um trabalho à parte, com riscos que a carga diária não tem.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">Por que refazer</h2>
+<div class="def"><strong>Reprocessamento</strong> (<em>backfill</em>) é rodar de novo, ou pela primeira vez, uma carga para períodos que já passaram.</div>
+
+<p>Os motivos são poucos, e cada um pede um cuidado diferente:</p>
+<div class="tw"><table>
+<tr><th>Motivo</th><th>O que fazer</th><th>Cuidado</th></tr>
+<tr><td><strong>Erro no código</strong></td><td>refazer desde que o erro entrou</td><td>descobrir essa data</td></tr>
+<tr><td><strong>Regra nova</strong></td><td>refazer até onde a regra vale</td><td>combinar a data com a área</td></tr>
+<tr><td><strong>Coluna nova</strong></td><td>preencher o que a origem ainda tem</td><td>o passado pode não existir</td></tr>
+<tr><td><strong>Dado atrasado</strong></td><td>refazer só os dias afetados</td><td>saber quais são</td></tr>
+<tr><td><strong>Tabela nova</strong></td><td>carregar todo o histórico</td><td>o volume é muito maior</td></tr>
+<tr><td><strong>Carga parada</strong></td><td>refazer os dias perdidos</td><td>a ordem, às vezes</td></tr>
+</table></div>
+<p>Antes de rodar, pergunte se é preciso. Uma regra nova pode valer só daqui para a frente, com um aviso no gráfico no ponto da mudança. Refazer deixa a série comparável e altera números que já circularam. As duas escolhas são defensáveis. A que não se defende é misturar sem dizer.</p>
+<h3>Achar a primeira data errada</h3>
+<p>"Desde julho" costuma ser um palpite. O histórico do código diz quando a mudança entrou, e a data do dado pode ser outra: uma carga que relê 30&nbsp;dias levou o erro também para junho. Procure no próprio dado. Conte por dia o que não deveria existir, como valores vazios ou fora da faixa, e veja onde começa.</p>
+<h2 id="alcance">O que mais precisa mudar</h2>
+<p>Corrigir a tabela não corrige as que foram calculadas a partir dela. Siga as setas do fluxo e liste todas. A aula <a href="../dags/">DAGs e dependências</a> mostra esse desenho.</p>
+<p>O período também cresce no caminho. Uma tabela por dia é afetada só no dia corrigido. Uma que olha para trás carrega o erro para a frente.</p>
+<figure class="fig quadros" aria-label="Uma venda de 12 de março foi corrigida. O que muda?">
+<div class="palco">
+<div><p class="raia">1. Vendas por dia</p>
+<div class="blocos" style="--n:10"><span>1</span><span>2</span><span class="lido">3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span></div>
+
+<p>Cada quadrado é um período. Só o de 12 de março muda.</p></div>
+<div><p class="raia">2. Vendas por mês</p>
+<div class="fluxo"><div class="caixa ambar"><b>12 de março</b>corrigido</div><div class="caixa ambar" data-passo="soma"><b>Março</b>o mês inteiro</div></div>
+
+<p>O mês é recalculado, porque o total é um número só.</p></div>
+<div><p class="raia">3. Clientes que compraram nos últimos 90&nbsp;dias</p>
+<div class="blocos" style="--n:10"><span>1</span><span>2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span class="lido">9</span><span class="lido">10</span><span class="lido">11</span><span class="lido">12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span></div>
+
+<p>Cada dia olha 90&nbsp;dias para trás. A venda do dia 12 de março aparece na conta de todos os dias até 9 de junho.</p></div>
+<div><p class="raia">4. Total acumulado do ano</p>
+<div class="blocos" style="--n:10"><span>1</span><span>2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span class="lido">9</span><span class="lido">10</span><span class="lido">11</span><span class="lido">12</span><span class="lido">13</span><span class="lido">14</span><span class="lido">15</span><span class="lido">16</span><span class="lido">17</span><span class="lido">18</span><span class="lido">19</span><span class="lido">20</span></div>
+
+<p>Tudo dali em diante muda, até hoje.</p></div>
+</div>
+<figcaption>A mesma correção de um dia alcança 1&nbsp;dia, 1 mês, 90&nbsp;dias ou o resto do ano, conforme a conta de quem vem depois.</figcaption>
+</figure>
+
+<p>Escreva o alcance antes de começar, numa tabela com o nome de cada destino e o período. Ela vira a lista de conferência no fim.</p>
+<h3>Quem lê sem você saber</h3>
+<p>A lista de destinos quase nunca está completa. Há a planilha que alguém exporta toda segunda, a consulta salva no computador de um analista, o arquivo que sai para um parceiro. Nenhum deles aparece no desenho do fluxo. O registro de consultas do banco ajuda: procure quem leu a tabela nos últimos 60&nbsp;dias. Vai aparecer pelo menos uma surpresa, e é melhor conversar com essa pessoa antes de o número mudar.</p>
+<h2 id="bruto">O bruto ainda existe?</h2>
+<p>Refazer exige a entrada original. Há três situações.</p>
+
+<div class="cols">
+<div><b>Você guardou o bruto</b>O arquivo ou a resposta do dia está salvo como chegou. Dá para refazer quantas vezes for preciso, com o mesmo ponto de partida.</div>
+<div><b>A origem ainda responde</b>Você pode buscar de novo, mas ela devolve o que sabe <strong>hoje</strong>. Um pedido cancelado em agosto aparece cancelado em março.</div>
+<div><b>Não existe mais</b>A origem só guarda 90&nbsp;dias, ou o arquivo foi apagado. O passado fica como está, com uma nota dizendo desde quando a regra nova vale.</div>
+</div>
+
+<p>É por isso que tantas arquiteturas guardam uma cópia sem tratamento de tudo o que chega. O espaço custa pouco, e a conta aparece no dia em que alguém precisa refazer. A aula <a href="../../padroes-de-arquitetura/data-lake/">Data lake</a> mostra como organizar essa cópia.</p>
+<p>Um detalhe costuma passar: o <strong>formato</strong> também tem história. O arquivo de março não tem a coluna criada em outubro. O código novo precisa saber ler todos os formatos do período que vai refazer, e não só o atual. Teste com um arquivo de cada época antes de rodar tudo.</p>
+<h2 id="sem-parar">Refazer sem parar o dia de hoje</h2>
+<p>Seis meses de uma vez são 180 execuções. Se todas começarem juntas, a carga de hoje entra no fim da fila, e o banco de origem sente.</p>
+<p><strong>Meça um dia antes de prometer.</strong> Rode um único dia e multiplique. Se um dia leva 4&nbsp;minutos, 180&nbsp;dias são 12&nbsp;horas em sequência. Com três ao mesmo tempo, 4&nbsp;horas, se o banco aguentar.</p>
+<p><strong>Limite as simultâneas.</strong> Os orquestradores têm um número próprio para o reprocessamento, separado do limite do dia a dia. No Airflow, o comando já traz as escolhas importantes:</p>
+<pre class="trace">airflow backfill create \
+  --dag-id frete \
+  --from-date 2025-07-01 \
+  --to-date 2025-12-31 \
+  --max-active-runs 3 \
+  --reprocess-behavior completed \
+  --run-backwards \
+  --dry-run</pre>
+
+<p><code>--dry-run</code> lista as datas sem rodar nada. Comece sempre por ele. <code>--reprocess-behavior</code> diz o que fazer com dias que já têm execução: por padrão, eles são pulados. Para corrigir um erro, é preciso pedir que os terminados rodem de novo, com <code>completed</code>. Esquecer esse detalhe produz um reprocessamento de 180&nbsp;dias que termina em segundos sem refazer nada.</p>
+<p><strong>Escolha a ordem.</strong> Do mais novo para o mais antigo, quem usa o dado vê primeiro o que importa mais. Só funciona se cada dia for independente. Se o dia 13 usa o saldo do dia 12, a ordem é a do calendário, um por vez.</p>
+<p><strong>Fatias maiores ajudam.</strong> Refazer um mês numa consulta só costuma ser mais rápido que 30 consultas de um dia, porque cada uma paga o próprio início. A condição é a carga aceitar um período como parâmetro, de um dia ou de trinta.</p>
+<p><strong>Dê a vez à carga de hoje.</strong> Rode fora do horário dela, ou num grupo com menos vagas. Um reprocessamento atrasado incomoda uma pessoa. A carga do dia atrasada incomoda todas.</p>
+<h2 id="conferir">Conferir antes de trocar</h2>
+<p>Refazer direto na tabela publicada tem um efeito ruim: durante horas, metade dos dias segue a regra antiga e metade, a nova. Quem abrir o painel vê um degrau que não existe.</p>
+<p>O caminho mais seguro é montar ao lado.</p>
+
+<div class="passo"><h3><ol>
+<li>Construa em outra tabela</li>
+</ol></h3>
+<p><code>custo_frete_nova</code>, com todo o período refeito. A tabela em uso não é tocada.</p></div>
+
+<div class="passo"><h3><ol start="2">
+<li>Compare as duas</li>
+</ol></h3>
+<p>Mês a mês: contagem de linhas, soma e diferença. O que não devia mudar precisa ter diferença zero.</p></div>
+
+<div class="passo"><h3><ol start="3">
+<li>Explique a diferença</li>
+</ol></h3>
+<p>"Mudou 3%" não basta. Separe por motivo até sobrar perto de nada. Uma diferença que você não explica é um segundo erro.</p></div>
+
+<div class="passo"><h3><ol start="4">
+<li>Troque de uma vez</li>
+</ol></h3>
+<p>Renomeie as tabelas, ou aponte a visão para a nova. A troca é instantânea, e a volta também.</p></div>
+
+<div class="passo"><h3><ol start="5">
+<li>Guarde a antiga por um tempo</li>
+</ol></h3>
+<p>Com data para apagar. Alguém vai perguntar por que o número de março mudou.</p></div>
+
+<p>Montar ao lado ocupa o dobro do espaço por alguns dias. Para uma correção de um dia só, é exagero: troque a fatia numa transação, como em <a href="../idempotencia/">Idempotência</a>. A partir de algumas semanas de dados, compensa.</p>
+<h3>E a carga de hoje, enquanto isso?</h3>
+<p>Durante a construção, a carga diária continua gravando na tabela antiga. Quando a troca acontecer, os últimos dias estarão faltando na nova. Rode a carga nas duas durante esse período, ou refaça os últimos dias logo antes de trocar. Este é o passo mais esquecido da lista.</p>
+<h3>Que diferença é aceitável</h3>
+<p>Defina antes de olhar, porque depois é fácil achar qualquer valor razoável. Para dinheiro vindo de um sistema, o alvo é zero, com tolerância de centavos por arredondamento. Para contagens aproximadas, um percentual pequeno. O sinal também informa. Se todos os meses subiram, falta uma explicação única. Se uns subiram e outros desceram, talvez linhas tenham trocado de mês, e o total do ano não deveria ter mudado.</p>
+<h2 id="publicado">O número já tinha saído</h2>
+<p>Um total que apareceu numa reunião tem vida própria. Está numa apresentação, num e-mail, talvez num contrato. Corrigir a tabela não corrige essas cópias, e a próxima pessoa a comparar vai achar que o seu relatório está errado.</p>
+<p>Avise antes, com três informações: o que muda, a partir de quando e quanto. "O custo de frete de julho a dezembro cai de X para Y. A causa foi a leitura da vírgula. O faturamento não muda." Quem recebe isso sabe responder às perguntas que virão.</p>
+<p>Alguns números não devem mudar mesmo quando estão errados. Um mês contábil encerrado foi declarado, e a correção entra como um ajuste no mês corrente. Para esses casos, guarde a versão publicada em separado, com a data, e deixe a tabela recalculada ao lado. As duas respondem a perguntas diferentes: o que foi informado na época e o que sabemos hoje.</p>
+<p>O reprocessamento também é um ótimo teste. Refaça um mês em que nada mudou e compare com o publicado. Se der diferença, a carga depende de algo que não está no código. É melhor descobrir isso num mês qualquer que no dia do conserto.</p>
+<h2 id="aurora">Na Aurora: a vírgula do frete</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, recebe da transportadora um arquivo de frete por semana. Em julho de 2025, <a href="../../../aurora/#frete">o formato mudou</a>: a coluna <code>valor_frete</code> virou <code>vl_frete</code>, e <code>25.58</code> passou a ser <code>25,58</code>.</p>
+<p>Suponha que a carga tenha sido corrigida às pressas, trocando só o nome da coluna. O programa removia vírgulas, porque no formato antigo elas só poderiam separar milhares. Nenhum erro apareceu, e cada frete ficou cem vezes maior:</p>
+<div class="tw"><table>
+<tr><th>Período</th><th>Arquivos</th><th>Certo (R$)</th><th>Gravado (R$)</th></tr>
+<tr><td><strong>Janeiro a junho</strong></td><td>25</td><td>7.022,23</td><td>7.022,23</td></tr>
+<tr><td><strong>Julho a setembro</strong></td><td>13</td><td>4.297,56</td><td>429.756,00</td></tr>
+<tr><td><strong>Outubro a dezembro</strong></td><td>14</td><td>3.749,28</td><td>374.928,00</td></tr>
+</table></div>
+<p>A conta é da região Serra, com os 52 arquivos que vêm no zip para baixar. O plano de conserto cabe em cinco linhas:</p>
+<ol>
+<li><strong>Entrada</strong>: os arquivos originais estão na pasta <code>originais/</code>, então não é preciso pedir nada à transportadora.</li>
+<li><strong>Alcance</strong>: 27 arquivos na tabela de frete; seis meses no custo por cidade. O faturamento não usa o frete.</li>
+<li><strong>Execução</strong>: uma fatia por arquivo, com a leitura dos três formatos. São segundos de trabalho, e não há motivo para rodar em paralelo.</li>
+<li><strong>Conferência</strong>: de janeiro a junho, diferença zero. De julho em diante, cada valor novo é o antigo dividido por cem.</li>
+<li><strong>Aviso</strong>: Tânia, da logística, recebe a tabela acima antes da troca.</li>
+</ol>
+<p>Sem os originais, a história seria outra. Dividir por cem consertaria este caso, por sorte. Um erro que arredonda ou descarta não tem conta de volta.</p>
+<p>Os meses fechados pedem uma segunda decisão. O fechamento da Aurora não inclui o frete, então nada muda ali. Se incluísse, a regra da empresa é que mês fechado não se altera: Sônia, do financeiro, lançaria a diferença no mês corrente, e a tabela de fechamentos guardaria o número original. O custo é explicar, para sempre, por que duas tabelas divergem naquele semestre. Uma nota ao lado do gráfico custa menos que repetir a explicação.</p>
+<h3>O caso pequeno e frequente</h3>
+<p>A maior parte dos reprocessamentos da Aurora será bem menor. Quando a <a href="../../../aurora/#madrugada">carga das 2h</a> falha três noites seguidas, como aconteceu entre 28 e 30 de outubro de 2025, faltam três dias. Aqui o plano de cinco linhas seria exagero. A carga nova troca os últimos 30&nbsp;dias toda noite, então a primeira execução boa recupera os três sozinha.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Refazer o passado pede três listas antes de começar: que período, que tabelas dependem dele e quem viu os números.</li>
+<li>Contas que olham para trás espalham uma correção por muitos dias à frente.</li>
+<li>Sem o bruto guardado, a origem devolve a versão de hoje, e não a da época.</li>
+<li>Meça um dia, limite as execuções simultâneas e proteja a carga do dia.</li>
+<li>Para períodos longos, monte ao lado, compare, explique e só então troque.</li>
+<li>Avise o que muda e quanto. Mês fechado recebe ajuste, e a versão publicada fica guardada.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A tabela <code>ativos_30d</code> guarda, para cada dia, quantos clientes compraram nos 30&nbsp;dias anteriores, contando o próprio dia. Uma venda de 10 de maio foi incluída com atraso. Que dias refazer nessa tabela?</legend>
+<label><input type="radio" name="e1"><span>Só 10 de maio</span><small>Valeria para uma tabela de vendas por dia. Esta olha para trás.</small></label>
+<label><input type="radio" name="e1"><span>O mês de maio inteiro</span><small>Os dias 1 a 9 não mudam, e junho fica de fora.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>De 10 de maio a 8 de junho</span><small>São 30&nbsp;dias, e em todos eles a venda está dentro da janela.</small></label>
+<label><input type="radio" name="e1"><span>De 10 de abril a 10 de maio</span><small>A janela olha para trás, então a correção se espalha para a frente.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você pediu ao orquestrador que refizesse seis meses. Terminou em 8&nbsp;segundos, tudo verde, e nada mudou. Qual é a primeira coisa a verificar?</legend>
+<label><input type="radio" name="e2"><span>Se o banco está rápido demais</span><small>Nenhum banco refaz 180&nbsp;dias em 8&nbsp;segundos por eficiência.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Se os dias que já tinham execução foram pulados</span><small>É o padrão em várias ferramentas. É preciso pedir para refazer os terminados.</small></label>
+<label><input type="radio" name="e2"><span>Se o código novo foi testado</span><small>Importante, mas ele nem chegou a rodar.</small></label>
+<label><input type="radio" name="e2"><span>Se há espaço em disco</span><small>Falta de espaço daria erro.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Para refazer 12 meses, o time vai gravar direto na tabela do painel, um dia por vez, durante a tarde. Qual é o maior problema?</legend>
+<label><input type="radio" name="e3"><span>O painel fica fora do ar</span><small>Ele continua funcionando, o que deixa o problema menos visível.</small></label>
+<label><input type="radio" name="e3"><span>São muitas transações pequenas</span><small>É lento, e quem usa não perceberia por isso.</small></label>
+<label><input type="radio" name="e3"><span>A ordem das datas</span><small>Só importa se um dia depender do outro.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Durante horas, o painel mistura a regra antiga com a nova</span><small>Quem abrir vê um salto falso no meio da série. Monte ao lado e troque de uma vez.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A origem não tem mais os dados de antes de abril, e a regra nova precisa de um campo que só ela tinha. O que fazer com janeiro a março?</legend>
+<label><input type="radio" name="e4"><span>Preencher com a média dos outros meses</span><small>Inventa um dado e o deixa com a mesma aparência dos medidos.</small></label>
+<label><input type="radio" name="e4"><span>Apagar os três meses</span><small>Some também o que estava certo segundo a regra antiga.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Manter o cálculo antigo e marcar no gráfico onde a regra muda</span><small>Quem lê sabe que a comparação tem um limite.</small></label>
+<label><input type="radio" name="e4"><span>Adiar a regra nova até recuperar os dados</span><small>Eles não vão voltar.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Descubra o alcance de uma correção.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, suponha que a nota 52663 tenha sido cancelada depois de a tabela mensal estar pronta. Descubra o mês dela, crie uma tabela com o faturamento por mês antes da correção, calcule a versão corrigida e mostre só os meses que mudam, com a diferença. Não altere a tabela de notas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> mes_antes <span class="k">AS</span>
+<span class="k">SELECT</span> substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+       round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+<span class="k">GROUP</span> <span class="k">BY</span> mes;
+
+<span class="k">CREATE</span> TEMP <span class="k">TABLE</span> mes_nova <span class="k">AS</span>
+<span class="k">SELECT</span> substr(emitida_em, 1, 7) <span class="k">AS</span> mes,
+       round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">AND</span> nota_id &lt;&gt; 52663
+<span class="k">GROUP</span> <span class="k">BY</span> mes;
+
+<span class="k">SELECT</span> mes, a.total <span class="k">AS</span> antes,
+       n.total <span class="k">AS</span> depois,
+       round(n.total - a.total, 2)
+         <span class="k">AS</span> diferenca
+<span class="k">FROM</span> mes_antes <span class="k">AS</span> a
+<span class="k">JOIN</span> mes_nova <span class="k">AS</span> n <span class="k">USING</span> (mes)
+<span class="k">WHERE</span> a.total &lt;&gt; n.total;</pre>
+
+<p>Sai uma linha: 2025-12, de 259646,61 para 258576,97, diferença de −1069,64, o valor exato da nota.</p>
+<p>Os outros onze meses não aparecem, e isso faz parte da conferência. Se algum aparecesse, a nova versão teria mudado mais do que devia.</p>
+<p>O <code>JOIN</code> esconde um caso: um mês que existisse numa tabela e faltasse na outra. Numa conferência de verdade, use uma junção externa ou compare antes a lista de meses.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Planeje um reprocessamento.</strong> Uma tabela diária tem dois anos. Refazer um dia leva 3&nbsp;minutos, e a carga do dia roda às 4h e leva 20&nbsp;minutos. O banco aguenta duas consultas pesadas ao mesmo tempo. Os dias são independentes. Quanto tempo leva, quando rodar e em que ordem?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Dois anos são 730&nbsp;dias. A 3&nbsp;minutos cada, são 2.190&nbsp;minutos, ou 36,5&nbsp;horas em sequência. Com dois ao mesmo tempo, cerca de 18&nbsp;horas.</p>
+<p>Dezoito horas atravessam a carga das 4h, que precisa de uma das duas vagas. Uma saída é rodar das 19h às 3h, 8&nbsp;horas por noite. Dá 320&nbsp;dias por noite, com duas vagas, e três noites no total.</p>
+<p>A ordem é do mais novo para o mais antigo. Depois da primeira noite, quase todo o último ano está pronto na tabela nova.</p>
+<p>Antes disso, meça um mês inteiro de uma vez. Se 30&nbsp;dias numa consulta levarem 10&nbsp;minutos em vez de 90, o trabalho todo cai para 24 consultas e 4&nbsp;horas, e cabe numa noite.</p>
+<p>Deixe a troca para o fim, com os últimos dias refeitos logo antes.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Até que data você conseguiria refazer a sua tabela principal, hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure o arquivo bruto mais antigo que ainda abre e o formato dele. A resposta costuma ser mais curta do que se imagina, e guardar o bruto a partir de hoje é a melhoria mais barata.</p></details></li>
+<li>Se um número de seis meses atrás mudasse esta noite, quem deveria saber?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escreva os nomes. Se a lista estiver vazia, ou ninguém usa, ou você não sabe quem usa. Vale descobrir qual dos dois.</p></details></li>
+<li>Que números da sua empresa não podem mudar nunca?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Impostos, balanços, comissões pagas. Eles precisam de uma cópia congelada com a data da publicação, separada da tabela que se recalcula.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.manning.com/books/data-pipelines-with-apache-airflow-second-edition"><em>Data Pipelines with Apache Airflow</em></a>, de Julian de Ruiter e colegas (Manning, 2ª edição, 2026), que apresenta a carga incremental e o reprocessamento já no capítulo 1.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch04.html"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 4, sobre sobrescrever partes de uma tabela.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/backfill.html">reprocessamento</a>, com os comportamentos para dias que já rodaram.</li>
+<li><span class="tp">Artigo</span><a href="https://maximebeauchemin.medium.com/functional-data-engineering-a-modern-paradigm-for-batch-data-processing-2327ec32c42a">Functional Data Engineering</a>, de Maxime Beauchemin (2018), sobre refazer partições e o que chega atrasado.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os totais de frete vêm dos 52 arquivos da Aurora e foram calculados por este site. O erro de leitura do último trecho é uma hipótese. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Orquestração</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orquestração</title>
+<meta name="description" content="Quem decide quando cada etapa de uma carga começa, o que ela espera e o que acontece quando algo falha. Do agendador simples ao orquestrador, e como saber de qual você precisa.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é orquestrar</a></li>
+    <li><a href="#perguntas">Cinco perguntas</a></li>
+    <li><a href="#aulas">As sete aulas</a></li>
+    <li><a href="#escada">A escada de ferramentas</a></li>
+    <li><a href="#escolher">Como escolher</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · na hora e na ordem certas</div>
+<h1>Orquestração</h1>
+<p class="lead">Escrever uma carga que funciona uma vez é a parte rápida. Depois ela precisa rodar toda noite, sem ninguém olhando, na ordem certa com as outras, e reagir bem na noite em que a rede cai. Orquestração é o trabalho de fazer isso acontecer. Este tema mostra o que decidir, e a ferramenta é só a última decisão.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é orquestrar</h2>
+<p>Uma carga tem etapas: copiar, limpar, juntar, publicar. Cada uma pode ser um programa pronto e testado. Orquestrar é cuidar do que fica <strong>entre</strong> eles.</p>
+<figure class="fig" aria-label="O que o orquestrador faz em volta de uma etapa">
+<div class="fluxo em-pe"><div class="caixa"><b>Começar</b>chegou a hora, ou o dado chegou</div><div class="caixa verde" data-passo="inicia"><b>Rodar</b>a etapa certa, com a data certa</div><div class="caixa" data-passo="observa"><b>Conferir</b>terminou bem, mal ou travou</div><div class="caixa ambar" data-passo="decide"><b>Reagir</b>segue, tenta de novo ou avisa</div></div>
+<figcaption>O programa da etapa cuida do dado. O orquestrador cuida de quando, com quê e o que vem depois.</figcaption>
+</figure>
+
+<div class="def"><strong>Orquestração</strong> é a coordenação das etapas de um processo de dados: quando cada uma começa, o que ela espera, com que parâmetros roda e o que acontece se falhar.</div>
+
+<p>Um <strong>agendador</strong> cuida só da primeira parte. O cron, dos sistemas Unix, inicia um comando no horário e não quer saber do resultado. Um <strong>orquestrador</strong> conhece as etapas, as dependências e o histórico. Reis e Housley usam essa diferença, em <em>Fundamentals of Data Engineering</em>, e põem a orquestração entre as práticas que atravessam todo o <a href="../ciclo-de-vida/">ciclo de vida dos dados</a>.</p>
+<p>A palavra aparece com outros sentidos. Em infraestrutura, orquestrar é distribuir contêineres por máquinas, assunto de <a href="../infraestrutura/#kubernetes">Kubernetes</a>. Entre sistemas, é a alternativa à coreografia, explicada em <a href="../padroes-de-arquitetura/orientada-a-eventos/">Arquitetura orientada a eventos</a>. Aqui, ela trata de cargas e transformações.</p>
+<h3>O que ele não deve fazer</h3>
+<p>O orquestrador manda, e outro executa. Se a tarefa soma cem milhões de linhas dentro do processo do orquestrador, uma carga pesada derruba as demais. O melhor uso é pedir que o banco faça a conta e esperar a resposta. Ele também não limpa dado, não corrige regra e não garante que o número está certo. Um fluxo todo verde informa que os programas terminaram.</p>
+<h3>Uma noite, do começo ao fim</h3>
+<p>Para fixar o papel de cada peça, acompanhe uma execução comum.</p>
+<p>Às 2h, o relógio dá a partida. O orquestrador cria uma execução com a data de ontem e procura as tarefas que não esperam ninguém: as cópias. Inicia três ao mesmo tempo, porque o banco de origem aguenta três.</p>
+<p>Às 2h09, a cópia de clientes perde a conexão. Ele anota o erro, espera cinco minutos e tenta de novo. A segunda passa. Às 2h18, as três estão prontas, e a tarefa que monta as vendas começa, com a mesma data.</p>
+<p>Às 2h26, uma conferência conta as linhas e compara com a origem. Bate. A última tarefa publica a tabela, e o registro guarda a hora, a duração e a tentativa extra.</p>
+<p>Nenhuma dessas decisões está no SQL das vendas. Se estivessem, cada carga teria a sua versão de "esperar e tentar de novo", todas um pouco diferentes.</p>
+<h2 id="perguntas">Cinco perguntas antes da ferramenta</h2>
+<p>Cada carga responde a cinco perguntas, com ou sem uma ferramenta por trás. Quando ninguém decide, a resposta fica por conta do acaso:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Se ninguém decidir</th><th>Onde aprender</th></tr>
+<tr><td><strong>O que vem antes do quê?</strong></td><td>a ordem depende de folgas no relógio</td><td><a href="dags/">DAGs</a></td></tr>
+<tr><td><strong>Quando começa, e de que dia é o dado?</strong></td><td>a carga refeita processa o dia errado</td><td><a href="agendamento/">Agendamento</a></td></tr>
+<tr><td><strong>O que acontece se rodar duas vezes?</strong></td><td>linhas em dobro</td><td><a href="idempotencia/">Idempotência</a></td></tr>
+<tr><td><strong>E se falhar às 2h?</strong></td><td>alguém descobre às 9h</td><td><a href="falhas-e-tentativas/">Falhas</a></td></tr>
+<tr><td><strong>Como refaço o mês passado?</strong></td><td>à mão, com medo</td><td><a href="reprocessamento/">Reprocessamento</a></td></tr>
+</table></div>
+<p>A terceira sustenta as outras. Se rodar de novo for seguro, dá para tentar outra vez sozinho, refazer o passado e errar um horário sem estrago. Se não for, toda falha vira uma investigação. Quem só tiver tempo para uma aula deste tema deveria ler essa.</p>
+<h2 id="aulas">As sete aulas</h2>
+
+<div class="passo"><h3><a href="dags/">DAGs e dependências</a></h3>
+<p>O desenho das tarefas e das setas. Como achar o caminho que define a duração e por que um fluxo verde pode esconder uma falha.</p></div>
+
+<div class="passo"><h3><a href="agendamento/">Agendamento</a></h3>
+<p>Hora, dado ou pedido: o que faz uma carga começar. Fusos, prazos, execuções perdidas e a diferença entre o dia do dado e o dia em que se roda.</p></div>
+
+<div class="passo"><h3><a href="idempotencia/">Idempotência</a></h3>
+<p>Quatro formas de gravar, comparadas quando a carga roda duas vezes e quando a origem muda no intervalo.</p></div>
+
+<div class="passo"><h3><a href="falhas-e-tentativas/">Falhas e novas tentativas</a></h3>
+<p>Separar o que passa sozinho do que precisa de gente, escolher esperas e limites e escrever um aviso que ajude.</p></div>
+
+<div class="passo"><h3><a href="reprocessamento/">Reprocessamento</a></h3>
+<p>Refazer dias passados sem duplicar, sem atrasar o dia de hoje e sem mudar em silêncio o que já foi publicado.</p></div>
+
+<div class="passo"><h3><a href="tarefas-dinamicas/">Tarefas dinâmicas</a></h3>
+<p>Uma tarefa por arquivo, loja ou mês, criada a partir de uma lista. Traz a medida do custo de cada tarefa a mais.</p></div>
+
+<div class="passo"><h3><a href="orientada-a-dados/">Orquestração por dados</a></h3>
+<p>Descrever as tabelas que devem existir e deixar a ferramenta descobrir o que está atrasado.</p></div>
+
+<p>Siga a ordem se estiver começando. As cinco primeiras servem para qualquer ferramenta, até para um script. As duas últimas fazem mais sentido depois de cuidar de algumas dezenas de tarefas.</p>
+<h2 id="escada">A escada de ferramentas</h2>
+<p>As opções vão de uma linha de configuração a um sistema com banco, tela e várias máquinas. Suba um degrau quando o de baixo incomodar.</p>
+
+<div class="etapa"><h3><ol>
+<li>O agendador que já existe</li>
+</ol></h3>
+<p>Cron, o agendador do Windows, o do próprio banco, o do GitHub Actions. Zero instalação. Bom para poucas tarefas independentes. Não sabe de dependências nem guarda um histórico útil.</p></div>
+
+<div class="etapa"><h3><ol start="2">
+<li>Um programa em sequência</li>
+</ol></h3>
+<p>Um script que chama as etapas em ordem, para no primeiro erro e registra cada uma numa tabela. O agendador inicia só ele. Cobre uma noite inteira de trabalho de um time pequeno.</p></div>
+
+<div class="etapa"><h3><ol start="3">
+<li>O agendador embutido na ferramenta</li>
+</ol></h3>
+<p>Conectores, ferramentas de transformação e plataformas de dados trazem o seu. Funciona bem enquanto tudo mora ali. Quando a etapa seguinte está em outra ferramenta, volta-se a combinar pelo relógio.</p></div>
+
+<div class="etapa"><h3><ol start="4">
+<li>Um orquestrador</li>
+</ol></h3>
+<p>Airflow, Dagster, Prefect e outros, instalados por você ou contratados como serviço. Dependências, novas tentativas, reprocessamento e tela. É mais um sistema para manter no ar, e ele precisa estar de pé justamente quando os outros caem.</p></div>
+
+<p>O erro comum vai nas duas direções. Há equipes de uma pessoa cuidando de um orquestrador completo para três tarefas, e equipes de dez com oitenta linhas de cron que só uma pessoa entende.</p>
+<h3>Sinais de que está na hora de subir</h3>
+<ul>
+<li>Você marcou uma folga de uma hora "para garantir", mais de uma vez.</li>
+<li>Responder "rodou?" exige entrar num servidor.</li>
+<li>Refazer uma semana é um trabalho manual com lista em papel.</li>
+<li>O seu script já tem novas tentativas, paralelismo e uma tela. Você está escrevendo um orquestrador, e já existem vários prontos.</li>
+</ul>
+<h3>O que muda no dia a dia</h3>
+<p>Subir para o quarto degrau troca um tipo de trabalho por outro. Some a investigação às cegas: a tela mostra qual tarefa caiu, com o texto do erro, e refazer é um clique. Aparecem outras tarefas. Alguém precisa atualizar o orquestrador, cuidar das senhas que ele guarda, vigiar se ele mesmo está de pé e ensinar o resto do time a escrever fluxos.</p>
+<p>Por isso, conte as horas dos dois lados. Se o time gasta seis horas por mês procurando o que falhou, e a ferramenta pede quatro para ser mantida, o ganho é pequeno. Se gasta quarenta, a conta fecha no primeiro mês. <em>(exemplo com números inventados, para mostrar a conta)</em></p>
+<h2 id="escolher">Como escolher um orquestrador</h2>
+<p>As comparações na internet envelhecem rápido, porque os produtos copiam uns dos outros. Estas perguntas duram mais:</p>
+<p><strong>Quem vai mantê-lo de pé?</strong> Instalar é uma tarde. Atualizar, guardar o banco dele e reagir quando ele para é para sempre. Se a resposta for "eu, nas horas vagas", prefira a versão gerenciada.</p>
+<p><strong>A sua unidade é a tarefa ou a tabela?</strong> O Airflow nasceu em volta de tarefas, e o Dagster, em volta de tabelas e outros objetos. Os dois hoje fazem um pouco de cada. A aula <a href="orientada-a-dados/">Orquestração por dados</a> ajuda a perceber de que lado está o seu trabalho.</p>
+<p><strong>Dá para testar na sua máquina?</strong> Você deveria conseguir rodar um fluxo no próprio computador, com dados de teste, antes de publicar.</p>
+<p><strong>O código das tarefas funciona sem ele?</strong> Guarde a lógica em funções e comandos comuns, e deixe no fluxo só a ordem e os parâmetros. Assim, trocar de ferramenta custa reescrever os fluxos, e a parte cara continua servindo. <em>(opinião deste site)</em></p>
+<p><strong>Alguém por perto já usa?</strong> O Airflow existe desde 2014 e é o mais fácil de encontrar em vagas, exemplos e respostas. Isso pesa mais do que uma função extra na lista.</p>
+<h2 id="aurora">Na Aurora: uma sequência, três horários</h2>
+<p>A <a href="../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, tem uma pessoa de dados, seis origens e uma <a href="../../aurora/#madrugada">carga das 2h que falhou 54 vezes em 2025</a>. Em 43 delas, o aviso foi alguém que abriu o painel e estranhou o número.</p>
+<p>As decisões tomadas ao longo das sete aulas cabem numa tabela:</p>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>Decisão</th></tr>
+<tr><td><strong>Ferramenta</strong></td><td>um programa em sequência, no agendador do servidor</td></tr>
+<tr><td><strong>Ordem</strong></td><td>vendas primeiro; o custo de frete, no fim</td></tr>
+<tr><td><strong>Horários</strong></td><td>às 2h, 3h30 e 5h; sai na hora se o dia está pronto</td></tr>
+<tr><td><strong>Data</strong></td><td>sempre recebida como parâmetro</td></tr>
+<tr><td><strong>Gravação</strong></td><td>troca da fatia, na maioria das tabelas</td></tr>
+<tr><td><strong>Aviso</strong></td><td>às 6h, por outro programa, sobre a tabela atrasada</td></tr>
+<tr><td><strong>Passado</strong></td><td>arquivos originais guardados; troca só depois de comparar</td></tr>
+</table></div>
+<p>Nenhuma linha pede uma ferramenta nova. O que muda o dia das pessoas é poder repetir a carga sem medo e o aviso das 6h. Com os dois, uma queda de rede às 2h14 se resolve antes de Otávio, da diretoria financeira, abrir o painel. As que não se resolvem chegam a quem pode agir com duas horas de folga.</p>
+<p>O preço é um script feito em casa. Ele não tem tela, e só quem lê o repositório sabe o que ele faz. Por isso a decisão vem com um limite: mais de trinta tabelas, ou uma segunda pessoa escrevendo cargas, reabrem a conversa sobre um orquestrador. Como cada etapa já é um comando separado que recebe a data, a mudança seria de fora para dentro, sem reescrever as cargas.</p>
+<h3>O que fica de fora por enquanto</h3>
+<p>Três coisas foram adiadas com motivo escrito. Tarefas em paralelo, porque a noite inteira leva menos de uma hora em sequência. Execuções a cada poucos minutos, porque ninguém decide nada às 3h da tarde com as vendas das 2h50, e a única exceção, a temperatura dos caminhões, tem o próprio programa. E a tela com o histórico, trocada por uma consulta à tabela de execuções.</p>
+<p>Cada uma pode voltar. A tela, em especial, será a primeira a fazer falta quando houver mais alguém no time.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Orquestrar é cuidar do que fica entre as etapas: ordem, hora, parâmetros e reação a falhas.</li>
+<li>Um agendador só conhece o relógio. Um orquestrador conhece as dependências e o histórico.</li>
+<li>Poder repetir sem estrago é a base de todo o resto.</li>
+<li>Suba um degrau de ferramenta quando o atual incomodar, e não antes.</li>
+<li>Mantenha a lógica fora do fluxo, para que a ferramenta possa ser trocada.</li>
+<li>Verde quer dizer que os programas terminaram. O dado precisa da sua própria conferência.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma equipe de uma pessoa tem quatro cargas diárias independentes entre si, que quase nunca falham. O que recomendar?</legend>
+<label><input type="radio" name="e1"><span>Um orquestrador completo, para já nascer certo</span><small>São quatro linhas de agendamento. O orquestrador daria mais trabalho que as cargas.</small></label>
+<label><input type="radio" name="e1"><span>Nenhum agendamento, rodando à mão</span><small>Depende da memória de uma pessoa e para nas férias dela.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O agendador que já existe, com registro de cada execução e um aviso</span><small>Resolve o que há hoje. O registro mostrará quando for hora de mudar.</small></label>
+<label><input type="radio" name="e1"><span>Escrever um orquestrador próprio</span><small>Cria um sistema para manter, sem necessidade.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas melhorias deve vir primeiro numa carga que falha toda semana e dobra as linhas quando é refeita?</legend>
+<label><input type="radio" name="e2"><span>Novas tentativas automáticas</span><small>Cada tentativa pode dobrar as linhas, agora sem ninguém ver.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Fazer com que repetir não duplique</span><small>É o que torna seguras as novas tentativas e o reprocessamento.</small></label>
+<label><input type="radio" name="e2"><span>Uma tela com o histórico</span><small>Mostra o problema melhor, e ele continua lá.</small></label>
+<label><input type="radio" name="e2"><span>Rodar mais cedo, para dar tempo de consertar</span><small>Dá mais tempo para o mesmo trabalho manual e arriscado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O fluxo terminou verde, e o relatório está com metade das vendas. Qual frase descreve melhor a situação?</legend>
+<label><input type="radio" name="e3"><span>O orquestrador falhou</span><small>Ele fez o que devia: os programas terminaram sem erro.</small></label>
+<label><input type="radio" name="e3"><span>Faltou uma nova tentativa</span><small>Nada falhou, então não havia o que tentar de novo.</small></label>
+<label><input type="radio" name="e3"><span>O relatório leu a tabela errada</span><small>Pode ser. O enunciado não indica isso.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Os programas rodaram, e ninguém conferiu o dado</span><small>Uma etapa que conta linhas e compara com o esperado teria deixado o fluxo vermelho.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Escreva a sequência da noite.</strong> Sem usar um orquestrador, escreva em Python um programa que receba uma lista de etapas em ordem, rode cada uma com a mesma data, pare no primeiro erro e devolva um registro com o nome, a situação e a mensagem de cada etapa. As que não rodaram também devem aparecer.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">def roda(etapas, dia):
+    registro, parou = [], False
+    for nome, funcao in etapas:
+        if parou:
+            registro.append(
+                (nome, "não rodou", ""))
+            continue
+        try:
+            funcao(dia)
+            registro.append(
+                (nome, "ok", ""))
+        except Exception as erro:
+            registro.append(
+                (nome, "falhou",
+                 str(erro)))
+            parou = True
+    return registro
+
+def copia(dia):
+    pass
+
+def junta(dia):
+    raise ValueError("coluna sumiu")
+
+def publica(dia):
+    pass
+
+etapas = [("copia", copia),
+          ("junta", junta),
+          ("publica", publica)]
+for linha in roda(etapas, "2025-03-12"):
+    print(linha)</pre>
+
+<p>Saem três linhas: <code>copia</code> ok, <code>junta</code> com a mensagem "coluna sumiu" e <code>publica</code> como "não rodou".</p>
+<p>Faltam três coisas para usar de verdade. Gravar o registro numa tabela, terminar com código de saída diferente de zero quando algo falhou e pular as etapas já prontas quando for chamado de novo no mesmo dia.</p>
+<p>Repare que o programa para tudo no primeiro erro, até o que não depende da etapa que caiu. Quando isso incomodar, você terá um motivo concreto para escrever as dependências e, talvez, para adotar um orquestrador.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Em que degrau da escada está o seu time, e ele chegou ali por escolha?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte as tarefas, as dependências combinadas pelo relógio e as horas gastas por mês com a própria ferramenta. Dois desses números altos dizem se é hora de subir ou de descer.</p></details></li>
+<li>Se a pessoa que cuida das cargas saísse de férias amanhã, o que pararia?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Peça a alguém que reinicie uma carga seguindo só o que está escrito. As perguntas que essa pessoa fizer são o que falta documentar.</p></details></li>
+<li>Das cinco perguntas desta página, qual a sua principal carga não responde?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escolha uma e resolva nesta semana. Se a dúvida for por onde começar, teste rodar a carga duas vezes numa cópia.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, com a orquestração entre as práticas de todo o ciclo.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch07.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 7, sobre orquestração.</li>
+<li><span class="tp">Livro</span><a href="https://www.manning.com/books/data-pipelines-with-apache-airflow-second-edition"><em>Data Pipelines with Apache Airflow</em></a>, de Julian de Ruiter e colegas (Manning, 2ª edição, 2026), o mais completo sobre a ferramenta mais usada.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch04.html"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 4, sobre idempotência.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/3.1.5/project.html">história do projeto</a> e <a href="https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html">boas práticas</a>.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números de falhas vêm do registro de cargas da Aurora em 2025. A escada de ferramentas e o roteiro de escolha são deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

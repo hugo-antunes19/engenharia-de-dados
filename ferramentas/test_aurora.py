@@ -337,6 +337,21 @@ NUMEROS_CITADOS = [
     (AULA("motores-analiticos/consulta-federada"), 'Santa Lívia 282 {}', "SELECT sum(total) FROM loja_pedidos WHERE cnpj IN (SELECT cnpj FROM erp_clientes WHERE cidade = 'Santa Lívia')"),
     (AULA("motores-analiticos/motores-locais"), 'Mercearia {}', "SELECT sum(i.quantidade * i.preco_unitario) FROM erp_itens_pedido i JOIN erp_produtos p ON p.produto_id = i.produto_id JOIN erp_notas_fiscais n ON n.nota_id = i.nota_id WHERE n.situacao = 'emitida' AND p.categoria = 'Mercearia'"),
     (AULA("motores-analiticos/motores-locais"), 'O total é R$ {}, igual', "SELECT sum(valor) FROM erp_notas_fiscais WHERE situacao = 'emitida'"),
+    (AULA("orquestracao"), 'falhou {} vezes em 2025', "SELECT count(*) FROM cargas WHERE situacao = 'falhou'"),
+    (AULA("orquestracao/dags"), 'Janeiro a março {} 3', "SELECT count(*) FROM cargas WHERE situacao = 'ok' AND substr(dia, 6, 2) BETWEEN '01' AND '03'"),
+    (AULA("orquestracao/dags"), 'Abril a junho 78 {}', "SELECT sum(julianday(terminou_em) > julianday(dia || ' 02:30:00')) FROM cargas WHERE situacao = 'ok' AND substr(dia, 6, 2) BETWEEN '04' AND '06'"),
+    (AULA("orquestracao/dags"), 'Julho a setembro 80 {}', "SELECT sum(julianday(terminou_em) > julianday(dia || ' 02:30:00')) FROM cargas WHERE situacao = 'ok' AND substr(dia, 6, 2) BETWEEN '07' AND '09'"),
+    (AULA("orquestracao/dags"), 'Outubro a dezembro 75 {}', "SELECT sum(julianday(terminou_em) > julianday(dia || ' 02:30:00')) FROM cargas WHERE situacao = 'ok' AND substr(dia, 6, 2) >= '10'"),
+    (AULA("orquestracao/agendamento"), 'Em janeiro, a carga levou {} minutos em média', "SELECT replace(round(avg(julianday(terminou_em) - julianday(comecou_em)) * 1440, 1), '.', ',') FROM cargas WHERE situacao = 'ok' AND dia LIKE '2025-01%'"),
+    (AULA("orquestracao/agendamento"), 'Em dezembro, {}.', "SELECT replace(round(avg(julianday(terminou_em) - julianday(comecou_em)) * 1440, 1), '.', ',') FROM cargas WHERE situacao = 'ok' AND dia LIKE '2025-12%'"),
+    (AULA("orquestracao/idempotencia"), 'a região Serra teve {} notas válidas', "SELECT count(*) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em = '2025-12-09'"),
+    (AULA("orquestracao/idempotencia"), 'notas válidas, que somam R$ {}', "SELECT sum(valor) FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em = '2025-12-09'"),
+    (AULA("orquestracao/idempotencia"), 'uma nota de R$ {} tenha sido cancelada', 'SELECT valor FROM erp_notas_fiscais WHERE nota_id = 52663'),
+    (AULA("orquestracao/falhas-e-tentativas"), 'a seguinte falhou em {} de 310 casos', "SELECT count(*) FROM (SELECT situacao, lag(situacao) OVER (ORDER BY dia) AS antes FROM cargas) WHERE antes = 'ok' AND situacao = 'falhou'"),
+    (AULA("orquestracao/falhas-e-tentativas"), 'Depois de uma noite ruim, em {} de 54', "SELECT count(*) FROM (SELECT situacao, lag(situacao) OVER (ORDER BY dia) AS antes FROM cargas) WHERE antes = 'falhou' AND situacao = 'falhou'"),
+    (AULA("orquestracao/falhas-e-tentativas"), 'falhou 54 vezes, e em {} delas quem percebeu', "SELECT count(*) FROM cargas WHERE situacao = 'falhou' AND percebida_por <> 'Nelson'"),
+    (AULA("orquestracao/falhas-e-tentativas"), 'a descoberta foi de {} horas', "SELECT replace(round(avg(julianday(percebida_em) - julianday(comecou_em)) * 24, 1), '.', ',') FROM cargas WHERE situacao = 'falhou'"),
+    (AULA("orquestracao/falhas-e-tentativas"), 'levou em média {} minutos', "SELECT replace(round(avg(julianday(terminou_em) - julianday(comecou_em)) * 1440, 1), '.', ',') FROM cargas WHERE situacao = 'ok'"),
 ]
 
 

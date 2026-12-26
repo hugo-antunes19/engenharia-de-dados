@@ -1,0 +1,296 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DAGs e dependências</title>
+<meta name="description" content="Como desenhar uma carga em tarefas ligadas por setas, para que cada uma rode na ordem certa e uma falha pare só o que depende dela.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#relogio">O limite do relógio</a></li>
+    <li><a href="#dag">Tarefas e setas</a></li>
+    <li><a href="#caminho">O caminho mais longo</a></li>
+    <li><a href="#tamanho">O tamanho da tarefa</a></li>
+    <li><a href="#falha">Quando uma falha</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Orquestração · a ordem das tarefas</div>
+<h1>DAGs e dependências</h1>
+<p class="lead">Uma carga começa às 2h e leva 27&nbsp;minutos. Alguém marca o relatório que depende dela para as 2h30, com três de folga. Funciona em janeiro. Em dezembro a mesma carga leva 37&nbsp;minutos, e o relatório lê dado velho todas as noites, sem nenhum erro. A folga era um palpite sobre o futuro. Esta aula troca o palpite por uma seta.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="relogio">O relógio não sabe que a outra acabou</h2>
+<p>O caso da abertura saiu de um registro. A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, tem uma carga que copia o ERP toda madrugada, às 2h. O registro guarda a hora de início e de fim de cada noite de 2025. Contamos em quantas das noites sem falha a carga ainda estava rodando às 2h30:</p>
+<div class="tw"><table>
+<tr><th>Trimestre</th><th>Noites boas</th><th>Terminou depois das 2h30</th></tr>
+<tr><td><strong>Janeiro a março</strong></td><td>78</td><td>3</td></tr>
+<tr><td><strong>Abril a junho</strong></td><td>78</td><td>44</td></tr>
+<tr><td><strong>Julho a setembro</strong></td><td>80</td><td>79</td></tr>
+<tr><td><strong>Outubro a dezembro</strong></td><td>75</td><td>75</td></tr>
+</table></div>
+<p>Ninguém mexeu em nada. A tabela cresceu, a carga ficou uns dez minutos mais longa, e uma combinação que valia em fevereiro deixou de valer em agosto. O relatório das 2h30 não daria erro: a tabela de ontem estava lá, inteira e pronta para ser lida.</p>
+<p>Marcar duas tarefas no relógio esconde a frase que interessa: "a segunda usa o que a primeira produz". Quando ela não está escrita em lugar nenhum, ficam três problemas.</p>
+<ul>
+<li><strong>Atraso vira dado velho.</strong> A segunda roda com o que encontrar.</li>
+<li><strong>Falha também.</strong> Se a primeira nem terminou, a segunda não fica sabendo.</li>
+<li><strong>A folga custa tempo.</strong> Para se proteger, as pessoas marcam a segunda para as 4h. Em quase toda noite, a máquina espera à toa.</li>
+</ul>
+<p>Um <strong>orquestrador</strong> resolve escrevendo a frase. Ele conhece as tarefas e o que cada uma espera, e só inicia uma quando as anteriores terminaram bem. Reis e Housley usam essa diferença para separar um orquestrador de um simples agendador, que só conhece horários.</p>
+<h2 id="dag">Tarefas e setas</h2>
+<figure class="fig" aria-label="Um fluxo pequeno: duas cópias alimentam uma tabela, e o painel vem por último">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>Copiar notas</b>do ERP</div><div class="caixa"><b>Copiar itens</b>do ERP</div><div class="caixa"><b>Copiar clientes</b>do ERP</div><div class="caixa verde"><b>Montar vendas</b>espera as três</div></div>
+<figcaption>As três cópias não dependem umas das outras e podem rodar juntas.</figcaption>
+</figure>
+
+<p>O desenho tem nome comprido e ideia curta:</p>
+<div class="def"><strong>DAG</strong> (<em>directed acyclic graph</em>, grafo dirigido sem ciclos) é um conjunto de tarefas ligadas por setas, em que cada seta tem um sentido e nenhum caminho volta ao ponto de partida.</div>
+
+<p><em>Grafo</em> são pontos com ligações. <em>Dirigido</em> quer dizer que a ligação tem sentido: vendas espera notas, e notas não espera ninguém. <em>Sem ciclos</em> é a regra que torna o desenho executável. Se A espera B, B espera C e C espera A, ninguém começa. O Python tem um módulo para isso, que percebe o nó na hora:</p>
+<pre class="trace">from graphlib import (
+    TopologicalSorter, CycleError
+)
+
+voltas = {
+    "a": ["b"],
+    "b": ["c"],
+    "c": ["a"],
+}
+try:
+    list(TopologicalSorter(voltas)
+         .static_order())
+except CycleError as e:
+    print(e.args[1])
+<span class="c"># ['a', 'c', 'b', 'a']</span></pre>
+
+<p>Cada chave do dicionário é uma tarefa, e a lista ao lado, o que ela espera. Sem volta no desenho, o mesmo módulo devolve uma ordem em que toda tarefa aparece depois das que ela espera. Isso se chama <strong>ordenação topológica</strong>. Orquestradores e ferramentas de transformação fazem essa conta antes de rodar qualquer coisa.</p>
+<h3>Um ciclo é um aviso</h3>
+<p>Quando o desenho pede uma volta, quase sempre falta uma ideia. "Vendas usa clientes ativos, e clientes ativos usa vendas" parece um ciclo. Olhando de perto, clientes ativos usa as vendas <strong>até ontem</strong>. Com a data escrita, são duas tarefas de dias diferentes, e a volta some. Em outros casos, as duas usam um pedaço comum, que merece virar uma terceira tarefa antes delas.</p>
+<h2 id="caminho">O que define a duração</h2>
+<p>Com as setas escritas, o orquestrador roda ao mesmo tempo tudo o que está livre. O total deixa de ser a soma dos tempos.</p>
+<figure class="fig quadros" aria-label="Uma carga de quatro tarefas, minuto a minuto">
+<div class="palco">
+<div><p class="raia">1. Minuto 0: as cópias começam juntas</p>
+<div class="blocos" style="--n:10"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span class="lido">9</span><span class="lido">10</span><span class="lido">11</span><span class="lido">12</span><span>13</span><span>14</span><span>15</span><span>16</span><span>17</span><span>18</span><span>19</span><span>20</span></div>
+
+<p>Notas leva 12&nbsp;minutos, itens leva 10 e clientes, 4. Nenhuma espera a outra. A barra mostra 20&nbsp;minutos, e os 12 primeiros são das cópias.</p></div>
+<div><p class="raia">2. Minuto 4: clientes acabou, e nada muda</p>
+<div class="fluxo"><div class="caixa verde"><b>Clientes</b>pronta no 4</div><div class="caixa"><b>Vendas</b>ainda espera notas e itens</div></div>
+
+<p>A tarefa seguinte precisa das três. Terminar clientes antes não adianta ninguém.</p></div>
+<div><p class="raia">3. Minuto 12: vendas começa</p>
+<div class="fluxo"><div class="caixa ambar"><b>Notas</b>pronta no 12</div><div class="caixa verde" data-passo="libera"><b>Vendas</b>8&nbsp;minutos</div></div>
+
+<p>A última a chegar foi notas. Foi ela que marcou a hora.</p></div>
+<div><p class="raia">4. Minuto 20: pronto</p>
+<div class="fluxo"><div class="caixa ambar"><b>Notas</b>12 min</div><div class="caixa ambar" data-passo="e"><b>Vendas</b>8 min</div><div class="caixa verde" data-passo="dá"><b>Total</b>20 min</div></div>
+
+<p>A soma das quatro tarefas é 34&nbsp;minutos. O fluxo levou 20.</p></div>
+</div>
+<figcaption>As duas tarefas em destaque formam o caminho mais longo.</figcaption>
+</figure>
+
+<p>A sequência que determina o fim se chama <strong>caminho crítico</strong>: o caminho de setas com a maior soma de tempos. A conta cabe numa linha por tarefa. O fim de cada uma é o fim da mais atrasada entre as que ela espera, mais a própria duração:</p>
+<pre class="trace">fim = {}
+for t in TopologicalSorter(espera) \
+        .static_order():
+    antes = [fim[a] for a in espera[t]]
+    fim[t] = max(antes, default=0) \
+        + minutos[t]</pre>
+
+<p>O resultado orienta o esforço. Reduzir itens de 10&nbsp;minutos para 1 não muda o total, porque notas continua chegando no 12. Reduzir vendas de 8 para 3 tira cinco minutos do fluxo inteiro. Antes de acelerar uma tarefa, veja se ela está no caminho crítico.</p>
+<p>Rodar junto também tem limite fora do desenho. Três cópias simultâneas são três consultas pesadas no mesmo banco. Os orquestradores deixam limitar quantas tarefas de um grupo rodam ao mesmo tempo. No Airflow, o recurso se chama <em>pool</em>.</p>
+<h2 id="tamanho">Qual é o tamanho de uma tarefa</h2>
+<p>Uma carga inteira pode ser uma tarefa, ou quarenta. O corte certo aparece em três perguntas.</p>
+
+<div class="etapa"><h3>Se falhar, o que será refeito?</h3>
+<p>A tarefa é a unidade de repetição. Tudo o que está dentro dela roda de novo. Copiar por 30&nbsp;minutos e transformar por 1, na mesma tarefa, faz um erro de digitação no SQL custar 31&nbsp;minutos a cada tentativa.</p></div>
+
+<div class="etapa"><h3>O que fica pronto no fim?</h3>
+<p>Uma boa tarefa deixa um resultado que dá para olhar: uma tabela, um arquivo. "Abrir conexão" não deixa nada, e não serve sozinha.</p></div>
+
+<div class="etapa"><h3>O resultado sobrevive à tarefa?</h3>
+<p>Tarefas podem rodar em máquinas diferentes. Um arquivo salvo em <code>/tmp</code> por uma pode não existir para a seguinte. O que passa de uma para outra precisa estar num lugar comum.</p></div>
+
+<p>A documentação do Airflow sugere tratar cada tarefa como uma transação de banco: termina inteira ou não deixa nada pela metade. O que é gravado no meio do caminho e fica lá após a falha vira entrada errada para a próxima tentativa. A aula <a href="../idempotencia/">Idempotência</a> mostra como conseguir isso.</p>
+<h3>O recado e o pacote</h3>
+<p>O orquestrador deixa uma tarefa mandar um valor pequeno para a outra: um caminho de arquivo, uma contagem, uma data. No Airflow, são os <em>XComs</em>. Eles passam pelo banco do próprio orquestrador, e mandar uma tabela por ali o deixa lento para todo mundo. Mande o endereço. O conteúdo fica no armazenamento.</p>
+<h3>Quando dividir demais</h3>
+<p>O erro oposto existe. Um fluxo com 200 tarefas de dois segundos é difícil de ler, e cada tarefa tem um custo próprio para começar, medido na aula <a href="../tarefas-dinamicas/">Tarefas dinâmicas</a>. Se duas etapas sempre falham juntas, sempre são refeitas juntas e ninguém usa o resultado do meio, elas são uma tarefa só.</p>
+<p>Um tamanho confortável é aquele em que o nome da tarefa explica a falha. "Falhou: montar vendas" já diz onde olhar. "Falhou: processamento" não diz nada, e "falhou: abrir arquivo 3" obriga a subir dois níveis para entender.</p>
+<h2 id="falha">Quando uma falha</h2>
+<p>Por padrão, uma tarefa só roda se todas as que ela espera terminaram bem. A falha para o que vem depois dela e deixa o resto seguir. Isso é útil só quando as setas dizem a verdade.</p>
+<p>Rodamos um fluxo pequeno no Airflow. Vendas espera notas, custo espera notas e frete, e a tarefa de frete foi feita para falhar:</p>
+<div class="tw"><table>
+<tr><th>Tarefa</th><th>Espera</th><th>Resultado</th></tr>
+<tr><td><strong>Notas</strong></td><td>nada</td><td>terminou bem</td></tr>
+<tr><td><strong>Frete</strong></td><td>nada</td><td>falhou</td></tr>
+<tr><td><strong>Vendas</strong></td><td>notas</td><td>terminou bem</td></tr>
+<tr><td><strong>Custo</strong></td><td>notas e frete</td><td>nem começou</td></tr>
+<tr><td><strong>Aviso</strong></td><td>vendas e custo</td><td>terminou bem</td></tr>
+</table></div>
+<p>Custo recebeu a marca <code>upstream_failed</code>, "falhou antes de mim". Vendas saiu normalmente.</p>
+<p>A última linha é estranha de propósito. O aviso foi configurado com a regra <code>all_done</code>: rode quando as anteriores acabarem, bem ou mal. É assim que se escreve uma limpeza ou uma mensagem de fim. O efeito colateral foi que o fluxo inteiro terminou marcado como <strong>sucesso</strong>. O Airflow decide a cor do fluxo pelas tarefas da ponta, as que ninguém espera, e a ponta era o aviso. A documentação avisa sobre isso, e mesmo assim é uma forma comum de esconder falhas atrás de um painel verde.</p>
+<div class="nota"><b>Duas regras para as pontas.</b> Toda tarefa cujo fracasso importa precisa ter um caminho até uma ponta que também fracasse. E o aviso de problema deve depender da falha, e não da cor do fluxo. <em>(opinião deste site)</em></div>
+
+<h3>A seta que falta e a seta que sobra</h3>
+<p>Setas erradas têm dois custos diferentes. Se <strong>falta</strong> uma, as tarefas rodam na ordem certa por sorte e um dia trocam. O sinal é o resultado que muda quando a máquina está mais livre. Se <strong>sobra</strong> uma, uma falha sem relação para o que estava bom. O sinal é a pergunta "por que o painel de vendas espera o frete?", sem resposta.</p>
+<p>A regra de conferência é ler as entradas. Para cada tabela que a tarefa lê, deve haver uma seta vinda de quem a escreve. Para cada seta, deve haver uma leitura. Ferramentas que leem o SQL fazem isso sozinhas, assunto de <a href="../orientada-a-dados/">Orquestração por dados</a>.</p>
+<h3>Entre um fluxo e outro</h3>
+<p>O desenho também se quebra na fronteira entre equipes. O fluxo de vendas é de um time, o de marketing é de outro, e o segundo lê a tabela do primeiro. Se cada um só conhece o próprio fluxo, voltamos ao relógio: "o deles termina por volta das 4h".</p>
+<p>Há duas saídas. Uma tarefa do segundo fluxo espera por uma tarefa do primeiro, o que amarra os dois calendários. Ou o segundo espera pela <strong>tabela</strong> ficar pronta, sem saber quem a escreve. A segunda sobrevive melhor a mudanças, e a aula <a href="../orientada-a-dados/">Orquestração por dados</a> parte dela.</p>
+<h2 id="aurora">Na Aurora: o frete que segurava o painel</h2>
+<p>A Aurora vai trocar a carga única das 2h por peças menores, lendo de uma cópia do ERP. Suponha o primeiro desenho feito por Você, que cuida dos dados lá, com estas durações:</p>
+<div class="tw"><table>
+<tr><th>Tarefa</th><th>Espera</th><th>Minutos</th></tr>
+<tr><td><strong>Notas</strong></td><td>nada</td><td>12</td></tr>
+<tr><td><strong>Itens</strong></td><td>nada</td><td>10</td></tr>
+<tr><td><strong>Loja</strong></td><td>nada</td><td>6</td></tr>
+<tr><td><strong>Clientes</strong></td><td>nada</td><td>4</td></tr>
+<tr><td><strong>Frete</strong></td><td>nada</td><td>1</td></tr>
+<tr><td><strong>Planilha</strong></td><td>nada</td><td>1</td></tr>
+<tr><td><strong>Vendas</strong></td><td>notas, itens, clientes</td><td>8</td></tr>
+<tr><td><strong>Devoluções</strong></td><td>notas, planilha</td><td>2</td></tr>
+<tr><td><strong>Custo</strong></td><td>notas, frete</td><td>2</td></tr>
+<tr><td><strong>Fechamento</strong></td><td>vendas, devoluções</td><td>3</td></tr>
+<tr><td><strong>Conferência</strong></td><td>fechamento, custo, loja</td><td>3</td></tr>
+<tr><td><strong>Painel</strong></td><td>conferência</td><td>2</td></tr>
+</table></div>
+<p>A soma é 54&nbsp;minutos. O caminho crítico passa por notas, vendas, fechamento, conferência e painel: 28&nbsp;minutos. Uma tarefa por vez já caberia na madrugada, então a velocidade não justifica nada aqui.</p>
+<p>O problema está na conferência. Ela espera tudo, e o painel espera a conferência. Em 2025, <a href="../../../aurora/#frete">o formato do arquivo de frete mudou</a> duas vezes. Com esse desenho, na manhã de cada mudança, Otávio, da diretoria financeira, ficaria sem o faturamento por causa de uma tarefa de 1&nbsp;minuto que ele não usa. É <a href="../../../aurora/#madrugada">o mesmo sintoma da carga de hoje</a>, com um desenho mais bonito.</p>
+<p>A decisão é dividir a conferência em duas. A de vendas olha fechamento e loja, e libera o painel. A de custo olha só o frete e libera a página de custo, que mostra "dados até" quando fica para trás.</p>
+<p>Isso cabe até sem orquestrador. Uma sequência única, rodada pelo agendador do servidor, consegue o mesmo efeito se publicar o painel de vendas <strong>antes</strong> de tocar no frete. O desenho com setas continua útil no papel: é ele que mostra qual parte pode ir para o fim.</p>
+<p>O preço é aceitar que as duas páginas podem mostrar dias diferentes na mesma manhã. Quem dividir o custo de frete pelo faturamento precisa olhar as duas datas. Tânia, da logística, e Otávio têm de saber disso antes da primeira vez, e não durante uma reunião.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Duas tarefas ligadas só pelo relógio funcionam até a primeira demorar mais. O erro é silencioso.</li>
+<li>Um DAG escreve o que cada tarefa espera. Sem ciclos, sempre existe uma ordem possível.</li>
+<li>O tempo total é o do caminho mais longo. Acelerar o que está fora dele não muda o fim.</li>
+<li>A tarefa é a unidade de repetição e deixa um resultado inteiro num lugar comum.</li>
+<li>Uma falha deve parar tudo o que depende dela e mais nada. Confira se as setas correspondem ao que é lido.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A tarefa B lê a tabela que A escreve. A foi marcada para 1h, e B, para 3h. A leva 20&nbsp;minutos há dois anos. O que está errado?</legend>
+<label><input type="radio" name="e1"><span>Nada, porque há 1h40 de folga</span><small>A folga cobre a demora de costume. Na noite em que A falhar às 1h05, B lê a tabela de ontem e termina com sucesso.</small></label>
+<label><input type="radio" name="e1"><span>B deveria rodar às 1h21</span><small>Diminui a espera e piora o risco. Continua sem saber se A terminou.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>B depende de A, e isso não está escrito em lugar nenhum</span><small>Com a seta, B começa quando A acaba bem e não começa quando A falha. A folga deixa de ser necessária.</small></label>
+<label><input type="radio" name="e1"><span>A deveria avisar por e-mail quando terminar</span><small>Uma pessoa passaria a fazer, de madrugada, o trabalho do orquestrador.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um fluxo tem três cópias em paralelo, de 5, 9 e 20&nbsp;minutos, seguidas de uma junção de 10. Qual mudança encurta mais o total?</legend>
+<label><input type="radio" name="e2"><span>Reduzir a cópia de 9 para 1&nbsp;minuto</span><small>Ela não está no caminho mais longo. A junção continua esperando a de 20.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Reduzir a cópia de 20 para 12&nbsp;minutos</span><small>O total cai de 30 para 22. O caminho crítico é a cópia de 20 mais a junção.</small></label>
+<label><input type="radio" name="e2"><span>Reduzir a junção de 10 para 5&nbsp;minutos</span><small>Ajuda, e tira 5&nbsp;minutos. A outra opção tira 8.</small></label>
+<label><input type="radio" name="e2"><span>Rodar as cópias uma depois da outra</span><small>O total subiria para 44&nbsp;minutos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma tarefa baixa um arquivo de 2&nbsp;GB para <code>/tmp/vendas.csv</code>, e a seguinte o carrega no banco. Funciona no teste e falha às vezes em produção. Qual é a causa provável?</legend>
+<label><input type="radio" name="e3"><span>O arquivo é grande demais para o orquestrador</span><small>Ele nem vê o arquivo. O limite de tamanho valeria para um valor passado entre tarefas.</small></label>
+<label><input type="radio" name="e3"><span>Falta uma seta entre as duas</span><small>Sem ela, o erro seria de ordem. O enunciado diz que uma vem depois da outra.</small></label>
+<label><input type="radio" name="e3"><span>A segunda deveria tentar de novo mais vezes</span><small>Se cair sempre em outra máquina, o arquivo nunca estará lá.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>As duas nem sempre rodam na mesma máquina</span><small>O disco local de uma não existe para a outra. Grave num armazenamento comum e passe o endereço.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O painel do orquestrador mostra o fluxo em verde, e a tabela de custo está parada há três dias. O fluxo termina com uma tarefa "enviar resumo", configurada para rodar sempre. O que aconteceu?</legend>
+<label><input type="radio" name="e4"><span>A tabela de custo não faz parte do fluxo</span><small>Possível, mas há uma explicação mais simples no enunciado.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>A tarefa final termina bem mesmo quando as anteriores falham, e o fluxo herda a cor dela</span><small>É o que vimos na prática. O aviso precisa olhar para as falhas, e a conferência de custo precisa ser uma ponta.</small></label>
+<label><input type="radio" name="e4"><span>O orquestrador deixou de registrar as falhas</span><small>Elas estão lá, tarefa por tarefa. Só a cor do conjunto engana.</small></label>
+<label><input type="radio" name="e4"><span>Alguém apagou as execuções com erro</span><small>Não é preciso supor isso para explicar o verde.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Calcule o caminho crítico.</strong> Use a tabela de tarefas da última seção. Escreva em Python os dicionários <code>espera</code> e <code>minutos</code> e calcule o fim de cada tarefa. Confirme os 28&nbsp;minutos. Depois responda: em quanto fica o total se vendas cair de 8 para 3&nbsp;minutos? E se itens cair de 10 para 1?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">from graphlib import TopologicalSorter
+
+minutos = dict(
+    notas=12, itens=10, loja=6,
+    clientes=4, frete=1, planilha=1,
+    vendas=8, devolucoes=2, custo=2,
+    fechamento=3, conferencia=3,
+    painel=2,
+)
+espera = dict(
+    notas=[], itens=[], loja=[],
+    clientes=[], frete=[], planilha=[],
+    vendas=["notas", "itens",
+            "clientes"],
+    devolucoes=["notas", "planilha"],
+    custo=["notas", "frete"],
+    fechamento=["vendas",
+                "devolucoes"],
+    conferencia=["fechamento",
+                 "custo", "loja"],
+    painel=["conferencia"],
+)
+
+def total(minutos):
+    fim = {}
+    ordem = TopologicalSorter(espera)
+    for t in ordem.static_order():
+        antes = [fim[a]
+                 for a in espera[t]]
+        fim[t] = max(antes, default=0) \
+            + minutos[t]
+    return max(fim.values())
+
+print(sum(minutos.values()))
+print(total(minutos))
+print(total(minutos | {"vendas": 3}))
+print(total(minutos | {"itens": 1}))</pre>
+
+<p>Saem 54, 28, 23 e 28.</p>
+<p>Acelerar vendas em 5&nbsp;minutos tira 5 do total. Acelerar itens em 9 não tira nada, porque notas continua chegando no minuto 12.</p>
+<p>Repare num detalhe do primeiro caso. Com vendas em 3&nbsp;minutos, ela termina no 15, e devoluções, no 14. As duas ficaram quase empatadas. Se vendas caísse para 1, o caminho crítico passaria por devoluções, e o ganho pararia por ali.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais tarefas do seu trabalho se conhecem só pelo horário?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Liste os agendamentos em ordem de hora e pergunte, para cada par, se um lê o que o outro escreve. Os que respondem "sim" são setas que faltam. Comece pelos que têm a menor folga.</p></details></li>
+<li>Se a primeira tarefa da sua noite falhar hoje, quem fica sabendo e o que fica parado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Faça o exercício no papel, seguindo as setas. Se a resposta for "nada fica parado", os resultados de baixo sairão com dado velho. Se for "tudo", talvez sobrem setas.</p></details></li>
+<li>Existe alguma tarefa que ninguém sabe por que está ali?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure quem lê o que ela produz. Se ninguém lê, desligue por um mês com aviso, em vez de apagar. A falta de reclamação é a resposta.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch02.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 2, com a orquestração entre as práticas que atravessam o ciclo de vida.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch07.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 7, sobre orquestração de pipelines.</li>
+<li><span class="tp">Livro</span><a href="https://www.manning.com/books/data-pipelines-with-apache-airflow-second-edition"><em>Data Pipelines with Apache Airflow</em></a>, de Julian de Ruiter e colegas (Manning, 2ª edição, 2026), com capítulos sobre o desenho do DAG e as dependências entre tarefas.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dags.html">DAGs e regras de disparo</a> e <a href="https://airflow.apache.org/docs/apache-airflow/stable/core-concepts/dag-run.html">estado das execuções</a>, com o aviso sobre as pontas.</li>
+<li><span class="tp">Documentação</span>Python: <a href="https://docs.python.org/3/library/graphlib.html"><code>graphlib</code></a>, o módulo de ordenação topológica.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">A comparação entre relógio e dependência usa o registro de cargas da Aurora em 2025. As durações do desenho da última seção são hipóteses. O fluxo com falha foi executado por este site no Airflow 3.4.1. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Orquestração</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

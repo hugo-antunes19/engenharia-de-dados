@@ -1,0 +1,293 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Idempotência</title>
+<meta name="description" content="Como escrever uma carga que pode rodar uma, duas ou dez vezes e sempre deixa o mesmo resultado, mesmo quando cai no meio ou a origem mudou.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#de-novo">Vai rodar de novo</a></li>
+    <li><a href="#gravar">Quatro formas de gravar</a></li>
+    <li><a href="#fatia">Trocar uma fatia</a></li>
+    <li><a href="#muda">O que muda sozinho</a></li>
+    <li><a href="#efeitos">Efeitos fora do banco</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Orquestração · rodar de novo sem medo</div>
+<h1>Idempotência</h1>
+<p class="lead">O elevador já foi chamado, e alguém chega e aperta o botão outra vez. Nada muda: ele vem uma vez só. Agora pense num botão que acrescenta as vendas do dia a uma tabela. Cada aperto soma tudo de novo. Cargas de dados são apertadas várias vezes, por pessoas e por máquinas, e esta aula ensina a construir o primeiro tipo de botão.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="de-novo">Vai rodar de novo</h2>
+<p>Uma carga roda mais de uma vez para o mesmo dia por vários motivos, e quase nenhum é descuido:</p>
+<ul>
+<li>O orquestrador tentou de novo depois de uma queda de rede.</li>
+<li>A máquina reiniciou no meio, e ninguém sabe se terminou.</li>
+<li>Alguém corrigiu um erro no SQL e refez a semana.</li>
+<li>A origem corrigiu um dado e pediu para buscar outra vez.</li>
+<li>Duas execuções começaram juntas por engano.</li>
+</ul>
+<p>O segundo caso é o pior. O programa mandou gravar, a conexão caiu, e a resposta não chegou. O banco pode ter gravado ou não. Quem está de fora não tem como distinguir. Se repetir for perigoso, a pessoa de plantão precisa investigar linha por linha, às 7h da manhã. Se repetir for inofensivo, ela aperta o botão.</p>
+<div class="def"><strong>Idempotência</strong> é a propriedade de uma operação que, repetida, deixa o mesmo resultado que deixaria rodando uma vez só.</div>
+
+<p>A palavra vem da matemática. Para nós, ela vale sobre o <strong>estado que fica</strong>: as linhas da tabela, os arquivos da pasta. O registro da execução pode crescer a cada vez, com a hora e a duração. Ele conta quantas vezes o botão foi apertado, e essa é a função dele.</p>
+<p>Uma conta rápida mostra o tamanho do problema. Se uma carga diária falha uma vez por mês e metade das falhas acontece depois da gravação, são seis dias por ano com linhas em dobro. Ninguém percebe um total dobrado num único dia no meio de um gráfico anual.</p>
+<h2 id="gravar">Quatro formas de gravar</h2>
+<p>Usamos o banco da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. Em 9 de dezembro de 2025, a região Serra teve 24 notas válidas, que somam R$&nbsp;18.746,61. Gravamos esse dia numa tabela vazia de quatro maneiras, duas vezes seguidas:</p>
+<div class="tw"><table>
+<tr><th>Forma de gravar</th><th>Notas</th><th>Total (R$)</th></tr>
+<tr><td><strong>Só acrescentar</strong></td><td>48</td><td>37.493,22</td></tr>
+<tr><td><strong>Ignorar as repetidas</strong></td><td>24</td><td>18.746,61</td></tr>
+<tr><td><strong>Atualizar pela chave</strong></td><td>24</td><td>18.746,61</td></tr>
+<tr><td><strong>Trocar o dia inteiro</strong></td><td>24</td><td>18.746,61</td></tr>
+</table></div>
+<p>A primeira dobrou. As outras três empataram, e é aqui que muita explicação para. Há uma segunda pergunta: e se a origem <strong>mudou</strong> entre as duas execuções?</p>
+<p>Suponha que, antes de refazer, uma nota de R$&nbsp;1.069,64 tenha sido cancelada no ERP e outra tenha sido corrigida para R$&nbsp;100,00 a menos. O certo agora são 23 notas e R$&nbsp;17.576,97. Rodamos a segunda vez com a origem nova:</p>
+<div class="tw"><table>
+<tr><th>Forma de gravar</th><th>Notas</th><th>Total (R$)</th><th>Ficou certo?</th></tr>
+<tr><td><strong>Só acrescentar</strong></td><td>47</td><td>36.323,58</td><td>não</td></tr>
+<tr><td><strong>Ignorar as repetidas</strong></td><td>24</td><td>18.746,61</td><td>não viu nada</td></tr>
+<tr><td><strong>Atualizar pela chave</strong></td><td>24</td><td>18.646,61</td><td>faltou a cancelada</td></tr>
+<tr><td><strong>Trocar o dia inteiro</strong></td><td>23</td><td>17.576,97</td><td>sim</td></tr>
+</table></div>
+<p><strong>Ignorar</strong> protege contra a repetição e congela a primeira versão. Serve para o que nunca muda, como a leitura de um sensor.</p>
+<p><strong>Atualizar pela chave</strong> (<em>upsert</em>) corrige os valores, mas não sabe do que sumiu. A nota cancelada não veio na lista, e uma linha que não vem não dispara nada.</p>
+<p><strong>Trocar a fatia</strong> apaga o dia e grava o que veio. É a única das quatro que deixa a tabela igual à origem. O preço é precisar de uma fatia bem definida e reescrevê-la inteira.</p>
+<p>A aula <a href="../../sql/merge/">Inserir, atualizar e MERGE</a> mostra a sintaxe de cada uma. Para cargas por período, a troca da fatia é o ponto de partida mais seguro. <em>(opinião deste site)</em></p>
+<h2 id="fatia">Trocar uma fatia por inteiro</h2>
+<p>O perigo da troca está entre apagar e gravar. Se o programa cair ali, o dia fica vazio.</p>
+<figure class="fig quadros" aria-label="A troca do dia 9 cai no meio, com e sem proteção">
+<div class="palco">
+<div><p class="raia">1. Sem proteção: apagou</p>
+<div class="fluxo"><div class="caixa"><b>Dia 9</b>24 notas</div><div class="caixa ambar" data-passo="apaga"><b>Tabela</b>dia 9 vazio</div></div>
+
+<p>O <code>DELETE</code> terminou e valeu na hora.</p></div>
+<div><p class="raia">2. Sem proteção: caiu</p>
+<div class="fluxo"><div class="caixa ambar"><b>Programa</b>caiu antes de gravar</div><div class="caixa ambar" data-passo="lê"><b>Painel</b>R$&nbsp;0,00 no dia 9</div></div>
+
+<p>Quem abre o painel vê um dia sem vendas. Pior que o número velho, porque parece novo.</p></div>
+<div><p class="raia">3. Com transação: apagou, em rascunho</p>
+<div class="fluxo"><div class="caixa"><b>Dia 9</b>24 notas</div><div class="caixa verde" data-passo="lê"><b>Painel</b>ainda vê as 24</div></div>
+
+<p>Dentro de uma transação, o <code>DELETE</code> só vale para os outros quando tudo é confirmado.</p></div>
+<div><p class="raia">4. Com transação: caiu</p>
+<div class="fluxo"><div class="caixa ambar"><b>Programa</b>caiu</div><div class="caixa verde" data-passo="desfaz"><b>Banco</b>desfaz e volta às 24</div></div>
+
+<p>O estado de antes está inteiro. Basta rodar de novo.</p></div>
+</div>
+<figcaption>Nos dois casos o programa caiu no mesmo ponto. Só o segundo pode ser repetido por qualquer pessoa.</figcaption>
+</figure>
+
+<p>Num banco, a transação resolve:</p>
+<pre class="trace"><span class="k">BEGIN</span>;
+<span class="k">DELETE</span> <span class="k">FROM</span> vendas_dia
+<span class="k">WHERE</span> dia = '2025-12-09';
+
+<span class="k">INSERT</span> <span class="k">INTO</span> vendas_dia
+  (dia, nota_id, valor)
+<span class="k">SELECT</span> emitida_em, nota_id, valor
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">AND</span> emitida_em = '2025-12-09';
+<span class="k">COMMIT</span>;</pre>
+
+<p>Os dois filtros precisam falar da mesma fatia. Se o <code>DELETE</code> usa a data da emissão e o <code>INSERT</code> usa a data da chegada, uma repetição apaga umas linhas e grava outras. É um erro comum, e ele aparece só na segunda execução.</p>
+<h3>Quando são arquivos</h3>
+<p>Uma pasta não tem transação. A técnica é escrever ao lado e trocar o nome no fim:</p>
+<pre class="trace">import os
+from pathlib import Path
+
+def grava(pasta, dia, linhas):
+    fim = Path(pasta) / f"{dia}.csv"
+    tmp = fim.with_suffix(".tmp")
+    tmp.write_text("\n".join(linhas))
+    os.replace(tmp, fim)</pre>
+
+<p>No mesmo disco, <code>os.replace</code> é uma operação só: quem lê encontra o arquivo antigo ou o novo, nunca a metade. O nome vem do dia processado. Se viesse da hora da execução, <code>vendas_<wbr>20251214_<wbr>0731.<wbr>csv</code>, cada repetição criaria um arquivo a mais, e a leitura da pasta somaria todos.</p>
+<p>No armazenamento de objetos, renomear costuma ser copiar e apagar, e uma fatia com vários arquivos não troca de uma vez. Os <a href="../../formatos-de-tabela/">formatos de tabela</a> existem em boa parte para isso. Sem eles, grave numa pasta nova e troque o endereço que os leitores usam, numa tabela de controle ou numa visão.</p>
+<h2 id="muda">O que muda sem você perceber</h2>
+<p>Trocar a fatia garante que a gravação não duplica. Falta garantir que o <strong>conteúdo</strong> seja o mesmo. Estas construções dão um resultado diferente a cada execução:</p>
+<div class="tw"><table>
+<tr><th>No código</th><th>O que acontece ao repetir</th><th>Troque por</th></tr>
+<tr><td><code>now()</code>, <code>date.today()</code></td><td>processa outro dia</td><td>a data recebida como parâmetro</td></tr>
+<tr><td><code>SELECT max(dia)</code> na origem</td><td>pega o mais novo, e não o pedido</td><td>o período pedido</td></tr>
+<tr><td><code>total = total + x</code></td><td>soma de novo</td><td>o total calculado do zero</td></tr>
+<tr><td><strong>Número em sequência</strong></td><td>a linha ganha outro código</td><td>uma chave feita do próprio dado</td></tr>
+<tr><td><code>ORDER BY</code> com empate e <code>LIMIT</code></td><td>escolhe outra linha</td><td>um segundo critério, que desempate</td></tr>
+<tr><td><strong>Cadastro de hoje num fato antigo</strong></td><td>muda o passado</td><td>a versão que valia na data</td></tr>
+</table></div>
+<p>O último é o mais discreto. A venda de março, refeita em dezembro, recebe a cidade que o cliente tem em dezembro. Se a tabela deve mostrar a de março, é preciso guardar as versões, assunto de <a href="../../modelagem-dimensional/historico-de-mudancas/">Histórico de mudanças</a>.</p>
+<p>Maxime Beauchemin, que criou o Airflow, propôs em 2018 levar a ideia até o fim: tratar cada tarefa como uma função pura, que recebe um pedaço de tempo e reescreve sempre o mesmo pedaço da saída. A aula <a href="../../engenharia-de-software/codigo-de-pipeline/">Código de pipeline</a> discute o quanto disso cabe em cada empresa.</p>
+<h3>Mesmo resultado, com que entrada?</h3>
+<p>Há duas leituras possíveis de "o mesmo resultado". Uma é: com a mesma entrada, a mesma saída. A outra é: a saída fica igual à origem de agora. A tabela da seção anterior mostra que elas podem brigar. Se a origem corrigiu uma nota, você quer que a repetição traga a correção?</p>
+<p>Para a cópia de um sistema, quase sempre sim. Para um relatório já assinado, não: refazer precisa devolver o mesmo número. A saída é guardar a entrada. Com o arquivo bruto do dia salvo, a segunda leitura fica disponível para sempre.</p>
+<h3>Como descobrir se sobrou algum</h3>
+<p>Ler o código procurando as linhas da tabela funciona, e um teste funciona melhor. Rode a carga de um dia antigo duas vezes, com uma hora de diferença, e compare o conteúdo das duas saídas, linha por linha. Contagem e soma iguais não bastam aqui: uma chave sorteada muda todas as linhas sem alterar nenhum total. Se só mudarem colunas de controle, como <code>gravado_em</code>, está certo. Deixe essas colunas fora da comparação e escreva por quê.</p>
+<h2 id="efeitos">O que não dá para desfazer</h2>
+<p>Uma tarefa que manda e-mail, cobra um cartão ou chama o sistema de outra empresa tem efeito fora do seu banco. Trocar a fatia não recolhe a mensagem enviada.</p>
+<p>Há três proteções, da melhor para a mais fraca.</p>
+<p><strong>O outro lado reconhece a repetição.</strong> Você manda uma chave junto do pedido, e ele ignora a segunda com a mesma chave. Muitos serviços de pagamento aceitam. A chave nasce do dado, como <code>boleto-90001-2025-12</code>, e não de um sorteio a cada tentativa. O mecanismo está em <a href="../../sistemas-distribuidos/falhas-e-relogios/">Falhas e relógios</a>.</p>
+<p><strong>Você anota o que já enviou.</strong> Uma tabela <code>enviados</code>, com a chave, é consultada antes. Sobra um intervalo: se o programa cair entre enviar e anotar, a repetição envia de novo. Anotar antes de enviar inverte o erro, e uma queda faz a mensagem nunca sair. Escolha qual dos dois incomoda menos.</p>
+<p><strong>Uma tarefa separada, no fim.</strong> Se o envio está na mesma tarefa que o cálculo, um erro no cálculo reenvia tudo. Separado, ele roda uma vez, depois que os números estão prontos, e com um número de tentativas próprio, talvez zero.</p>
+<p>O livro de Konieczny, <em>Data Engineering Design Patterns</em>, dedica um capítulo inteiro à idempotência e organiza as soluções em famílias: sobrescrever, atualizar, apoiar-se no banco e manter o conjunto imutável. É um bom catálogo para quando as quatro formas desta aula não couberem no seu caso.</p>
+<h3>Duas ao mesmo tempo</h3>
+<p>Rodar duas vezes <strong>em seguida</strong> e rodar duas vezes <strong>juntas</strong> são coisas diferentes. Duas execuções simultâneas podem apagar o dia, uma após a outra, e depois gravar as duas. O resultado dobra, apesar da troca de fatia.</p>
+<p>Uma chave primária na tabela transforma esse caso em erro, que é melhor que linhas em dobro. Limitar o fluxo a uma execução por vez evita que ele aconteça. Use os dois.</p>
+<h2 id="aurora">Na Aurora: reiniciar sem chamar Nelson</h2>
+<p>A <a href="../../../aurora/#madrugada">carga das 2h</a> falhou 54 vezes em 2025, e só Nelson, responsável pelo ERP, sabe reiniciar. A parte difícil de documentar costuma ser esta: o que apagar antes de rodar de novo? Se a resposta for "nada, rode", o conhecimento cabe numa linha.</p>
+<p>Cada tabela nova recebeu uma forma de gravar, escolhida pelo que muda na origem:</p>
+<div class="tw"><table>
+<tr><th>Tabela</th><th>Forma</th><th>Por quê</th></tr>
+<tr><td><strong>Notas</strong></td><td>troca dos últimos 30&nbsp;dias</td><td>nota pode ser cancelada depois</td></tr>
+<tr><td><strong>Clientes, produtos</strong></td><td>troca da tabela toda</td><td>são pequenas</td></tr>
+<tr><td><strong>Pedidos da loja</strong></td><td>atualização pelo número</td><td>a loja só devolve o que mudou</td></tr>
+<tr><td><strong>Frete</strong></td><td>troca por arquivo</td><td>cada semana é uma fatia</td></tr>
+<tr><td><strong>Leituras do caminhão</strong></td><td>ignora repetidas</td><td>uma leitura não muda</td></tr>
+</table></div>
+<p>A quarta linha tem um detalhe. A fatia é o nome do arquivo, e a transportadora poderia reenviar a semana com outro nome. A tabela de controle guarda também a impressão digital do conteúdo, como ensina <a href="../../ingestao/ingestao-de-arquivos/">Ingestão de arquivos</a>.</p>
+<p>O custo está na primeira linha. Trocar 30&nbsp;dias toda noite reescreve cerca de 40&nbsp;mil notas, na empresa inteira, para corrigir as poucas que mudaram. Em troca, qualquer falha se resolve com a mesma ordem, e uma nota cancelada na semana passada se acerta sozinha. O que passar de 30&nbsp;dias só é visto na recarga mensal do ano. Sônia, do financeiro, precisa conhecer essa janela, porque um cancelamento tardio aparece com atraso no fechamento.</p>
+<p>O teste é simples e entra no repositório: rodar a carga duas vezes, contar as linhas e somar os valores depois de cada uma. Se os números diferirem, a mudança não é aceita.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Toda carga vai rodar mais de uma vez para o mesmo período. Escreva contando com isso.</li>
+<li>Acrescentar dobra. Ignorar congela. Atualizar não vê o que sumiu. Trocar a fatia deixa igual à origem.</li>
+<li>Apagar e gravar precisam acontecer juntos: transação no banco, troca de nome em arquivos.</li>
+<li>Relógio, sorteio, sequência e "o mais recente" mudam o conteúdo a cada execução.</li>
+<li>E-mail e cobrança pedem uma chave de repetição ou uma tarefa separada.</li>
+<li>Teste rodando duas vezes e comparando contagem e soma.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma carga usa upsert pela chave do pedido. Rodada duas vezes, a contagem não muda. Um mês depois, o total está acima do ERP. Qual é a explicação mais provável?</legend>
+<label><input type="radio" name="e1"><span>O upsert duplicou linhas</span><small>A contagem estável e a chave impedem isso.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Pedidos apagados na origem continuam na tabela</span><small>O que some não vem na lista, e o upsert só age sobre o que vem. Troque a fatia ou compare as chaves de tempos em tempos.</small></label>
+<label><input type="radio" name="e1"><span>O upsert deveria rodar mais vezes</span><small>Rodar de novo repete a mesma cegueira.</small></label>
+<label><input type="radio" name="e1"><span>O ERP arredonda os valores</span><small>Daria diferença de centavos, para mais e para menos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas tarefas é idempotente?</legend>
+<label><input type="radio" name="e2"><span><code>UPDATE saldo SET valor = valor + 100</code></span><small>Cada execução soma mais 100.</small></label>
+<label><input type="radio" name="e2"><span><code>INSERT INTO vendas SELECT … WHERE dia = :dia</code></span><small>Sem apagar antes e sem chave, a segunda dobra o dia.</small></label>
+<label class="certa"><input type="radio" name="e2"><span><code>UPDATE clientes SET cidade = 'Alto Cedro' WHERE cliente_<wbr>id = 7</code></span><small>Depois da primeira vez, repetir deixa tudo como está.</small></label>
+<label><input type="radio" name="e2"><span>Gravar em <code>vendas_&lt;<wbr>hora atual&gt;.csv</code></span><small>Cada execução cria um arquivo novo, e quem lê a pasta soma todos.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um programa apaga o dia, grava as linhas e só então confirma, tudo numa transação. Ele cai depois de gravar metade. O que os leitores veem?</legend>
+<label><input type="radio" name="e3"><span>O dia vazio</span><small>Seria assim se o <code>DELETE</code> valesse sozinho.</small></label>
+<label><input type="radio" name="e3"><span>Metade das linhas</span><small>A metade estava em rascunho. Ninguém de fora chegou a ver.</small></label>
+<label><input type="radio" name="e3"><span>Um erro até alguém consertar</span><small>O banco desfaz sozinho o que não foi confirmado.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O dia como estava antes</span><small>A transação não terminou, então nada dela vale. Basta rodar de novo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma tarefa calcula a comissão do mês e, em seguida, envia um e-mail a cada representante. Ela falhou no 60º de 110 envios. Qual desenho evita que 60 pessoas recebam duas mensagens?</legend>
+<label><input type="radio" name="e4"><span>Rodar tudo dentro de uma transação</span><small>O banco desfaz linhas. Mensagens enviadas ficam na caixa de quem recebeu.</small></label>
+<label><input type="radio" name="e4"><span>Desligar as tentativas automáticas</span><small>Alguém ainda terá de rodar de novo, com o mesmo problema.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Separar o envio e anotar cada mensagem numa tabela, com uma chave por pessoa e mês</span><small>A repetição pula os que já constam. No pior caso, uma pessoa recebe duas.</small></label>
+<label><input type="radio" name="e4"><span>Pedir desculpas no início do e-mail</span><small>O problema continua para a próxima falha.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Compare as formas de gravar.</strong> Baixe o <a href="../../../aurora/#banco">banco da Aurora</a>. Crie uma tabela <code>vendas_dia</code> com <code>dia</code>, <code>nota_id</code> e <code>valor</code>, sem chave. Grave as notas emitidas em 2025-12-09 duas vezes só acrescentando e meça. Depois conserte com a troca do dia e meça de novo.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> vendas_dia (
+  dia TEXT, nota_id INTEGER, valor REAL
+);
+<span class="k">INSERT</span> <span class="k">INTO</span> vendas_dia
+<span class="k">SELECT</span> emitida_em, nota_id, valor
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">AND</span> emitida_em = '2025-12-09';
+<span class="k">INSERT</span> <span class="k">INTO</span> vendas_dia
+<span class="k">SELECT</span> emitida_em, nota_id, valor
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">AND</span> emitida_em = '2025-12-09';
+
+<span class="k">SELECT</span> count(*) <span class="k">AS</span> notas,
+       round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> vendas_dia;</pre>
+
+<p>Saem 48 notas e 37493,22, o dobro.</p>
+<pre class="trace"><span class="k">BEGIN</span>;
+<span class="k">DELETE</span> <span class="k">FROM</span> vendas_dia
+<span class="k">WHERE</span> dia = '2025-12-09';
+<span class="k">INSERT</span> <span class="k">INTO</span> vendas_dia
+<span class="k">SELECT</span> emitida_em, nota_id, valor
+<span class="k">FROM</span> erp_notas_fiscais
+<span class="k">WHERE</span> situacao = 'emitida'
+  <span class="k">AND</span> emitida_em = '2025-12-09';
+<span class="k">COMMIT</span>;
+
+<span class="k">SELECT</span> count(*) <span class="k">AS</span> notas,
+       round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> vendas_dia;</pre>
+
+<p>Voltam 24 notas e 18746,61. A troca, além de não duplicar, limpou a duplicação anterior. Por isso ela é uma boa forma de consertar um dia: não é preciso saber o que deu errado.</p>
+<p>Repita o segundo bloco quantas vezes quiser. O resultado não muda.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Procure o que muda sozinho.</strong> Uma tarefa faz isto: pega a data de hoje, busca os pedidos com <code>atualizado_em</code> maior que ontem, numera as linhas de 1 em diante, junta com o cadastro atual de clientes e acrescenta na tabela final. Liste o que dá um resultado diferente ao repetir e proponha a troca.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>São quatro pontos.</p>
+<ol>
+<li><strong>A data de hoje.</strong> Refeita na quinta, a carga de terça pega a quarta. Receba o dia como parâmetro.</li>
+<li><strong><code>atualizado_em</code> maior que ontem, sem limite de cima.</strong> Rodando mais tarde, entram também os pedidos dos dias seguintes. Use início e fim. Mesmo assim, um pedido alterado de novo sai do dia antigo, porque o campo só guarda a última alteração. Se isso importa, guarde a resposta bruta do dia.</li>
+<li><strong>A numeração.</strong> A ordem pode variar, e o mesmo pedido ganha outro número. Use o número do pedido como chave.</li>
+<li><strong>Acrescentar.</strong> Dobra. Troque a fatia do dia ou atualize pela chave.</li>
+</ol>
+<p>O cadastro atual merece uma pergunta antes de mexer. Se o relatório mostra a cidade de hoje, está certo. Se mostra a da época, é preciso a versão histórica.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Se você rodasse agora, de novo, a carga de ontem, o que aconteceria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se a resposta demorar, a carga depende de alguém lembrar. Teste numa cópia: conte e some antes e depois. É o teste mais barato que existe para um pipeline.</p></details></li>
+<li>Em que ponto da sua carga uma queda deixaria a tabela pela metade?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure os trechos entre um "apaga" e um "grava" e entre duas gravações que deveriam andar juntas. Cada um deles pede uma transação ou uma troca no fim.</p></details></li>
+<li>Quais das suas tarefas têm efeito fora do banco?
+<details class="resposta"><summary>Uma resposta possível</summary><p>E-mails, mensagens, chamadas a outros sistemas, arquivos entregues a parceiros. Para cada uma, decida se é pior enviar duas vezes ou nenhuma, e escreva a decisão ao lado do código.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch04.html"><em>Data Engineering Design Patterns</em></a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 4, inteiro sobre padrões de idempotência.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch04.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulos 3 a 5, com cargas completas e incrementais.</li>
+<li><span class="tp">Artigo</span><a href="https://maximebeauchemin.medium.com/functional-data-engineering-a-modern-paradigm-for-batch-data-processing-2327ec32c42a">Functional Data Engineering</a>, de Maxime Beauchemin (2018), sobre tarefas como funções puras.</li>
+<li><span class="tp">Artigo</span><a href="https://aws.amazon.com/builders-library/making-retries-safe-with-idempotent-APIs/">Making retries safe with idempotent APIs</a>, da Amazon Builders' Library, sobre a chave de repetição.</li>
+<li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html">boas práticas</a>, com a tarefa tratada como transação.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As quatro formas de gravar foram executadas em SQLite com as notas de 9 de dezembro do banco da Aurora. A nota cancelada e a corrigida são hipóteses. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Orquestração</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
