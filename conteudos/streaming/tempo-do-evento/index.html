@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tempo do evento</title>
+<meta name="description" content="Todo evento tem a hora em que aconteceu e a hora em que chegou. Quando usar cada uma, o que muda no resultado, por que um relógio pode mentir e que horas guardar em cada registro.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#duas">Duas horas</a></li>
+    <li><a href="#graficos">Dois gráficos</a></li>
+    <li><a href="#quando">Quando usar cada um</a></li>
+    <li><a href="#mente">O relógio pode mentir</a></li>
+    <li><a href="#guardar">Que horas guardar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento de fluxo · que horas são?</div>
+<h1>Tempo do evento</h1>
+<p class="lead">O gráfico mostra um caminhão refrigerado que passou de 4,6 para 15 graus num instante, às 14h38. Nenhum baú esquenta assim. Ele levou quarenta minutos para chegar lá, sem sinal de celular, e o gráfico usou a hora em que as leituras chegaram.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="duas">Duas horas para o mesmo fato</h2>
+<p>Um sensor mede a temperatura às 14h12. A leitura viaja pela rede e é gravada às 14h38. As duas horas estão corretas e respondem a perguntas diferentes.</p>
+<div class="def"><strong>Tempo do evento</strong> (<em>event time</em>) é quando o fato aconteceu na origem. <strong>Tempo de processamento</strong> (<em>processing time</em>) é a hora que o relógio da máquina marca quando ela trata o evento.</div>
+
+<p>Entre um e outro existe a <strong>hora de chegada</strong> (<em>ingestion time</em>), gravada na entrada da plataforma. Ela serve para medir o atraso e para saber o que ainda falta tratar. A aula <a href="../../ciclo-de-vida/batch-e-streaming/">Batch e streaming</a> apresentou os três relógios. Aqui o assunto é o que fazer com eles.</p>
+<figure class="fig" aria-label="As três horas de uma leitura do caminhão C2">
+<div class="fluxo"><div class="caixa verde"><b>Medição</b>14:12, na serra</div><div class="caixa ambar"><b>Celular do caminhão</b>guardou 26&nbsp;minutos sem sinal</div><div class="caixa" data-passo="chegada"><b>Recebimento</b>14:38, na plataforma</div><div class="caixa" data-passo="tratou"><b>Cálculo</b>14:40, na rodada seguinte</div></div>
+<figcaption>A leitura é uma só. O dia do relatório muda conforme a hora escolhida.</figcaption>
+</figure>
+
+<p>Num mundo sem demora, os três seriam iguais. Na prática, a distância muda o tempo todo:</p>
+<ul>
+<li>o celular fica sem rede e guarda os eventos;</li>
+<li>o canal acumula mensagens enquanto o programa está parado;</li>
+<li>alguém relê um mês inteiro em dez minutos.</li>
+</ul>
+<p>O terceiro caso é o mais esclarecedor. Os eventos de março, relidos hoje, têm a hora de processamento de hoje. Se a conta usar esse relógio, março inteiro cai numa tarde de dezembro. Com o tempo do evento, a releitura dá o mesmo resultado da primeira vez.</p>
+<h3>Reis e Housley usam outro nome</h3>
+<p><em>Fundamentals of Data Engineering</em> separa ainda a <strong>hora</strong> do processamento e a <strong>duração</strong> dele. No livro, <em>processing time</em> é quanto tempo levou, e <em>process time</em> é o instante. As documentações do Flink e do Beam chamam o instante de <em>processing time</em>, e é assim que o termo aparece neste tema. Ao ler um texto novo, confira qual dos dois o autor quer dizer.</p>
+<h2 id="graficos">O mesmo dado, dois gráficos</h2>
+<p>O caso da abertura é da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. Em 13 de novembro de 2025, <a href="../../../aurora/#caminhao">o caminhão C2 ficou sem sinal na serra enquanto a refrigeração falhava</a>. Veja a temperatura média do baú de dez em dez minutos, contada de duas formas:</p>
+<div class="tw"><table>
+<tr><th>Dez minutos a partir de</th><th>Pela hora da medição</th><th>Pela hora da chegada</th></tr>
+<tr><td><strong>13:50</strong></td><td>3,9</td><td>3,6</td></tr>
+<tr><td><strong>14:00</strong></td><td>6,4</td><td>sem leitura</td></tr>
+<tr><td><strong>14:10</strong></td><td>8,9</td><td>sem leitura</td></tr>
+<tr><td><strong>14:20</strong></td><td>11,4</td><td>sem leitura</td></tr>
+<tr><td><strong>14:30</strong></td><td>13,9</td><td>9,9</td></tr>
+<tr><td><strong>14:40</strong></td><td>15,2</td><td>15,2</td></tr>
+</table></div>
+<p>Os valores estão em graus. A coluna da direita tem três buracos e um número que não descreve momento nenhum: 9,9 é a média de 21 leituras feitas ao longo de quarenta minutos.</p>
+<p>O estrago não para no gráfico. Quem procura a hora em que o baú passou de 8 graus acha duas respostas:</p>
+<figure class="fig" aria-label="Minutos depois das 14h em que o baú passou de 8 graus">
+<dl class="barras"><dt>Pela hora da medição</dt><dd style="--p:0.200">12 min</dd><dt>Pela hora da chegada</dt><dd style="--p:0.633">38 min</dd></dl>
+<figcaption>A primeira conta dá 14h12, e a segunda, 14h38.</figcaption>
+</figure>
+
+<p>São 26&nbsp;minutos de diferença. Entregas feitas às 14h20 estariam fora da lista de suspeitas pela segunda conta.</p>
+<p>O gráfico pela hora da medição também tem um defeito, só que durante o apagão. Quem o abrisse às 14h20 veria a linha parar às 13h56, com 4,6 graus. Ele estava certo e incompleto. Vinte minutos depois, o trecho que faltava apareceu no lugar. Um gráfico por tempo do evento <strong>muda o passado</strong>, e quem o usa precisa saber disso.</p>
+<h3>Nem sempre o erro aparece</h3>
+<p>No resto do dia, as leituras levavam dois segundos para chegar. Nesse trecho, os dois gráficos são idênticos. Um programa escrito com a hora errada passa em todos os testes feitos num dia bom e falha no único dia que interessava.</p>
+<p>Por isso, a escolha do relógio merece um teste próprio: misture a ordem de chegada de propósito e confira se o resultado continua igual.</p>
+<pre class="trace">import random
+
+<span class="c"># minuto medido, temperatura</span>
+leituras = [(m, m / 10)
+            for m in range(60)]
+
+def por_dez(lista):
+    grupos = {}
+    for minuto, temp in lista:
+        chave = minuto // 10
+        grupos.setdefault(chave, []) \
+              .append(temp)
+    return {k: max(v)
+            for k, v in grupos.items()}
+
+certo = por_dez(leituras)
+for _ in range(100):
+    random.shuffle(leituras)
+    assert por_dez(leituras) == certo
+print("mesmo resultado em 100 ordens")</pre>
+
+<p>O teste passa porque a chave sai do minuto da medição. Se <code>por_dez</code> usasse a posição na lista ou o relógio da máquina, ele falharia na primeira volta.</p>
+<h2 id="quando">Quando cada relógio serve</h2>
+
+<div class="sinais">
+<div class="bom"><b>Tempo do evento</b><ul>
+<li>Que temperatura fazia às 14h?</li>
+<li>Quanto se vendeu na segunda?</li>
+<li>Este clique veio antes da compra?</li>
+</ul></div>
+<div class="ruim"><b>Tempo de processamento</b><ul>
+<li>O programa está dando conta?</li>
+<li>Quantas leituras entraram no último minuto?</li>
+<li>Faz quanto tempo que nada chega?</li>
+</ul></div>
+</div>
+
+<p>A regra que separa as listas: perguntas sobre <strong>o mundo</strong> usam o tempo do evento, e perguntas sobre <strong>o sistema</strong> usam o de processamento.</p>
+<p>O tempo de processamento tem duas vantagens reais. É simples, porque não depende da origem. E sempre anda: às 15h, o relógio da máquina marca 15h, com ou sem eventos. O alarme de silêncio só funciona com ele. Um caminhão que parou de enviar não manda nenhum evento com a hora do silêncio.</p>
+<p>A documentação do Flink observa outro ponto. Resultados por tempo de processamento não se repetem, porque dependem da velocidade em que os eventos chegaram naquele dia. Rodar de novo dá outro número. Para um valor que alguém vai conferir depois, isso basta para descartar o relógio da máquina.</p>
+<p>Há ainda um uso legítimo do relógio da máquina para o resultado: quando a origem e o destino estão tão perto que a diferença não importa. Um contador de acessos por minuto, no próprio servidor que recebe os acessos, é um caso. Assim que um segundo servidor entra, ou o canal acumula, a diferença volta.</p>
+<div class="nota"><b>Na dúvida, tempo do evento para o resultado e tempo de processamento para a vigilância.</b> Os dois convivem no mesmo programa. <em>(opinião deste site)</em></div>
+
+<h2 id="mente">O relógio da origem pode mentir</h2>
+<p>O tempo do evento depende de um relógio que você não controla. Quatro defeitos são comuns.</p>
+<p><strong>Fuso trocado.</strong> A origem grava em UTC, a hora padrão mundial, e o relatório lê como hora de Brasília. Tudo anda três horas. No banco da Aurora, a loja online grava em UTC. Dos 686 pedidos de 2025 na região Serra, 124 mudam de <strong>dia</strong> quando se esquece a conversão, e 6 mudam de mês. Quem comprou às 22h de segunda aparece na terça.</p>
+<p><strong>Relógio adiantado.</strong> Um celular com a data errada manda um evento de 2031. Num programa de fluxo, isso é pior do que parece. O programa usa a maior hora que já viu para decidir o que está encerrado. Um único evento do futuro faz tudo o que é de hoje parecer velho. A aula <a href="../dados-atrasados/">Dados atrasados</a> mostra o mecanismo.</p>
+<p><strong>Relógio zerado.</strong> Aparelhos que perdem a bateria voltam para 1970 ou para a data de fábrica.</p>
+<p><strong>Hora do formulário, e não do fato.</strong> O campo <code>data</code> guarda quando alguém digitou, e o fato foi três dias antes. O relógio está certo, e o significado é outro.</p>
+<p>A defesa é uma conferência na entrada, que compara as duas horas:</p>
+<pre class="trace">from datetime import datetime, timedelta
+
+def confere(evento, chegada):
+    folga = timedelta(minutes=5)
+    if evento &gt; chegada + folga:
+        return "futuro"
+    semana = timedelta(days=7)
+    if evento &lt; chegada - semana:
+        return "velho demais"
+    return "ok"
+
+agora = datetime(2025, 11, 13, 14, 38)
+casos = [
+    datetime(2025, 11, 13, 14, 12),
+    datetime(2031, 1, 1),
+    datetime(1970, 1, 1),
+]
+for c in casos:
+    print(c.year, confere(c, agora))</pre>
+
+<pre class="trace">2025 ok
+2031 futuro
+1970 velho demais</pre>
+
+<p>A folga de cinco minutos existe porque dois relógios nunca marcam a mesma hora. O assunto está em <a href="../../sistemas-distribuidos/falhas-e-relogios/">Falhas e relógios</a>. O que foge da regra vai para uma lista à parte, com a hora original guardada. Corrigir em silêncio, trocando pela hora de chegada, esconde o defeito do aparelho.</p>
+<h2 id="guardar">Que horas guardar</h2>
+<p>Guarde as duas, sempre, com nomes que não deixem dúvida:</p>
+<pre class="trace">{
+  "caminhao": "C9",
+  "medida_em": "2025-11-13T17:12:10Z",
+  "recebida_em": "2025-11-13T17:38:00Z",
+  "temperatura": 8.5
+}</pre>
+
+<p>Uma coluna chamada <code>data</code> ou <code>timestamp</code> obriga cada leitor a adivinhar. O <code>Z</code> no fim diz que a hora está em UTC, e a conversão para Brasília acontece na consulta. Os cuidados com fuso estão em <a href="../../sql/datas-e-fusos/">Datas e fusos</a>.</p>
+<p>A hora de chegada deve vir de <strong>um</strong> lugar só, a porta de entrada. Se cada programa grava a própria, a mesma leitura terá três chegadas.</p>
+<p>Com as duas colunas, o atraso vira uma medida, e a medida orienta o resto do tema. No banco da Aurora, 591 das 611 leituras do dia 13 chegaram em até 32&nbsp;segundos. As outras 20 são as do trecho sem sinal, e a pior delas levou quase 40&nbsp;minutos. O exercício 5 mostra como chegar a esses números.</p>
+<p>Com um mês dessas medidas, dá para responder a perguntas que antes eram palpite. Qual é a demora normal? Que aparelho demora mais que os outros? Quanto tempo vale a pena esperar antes de fechar o dia?</p>
+<h3>Quando a origem não manda a hora</h3>
+<p>Alguns sistemas mandam o fato sem dizer quando ele ocorreu. Use a hora mais próxima da origem que existir: a do servidor que recebeu, depois a do canal. O Kafka, por exemplo, guarda uma hora em cada mensagem, e o padrão é a do produtor no momento de criar. Escreva no catálogo qual foi usada. Quem usa a coluna precisa saber que ela é aproximada, porque uma demora de rede vira, nesse caso, um erro na hora do fato.</p>
+<h3>Ordem é outra coisa</h3>
+<p>Ordenar pela hora do evento não garante a ordem dos fatos. Duas máquinas com relógios diferentes podem registrar a resposta antes da pergunta. Quando a sequência importa para um pedido ou uma conta, um número de versão crescente, dado pela própria origem, é mais confiável que a hora.</p>
+<h2 id="aurora">Na Aurora: a lista de entregas suspeitas</h2>
+<p>Depois do dia 13, a pergunta para a Aurora é concreta: que clientes receberam mercadoria de um baú acima de 8 graus? A resposta vira telefonemas, trocas e uma conversa com o fornecedor do equipamento.</p>
+<p>A tabela planejada, <code>leituras_recebidas</code>, guarda a hora da medição e a do recebimento. Falta decidir qual vai em cada lugar:</p>
+<div class="tw"><table>
+<tr><th>Onde</th><th>Relógio</th><th>Por quê</th></tr>
+<tr><td><strong>Lista de entregas suspeitas</strong></td><td>Medição</td><td>A carga esquentou naquela hora</td></tr>
+<tr><td><strong>Gráfico do baú</strong></td><td>Medição</td><td>Mostra a subida como ela foi</td></tr>
+<tr><td><strong>Última leitura, na tela</strong></td><td>As duas</td><td>"15,0 graus, medidos às 14:38"</td></tr>
+<tr><td><strong>Alarme de silêncio</strong></td><td>O da máquina</td><td>Sem evento, não há hora de evento</td></tr>
+<tr><td><strong>Pasta do arquivo diário</strong></td><td>Recebimento</td><td>Cada pasta fica pronta e não muda mais</td></tr>
+</table></div>
+<p>A terceira linha é a que mais ajuda Tânia, da logística. Uma tela que mostra só "4,6 graus" às 14h30 dá a impressão de um caminhão frio. Com "medidos às 13:56", ela vê que o número tem 34&nbsp;minutos.</p>
+<p>A última linha parece contradizer as outras. O arquivo por dia de recebimento facilita a carga, porque nada é acrescentado a uma pasta velha. O custo aparece na consulta: quem procura as medições do dia 13 precisa abrir também a pasta do dia 14, onde podem estar as leituras que chegaram depois da meia-noite. Uma folga de um dia no filtro resolve, desde que quem consulta saiba disso. A regra vai escrita na descrição da tabela.</p>
+<p>O alarme de verdade continua dentro da cabine. Sem sinal, nenhuma leitura chega a tempo, e escolher o relógio certo só melhora a investigação do dia seguinte.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O tempo do evento diz quando o fato ocorreu. O de processamento diz quando a máquina o tratou.</li>
+<li>Perguntas sobre o mundo usam o primeiro. Perguntas sobre o sistema usam o segundo.</li>
+<li>Só o tempo do evento dá o mesmo resultado numa releitura.</li>
+<li>O erro de relógio não aparece em dias normais. Teste com chegada fora de ordem.</li>
+<li>O relógio da origem pode estar em outro fuso, adiantado ou zerado. Confira na entrada.</li>
+<li>Guarde as duas horas, em UTC, com nomes claros.</li>
+<li>Alarme de silêncio precisa do relógio da máquina.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa conta vendas por hora usando o relógio da máquina. Ele ficou parado das 10h às 12h e voltou. O que o relatório mostra?</legend>
+<label><input type="radio" name="e1"><span>As vendas das 10h e das 11h nas horas certas, com atraso</span><small>Isso aconteceria com o tempo do evento.</small></label>
+<label><input type="radio" name="e1"><span>Um erro nas duas horas</span><small>Nenhuma regra foi violada. O programa não sabe que há algo errado.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Zero às 10h e às 11h e um pico às 12h</span><small>O acumulado foi tratado todo depois do meio-dia, e o relógio da máquina marcava 12h.</small></label>
+<label><input type="radio" name="e1"><span>As vendas divididas entre as três horas</span><small>O programa não divide nada. Ele carimba a hora em que tratou.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Qual destas perguntas pede o tempo de processamento?</legend>
+<label><input type="radio" name="e2"><span>A que horas o baú passou de 8 graus?</span><small>É sobre o mundo.</small></label>
+<label><input type="radio" name="e2"><span>Quantos pedidos foram feitos na Black Friday?</span><small>O dia do pedido é o do evento.</small></label>
+<label><input type="radio" name="e2"><span>Quanto tempo o cliente levou entre o clique e a compra?</span><small>As duas horas vêm da origem.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Faz mais de seis minutos que o caminhão não manda nada?</span><small>O silêncio não gera evento. Só o relógio da máquina percebe que o tempo passou.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Chega um evento com a data de 2031. Qual é a melhor reação?</legend>
+<label><input type="radio" name="e3"><span>Trocar pela hora de chegada e seguir</span><small>O número fica plausível, e o aparelho com defeito continua escondido.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Separar o evento, com a hora original, e avisar</span><small>O resto segue. Alguém acerta o relógio do aparelho.</small></label>
+<label><input type="radio" name="e3"><span>Aceitar, porque a origem é quem sabe</span><small>Um evento do futuro faz o programa achar que hoje já passou.</small></label>
+<label><input type="radio" name="e3"><span>Descartar sem registro</span><small>Perde-se o dado e a pista.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. A equipe relê o mês de março para corrigir um cálculo. O que garante que os totais por dia caiam nos dias certos?</legend>
+<label><input type="radio" name="e4"><span>Reler na mesma velocidade da primeira vez</span><small>Levaria um mês, e o relógio da máquina ainda marcaria outra data.</small></label>
+<label><input type="radio" name="e4"><span>Ordenar os eventos antes</span><small>A ordem ajuda pouco se o dia vier do relógio da máquina.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Calcular o dia pela hora gravada no evento</span><small>Ela não muda com a releitura.</small></label>
+<label><input type="radio" name="e4"><span>Acertar o relógio do servidor para março</span><small>Quebraria todo o resto do servidor.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Meça o atraso.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule quantos segundos cada linha de <code>caminhao_leituras</code> levou entre a medição e o recebimento. Quantas chegaram em até 5&nbsp;segundos, quantas em até 1&nbsp;minuto e quantas demoraram mais, por caminhão?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> a <span class="k">AS</span> (
+  <span class="k">SELECT</span> caminhao, round(86400 * (
+    julianday(recebida_em)
+    - julianday(lida_em))) <span class="k">AS</span> seg
+  <span class="k">FROM</span> caminhao_leituras
+)
+<span class="k">SELECT</span> caminhao,
+  sum(seg &lt;= 5) <span class="k">AS</span> ate_5s,
+  sum(seg &gt; 5 <span class="k">AND</span> seg &lt;= 60)
+    <span class="k">AS</span> ate_1min,
+  sum(seg &gt; 60) <span class="k">AS</span> mais
+<span class="k">FROM</span> a
+<span class="k">GROUP</span> <span class="k">BY</span> caminhao;</pre>
+
+<p>O C1 tem 301 leituras em até 5&nbsp;segundos, 3 em até um minuto e nenhuma acima. O C2 tem 281, 6 e 20.</p>
+<p>As nove do meio levaram 32&nbsp;segundos e são cópias de leituras já recebidas, reenviadas. As 20 do fim são o trecho sem sinal, com atrasos de quase 2 a quase 40&nbsp;minutos. Um atraso médio esconderia isso. Olhe sempre a distribuição e o maior valor.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Qual relógio?</strong> Um aplicativo de corrida registra o trajeto no celular, muitas vezes sem rede, e envia no fim. A empresa quer: (a) o ranking semanal de quilômetros; (b) saber se o servidor de envio está lento; (c) dar uma medalha a quem correr antes das 6h; (d) avisar quem não corre há 15&nbsp;dias. Escolha o relógio de cada um e diga o que pode dar errado.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>(a) Evento.</strong> Uma corrida de domingo enviada na segunda pertence à semana anterior. O ranking precisa esperar um pouco antes de fechar.</li>
+<li><strong>(b) Processamento.</strong> Compare a chegada e a gravação. A hora da corrida não interessa.</li>
+<li><strong>(c) Evento, no fuso do corredor.</strong> Quem corre em Manaus às 5h30 já está nas 6h30 de Brasília. O evento precisa levar o fuso. E a medalha convida a mexer no relógio do celular, então confira contra a hora de chegada.</li>
+<li><strong>(d) Os dois.</strong> A última corrida vem do evento, e o "hoje" vem do relógio da máquina. O aviso pode sair para quem correu e não enviou. Vale escrever "não recebemos corridas suas".</li>
+</ul>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Escolha uma coluna de data de uma tabela que você usa. Ela diz quando o fato aconteceu, quando foi digitado ou quando foi carregado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se ninguém souber responder na hora, você achou um risco. Compare com outra coluna de data da mesma linha e veja quantas divergem.</p></details></li>
+<li>Qual relatório seu mudaria se um dia de dados chegasse na manhã seguinte?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Os que filtram por data de carga mudam sem aviso. Os que filtram pela data do fato mudam depois de publicados, o que exige avisar quem já leu.</p></details></li>
+<li>Que aparelho ou sistema da sua empresa pode estar com o relógio errado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare a hora do evento com a da chegada e procure valores negativos. Um evento que chega antes de acontecer é a prova mais fácil.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/streaming-systems/9781491983867/">Streaming Systems</a>, de Tyler Akidau, Slava Chernyak e Reuven Lax (O'Reilly, 2018), capítulo 1, Streaming 101.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch05.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 5, sobre os tipos de hora.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12, sobre fluxos.</li>
+<li><span class="tp">Documentação</span><a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/concepts/time/">Processamento e tempo no Flink</a>, com as duas noções de tempo e o que cada uma garante.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento de fluxo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

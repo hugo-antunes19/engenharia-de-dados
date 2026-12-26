@@ -334,6 +334,13 @@
   resumo: Identificador criado pelo warehouse para cada linha de uma dimensão, sem relação com os códigos dos sistemas de origem.
   onde: [modelagem-dimensional/chaves-substitutas]
 
+- id: checkpoint-de-fluxo
+  termo: Checkpoint de fluxo
+  nome: checkpoint
+  categoria: Processamento
+  resumo: Cópia do estado gravada junto com a posição da entrada, para o programa voltar ao mesmo ponto depois de cair.
+  onde: [streaming/estado-e-checkpoint]
+
 - id: cluster
   termo: Cluster
   categoria: Arquitetura
@@ -506,6 +513,13 @@
   resumo: Soma do preço com as horas para montar, manter e aprender, durante alguns anos. Serve para comparar comprar com construir.
   onde: [arquitetura/escolha-de-tecnologias]
 
+- id: dado-atrasado
+  termo: Dado atrasado
+  nome: late data
+  categoria: Processamento
+  resumo: Evento que chega depois que o programa encerrou o período a que ele pertence.
+  onde: [streaming/dados-atrasados]
+
 - id: dado-derivado
   termo: Dado derivado
   nome: derived data
@@ -657,7 +671,7 @@
   nome: two-phase commit, 2PC
   categoria: Arquitetura
   resumo: Protocolo em que um coordenador pergunta a todos os bancos se podem gravar e só depois manda confirmar. Se o coordenador cai no meio, os bancos ficam esperando.
-  onde: [sistemas-distribuidos/transacoes-distribuidas]
+  onde: [sistemas-distribuidos/transacoes-distribuidas, streaming/exatamente-uma-vez]
 
 - id: efeito-leque
   termo: Efeito leque
@@ -708,6 +722,13 @@
   resumo: Guardar o arquivo como chegou e aplicar colunas e tipos só na hora da consulta. O erro aparece para quem usa, e não para quem carrega. O contrário é o esquema na gravação.
   onde: [padroes-de-arquitetura/data-lake]
 
+- id: estado
+  termo: Estado do programa
+  nome: state
+  categoria: Processamento
+  resumo: O que um programa de fluxo guarda entre um evento e o próximo. Sem regra de saída, cresce até faltar memória.
+  onde: [streaming/estado-e-checkpoint]
+
 - id: estado-desejado
   termo: Estado desejado
   nome: desired state
@@ -735,6 +756,13 @@
   categoria: Conceito
   resumo: "Registro de algo que aconteceu, com quem, o quê e quando. Não se edita: uma correção é outro evento."
   onde: [geracao/eventos-e-logs, padroes-de-arquitetura/orientada-a-eventos, mensageria]
+
+- id: exatamente-uma-vez
+  termo: Exatamente uma vez
+  nome: exactly-once
+  categoria: Processamento
+  resumo: Garantia de que o resultado é o mesmo que seria se cada evento fosse processado uma vez, mesmo com quedas e releituras.
+  onde: [streaming/exatamente-uma-vez]
 
 - id: exclusao-logica
   termo: Exclusão lógica
@@ -862,6 +890,13 @@
   resumo: "Promessa sobre perder ou repetir mensagens numa falha: no máximo uma vez, pelo menos uma vez ou exatamente uma vez."
   onde: [mensageria/garantias-de-entrega, streaming/exatamente-uma-vez]
 
+- id: gatilho
+  termo: Gatilho de janela
+  nome: trigger
+  categoria: Processamento
+  resumo: Regra que diz quando uma janela publica um resultado, antes de fechar, ao fechar ou a cada correção.
+  onde: [streaming/dados-atrasados]
+
 - id: gerador
   termo: Gerador
   nome: generator
@@ -930,7 +965,7 @@
   nome: idempotency
   categoria: Conceito
   resumo: Propriedade de um pipeline que produz exatamente o mesmo resultado mesmo se rodar duas ou mais vezes sobre a mesma entrada — sem duplicar linhas nem corromper somas.
-  onde: [orquestracao/idempotencia, ciclo-de-vida/papel, sql/merge, engenharia-de-software/codigo-de-pipeline, sistemas-distribuidos/falhas-e-relogios, mensageria/garantias-de-entrega]
+  onde: [orquestracao/idempotencia, ciclo-de-vida/papel, sql/merge, engenharia-de-software/codigo-de-pipeline, sistemas-distribuidos/falhas-e-relogios, mensageria/garantias-de-entrega, streaming/exatamente-uma-vez]
 
 - id: indice-secundario
   termo: Índice secundário
@@ -959,6 +994,20 @@
   categoria: Conceito
   resumo: Equipamentos que medem algo e mandam pela rede, como o termômetro de um caminhão.
   onde: [geracao/sensores]
+
+- id: janela
+  termo: Janela de tempo
+  nome: window
+  categoria: Processamento
+  resumo: Pedaço do tempo, com começo e fim, em que se agrupam eventos para calcular um resultado. Pode ser fixa, deslizante ou de sessão.
+  onde: [streaming/janelas]
+
+- id: juncao-temporal
+  termo: Junção temporal
+  nome: temporal join
+  categoria: Processamento
+  resumo: Junção que usa a versão da tabela que valia na hora do evento, em vez da versão atual.
+  onde: [streaming/juncao-de-fluxos]
 
 - id: lakehouse
   termo: Lakehouse
@@ -1015,6 +1064,13 @@
   categoria: Processamento
   resumo: Criar, durante a execução, uma cópia de uma tarefa para cada item de uma lista.
   onde: [orquestracao/tarefas-dinamicas]
+
+- id: marca-dagua
+  termo: Marca d'água
+  nome: watermark
+  categoria: Processamento
+  resumo: Estimativa de que todos os eventos até certa hora já chegaram. Quando ela passa do fim de uma janela, a janela fecha.
+  onde: [streaming/dados-atrasados]
 
 - id: marca-de-carga
   termo: Marca d'água da carga
@@ -1473,7 +1529,7 @@
   nome: SCD, slowly changing dimension
   categoria: Conceito
   resumo: "Dimensão cujos atributos mudam de vez em quando, como o representante de um cliente. A sigla também nomeia as técnicas: sobrescrever, criar uma versão ou guardar os dois valores."
-  onde: [modelagem-dimensional/historico-de-mudancas]
+  onde: [modelagem-dimensional/historico-de-mudancas, streaming/juncao-de-fluxos]
 
 - id: schema
   termo: Schema
@@ -1536,7 +1592,7 @@
   nome: processamento em fluxo contínuo
   categoria: Processamento
   resumo: Tratar eventos continuamente assim que acontecem (em milissegundos ou segundos), sem esperar acumular um lote fechado — essencial em antifraude e monitoramento em tempo real.
-  onde: [ciclo-de-vida/batch-e-streaming, streaming]
+  onde: [ciclo-de-vida/batch-e-streaming, streaming, streaming/dados-atrasados, streaming/estado-e-checkpoint]
 
 - id: tabela-de-para
   termo: Tabela de-para
@@ -1558,6 +1614,13 @@
   categoria: Conceito
   resumo: Tabela com um par por linha, usada quando um fato pertence a vários itens da dimensão ou quando a hierarquia não tem número fixo de níveis.
   onde: [modelagem-dimensional/hierarquias-e-pontes]
+
+- id: tempo-do-evento
+  termo: Tempo do evento
+  nome: event time
+  categoria: Processamento
+  resumo: A hora em que o fato aconteceu na origem. Difere da hora em que a máquina o tratou, chamada de tempo de processamento.
+  onde: [streaming/tempo-do-evento, ciclo-de-vida/batch-e-streaming]
 
 - id: teorema-cap
   termo: Teorema CAP

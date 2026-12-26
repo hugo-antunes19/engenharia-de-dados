@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dados atrasados</title>
+<meta name="description" content="Até quando esperar um evento que ainda não chegou. O que é a marca d&#x27;água, o que se perde com uma espera curta, quanto custa uma longa e como corrigir um resultado já publicado.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#problema">A janela que não sabe que acabou</a></li>
+    <li><a href="#marca">A marca d'água</a></li>
+    <li><a href="#perdas">O que se perde</a></li>
+    <li><a href="#relogios">Um relógio por origem</a></li>
+    <li><a href="#corrigir">Publicar mais de uma vez</a></li>
+    <li><a href="#escolher">Escolher a espera</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento de fluxo · esperar ou fechar</div>
+<h1>Dados atrasados</h1>
+<p class="lead">São 14h20, e a janela das 14h10 terminou. Dá para publicar o resultado? Um caminhão ainda pode ter cinco leituras dela guardadas, sem sinal, no meio da serra. O programa não tem como saber. Ele só pode decidir quanto espera.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="problema">A janela que não sabe que acabou</h2>
+<p>Numa <a href="../janelas/">janela</a> por <a href="../tempo-do-evento/">tempo do evento</a>, a leitura das 14h12 pertence ao bloco das 14h10, chegue quando chegar. Isso deixa os números certos e cria um problema: em que momento o bloco está completo?</p>
+<div class="def">Um <strong>evento atrasado</strong> (<em>late data</em>) é o que chega depois que o programa já deu por encerrada a janela a que ele pertence.</div>
+
+<p>O atraso, portanto, é uma relação entre o evento e uma decisão do programa. Uma leitura com 40&nbsp;minutos de viagem não está atrasada se o programa espera uma hora. Uma de dois minutos está, se ele espera um.</p>
+<p>Três forças puxam a decisão. Quem espera mais acerta mais, publica mais tarde e guarda mais dados na memória. O artigo do Dataflow, do Google, põe isso no título: equilibrar <strong>correção, latência e custo</strong>. Os autores afirmam que não se pode ter o máximo dos três com dados que chegam sem fim e fora de ordem.</p>
+<p>Um lote diário tem o mesmo dilema, bem escondido. A carga das 2h decidiu que duas horas bastam para o dia anterior. O que chega às 3h fica de fora, e quase ninguém mede quanto é.</p>
+<h2 id="marca">A marca d'água</h2>
+<p>O programa precisa de um relógio próprio, que ande com os eventos.</p>
+<div class="def">A <strong>marca d'água</strong> (<em>watermark</em>) é a estimativa do programa: "acho que já vi tudo o que aconteceu até esta hora". Quando ela passa do fim de uma janela, a janela fecha.</div>
+
+<p>O jeito mais usado de calculá-la é simples: a maior hora de evento já vista, menos uma espera fixa.</p>
+<figure class="fig quadros" aria-label="A janela das 14:10 às 14:20, com espera de cinco minutos">
+<div class="palco">
+<div><p class="raia">1. Chega a das 14:22</p>
+<div class="fluxo"><div class="caixa"><b>Maior hora vista</b>14:22</div><div class="caixa"><b>Espera</b>5&nbsp;minutos</div><div class="caixa verde"><b>Marca</b>14:17</div></div>
+
+<p>A marca ainda está dentro da janela. Ela continua aberta.</p></div>
+<div><p class="raia">2. Chega uma das 14:16</p>
+<div class="fluxo"><div class="caixa"><b>Maior hora vista</b>14:22</div><div class="caixa"><b>Espera</b>5&nbsp;minutos</div><div class="caixa verde"><b>Marca</b>14:17</div></div>
+
+<p>Fora de ordem, e aceita. A marca não anda para trás.</p></div>
+<div><p class="raia">3. Chega a das 14:26</p>
+<div class="fluxo"><div class="caixa"><b>Maior hora vista</b>14:26</div><div class="caixa"><b>Espera</b>5&nbsp;minutos</div><div class="caixa ambar"><b>Marca</b>14:21</div></div>
+
+<p>A marca passou das 14:20. A janela fecha e o resultado sai.</p></div>
+<div><p class="raia">4. Chega outra das 14:18</p>
+<div class="fluxo"><div class="caixa"><b>Maior hora vista</b>14:26</div><div class="caixa ambar"><b>Leitura</b>14:18</div><div class="caixa"><b>Janela</b>fechada</div></div>
+
+<p>Esta chegou tarde demais.</p></div>
+</div>
+<figcaption>O relógio que decide é o dos eventos. Se eles pararem de chegar, a marca para também.</figcaption>
+</figure>
+
+<p>A palavra "estimativa" é importante. O programa aposta que ninguém virá com mais atraso do que a espera. Para algumas origens, dá para ter certeza: um arquivo com início e fim, por exemplo. Para celulares e sensores, é sempre um palpite.</p>
+<h3>A espera é uma folga, não um prazo exato</h3>
+<p>A documentação do Spark explica a promessa num sentido só. Com espera de duas horas, tudo o que tiver menos de duas horas de atraso entra. O que tiver mais <strong>pode</strong> entrar ou não. A marca lá só avança ao fim de cada lote pequeno, e um evento muito atrasado às vezes chega antes disso. Não conte com a marca para excluir dados.</p>
+<h2 id="perdas">O que se perde</h2>
+<p>Fizemos o teste com as leituras de 13 de novembro da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa de alimentos fictícia dos exemplos. Naquele dia, <a href="../../../aurora/#caminhao">o caminhão C2 ficou 40&nbsp;minutos sem sinal</a> e depois mandou 20 leituras de uma vez. O C1 rodou normalmente. Um programa em Python fechou janelas de dez minutos, com esperas diferentes:</p>
+<div class="tw"><table>
+<tr><th>Espera</th><th>Leituras perdidas</th><th>Demora média</th></tr>
+<tr><td><strong>Nenhuma</strong></td><td>13</td><td>1 min</td></tr>
+<tr><td><strong>5 min</strong></td><td>13</td><td>7 min</td></tr>
+<tr><td><strong>10 min</strong></td><td>9</td><td>10 min</td></tr>
+<tr><td><strong>30 min</strong></td><td>1</td><td>30 min</td></tr>
+<tr><td><strong>45 min</strong></td><td>0</td><td>46 min</td></tr>
+</table></div>
+<p>A demora é o tempo entre o fim da janela e a publicação. São 599 leituras diferentes no dia, sem contar as três com defeito.</p>
+<p>Treze em 599 parece pouco: 2%. Mas veja <strong>quais</strong> são. Todas estão entre 13h58 e 14h28, no trecho em que a carga estragou. O atraso e o problema têm a mesma causa, a serra. Dado atrasado raramente é uma amostra ao acaso, e a porcentagem engana por isso.</p>
+<p>Repetimos no Spark, com lotes de dez minutos e nenhuma espera. As janelas das 14h00 e das 14h10 do C2 nem apareceram no resultado. Com espera de dez minutos, faltou a das 14h00. Com sessenta, todas saíram completas, uma hora depois. Nenhuma das execuções deu erro.</p>
+<p>Há um detalhe na tabela que vale a pena notar. Entre nenhuma espera e cinco minutos, a perda foi a mesma, e a demora cresceu. O buraco do C2 durou quarenta minutos, e uma folga pequena não alcança um buraco grande. Ou a espera cobre o tipo de atraso que existe, ou ela só atrasa o resultado.</p>
+<h3>Conte o que descarta</h3>
+<p>Descartar em silêncio é o padrão. No Flink, uma leitura atrasada some se você não pedir outra coisa. No Spark, um contador chamado <code>numRowsDroppedByWatermark</code> diz quantas linhas foram embora, e só vê quem procura. Ponha esse número num painel e um alarme em cima.</p>
+<h2 id="relogios">Um relógio por origem</h2>
+<p>Por que o C2 perdeu leituras, se ele mesmo não enviou nada mais novo? Porque o relógio era um só. O C1 continuou mandando leituras das 14h20, 14h30, e empurrou a marca para a frente. Quando o C2 voltou, o programa já estava em outra hora.</p>
+<p>Refizemos o teste com <strong>uma marca por caminhão</strong>. A perda foi zero em todas as esperas, inclusive na de zero minutos. Cada caminhão manda as próprias leituras em ordem. O atraso só existia na comparação com o outro.</p>
+<figure class="fig" aria-label="A mesma leitura das 14:12, com dois jeitos de contar o tempo">
+<div class="leque" style="--n:2"><div class="caixa"><b>Leitura do C2</b>medida às 14:12, chega às 14:38</div><div class="caixa ambar"><b>Marca única</b>o C1 já levou a hora para 14:36</div><div class="caixa verde"><b>Marca por caminhão</b>a do C2 parou às 13:56</div></div>
+<figcaption>Com a marca única, a leitura está atrasada. Com a do próprio caminhão, ela é a próxima da fila.</figcaption>
+</figure>
+
+<p>Nem toda ferramenta permite isso. O Flink mantém uma marca por partição de um tópico do Kafka e usa a <strong>menor</strong> entre elas para fechar as janelas. O Spark usa uma só para a consulta. Conhecer esse detalhe vale mais do que afinar minutos de espera.</p>
+<h3>O caminhão que nunca volta</h3>
+<p>A menor marca traz o defeito oposto. Se o C2 for desligado, a marca dele para às 13h56, e nenhuma janela de ninguém fecha mais. O programa parece travado, sem erro, à espera de um caminhão na garagem.</p>
+<p>A saída é declarar uma origem como <strong>ociosa</strong> (<em>idle</em>) depois de um tempo sem eventos e tirá-la da conta. No Flink, a configuração se chama <code>withIdleness</code>. O tempo escolhido volta a ser um palpite: uma origem ociosa que retorna pode trazer eventos atrasados.</p>
+<p>E lembre do evento com data de 2031, da aula Tempo do evento. A marca pularia para o futuro, e tudo o que é de hoje chegaria atrasado. Conferir a hora na entrada protege a marca.</p>
+<h2 id="corrigir">Publicar mais de uma vez</h2>
+<p>Até aqui a janela falou uma vez só, ao fechar. Há um caminho que evita escolher entre rápido e certo: publicar cedo e corrigir depois.</p>
+<div class="def">Um <strong>gatilho</strong> (<em>trigger</em>) é a regra que diz quando uma janela publica um resultado. Ela pode publicar antes de fechar, ao fechar e de novo a cada evento atrasado.</div>
+
+<p>O Flink chama de <em>allowed lateness</em> o tempo extra em que uma janela já publicada ainda aceita correções. O padrão é zero.</p>
+<p>Quem recebe precisa saber que a segunda mensagem <strong>substitui</strong> a primeira:</p>
+<div class="tw"><table>
+<tr><th>O que sai</th><th>Exemplo</th><th>Risco</th></tr>
+<tr><td><strong>O total novo</strong></td><td>"14:10: agora são 5"</td><td>Quem soma conta duas vezes</td></tr>
+<tr><td><strong>Só a diferença</strong></td><td>"14:10: mais 3"</td><td>Quem perde uma erra para sempre</td></tr>
+<tr><td><strong>Desfaz e refaz</strong></td><td>"14:10: tire 2, ponha 5"</td><td>Mais mensagens e mais código</td></tr>
+</table></div>
+<p>A primeira linha é a mais simples quando o destino é uma tabela com a janela como chave. O programa grava por cima, e repetir não estraga nada. É a mesma ideia de <a href="../../mensageria/garantias-de-entrega/">Garantias de entrega</a>.</p>
+<p>A correção chega a uma tabela com facilidade. A uma pessoa, não. Se o e-mail das 14h20 disse "tudo normal", ninguém relê o de 14h40. Para avisos, espere mais ou escreva "até agora".</p>
+<h3>Para onde vai o que sobrou</h3>
+<p>Mesmo com correções, em algum momento a janela é esquecida, porque guardá-la custa memória. O que chegar depois deve ir para uma tabela à parte, com a hora do evento e a da chegada. Uma vez por dia, um lote refaz as janelas afetadas a partir dos dados brutos. A combinação de fluxo rápido e lote corretivo lembra a <a href="../../padroes-de-arquitetura/lambda-e-kappa/">arquitetura Lambda</a>, com uma diferença que alivia: os dois usam a mesma regra.</p>
+<h2 id="escolher">Escolher a espera</h2>
+<p>Comece pelos dados, e não pela ferramenta. Com a hora do evento e a da chegada guardadas, meça o atraso de um mês inteiro e responda:</p>
+<ol>
+<li><strong>Qual é o atraso de 99% dos eventos?</strong> Esse é o ponto de partida.</li>
+<li><strong>Quem está no 1% que sobra?</strong> Se for sempre o mesmo lugar ou o mesmo tipo de problema, ele importa mais que a proporção.</li>
+<li><strong>O que custa um número incompleto?</strong> Num gráfico de audiência, quase nada. Numa cobrança, uma reclamação.</li>
+<li><strong>O que custa publicar mais tarde?</strong> Se ninguém age antes das 8h, a espera pode ir até as 7h.</li>
+</ol>
+<p>Quando as respostas 3 e 4 brigam, separe os usos. A tela mostra o parcial em um minuto. O relatório que vale dinheiro sai no dia seguinte.</p>
+<div class="nota"><b>Escreva a espera ao lado do número.</b> Um aviso como "dados completos até 13:50" diz a quem lê o que ainda pode mudar. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: refazer em vez de esperar</h2>
+<p>O plano da Aurora é uma rodada a cada dez minutos, com as leituras gravadas numa tabela. Ela não precisa de marca d'água nenhuma. A cada rodada, a consulta <strong>refaz</strong> as janelas a partir da tabela e grava por cima.</p>
+<p>Falta decidir até onde refazer. Se cada rodada refizesse o dia, seriam até 28.800 leituras com a frota toda, supondo 40 caminhões. O banco aguenta. Mas a pergunta volta para os dias anteriores, e a decisão foi esta:</p>
+<div class="tw"><table>
+<tr><th>Quando</th><th>O que é refeito</th><th>Para quem</th></tr>
+<tr><td><strong>A cada 10&nbsp;minutos</strong></td><td>As janelas do dia corrente</td><td>A tela de Tânia</td></tr>
+<tr><td><strong>Às 5h</strong></td><td>As de ontem e as de anteontem</td><td>O histórico</td></tr>
+<tr><td><strong>Depois disso</strong></td><td>Só se chegar leitura mais velha</td><td>Uma pessoa decide</td></tr>
+</table></div>
+<p><strong>O dia corrente inteiro</strong> é uma escolha folgada. Refazer só as duas últimas horas daria o mesmo resultado no dia 13 e gastaria menos. Com esse volume, a economia não paga a regra a mais.</p>
+<p><strong>Dois dias às 5h</strong> cobrem o caminhão que dormiu sem sinal e só enviou de manhã.</p>
+<p><strong>A última linha é um aviso, e não uma automação.</strong> Uma leitura de quatro dias atrás é tão rara que merece um olhar: ou o aparelho estava quebrado, ou o relógio está errado. A lista mostra o caminhão, a medição e a chegada.</p>
+<p>Na tela, cada caminhão traz "completo até". Para o C2, às 14h30 do dia 13, estaria escrito 13:56. A cor muda quando passam seis minutos sem leitura, o alarme de silêncio que usa o relógio da máquina.</p>
+<p>O que se perde é a reação em segundos, que ninguém pediu. O que se ganha é não depender de um palpite: uma leitura com 40&nbsp;minutos ou com 14&nbsp;horas de atraso cai na janela certa na rodada seguinte. Esse desenho deixa de servir quando a tabela não couber mais numa consulta de poucos segundos. Aí a marca d'água passa a valer o que custa.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um evento só é atrasado em relação à espera que o programa escolheu.</li>
+<li>A marca d'água é um palpite: a maior hora vista menos uma folga.</li>
+<li>Esperar mais acerta mais, publica mais tarde e gasta mais memória.</li>
+<li>O que se perde não é uma amostra ao acaso. Costuma ser o trecho com problema.</li>
+<li>Uma marca por origem evita que um caminhão atropele o outro. Uma origem parada pode travar todas.</li>
+<li>Dá para publicar cedo e corrigir, se o destino souber substituir.</li>
+<li>Conte os descartados e mostre até onde o número está completo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A maior hora de evento já vista é 10h42, e a espera é de 15&nbsp;minutos. Chega um evento das 10h31. A janela é a das 10h30 às 10h40. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>Ele é descartado, porque é mais velho que 10h42</span><small>Fora de ordem não é o mesmo que atrasado.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Ele entra, porque a marca está em 10h27</span><small>A janela só fecha quando a marca passar das 10h40.</small></label>
+<label><input type="radio" name="e1"><span>A marca volta para 10h16</span><small>A marca nunca anda para trás.</small></label>
+<label><input type="radio" name="e1"><span>A janela fecha com ele</span><small>Quem fecha a janela é um evento mais novo, das 10h55 em diante.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um programa com marca por partição não publica nada desde as 3h, sem erro. As outras partições recebem eventos normalmente. Qual é a suspeita?</legend>
+<label><input type="radio" name="e2"><span>Eventos do futuro</span><small>Eles adiantariam a marca, e as janelas fechariam cedo demais.</small></label>
+<label><input type="radio" name="e2"><span>Espera curta demais</span><small>Faria publicar antes, com perdas.</small></label>
+<label><input type="radio" name="e2"><span>Falta de memória</span><small>O programa cairia, com mensagem.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Uma partição está sem eventos e segura a menor marca</span><small>É preciso declarar a origem ociosa depois de um tempo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A perda por atraso é de 0,5% dos eventos. Isso basta para dizer que o resultado é confiável?</legend>
+<label><input type="radio" name="e3"><span>Sim, está abaixo de 1%</span><small>Falta saber onde estão os que faltam.</small></label>
+<label><input type="radio" name="e3"><span>Sim, se a espera for maior que dez minutos</span><small>O tamanho da espera não diz quem ficou de fora.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Não, é preciso ver se os perdidos têm algo em comum</span><small>Uma loja inteira pode estar nesse 0,5%.</small></label>
+<label><input type="radio" name="e3"><span>Não, qualquer perda invalida o número</span><small>Para muitos usos, 0,5% bem espalhado não muda nada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma janela publica "3 vendas" e, depois de um atraso, "5 vendas". O destino é uma tabela. Qual desenho evita erro?</legend>
+<label><input type="radio" name="e4"><span>Inserir uma linha a cada mensagem e somar</span><small>Daria 8.</small></label>
+<label><input type="radio" name="e4"><span>Guardar só a primeira</span><small>A correção se perde.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Usar a janela como chave e gravar por cima</span><small>Fica o último valor, e uma mensagem repetida não muda nada.</small></label>
+<label><input type="radio" name="e4"><span>Pedir que quem lê use a média</span><small>Daria 4, que nunca foi verdade.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Quem chegaria atrasado?</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, percorra <code>caminhao_leituras</code> na ordem de recebimento. Para cada leitura, ache a maior hora de medição já vista antes dela. Conte quantas chegaram mais de 10&nbsp;minutos atrás, primeiro com um relógio único e depois com um por caminhão.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> v <span class="k">AS</span> (
+  <span class="k">SELECT</span> lida_em,
+    max(lida_em) <span class="k">OVER</span> (
+      <span class="k">ORDER</span> <span class="k">BY</span> recebida_em, rowid
+      <span class="k">ROWS</span> <span class="k">BETWEEN</span> <span class="k">UNBOUNDED</span> <span class="k">PRECEDING</span>
+        <span class="k">AND</span> 1 <span class="k">PRECEDING</span>) <span class="k">AS</span> todos,
+    max(lida_em) <span class="k">OVER</span> (
+      <span class="k">PARTITION</span> <span class="k">BY</span> caminhao
+      <span class="k">ORDER</span> <span class="k">BY</span> recebida_em, rowid
+      <span class="k">ROWS</span> <span class="k">BETWEEN</span> <span class="k">UNBOUNDED</span> <span class="k">PRECEDING</span>
+        <span class="k">AND</span> 1 <span class="k">PRECEDING</span>) <span class="k">AS</span> proprio
+  <span class="k">FROM</span> caminhao_leituras
+)
+<span class="k">SELECT</span>
+  sum(1440 * (julianday(todos)
+    - julianday(lida_em)) &gt; 10)
+    <span class="k">AS</span> unico,
+  sum(1440 * (julianday(proprio)
+    - julianday(lida_em)) &gt; 10)
+    <span class="k">AS</span> cada_um
+<span class="k">FROM</span> v;</pre>
+
+<p>Com o relógio único, são 15. Com um por caminhão, zero. O maior atraso contra o relógio único é de 38&nbsp;minutos.</p>
+<p>Repare que 15 é mais que as 9 leituras perdidas na tabela da aula com espera de 10&nbsp;minutos. Uma leitura pode estar atrás da marca e cair numa janela que ainda não fechou.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Decida a espera.</strong> Uma rede de medidores de água manda o consumo de cada casa de hora em hora. 97% chegam em um minuto, 2% em até seis horas (casas com sinal ruim) e 1% em até três dias (medidores que só enviam quando o leiturista passa). Há três usos: aviso de vazamento, painel da região por hora e conta do mês. Defina a espera e a correção de cada um.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Vazamento:</strong> espera de um a dois minutos, por casa. O aviso olha uma casa só, e as outras não importam. Para os 3% que chegam depois, o aviso sai tarde. A empresa precisa saber que nessas casas o alarme não serve.</li>
+<li><strong>Painel da região:</strong> publica em cinco minutos e corrige por cima durante seis horas. Mostra quantos medidores já responderam. O 1% final entra num lote diário.</li>
+<li><strong>Conta do mês:</strong> não usa fluxo. Fecha três ou quatro dias depois do fim do mês, a partir dos dados brutos, com uma lista das casas sem leitura para alguém tratar.</li>
+</ul>
+<p>As casas com sinal ruim estão juntas, no mesmo bairro. No painel por região, aquele bairro vai parecer gastar pouco por seis horas. O número de medidores que responderam é o que evita a conclusão errada.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Na sua carga diária, quanto chega depois do horário de corte?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare a contagem de um dia feita na manhã seguinte com a mesma contagem uma semana depois. A diferença é a perda que ninguém está vendo.</p></details></li>
+<li>Quem são os atrasados: uma filial, um aparelho, um tipo de cliente?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Agrupe por origem. Um grupo que sempre atrasa sempre aparece menor nos relatórios da manhã, e alguém pode estar tirando conclusões disso.</p></details></li>
+<li>Os seus relatórios dizem até que hora estão completos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Atualizado às 8h" fala do programa. "Completo até ontem às 18h" fala dos dados. A segunda frase é a que ajuda.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/streaming-systems/9781491983867/ch03.html">Streaming Systems</a>, de Tyler Akidau, Slava Chernyak e Reuven Lax (O'Reilly, 2018), capítulo 3, sobre marcas d'água.</li>
+<li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol8/p1792-Akidau.pdf">The Dataflow Model</a>, de Tyler Akidau e outros (VLDB, 2015), sobre equilibrar correção, latência e custo.</li>
+<li><span class="tp">Artigo</span><a href="https://www.oreilly.com/radar/the-world-beyond-batch-streaming-102">Streaming 102</a>, de Tyler Akidau, com gatilhos e formas de corrigir um resultado.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch03.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 3, com três padrões para dados atrasados.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html">Janelas e marcas no Spark</a>, com o que a espera garante.</li>
+<li><span class="tp">Documentação</span><a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/event-time/generating_watermarks/">Geração de marcas no Flink</a>, com origens ociosas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As perdas foram medidas com o banco da Aurora, num programa em Python e no Spark 4.3.0. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento de fluxo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

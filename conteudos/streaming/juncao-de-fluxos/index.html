@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Junção de fluxos</title>
+<meta name="description" content="Combinar dois fluxos, ou um fluxo com uma tabela, quando cada lado chega no seu ritmo. Quanto tempo guardar cada evento, como saber que o par não vem e que versão da tabela usar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#diferente">Por que é diferente</a></li>
+    <li><a href="#dois">Dois fluxos</a></li>
+    <li><a href="#quanto">Quanto esperar</a></li>
+    <li><a href="#tabela">Um fluxo e uma tabela</a></li>
+    <li><a href="#cuidados">Repetidos e chaves</a></li>
+    <li><a href="#evitar">Evitar a junção</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento de fluxo · esperar o par</div>
+<h1>Junção de fluxos</h1>
+<p class="lead">Um cliente faz um pedido na loja. Alguém digita o pedido no ERP, às vezes no mesmo dia, às vezes cinco dias depois. Catorze deles nunca foram digitados. Um programa que junta os dois fluxos precisa responder a uma pergunta que o SQL não faz: quando desistir?</p>
+
+<!-- prerequisitos -->
+
+<h2 id="diferente">Por que é diferente de um JOIN</h2>
+<p>Numa tabela, os dois lados estão completos quando a consulta começa. Se um pedido não tem par, é porque não tem. Os tipos de junção estão em <a href="../../sql/juncoes/">Junções</a>, e tudo o que está lá continua valendo.</p>
+<p>Num fluxo, "não tem par" pode significar "ainda não". O evento de um lado chega e o outro lado está vazio. O programa só tem uma saída: guardar o que chegou e esperar.</p>
+<div class="def">Numa <strong>junção de fluxos</strong>, o programa mantém na memória os eventos que ainda podem encontrar um par. Quem decide por quanto tempo é você.</div>
+
+<p>Há três combinações, com dificuldades diferentes:</p>
+<div class="tw"><table>
+<tr><th>Junção</th><th>Exemplo</th></tr>
+<tr><td><strong>Fluxo com fluxo</strong></td><td>Pedido com digitação, clique com compra</td></tr>
+<tr><td><strong>Fluxo com tabela</strong></td><td>Leitura do caminhão com o nome do motorista</td></tr>
+<tr><td><strong>Tabela com tabela</strong></td><td>Um resumo que se atualiza quando qualquer lado muda</td></tr>
+</table></div>
+<p>A terceira é, na essência, uma visão que se mantém em dia, tema de <a href="../../motores-analiticos/visoes-materializadas/">Visões materializadas</a>. Esta aula trata das duas primeiras.</p>
+<h2 id="dois">Dois fluxos: guardar os dois lados</h2>
+<p>Não se sabe quem chega primeiro. O pedido costuma vir antes da digitação, mas o canal pode atrasar um e não o outro. Por isso o programa guarda <strong>os dois lados</strong>.</p>
+<figure class="fig quadros" aria-label="Cada evento procura o par e fica à espera">
+<div class="palco">
+<div><p class="raia">1. Chega um pedido</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>Pedidos guardados</b>W9001</div><div class="caixa"><b>Digitações guardadas</b>nenhuma</div><div class="caixa"><b>Saída</b>nada</div></div>
+
+<p>Não há digitação com esse número. O pedido fica guardado.</p></div>
+<div><p class="raia">2. Chega outro</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>Pedidos guardados</b>W9001 e W9002</div><div class="caixa"><b>Digitações guardadas</b>nenhuma</div><div class="caixa"><b>Saída</b>nada</div></div>
+
+<p>A lista cresce.</p></div>
+<div><p class="raia">3. Chega uma digitação</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Pedidos guardados</b>W9001 e W9002</div><div class="caixa verde"><b>Digitações guardadas</b>W9002</div><div class="caixa verde"><b>Saída</b>W9002 com o par</div></div>
+
+<p>A digitação encontra o pedido. O par sai na hora.</p></div>
+<div><p class="raia">4. O tempo passa</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>Pedidos guardados</b>nenhum</div><div class="caixa"><b>Digitações guardadas</b>nenhuma</div><div class="caixa ambar"><b>Saída</b>W9001 sem par</div></div>
+
+<p>O prazo do W9001 venceu. Ele sai como "sem par", e a memória é liberada.</p></div>
+</div>
+<figcaption>O W9002 continuou guardado depois de achar o par, porque poderia aparecer uma segunda digitação dele.</figcaption>
+</figure>
+
+<p>O último quadro só acontece se houver um prazo. Sem ele, a documentação do Spark avisa: a memória cresce sem limite, porque qualquer evento velho pode, em teoria, combinar com um novo. O Flink, em SQL, também guarda os dois lados para sempre se nada for dito.</p>
+<p>O prazo tem duas partes:</p>
+<ol>
+<li><strong>Uma condição de tempo na junção.</strong> "A digitação acontece entre zero e sete dias depois do pedido." É uma regra do negócio.</li>
+<li><strong>Uma marca d'água em cada fluxo.</strong> "Um evento pode chegar com até um dia de atraso." É uma folga técnica, explicada em <a href="../dados-atrasados/">Dados atrasados</a>.</li>
+</ol>
+<p>Com as duas, o programa sabe calcular até quando cada evento serve. Só com a segunda, não sabe. A primeira é a que mais gente esquece.</p>
+<h2 id="quanto">Quanto tempo esperar</h2>
+<p>O banco da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos inventada para os exemplos do site, permite medir. São 686 pedidos da loja online em 2025, na região Serra, e 672 foram digitados no ERP ao menos uma vez:</p>
+<figure class="fig" aria-label="Dias de calendário entre o pedido e a primeira digitação">
+<dl class="barras"><dt>No mesmo dia</dt><dd style="--p:0.737">219 pedidos</dd><dt>1&nbsp;dia</dt><dd style="--p:1.000">297 pedidos</dd><dt>2&nbsp;dias</dt><dd style="--p:0.316">94 pedidos</dd><dt>3&nbsp;dias</dt><dd style="--p:0.189">56 pedidos</dd><dt>4 ou 5&nbsp;dias</dt><dd style="--p:0.020">6 pedidos</dd></dl>
+<figcaption>Nenhum passou de cinco dias. Os outros 14 nunca foram digitados.</figcaption>
+</figure>
+
+<p>Rodamos a junção no Spark, com um dia de marca d'água e dois prazos. O fluxo tem 688 digitações, porque 16 pedidos entraram em dobro:</p>
+<div class="tw"><table>
+<tr><th>Prazo na junção</th><th>Pares</th><th>Saíram como "sem par"</th></tr>
+<tr><td><strong>7&nbsp;dias</strong></td><td>688</td><td>14</td></tr>
+<tr><td><strong>1&nbsp;dia</strong></td><td>526</td><td>170</td></tr>
+</table></div>
+<p>Com sete dias, o resultado é exato: os 14 são os que nunca foram digitados. Com um, 156 pedidos legítimos foram acusados de sumiço, só porque demoraram. Quem recebesse essa lista pararia de lê-la na primeira semana.</p>
+<p>A lista longa tem o defeito oposto. O pedido W2028, de 18 de janeiro, só apareceu como "sem par" dois lotes semanais depois. Um cliente não espera oito dias para saber que o pedido se perdeu.</p>
+<h3>O "sem par" sai tarde por construção</h3>
+<p>Provar uma ausência exige esperar o prazo inteiro, mais a folga. O par sai em segundos, e a falta dele leva dias. O Spark acrescenta um detalhe: o "sem par" só sai quando chega <strong>outro</strong> evento mais novo, que empurra a marca. Num fluxo que parou, a última falta fica presa.</p>
+<p>Uma saída é separar as duas perguntas. "Ainda sem digitação depois de um dia" é um aviso, com nome de aviso, e pode sair cedo. "Nunca foi digitado" é uma conclusão, e espera.</p>
+<h2 id="tabela">Um fluxo e uma tabela</h2>
+<p>O caso mais comum do dia a dia é acrescentar informação. Chega a leitura "C2, 8,5 graus", e a tela precisa do nome do motorista e da rota, que moram numa tabela.</p>
+<p>Aqui só um lado espera. A leitura consulta a tabela, sai completa e é esquecida. O programa não guarda leituras. O que ele precisa é da tabela por perto, e há três jeitos:</p>
+
+<div class="cols">
+<div><b>No banco de origem, a cada evento</b>Sempre atual. Lento, e põe a carga do fluxo sobre um banco que tem outro trabalho.</div>
+<div><b>Uma cópia na memória, recarregada</b>Rápido e simples. Se a recarga é de hora em hora, o dado pode ter uma hora de idade.</div>
+<div><b>Uma cópia que recebe as mudanças</b>A tabela também chega como fluxo, por <a href="../../ingestao/cdc/">captura de mudanças</a>. Rápido e quase atual, com mais peças para cuidar.</div>
+</div>
+
+<p>Para tabelas pequenas que mudam pouco, a segunda resolve. Uma lista de 40 caminhões cabe em qualquer lugar. <em>(opinião deste site)</em></p>
+<h3>Qual versão da tabela?</h3>
+<p>O motorista do C2 mudou às 15h. Às 16h chega uma leitura atrasada, medida às 14h. De quem ela é?</p>
+<p>Do motorista das 14h. Uma cópia simples só conhece o de agora e responde errado, sem aviso nenhum. O resultado também muda numa releitura: os eventos de março, reprocessados hoje, sairiam com os motoristas de hoje.</p>
+<p>A solução é a tabela guardar <strong>desde quando</strong> cada versão vale, e a junção procurar a versão da hora do evento. É a mesma ideia do <a href="../../modelagem-dimensional/historico-de-mudancas/">histórico de mudanças</a> nas dimensões, e as ferramentas a chamam de junção temporal:</p>
+<pre class="trace">from bisect import bisect_right
+
+<span class="c"># desde que hora, quem dirige o C9</span>
+motoristas = [
+    (6.0, "Ana"),
+    (15.0, "Beto"),
+]
+
+def quem(hora):
+    inicios = [h for h, _ in motoristas]
+    i = bisect_right(inicios, hora) - 1
+    if i &lt; 0:
+        return None
+    return motoristas[i][1]
+
+<span class="c"># hora medida, hora em que chegou</span>
+leituras = [(13.5, 13.5),
+            (14.0, 16.0),
+            (15.5, 15.5)]
+
+for medida, chegou in leituras:
+    print(medida,
+          "agora:", quem(chegou),
+          "| na hora:", quem(medida))</pre>
+
+<pre class="trace">13.5 agora: Ana | na hora: Ana
+14.0 agora: Beto | na hora: Ana
+15.5 agora: Beto | na hora: Beto</pre>
+
+<p>Só a leitura atrasada diverge. Como em todo este tema, o defeito fica escondido nos dias normais.</p>
+<p>O mesmo vale para preços, endereços e comissões. Pergunte de cada campo que vem da tabela: se ele mudar amanhã, o resultado de ontem deve mudar? Para o nome corrigido de um produto, talvez sim. Para o preço cobrado, nunca. A resposta diz qual versão usar.</p>
+<h3>A mudança também pode atrasar</h3>
+<p>E se a troca de motorista for registrada às 17h, valendo desde as 15h? As leituras das 15h às 17h já saíram com o nome antigo. O fluxo não volta para corrigi-las, a menos que você guarde as leituras e refaça a conta.</p>
+<p>O Flink espera pelos dois lados antes de responder, usando marcas d'água também na tabela. O Kafka Streams ganhou tabelas com versões na versão 3.5. As duas opções trocam atraso por acerto.</p>
+<h2 id="cuidados">Repetidos e chaves desiguais</h2>
+<p><strong>Repetição de um lado multiplica o outro.</strong> Dois eventos de pedido e duas digitações dão quatro pares. No teste, os 16 pedidos em dobro geraram dois pares cada. Quem somasse os valores da saída contaria esses pedidos duas vezes. Tire os repetidos antes de juntar, ou some a partir de uma lista de pedidos.</p>
+<p><strong>As chaves precisam ser iguais, letra por letra.</strong> Um lado manda <code>W9001</code>, o outro <code>w9001</code>, com um espaço no fim. Numa tabela, alguém nota os pares que faltam. No fluxo, eles viram "sem par" uma semana depois. Limpe a chave antes.</p>
+<p><strong>Os dois fluxos precisam ser repartidos do mesmo jeito.</strong> Os eventos do pedido W9001 têm de chegar à mesma máquina, venham do lado que vierem. No Kafka Streams, isso exige o mesmo número de partições nos dois tópicos.</p>
+<p><strong>O lado mais lento manda no relógio.</strong> A marca d'água da junção é a menor entre as duas. Se as digitações param no feriado, os pedidos ficam guardados à espera. A memória cresce justamente quando nada parece acontecer.</p>
+<h2 id="evitar">Evitar a junção</h2>
+<p>Cada junção guarda estado, pede prazo e acrescenta um jeito de errar. Antes de montá-la, veja se dá para chegar sem ela:</p>
+<ul>
+<li><strong>Peça à origem que mande completo.</strong> Se o evento do caminhão já traz o motorista do momento, não há o que juntar, e a versão está certa por definição. A aula <a href="../../mensageria/esquemas-de-eventos/">Esquemas de eventos</a> discute eventos completos e enxutos.</li>
+<li><strong>Grave os dois lados e junte depois.</strong> Duas tabelas e uma consulta a cada dez minutos fazem o serviço da maior parte dos casos, e o "ainda não" vira um <code>LEFT JOIN</code> comum.</li>
+<li><strong>Junte só o que alguém usa agora.</strong> O nome do motorista precisa estar no alarme. O CNPJ da transportadora pode esperar pela noite.</li>
+</ul>
+<p>A segunda opção muda o tipo de problema. A memória do programa vira uma tabela, o prazo vira um <code>WHERE</code>, e uma regra errada se corrige rodando de novo. O limite é o ritmo: abaixo de um minuto, a consulta repetida começa a pesar.</p>
+<h2 id="aurora">Na Aurora: a lista das 7h</h2>
+<p>A junção da Aurora é a da abertura. <a href="../../../aurora/#loja">Pedidos da loja somem, entram em dobro ou ganham um zero</a> quando alguém os redigita no ERP, e Renato, gerente comercial, precisa saber quais.</p>
+<p>O plano é uma consulta diária, às 7h, que compara os dois lados dos últimos sete dias. Ela é uma junção de fluxos em câmera lenta, e o prazo continua sendo a decisão principal. Medimos quantos pedidos legítimos ainda estariam sem digitação depois de cada prazo:</p>
+<div class="tw"><table>
+<tr><th>Sem digitação há mais de</th><th>Pedidos que ainda viriam</th><th>Em média</th></tr>
+<tr><td><strong>1&nbsp;dia</strong></td><td>156</td><td>Três por semana</td></tr>
+<tr><td><strong>2&nbsp;dias</strong></td><td>62</td><td>Um por semana</td></tr>
+<tr><td><strong>3&nbsp;dias</strong></td><td>6</td><td>Um a cada dois meses</td></tr>
+</table></div>
+<p>Um prazo só não atende. Um dia acusa muita gente, e três dias deixam o cliente esperando. A lista ganhou então duas partes, com nomes diferentes:</p>
+<ul>
+<li><strong>"A digitar", depois de um dia.</strong> São três por semana, mais os que sumiram. A tarefa é barata: abrir o pedido e digitar. Não importa se ele viria sozinho amanhã.</li>
+<li><strong>"Sumiu", depois de três dias.</strong> São vinte no ano, os 14 verdadeiros e 6 falsos, na região Serra. Aqui alguém procura saber o que houve, e liga para o cliente.</li>
+</ul>
+<p>É a separação entre aviso e conclusão, vista antes. O custo é uma lista com itens que se resolveriam sozinhos. Como a primeira parte pede só uma digitação, ninguém perde tempo com um alarme falso.</p>
+<p>Quando um programa criar os pedidos no ERP, o tempo normal cai de dias para minutos, e os prazos podem cair para uma hora. O prazo segue o processo. Encurtá-lo antes só produziria ruído.</p>
+<p>E a versão da tabela? Ela aparece na outra ponta. O pedido traz o CNPJ, e o ERP diz quem é o representante. Em agosto, os clientes de Jonas passaram para outros dois. Juntar os pedidos de março com a tabela de hoje <a href="../../../aurora/#sem-historico">põe vendas dele no nome dos herdeiros</a>. A dimensão com histórico resolve, com a data do pedido como chave da busca.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Num fluxo, "sem par" pode ser só "ainda não".</li>
+<li>Juntar dois fluxos obriga a guardar os dois lados.</li>
+<li>O prazo é uma regra do negócio, e a marca d'água é uma folga técnica. Use as duas.</li>
+<li>Prazo curto acusa inocentes. Prazo longo avisa tarde.</li>
+<li>Provar que falta um par sempre demora mais que achar um.</li>
+<li>Ao juntar com uma tabela, use a versão que valia na hora do evento.</li>
+<li>Tire repetidos antes, e veja se dá para não juntar.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma junção entre cliques e compras tem marca d'água nos dois lados e nenhuma condição de tempo. A memória cresce sem parar. Por quê?</legend>
+<label><input type="radio" name="e1"><span>A marca d'água está curta demais</span><small>Mudar a folga não resolve.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O programa não sabe até quando um clique ainda pode achar uma compra</span><small>Falta dizer, por exemplo, "a compra vem em até uma hora".</small></label>
+<label><input type="radio" name="e1"><span>Cliques são grandes demais</span><small>O tamanho de cada um não faz a memória crescer para sempre.</small></label>
+<label><input type="radio" name="e1"><span>As compras chegam antes dos cliques</span><small>A ordem não importa, porque os dois lados são guardados.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Com prazo de sete dias e folga de um, quando sai a notícia de que um pedido não tem par?</legend>
+<label><input type="radio" name="e2"><span>Assim que o pedido chega</span><small>Nesse momento, não ter par é normal.</small></label>
+<label><input type="radio" name="e2"><span>Depois de um dia</span><small>Só a folga passou.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Cerca de oito dias depois, se continuarem chegando eventos</span><small>É o prazo mais a folga, e a marca só anda com eventos novos.</small></label>
+<label><input type="radio" name="e2"><span>Nunca, porque junções só mostram pares</span><small>A junção externa mostra também os que sobraram.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. As leituras de um sensor são enriquecidas com a cidade em que o caminhão estava, tirada de uma tabela que só guarda a posição atual. Chega uma leitura de duas horas atrás. O que sai?</legend>
+<label><input type="radio" name="e3"><span>Um erro de chave</span><small>A chave existe.</small></label>
+<label><input type="radio" name="e3"><span>A cidade certa</span><small>A tabela não sabe onde o caminhão estava.</small></label>
+<label><input type="radio" name="e3"><span>Nada, porque a leitura está atrasada</span><small>A consulta à tabela não olha a hora.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A cidade de agora, com cara de certa</span><small>É o pior tipo de erro, sem aviso. A tabela precisa guardar desde quando cada posição vale.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um pedido chegou duas vezes e foi digitado duas vezes. Quantos pares a junção devolve?</legend>
+<label><input type="radio" name="e4"><span>Um</span><small>Só se os repetidos saírem antes.</small></label>
+<label><input type="radio" name="e4"><span>Dois</span><small>Seria com repetição de um lado só.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Quatro</span><small>Cada pedido combina com cada digitação.</small></label>
+<label><input type="radio" name="e4"><span>Nenhum</span><small>Repetição não impede o par.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Escolha o prazo.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, calcule quantos dias de calendário se passam entre cada pedido da loja (na hora de Brasília) e a primeira digitação dele em <code>erp_pedidos</code>. Depois conte quantos pedidos digitados cairiam numa lista de "sem par" com prazo de 1, 2 e 3&nbsp;dias.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> espera <span class="k">AS</span> (
+  <span class="k">SELECT</span> l.numero,
+    min(julianday(p.feito_em)
+      - julianday(date(l.criado_em,
+          '-3 hours'))) <span class="k">AS</span> dias
+  <span class="k">FROM</span> loja_pedidos l
+  <span class="k">JOIN</span> erp_pedidos p
+    <span class="k">ON</span> p.pedido_loja = l.numero
+  <span class="k">GROUP</span> <span class="k">BY</span> l.numero
+)
+<span class="k">SELECT</span> sum(dias &gt; 1) <span class="k">AS</span> um,
+  sum(dias &gt; 2) <span class="k">AS</span> dois,
+  sum(dias &gt; 3) <span class="k">AS</span> tres
+<span class="k">FROM</span> espera;</pre>
+
+<p>Saem 156, 62 e 6. O <code>min</code> pega a primeira digitação dos pedidos que entraram em dobro. Sem o <code>-3 hours</code>, os pedidos feitos à noite ganhariam um dia, porque a loja grava em UTC, e a espera pareceria menor do que é.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Clique e compra.</strong> Uma loja quer saber que anúncio levou a cada compra. O fluxo de cliques tem 50&nbsp;milhões por dia, e o de compras, 200&nbsp;mil. O comercial diz que uma compra pode vir até 30&nbsp;dias depois do clique. Um colega propõe uma junção de fluxos com prazo de 30&nbsp;dias. Avalie e proponha uma alternativa.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>O custo do pedido literal:</strong> 30&nbsp;dias de cliques são 1,5&nbsp;bilhão de eventos na memória, para casar com 200&nbsp;mil compras por dia. Com 100 bytes cada, 150&nbsp;GB, copiados a cada checkpoint.</li>
+<li><strong>Primeira pergunta:</strong> quem usa o resultado em segundos? Se o comercial olha o relatório pela manhã, um lote diário entre duas tabelas resolve.</li>
+<li><strong>Se alguém precisar de rapidez:</strong> meça em quanto tempo as compras acontecem. É provável que a maioria venha no primeiro dia. Uma junção de 24&nbsp;horas cobre esse grupo na hora, com 50&nbsp;milhões de cliques guardados, e um lote noturno trata o resto e corrige por cima.</li>
+<li><strong>Guarde menos:</strong> só o último clique de cada pessoa por anúncio, e só os campos usados.</li>
+<li><strong>Um cuidado:</strong> se há três cliques antes da compra, quem leva o crédito? A junção devolve três pares. A regra, "o último" ou "todos dividem", precisa vir do comercial antes do código.</li>
+</ul>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que lista de pendências da sua empresa ninguém lê mais?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Veja quantos itens dela se resolvem sozinhos no dia seguinte. Se forem a maioria, o prazo do aviso está menor que o prazo do processo.</p></details></li>
+<li>Que relatório seu junta fatos antigos com a tabela de hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure vendedores, preços e endereços. Pegue um caso que mudou e confira se o mês anterior à mudança ainda mostra o valor da época.</p></details></li>
+<li>Em algum lugar, a origem poderia mandar a informação completa e evitar a junção?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pergunte a quem mantém a origem. Muitas vezes o campo está à mão no momento do evento e só não é enviado porque ninguém pediu.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/streaming-systems/9781491983867/ch09.html">Streaming Systems</a>, de Tyler Akidau, Slava Chernyak e Reuven Lax (O'Reilly, 2018), capítulo 9, sobre junções.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/streaming/apis-on-dataframes-and-datasets.html">Junções no Spark</a>, com as condições para limpar a memória e o atraso do "sem par".</li>
+<li><span class="tp">Documentação</span><a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/sql/reference/queries/joins/">Junções em SQL no Flink</a>, com as temporais.</li>
+<li><span class="tp">Artigo</span><a href="https://www.confluent.io/blog/introducing-versioned-state-store-in-kafka-streams/">Versioned State Stores</a>, da Confluent, sobre tabelas com versões no Kafka Streams.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch12.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 12.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora e de um teste no Spark 4.3.0. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento de fluxo</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

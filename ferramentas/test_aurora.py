@@ -425,6 +425,20 @@ NUMEROS_CITADOS = [
     (AULA("mensageria/retencao-e-releitura"), 'com {} pedidos até o fim do ano', "SELECT count(*) FROM loja_pedidos WHERE date(criado_em,'-3 hours')>='2025-12-01'"),
     (AULA("mensageria/mensagens-com-erro"), '{} pedidos são deles', 'SELECT count(*) FROM loja_pedidos WHERE cnpj IN (SELECT cnpj FROM erp_clientes GROUP BY cnpj HAVING count(*)>1)'),
     (AULA("mensageria/mensagens-com-erro"), 'São {} com um código', 'SELECT count(*) FROM loja_pedidos WHERE cnpj IN (SELECT cnpj FROM erp_clientes GROUP BY cnpj HAVING count(*)=1)'),
+    (AULA("streaming/tempo-do-evento"), 'Dos {} pedidos de 2025 na região Serra', 'SELECT count(*) FROM loja_pedidos'),
+    (AULA("streaming/tempo-do-evento"), '{} mudam de dia quando se esquece', "SELECT count(*) FROM loja_pedidos WHERE date(criado_em)<>date(criado_em,'-3 hours')"),
+    (AULA("streaming/tempo-do-evento"), 'conversão, e {} mudam de mês', "SELECT count(*) FROM loja_pedidos WHERE strftime('%m',criado_em)<>strftime('%m',criado_em,'-3 hours')"),
+    (AULA("streaming/tempo-do-evento"), '{} das 611 leituras do dia 13 chegaram em até 32 segundos', 'SELECT sum(round(86400*(julianday(recebida_em)-julianday(lida_em)))<=32) FROM caminhao_leituras'),
+    (AULA("streaming/tempo-do-evento"), 'é a média de {} leituras feitas', "SELECT count(*) FROM (SELECT DISTINCT lida_em FROM caminhao_leituras WHERE caminhao='C2' AND recebida_em>='2025-11-13 14:30' AND recebida_em<'2025-11-13 14:40')"),
+    (AULA("streaming/janelas"), '{} leituras, 16,3 graus', "SELECT count(DISTINCT lida_em) FROM caminhao_leituras WHERE caminhao='C2' AND temperatura>8"),
+    (AULA("streaming/janelas"), '14:20 a 14:50 Só na deslizante {}', "SELECT replace(printf('%.1f',avg(t)),'.',',') FROM (SELECT DISTINCT lida_em, temperatura t FROM caminhao_leituras WHERE caminhao='C2' AND lida_em>='2025-11-13 14:20' AND lida_em<'2025-11-13 14:50')"),
+    (AULA("streaming/dados-atrasados"), 'São {} leituras diferentes no dia', 'SELECT count(*) FROM (SELECT DISTINCT caminhao, lida_em FROM caminhao_leituras WHERE temperatura>-900)'),
+    (AULA("streaming/dados-atrasados"), 'Com o relógio único, são {}.', 'WITH v AS (SELECT lida_em, max(lida_em) OVER (ORDER BY recebida_em, rowid ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING) AS t FROM caminhao_leituras) SELECT sum(1440*(julianday(t)-julianday(lida_em))>10) FROM v'),
+    (AULA("streaming/juncao-de-fluxos"), 'e {} foram digitados no ERP ao menos uma vez', 'SELECT count(*) FROM loja_pedidos WHERE numero IN (SELECT pedido_loja FROM erp_pedidos)'),
+    (AULA("streaming/juncao-de-fluxos"), 'O fluxo tem {} digitações', 'SELECT count(*) FROM erp_pedidos WHERE pedido_loja IS NOT NULL'),
+    (AULA("streaming/juncao-de-fluxos"), 'Saem {}, 62 e 6', "WITH e AS (SELECT l.numero, min(julianday(p.feito_em)-julianday(date(l.criado_em,'-3 hours'))) d FROM loja_pedidos l JOIN erp_pedidos p ON p.pedido_loja=l.numero GROUP BY l.numero) SELECT sum(d>1) FROM e"),
+    (AULA("streaming/juncao-de-fluxos"), 'Saem 156, {} e 6', "WITH e AS (SELECT l.numero, min(julianday(p.feito_em)-julianday(date(l.criado_em,'-3 hours'))) d FROM loja_pedidos l JOIN erp_pedidos p ON p.pedido_loja=l.numero GROUP BY l.numero) SELECT sum(d>2) FROM e"),
+    (AULA("streaming/juncao-de-fluxos"), 'Saem 156, 62 e {}.', "WITH e AS (SELECT l.numero, min(julianday(p.feito_em)-julianday(date(l.criado_em,'-3 hours'))) d FROM loja_pedidos l JOIN erp_pedidos p ON p.pedido_loja=l.numero GROUP BY l.numero) SELECT sum(d>3) FROM e"),
 ]
 
 
