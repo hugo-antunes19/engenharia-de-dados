@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Documentos</title>
+<meta name="description" content="Guardar o pedido inteiro, com itens e tudo, num registro só. Quando isso ajuda, o que decidir entre embutir e referenciar, e onde foi parar o esquema.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#ideia">O pedido inteiro</a></li>
+    <li><a href="#embutir">Embutir ou referenciar</a></li>
+    <li><a href="#medir">Ler um, somar todos</a></li>
+    <li><a href="#esquema">O esquema continua lá</a></li>
+    <li><a href="#mudar">Mudar o formato</a></li>
+    <li><a href="#garantias">Garantias e consultas</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Bancos NoSQL · o objeto inteiro</div>
+<h1>Documentos</h1>
+<p class="lead">Um pedido de loja tem cliente, endereço, itens e cupom. Num banco relacional, ele é desmontado em três ou quatro tabelas e remontado a cada leitura. Num banco de documentos, ele entra e sai inteiro. A pergunta da aula é quando vale a pena não desmontar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="ideia">O pedido inteiro num registro</h2>
+<div class="def"><strong>Banco de documentos</strong> guarda objetos completos, em geral em JSON ou num formato parecido. Cada documento tem uma chave, campos, listas e objetos dentro de objetos. O banco enxerga o conteúdo e permite procurar por ele.</div>
+
+<p>Essa última frase separa documentos de <a href="../chave-valor/">chave-valor</a>. Lá, o valor é um pacote fechado. Aqui, você pode pedir "pedidos com o produto 116" e criar um índice para isso.</p>
+<pre class="trace">{
+  "numero": "W9001",
+  "cliente": {
+    "codigo": 77,
+    "nome": "Mercado Sol"
+  },
+  "itens": [
+    {"produto": 116, "quantidade": 2},
+    {"produto": 101, "quantidade": 5}
+  ]
+}</pre>
+
+<p>O MongoDB é o mais conhecido. Os documentos ficam em <strong>coleções</strong>, que fazem o papel das tabelas. Dois documentos da mesma coleção podem ter campos diferentes.</p>
+<p>O ganho está em dois lugares. O primeiro é o programa: o objeto que ele usa é o mesmo que o banco guarda, sem tradução. O segundo é a leitura: tudo o que a tela precisa está junto, num lugar só do disco.</p>
+<p>Martin Fowler chama esse conjunto de <strong>agregado</strong>: os dados que são lidos e gravados como uma unidade. Um pedido com seus itens é um agregado natural. Ninguém altera um item sem alterar o pedido.</p>
+<p>O termo "sem esquema" costuma aparecer aqui e engana. O esquema existe. Ele só mudou de lugar, como mostra uma seção adiante.</p>
+<h2 id="embutir">Embutir ou referenciar</h2>
+<p>O pedido do exemplo traz o nome do cliente dentro dele. É uma escolha. Há duas formas de ligar documentos:</p>
+<figure class="fig" aria-label="Referenciar: os pedidos apontam para um cliente só">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>Pedido W9001</b>cliente 77</div><div class="caixa"><b>Pedido W9002</b>cliente 77</div><div class="caixa"><b>Pedido W9003</b>cliente 77</div><div class="caixa verde"><b>Cliente 77</b>Mercado Sol, gravado uma vez</div></div>
+<figcaption>Embutir seria escrever "Mercado Sol" dentro dos três pedidos, sem a última caixa.</figcaption>
+</figure>
+
+<div class="conf"><h3>Embutir × referenciar</h3>
+<p><strong>Embutir</strong> (<em>embedding</em>) copia o dado para dentro. Uma leitura traz tudo, e uma mudança precisa ser feita em cada cópia. <strong>Referenciar</strong> guarda só o código. A mudança acontece num lugar, e a leitura precisa de uma segunda busca.</p></div>
+
+<p>No nosso teste, mudar o nome de um cliente alterou 1&nbsp;linha no modelo relacional. Com o nome embutido, alterou 66 pedidos. É o mesmo problema que a <a href="../../modelagem/normalizacao/">normalização</a> resolve, visto do outro lado.</p>
+<p>Repetir pode estar certo. O pedido de março deve mostrar o endereço de março, mesmo que o cliente tenha se mudado. Nesse caso a cópia registra um fato do passado.</p>
+<p>Três perguntas ajudam a decidir:</p>
+
+<div class="passo"><h3>Os dois são sempre lidos juntos?</h3>
+<p>Se sim, embutir. Item de pedido quase nunca é lido sem o pedido.</p></div>
+
+<div class="passo"><h3>O de dentro muda por conta própria?</h3>
+<p>Se sim, referenciar. O telefone do cliente muda sem nenhum pedido mudar.</p></div>
+
+<div class="passo"><h3>A lista tem fim?</h3>
+<p>Os itens de um pedido são poucos. Os pedidos de um cliente crescem para sempre, e não cabem dentro dele.</p></div>
+
+<h3>A lista que não para de crescer</h3>
+<p>Testamos o erro da terceira pergunta. Um documento de cliente recebeu os pedidos numa lista, um por vez:</p>
+<figure class="fig" aria-label="Tempo para acrescentar um pedido à lista">
+<dl class="barras"><dt>Com 100 na lista</dt><dd style="--p:0.005">0,26&nbsp;ms</dd><dt>Com 5&nbsp;mil</dt><dd style="--p:0.056">3,1&nbsp;ms</dd><dt>Com 20&nbsp;mil</dt><dd style="--p:0.260">14,3&nbsp;ms</dd></dl>
+<figcaption>O acréscimo é do mesmo tamanho. O documento em que ele entra é que cresceu.</figcaption>
+</figure>
+
+<p>Perto de 35&nbsp;mil pedidos, a gravação falhou. O MongoDB não aceita documento maior que 16&nbsp;MB. O erro aparece no maior cliente, anos depois da decisão, e a documentação lista a lista sem limite entre os defeitos de desenho mais comuns.</p>
+<h2 id="medir">Ler um, somar todos</h2>
+<p>Com os mesmos 300&nbsp;mil pedidos, comparamos três formas de guardar: documentos no MongoDB, tabelas no PostgreSQL e documentos numa coluna <code>jsonb</code> do PostgreSQL.</p>
+<div class="tw"><table>
+<tr><th>O que pedimos</th><th>Mongo, tabelas, jsonb</th></tr>
+<tr><td><strong>Um pedido pelo número</strong></td><td>0,16&nbsp;ms, 0,08&nbsp;ms, 0,07&nbsp;ms</td></tr>
+<tr><td><strong>Total por produto</strong></td><td>0,77 s, 0,10 s, 0,44 s</td></tr>
+<tr><td><strong>Espaço em disco</strong></td><td>39&nbsp;MB, 118&nbsp;MB, 192&nbsp;MB</td></tr>
+</table></div>
+<p>A primeira linha merece cuidado. Os três respondem em frações de milissegundo, e boa parte da diferença vem do programa que faz a pergunta e do caminho até o banco. A leitura exigiu juntar três tabelas, e isso não pesou, porque havia índice em cada uma. A frase "junção é lenta", muito usada para vender bancos de documentos, não se confirmou para um pedido por vez.</p>
+<p>A segunda linha é a que se repete em qualquer produto. Somar por produto obriga a abrir cada pedido, percorrer a lista de itens e só então somar. Nas tabelas, os itens já estão em linhas. Para <a href="../../ciclo-de-vida/oltp-e-olap/">análise</a>, o documento é o formato de chegada, e não o de trabalho.</p>
+<p>A terceira favorece o MongoDB, que comprime os dados por padrão.</p>
+<h3>E se as máquinas forem muitas?</h3>
+<p>O argumento mais forte para documentos aparece em grande escala. Se o pedido está inteiro num registro, ele mora numa máquina só. Gravar um pedido não exige combinar com outra máquina, e dividir a coleção entre vinte servidores é direto. Tabelas divididas podem deixar o pedido numa máquina e os itens em outra. A aula de <a href="../../sistemas-distribuidos/transacoes-distribuidas/">transações entre sistemas</a> mostra o preço disso.</p>
+<h2 id="esquema">O esquema continua lá</h2>
+<p>Gravamos três documentos numa coleção nova. O primeiro tinha <code>total: 450</code>. O segundo tinha <code>total: "380"</code>, com aspas. O terceiro chamou o campo de <code>valor</code>. O banco aceitou os três. Pedimos a soma dos totais, e a resposta foi 450.</p>
+<p>Nenhum erro, nenhum aviso. O texto e o campo ausente foram ignorados na soma. Um banco relacional teria recusado o segundo e o terceiro na gravação.</p>
+
+<div class="conf"><h3>Esquema na gravação × esquema na leitura</h3>
+<p><strong>Na gravação</strong> (<em>schema-on-write</em>), o banco confere cada linha antes de aceitar. <strong>Na leitura</strong> (<em>schema-on-read</em>), ele aceita tudo, e cada programa que lê precisa saber lidar com todas as formas que já existiram.</p></div>
+
+<p>A segunda forma tem usos bons. Quando os dados vêm de fora e mudam sem aviso, recusar pode ser pior que receber. Um catálogo em que geladeira tem voltagem e camisa tem tamanho cabe melhor em documentos do que numa tabela com duzentas colunas quase vazias.</p>
+<p>O custo aparece no leitor. Depois de cinco anos, o programa tem um <code>if</code> para cada versão do documento, e ninguém lembra por que o de 2021 existe.</p>
+<h3>Pedir conferência</h3>
+<p>O MongoDB aceita regras por coleção. Criamos uma que exige <code>total</code> numérico:</p>
+<pre class="trace">db.createCollection("pedidos", {
+  validator: { $jsonSchema: {
+    required: ["total"],
+    properties: { total: {
+      bsonType: ["int", "double",
+                 "decimal"]
+    } }
+  } }
+})</pre>
+
+<p>Os mesmos três documentos foram enviados. O primeiro entrou, e os outros dois foram recusados. Comece frouxo, se precisar, e aperte quando o formato assentar. <em>(opinião deste site)</em></p>
+<h2 id="mudar">Mudar o formato depois</h2>
+<p>Num banco relacional, acrescentar uma coluna é um comando, e todas as linhas passam a tê-la. Em documentos, os novos nascem no formato novo e os antigos ficam como estavam. Alguém precisa escolher o que fazer com eles.</p>
+
+<div class="passo"><h3>Converter tudo de uma vez</h3>
+<p>Um programa percorre a coleção e regrava cada documento. No fim, só existe uma forma. Com bilhões de documentos, isso leva dias, e o sistema precisa entender as duas formas enquanto dura.</p></div>
+
+<div class="passo"><h3>Converter quando alguém abrir</h3>
+<p>O programa lê a forma antiga, traduz e grava na nova. O trabalho se espalha no tempo. O que ninguém abre nunca muda, e o código antigo nunca pode ser apagado.</p></div>
+
+<div class="passo"><h3>Não converter</h3>
+<p>A tradução fica numa função só, usada por todos os leitores. Funciona para poucas versões. Na sexta, ninguém confia nela.</p></div>
+
+<p>As três ficam mais fáceis se cada documento disser em que forma está. Um campo <code>versao</code>, com um número, custa alguns bytes. Sem ele, o programa adivinha pela presença de outros campos, e erra quando dois formatos se parecem.</p>
+<h3>Contar as formas que existem</h3>
+<p>Antes de escrever qualquer consulta sobre uma coleção antiga, descubra o que há nela. A pergunta é quais campos aparecem, em quantos documentos e desde quando. É o <a href="../../qualidade/perfil-dos-dados/">perfil dos dados</a>, aplicado a chaves em vez de valores.</p>
+<p>Um campo presente em 98% dos documentos merece uma conversa. Pode ser que os 2% sejam de um teste, de um país ou de um erro que durou uma semana. Cada explicação leva a uma consulta diferente.</p>
+<h3>Levar para a análise</h3>
+<p>Quem analisa quase sempre recebe esses dados numa cópia em tabelas. O caminho comum é guardar o documento original, abrir em colunas os campos usados e pôr cada lista numa tabela própria, com a chave do documento. Campo novo que ninguém pediu continua no original, à espera. Assim, a chegada nunca falha por causa de um campo a mais, e a tabela só muda quando alguém decide.</p>
+<h2 id="garantias">Garantias e consultas</h2>
+<p>A gravação de <strong>um</strong> documento é tudo ou nada. Se o pedido e os itens estão juntos, não existe pedido pela metade. Muita transação do modelo relacional some só por causa disso.</p>
+<p>Para mudar dois documentos de uma vez, o MongoDB tem transações, e a própria documentação avisa que elas custam mais e não substituem um bom desenho. Se o seu sistema precisa delas em quase toda operação, os agregados estão no lugar errado, ou o banco está.</p>
+<p>Ligar coleções também é possível, com um passo chamado <code>$lookup</code>. Ele funciona, e quem o usa em toda consulta reconstruiu um banco relacional com menos ajuda do planejador.</p>
+<h3>Os bancos se aproximaram</h3>
+<p>Do outro lado, os bancos relacionais aprenderam a guardar documentos. PostgreSQL, SQL Server, MySQL e SQLite têm funções para JSON, e o PostgreSQL cria índices sobre campos internos. A aula de <a href="../../sql/json/">JSON em SQL</a> mostra as consultas.</p>
+<p>Michael Stonebraker e Andrew Pavlo, que revisaram vinte anos de bancos em 2024, veem os dois grupos convergindo: os de documentos ganharam SQL e transações, e os relacionais ganharam JSON. O artigo tem lado, porque Stonebraker criou alguns dos bancos relacionais que ele defende. A convergência, essa, qualquer um confere nos manuais.</p>
+<div class="nota"><b>Na dúvida, comece pelo relacional com uma coluna JSON.</b> Você guarda o documento inteiro, tira para colunas o que consulta muito e troca de banco só se o volume ou o formato pedirem. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: o pedido da loja</h2>
+<p>A loja online da <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">a distribuidora de alimentos inventada para este site</a>, já trabalha com documentos. Cada pedido traz os itens e os detalhes da compra em JSON, numa coluna do PostgreSQL. No banco para baixar, com a região Serra em 2025, são 686 pedidos com 2.553 itens. O maior tem 6 itens e 324 letras.</p>
+<p>É um agregado de livro. O pedido tem fim, é lido inteiro e o preço dentro dele deve ficar como estava no dia da compra.</p>
+<p>O problema <a href="../../../aurora/#loja">de sempre com esses pedidos</a> está em outro ponto: eles são redigitados no ERP. E o documento esconde uma armadilha própria. Veja o aparelho usado na compra:</p>
+<pre class="trace">select
+  metadata -&gt;&gt; 'dispositivo' as d,
+  count(*) as pedidos
+from loja_pedidos
+group by 1;</pre>
+
+<p>Voltam 320 celulares, 137 computadores e <strong>229 vazios</strong>. Em setembro, o campo passou a se chamar <code>aparelho</code>. A gravação aceitou, e o relatório de celular teria encolhido sem que ninguém soubesse o motivo. Lendo os dois nomes, são 478 celulares e 208 computadores.</p>
+<p><strong>A decisão:</strong> o pedido chega e é guardado como documento, inteiro e sem alteração. Na camada limpa, uma view abre os itens em linhas e lê os dois nomes do campo. As análises usam a view. Um teste conta os pedidos sem aparelho todo dia e avisa se aparecer um terceiro nome. Não entra um MongoDB.</p>
+<p><strong>O que custa:</strong> o pedido existe em duas formas, e a view precisa de manutenção quando a agência que faz a loja mudar o formato. O <a href="../../geracao/acordo-com-a-origem/">acordo com a origem</a> pede aviso antes. O teste existe para o dia em que o aviso não vier.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Um banco de documentos guarda e devolve o objeto inteiro, e consegue procurar dentro dele.</li>
+<li>Embuta o que é lido junto e tem tamanho limitado. Referencie o que muda sozinho ou cresce sem parar.</li>
+<li>Buscar um pedido é rápido nos dois modelos. Somar por item é mais lento em documentos.</li>
+<li>Sem esquema na gravação, o esquema vai para cada programa que lê. Peça conferência ao banco e marque a versão do documento.</li>
+<li>Bancos relacionais guardam JSON. Isso resolve muitos casos sem um banco a mais.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um blog guarda posts e comentários. Um post famoso pode ter 200&nbsp;mil comentários. Como modelar?</legend>
+<label><input type="radio" name="e1"><span>Todos os comentários dentro do post</span><small>A lista não tem fim. O post fica lento e, um dia, passa do limite.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Comentários em outra coleção, e os últimos dez copiados no post</span><small>A tela inicial lê um documento só, e o histórico cresce à parte.</small></label>
+<label><input type="radio" name="e1"><span>Um documento com todos os posts e comentários</span><small>Isso junta o que nunca é lido junto.</small></label>
+<label><input type="radio" name="e1"><span>O post dentro de cada comentário</span><small>Seriam 200&nbsp;mil cópias do mesmo texto.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Depois de uma mudança no aplicativo, o relatório de vendas por aparelho caiu 30% sem erro nenhum. O banco é de documentos. O que verificar primeiro?</legend>
+<label><input type="radio" name="e2"><span>Se o servidor está sem memória</span><small>Isso causaria lentidão ou queda, e não um número menor.</small></label>
+<label><input type="radio" name="e2"><span>Se faltam índices</span><small>Índice muda o tempo, e não o resultado.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Se um campo mudou de nome ou de tipo</span><small>O banco aceita as duas formas, e a consulta só enxerga a antiga.</small></label>
+<label><input type="radio" name="e2"><span>Se alguém apagou pedidos</span><small>É possível, mas a coincidência com a mudança aponta para o formato.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O endereço de entrega deve ser embutido no pedido ou referenciado no cadastro?</legend>
+<label><input type="radio" name="e3"><span>Referenciado, para não repetir dados</span><small>O pedido antigo passaria a mostrar o endereço novo.</small></label>
+<label><input type="radio" name="e3"><span>Tanto faz</span><small>As duas formas respondem de modo diferente a "para onde foi esse pedido?".</small></label>
+<label><input type="radio" name="e3"><span>Embutido, porque junção é lenta</span><small>O motivo não é velocidade. Com índice, a junção leva frações de milissegundo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Embutido, porque é o endereço daquela entrega</span><small>O pedido registra um fato do passado, e a mudança do cliente não deve alterá-lo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Por que gravar um pedido com itens num único documento dispensa transação?</legend>
+<label><input type="radio" name="e4"><span>Porque bancos de documentos não falham</span><small>Falham como qualquer outro.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Porque a gravação de um documento é tudo ou nada</span><small>Não há momento em que o pedido exista sem os itens.</small></label>
+<label><input type="radio" name="e4"><span>Porque a leitura vem da memória</span><small>Isso não muda a garantia de gravação.</small></label>
+<label><input type="radio" name="e4"><span>Porque ninguém altera pedidos</span><small>Alteram, e o documento inteiro muda de uma vez.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Abra os itens.</strong> No banco da Aurora, use <code>json_each</code> para listar os três produtos com mais unidades vendidas na loja e contar em quantos pedidos aparece o produto 116.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">select
+  i.value -&gt;&gt; 'produto_id' as produto,
+  sum(i.value -&gt;&gt; 'quantidade')
+    as unidades
+from loja_pedidos p,
+     json_each(p.itens) i
+group by 1
+order by 2 desc
+limit 3;</pre>
+
+<p>Os três são 120 (371 unidades), 101 (363) e 102 (357).</p>
+<pre class="trace">select count(distinct p.numero)
+from loja_pedidos p,
+     json_each(p.itens) i
+where i.value -&gt;&gt; 'produto_id' = 116;</pre>
+
+<p>São 146 pedidos. O <code>distinct</code> protege contra um pedido que traga o produto em duas linhas. Repare que o banco precisou abrir os 686 documentos para responder. Num banco com milhões de pedidos, essa consulta pediria a tabela de itens já aberta.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Desenhe os documentos.</strong> Uma clínica guarda pacientes, consultas e exames. A tela principal mostra o paciente com as cinco últimas consultas. Cada exame tem campos próprios. Um relatório mensal conta exames por tipo. Diga o que embutir, o que referenciar e o que você deixaria fora do banco de documentos.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Paciente:</strong> um documento, com as cinco últimas consultas resumidas dentro. A lista tem tamanho fixo: ao entrar a sexta, sai a mais antiga.</li>
+<li><strong>Consultas:</strong> coleção própria, com o código do paciente. Elas crescem por décadas.</li>
+<li><strong>Exames:</strong> coleção própria. É onde o documento mais ajuda, porque hemograma e raio X têm campos diferentes. Um campo <code>tipo</code>, obrigatório e conferido pelo banco, diz o que esperar do resto.</li>
+<li><strong>Relatório mensal:</strong> a contagem por tipo sai de uma cópia em tabelas, feita à noite. São duas colunas de um documento grande.</li>
+</ul>
+<p>O resumo dentro do paciente é uma cópia. Se uma consulta for corrigida, os dois lugares mudam, e é preciso decidir se na mesma transação ou alguns segundos depois.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No seu sistema, o que é sempre gravado e lido junto?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Esse conjunto é o agregado. Se ele está espalhado em oito tabelas e nunca é consultado por partes, um documento pode simplificar o programa.</p></details></li>
+<li>Há listas que crescem sem limite dentro de um registro?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Histórico, comentários e registros de acesso são os suspeitos. Descubra o tamanho da maior hoje e quanto ela cresce por mês.</p></details></li>
+<li>Quantas formas diferentes tem o documento mais antigo e o mais novo da mesma coleção?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma consulta que conta quais campos existem em cada mês responde. O resultado costuma surpreender a equipe.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://martinfowler.com/bliki/NosqlDistilled.html">NoSQL Distilled</a>, de Pramod Sadalage e Martin Fowler (Addison-Wesley, 2012), capítulos 2, sobre agregados, e 9, sobre bancos de documentos.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch03.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 3, que compara o modelo relacional e o de documentos.</li>
+<li><span class="tp">Documentação</span><a href="https://www.mongodb.com/docs/manual/data-modeling/embedding/">Dados embutidos</a> e <a href="https://www.mongodb.com/docs/atlas/schema-suggestions/avoid-unbounded-arrays/">listas sem limite</a>, do MongoDB.</li>
+<li><span class="tp">Documentação</span><a href="https://www.mongodb.com/docs/manual/core/write-operations-atomicity/">Atomicidade e transações</a>, do MongoDB.</li>
+<li><span class="tp">Artigo</span><a href="https://db.cs.cmu.edu/papers/2024/whatgoesaround-sigmodrec2024.pdf">What Goes Around Comes Around... And Around...</a>, de Michael Stonebraker e Andrew Pavlo (SIGMOD Record, 2024).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os testes foram feitos no MongoDB 8.3 e no PostgreSQL 16, com 300&nbsp;mil pedidos inventados, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Bancos NoSQL</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
