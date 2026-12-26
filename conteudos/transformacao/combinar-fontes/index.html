@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combinar fontes</title>
+<meta name="description" content="Juntar sistemas que chamam o mesmo cliente por códigos diferentes. Encontrar a chave comum, comparar nomes quando ela falta, guardar as ligações e decidir em quem acreditar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#codigos">Cada um com seu código</a></li>
+    <li><a href="#chave">A chave comum</a></li>
+    <li><a href="#nomes">Comparar nomes</a></li>
+    <li><a href="#pares">Menos pares</a></li>
+    <li><a href="#ligacao">Guardar a ligação</a></li>
+    <li><a href="#acreditar">Em quem acreditar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Transformação · o mesmo cliente em dois sistemas</div>
+<h1>Combinar fontes</h1>
+<p class="lead">O sistema de pedidos tem o cliente 1012, "CHURRASCARIA RECANTO". O sistema do comercial tem o contato C1777, "Churrascaria Recanto". Para uma pessoa, é óbvio que são o mesmo. Para o computador, são dois códigos sem nada em comum. Combinar fontes é o trabalho de provar que são o mesmo, e de saber o que fazer quando não dá para provar.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="codigos">Cada sistema tem o seu código</h2>
+<p>Um sistema cria códigos para uso próprio. O código 1012 só faz sentido dentro do banco que o criou. Outro sistema pode ter um 1012 que é outra empresa.</p>
+<p>A <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site, tem três lugares em que um cliente existe: o ERP, que controla pedidos e notas; o CRM, onde o comercial guarda contatos; e a loja online. Quem quer saber "os clientes que o comercial chama de ativos compraram neste trimestre?" precisa atravessar dois deles.</p>
+<figure class="fig" aria-label="Três cadastros, um cliente">
+<div class="leque junta" style="--n:3"><div class="caixa"><b>ERP</b>1012, CHURRASCARIA RECANTO</div><div class="caixa"><b>CRM</b>C1777, Churrascaria Recanto</div><div class="caixa"><b>Loja</b>só o CNPJ do comprador</div><div class="caixa verde"><b>Um cliente</b>reconhecido nos três</div></div>
+<figcaption>O trabalho desta aula é construir as três setas e saber quanto confiar em cada uma.</figcaption>
+</figure>
+
+<div class="def"><strong>Resolução de entidades</strong> (<em>entity resolution</em>, ou <em>record linkage</em>) é descobrir quais registros, em fontes diferentes ou na mesma, falam da mesma coisa do mundo real.</div>
+
+<p>O problema é antigo. A formulação que ainda serve de base às ferramentas de hoje é um artigo de 1969, de Ivan Fellegi e Alan Sunter, sobre ligar registros de pessoas entre pesquisas.</p>
+<h2 id="chave">Primeiro, uma chave que os dois conheçam</h2>
+<p>Antes de comparar nomes, procure um identificador criado <strong>fora</strong> dos dois sistemas: CNPJ, CPF, código de barras, placa, e-mail. Se existir, ele vale mais do que qualquer semelhança.</p>
+<p>ERP e CRM têm o CNPJ. A primeira tentativa de junção é direta:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*) <span class="k">AS</span> encontrados
+<span class="k">FROM</span> erp_clientes e
+<span class="k">JOIN</span> crm_clientes c
+  <span class="k">ON</span> c.cnpj = e.cnpj;</pre>
+
+<p>O resultado é zero. O ERP guarda <code>25640241000127</code>, e o CRM guarda <code>25.640.241/0001-27</code>. O valor é o mesmo, e o texto não. É por isso que a <a href="../limpeza/">limpeza</a> vem antes: com a pontuação removida, a mesma junção encontra 104&nbsp;linhas.</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> linhas,
+  count(<span class="k">DISTINCT</span> c.crm_id)
+    <span class="k">AS</span> contatos
+<span class="k">FROM</span> erp_clientes e
+<span class="k">JOIN</span> crm_clientes c
+  <span class="k">ON</span> replace(replace(replace(
+       c.cnpj, '.', ''),
+       '/', ''), '-', '') = e.cnpj;</pre>
+
+<p>São 104&nbsp;linhas e 99 contatos. A diferença é um segundo aviso: cinco contatos encontraram <strong>dois</strong> cadastros no ERP. Quem somasse contatos nesse resultado contaria cinco a mais.</p>
+<h3>Os quatro grupos do resultado</h3>
+<p>Toda combinação de duas fontes produz quatro grupos, e um bom trabalho informa o tamanho de cada um:</p>
+<div class="tw"><table>
+<tr><th>Grupo</th><th>Na Aurora</th><th>O que fazer</th></tr>
+<tr><td><strong>Encontrados, um para um</strong></td><td>a maioria</td><td>seguir</td></tr>
+<tr><td><strong>Encontrados com mais de um</strong></td><td>5 contatos</td><td>descobrir por quê</td></tr>
+<tr><td><strong>Só no CRM</strong></td><td>22 contatos</td><td>separar por motivo</td></tr>
+<tr><td><strong>Só no ERP</strong></td><td>16 cadastros</td><td>separar por motivo</td></tr>
+</table></div>
+<p>Os 22 contatos sem par têm duas causas diferentes. Dez têm CNPJ e não aparecem no ERP: são prospectos, gente que ainda não comprou. Está certo que não tenham par. Os outros doze têm o CNPJ vazio, e deles nada se sabe ainda.</p>
+<p>Do lado do ERP, 16 cadastros ficaram sem contato. Eles somam R$&nbsp;307.517,00 em pedidos faturados, 13% da região. Um <code>INNER JOIN</code> os tiraria do relatório em silêncio.</p>
+<h2 id="nomes">Sem chave, resta comparar</h2>
+<p>Para os doze sem CNPJ, sobram nome e cidade. Comparar os nomes como estão não acha nenhum par, porque um sistema escreve em maiúsculas e sem acento. Uma versão preparada para comparação resolve:</p>
+<pre class="trace">import re
+import unicodedata
+
+def chave_nome(nome):
+    t = unicodedata.normalize(
+        "NFKD", nome)
+    t = t.encode("ascii", "ignore")
+    t = t.decode().lower()
+    t = re.sub(r"[^a-z0-9 ]", " ", t)
+    fora = {"ltda", "me", "epp"}
+    return " ".join(
+        p for p in t.split()
+        if p not in fora)
+
+print(chave_nome("Mercado Beija-Flor"))
+print(chave_nome(
+    "MERCADO BEIJA-FLOR LTDA"))</pre>
+
+<p>As duas linhas saem <code>mercado beija flor</code>. Com nome preparado e cidade iguais, dez dos doze contatos encontram exatamente um cadastro. Os outros dois são prospectos.</p>
+<h3>Dá para confiar?</h3>
+<p>Aqui há uma chance rara de medir. Para os 99 contatos <strong>com</strong> CNPJ, sabemos a resposta certa. Basta esconder o CNPJ, ligar pelo nome e comparar. A igualdade de nome preparado acertou os 99, sem nenhum par errado.</p>
+<p>É bom demais para ser típico. Estes dados foram fabricados para o site, e a mesma empresa sempre tem o mesmo nome. No mundo real, há nome fantasia num sistema e razão social no outro, abreviações e erros de digitação. A forma de medir continua valendo: use os registros com chave para testar a regra que vai aplicar nos que não têm.</p>
+<h3>Nomes parecidos</h3>
+<p>Quando a igualdade não basta, compara-se a <strong>semelhança</strong>. Um programa dá uma nota de 0 a 1 ao par, e você escolhe a nota mínima para aceitar. Medimos com <code>SequenceMatcher</code>, do Python:</p>
+<div class="tw"><table>
+<tr><th>Nota mínima</th><th>Pares certos</th><th>Pares errados</th></tr>
+<tr><td><strong>0,95</strong></td><td>99</td><td>0</td></tr>
+<tr><td><strong>0,90</strong></td><td>99</td><td>2</td></tr>
+<tr><td><strong>0,85</strong></td><td>99</td><td>24</td></tr>
+<tr><td><strong>0,80</strong></td><td>99</td><td>65</td></tr>
+<tr><td><strong>0,75</strong></td><td>99</td><td>202</td></tr>
+</table></div>
+<p>Os dois primeiros erros são <code>Mercado Ipê Amarelo</code> ligado a <code>MINIMERCADO IPE AMARELO</code>, e o contrário. São duas empresas diferentes, na mesma cidade, com nomes quase iguais. Para a semelhança de letras, <code>mini</code> é um detalhe.</p>
+<p>Baixar a nota traz mais pares certos, quando eles existem, e mais errados. Não há valor que sirva para tudo. Os dois erros também custam diferente. Um par perdido deixa um cliente sem contato. Um par errado manda a cobrança de uma empresa para outra.</p>
+
+<div class="etapa"><h3>Três saídas</h3>
+<p>O artigo de 1969 já propunha <strong>três</strong> saídas, em vez de duas: pares que são o mesmo, pares que não são e, no meio, os que uma pessoa precisa olhar. Escolha uma nota alta para aceitar sozinho, uma baixa para descartar, e mande o meio para alguém.</p></div>
+
+<p>As ferramentas especializadas, como o Splink, que é aberto, vão além do nome. Dão um peso a cada campo, conforme o que ele prova: concordar no CNPJ prova quase tudo, e concordar na cidade prova pouco.</p>
+<h2 id="pares">Comparar menos pares</h2>
+<p>Comparar todos com todos cresce depressa. Os 120 cadastros e 121 contatos formam 14.520 pares, e um computador resolve num instante. Com 500&nbsp;mil de cada lado, seriam 250&nbsp;bilhões.</p>
+<p>A saída é só comparar quem tem alguma coisa em comum. Chama-se <strong>bloqueio</strong> (<em>blocking</em>), porque divide os registros em blocos. Comparando apenas dentro da mesma cidade, os pares caem para 3.978:</p>
+<dl class="barras"><dt>Todos com todos</dt><dd style="--p:1.000">14520 pares</dd><dt>Mesma cidade</dt><dd style="--p:0.274">3978 pares</dd></dl>
+
+<p>O bloqueio tem o próprio erro: um par separado em blocos diferentes nunca é comparado. Se a cidade não tivesse sido padronizada, "Sta. Lívia" ficaria longe de "Santa Lívia", e sobrariam 3.490 pares. Os 488 que faltam incluem pares certos.</p>
+<p>Por isso, usam-se dois ou três bloqueios diferentes e junta-se o resultado: mesma cidade, <strong>ou</strong> mesmo começo do nome, <strong>ou</strong> mesmo telefone. Um par escapa só se falhar em todos.</p>
+<h2 id="ligacao">Guardar a ligação</h2>
+<p>Seria possível refazer a comparação em toda consulta. É caro, e o resultado mudaria quando a regra mudasse. O melhor é gravar a decisão numa tabela, com uma linha para cada código de cada sistema:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">TABLE</span> cliente_ligacao (
+  cliente     TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  sistema     TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  codigo      TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  como        TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  conferido_por TEXT,
+  em          TEXT <span class="k">NOT</span> <span class="k">NULL</span>,
+  <span class="k">PRIMARY</span> <span class="k">KEY</span> (sistema, codigo)
+);</pre>
+
+<p>A chave primária impede que um código aponte para dois clientes. O contrário é permitido: um cliente pode ter vários códigos no mesmo sistema.</p>
+<figure class="fig quadros" aria-label="Um cliente se forma aos poucos">
+<div class="palco">
+<div><p class="raia">1. Chega o ERP</p>
+<pre class="trace">cliente  sistema  codigo  como
+K1       ERP      1077    cnpj
+K1       ERP      1111    cnpj</pre>
+
+<p>A Cantina Dona Cida tem dois cadastros com o mesmo CNPJ. Os dois apontam para o mesmo cliente.</p></div>
+<div><p class="raia">2. Chega o CRM, com CNPJ</p>
+<pre class="trace">cliente  sistema  codigo  como
+K1       ERP      1077    cnpj
+K1       ERP      1111    cnpj
+K1       CRM      C9001   cnpj</pre>
+
+<p>A ligação saiu da chave. Ninguém precisa conferir.</p></div>
+<div><p class="raia">3. Outro contato, sem CNPJ</p>
+<pre class="trace">cliente  sistema  codigo  como
+K2       ERP      1012    cnpj
+K2       CRM      C1777   nome+cidade</pre>
+
+<p>A coluna <code>como</code> conta que a prova é mais fraca. Esta linha vai para a lista de alguém.</p></div>
+</div>
+<figcaption>O código C9001 é inventado. Os demais existem no banco para baixar.</figcaption>
+</figure>
+
+<p>Três ganhos vêm de graça. Dá para desfazer uma ligação errada mudando uma linha. Dá para contar quantas dependem de semelhança. E uma decisão tomada por uma pessoa não é desfeita pela próxima execução do programa, desde que ele respeite as linhas com <code>conferido_por</code> preenchido.</p>
+<p>Quando a empresa inteira passa a usar essa tabela como a lista oficial de clientes, com dono e processo, ela vira <strong>dado mestre</strong>. O assunto está em <a href="../../governanca/#dados-mestres">Dados mestres</a>. A chave K1 é uma <a href="../../modelagem-dimensional/chaves-substitutas/">chave substituta</a>.</p>
+<h2 id="acreditar">Em quem acreditar</h2>
+<p>Ligados os registros, eles discordam. Suponha que o ERP diga que o cliente fica em Santa Lívia, e o CRM, em Vale do Sino. Qual vai para o relatório?</p>
+<p>A resposta raramente é "o ERP sempre". Cada sistema cuida bem do que usa. Decida <strong>coluna por coluna</strong>, pensando em quem sofre se o dado estiver errado:</p>
+<div class="tw"><table>
+<tr><th>Dado</th><th>Fonte</th><th>Motivo</th></tr>
+<tr><td><strong>CNPJ, cidade</strong></td><td>ERP</td><td>a nota não sai com o dado errado</td></tr>
+<tr><td><strong>Telefone, e-mail</strong></td><td>CRM</td><td>o comercial liga todo dia</td></tr>
+<tr><td><strong>Data do último pedido</strong></td><td>ERP</td><td>é calculada dos pedidos</td></tr>
+<tr><td><strong>Status de cliente</strong></td><td>nenhuma</td><td>cada um usa uma definição</td></tr>
+</table></div>
+<p>A última linha é comum. O CRM tem uma coluna <code>status</code>, preenchida à mão, e o painel chama de ativo quem comprou nos últimos 90&nbsp;dias. É a mesma palavra com dois significados. Combinar não resolve, e falta uma <a href="../regras-de-negocio/">regra de negócio</a>.</p>
+<p>Guarde também as discordâncias. Uma lista de clientes cuja cidade é diferente nos dois sistemas é um presente para quem cuida do cadastro. Nela costumam estar os que mudaram de endereço.</p>
+<h3>Três jeitos de resolver o conflito</h3>
+<p>Escolher a fonte por coluna é o mais comum, e há outros dois. Pode-se ficar com o <strong>mais recente</strong>, quando os dois sistemas são atualizados pelas mesmas pessoas. Ou mostrar <strong>os dois</strong>, em colunas separadas, quando a diferença interessa a quem lê. O que não ajuda é o primeiro valor não vazio, escrito com <code>COALESCE(erp, crm)</code> sem que ninguém tenha decidido a ordem. Ele funciona, e esconde uma escolha.</p>
+<h3>Os horários não combinam</h3>
+<p>Duas fontes copiadas em horas diferentes discordam sem que ninguém tenha errado. Se o ERP foi copiado às 2h e o CRM é um arquivo do mês passado, um cliente cadastrado ontem só existe num deles. Antes de investigar uma diferença, compare até quando vai cada fonte.</p>
+<h2 id="aurora">Na Aurora: 114 clientes</h2>
+<p>Alguém pergunta quantos clientes a região Serra tem. O ERP responde 120 e o CRM, 121. O caso é o <a href="../../../aurora/#cliente-repetido">mesmo cliente com três cadastros</a>, e a resposta certa é menor que as duas.</p>
+<p>Pelo CNPJ, os 120 cadastros do ERP são <strong>114 clientes</strong>: seis têm dois códigos, criados com o mesmo nome e um "LTDA" no fim. Nenhum dos dois códigos pode ser apagado, porque há pedidos nos dois. Na Cantina Dona Cida são 19 no primeiro e 7 no segundo, e quem olha só o primeiro acha que ela está comprando menos.</p>
+<p>As decisões:</p>
+<ul>
+<li><strong>Cliente é o CNPJ</strong> com pelo menos um pedido. A tabela de clientes tem 114&nbsp;linhas, e a de ligação guarda todos os códigos.</li>
+<li><strong>Os dez contatos ligados por nome e cidade</strong> vão para Renato, o gerente comercial, conferir. São dez linhas, uma vez. A partir daí, valem como certas.</li>
+<li><strong>Os dois sem par e os dez prospectos</strong> ficam na lista de contatos, fora da contagem de clientes.</li>
+<li><strong>Ninguém compara nomes parecidos.</strong> A igualdade já resolveu, e a semelhança só acrescentaria enganos.</li>
+<li>Toda carga mostra quantos cadastros estão sem contato. Eram 16 pelo CNPJ e passam a ser 6 com os dez confirmados.</li>
+</ul>
+<p>A quarta decisão contraria a vontade de usar uma técnica melhor. Ela seria necessária se os nomes viessem de digitação livre, como na planilha de devoluções, em que o cliente aparece só como "Popular" ou "Estrela". Ali, porém, há o número da nota, que é uma chave de verdade.</p>
+<p>O custo da solução é um cadastro novo para manter. Um CNPJ digitado errado no ERP cria um cliente a mais, e a ligação só se corrige quando alguém percebe. A causa continua na tela de cadastro, que aceita um CNPJ já existente. Levar a lista dos seis repetidos a Nelson, que cuida do ERP, é o primeiro passo para mudar isso.</p>
+<div class="nota">A partir de julho de 2026, empresas novas podem receber CNPJ com letras. A limpeza da chave deve tirar só a pontuação, e as colunas precisam ser de texto nos dois lados. <em>(complemento deste site)</em></div>
+
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O código de um sistema não vale fora dele. Procure um identificador criado por terceiros.</li>
+<li>Limpe a chave dos dois lados antes de juntar.</li>
+<li>Informe os quatro grupos: um para um, um para vários e os que sobraram de cada lado.</li>
+<li>Teste a comparação de nomes nos registros em que você já sabe a resposta.</li>
+<li>Baixar a nota mínima acha mais pares e cria mais erros. Separe uma faixa para conferência humana.</li>
+<li>Grave as ligações numa tabela, com o motivo e quem conferiu.</li>
+<li>Escolha a fonte de cada coluna, e guarde as discordâncias.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A junção de 1.000 clientes com 1.000 contatos devolve 1.040&nbsp;linhas. O que isso indica?</legend>
+<label><input type="radio" name="e1"><span>Que todos foram encontrados, e sobraram 40</span><small>Uma junção não "sobra". Mais linhas querem dizer que alguém apareceu mais de uma vez.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Que a chave se repete em pelo menos um dos lados</span><small>Um cliente com dois contatos sai duas vezes. E ainda pode haver clientes sem nenhum.</small></label>
+<label><input type="radio" name="e1"><span>Que faltou limpar a chave</span><small>Chave suja faz encontrar menos, e não mais.</small></label>
+<label><input type="radio" name="e1"><span>Que é preciso usar <code>LEFT JOIN</code></span><small>Ele manteria as repetições e acrescentaria os sem par.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Duas farmácias da mesma rede têm o mesmo nome e ficam na mesma cidade, com CNPJs diferentes. Uma rotina liga por nome e cidade. O que acontece?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque são da mesma rede</span><small>Para a rede, talvez. Para entrega e cobrança, são duas empresas.</small></label>
+<label><input type="radio" name="e2"><span>A rotina recusa os dois registros</span><small>Só se você tiver escrito essa regra.</small></label>
+<label><input type="radio" name="e2"><span>A cidade desempata</span><small>É a mesma nas duas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>As duas viram uma, e as compras se misturam</span><small>O nome prova pouco quando existem filiais. Uma regra segura recusa o par quando há mais de um candidato.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um hospital quer ligar exames a pacientes por nome e data de nascimento. O programa oferece uma nota mínima. Que escolha combina com o risco?</legend>
+<label><input type="radio" name="e3"><span>Nota baixa, para nenhum exame ficar sem paciente</span><small>Um exame no paciente errado pode levar a um tratamento errado.</small></label>
+<label><input type="radio" name="e3"><span>Nota média, que equilibra os dois erros</span><small>Os dois erros não têm o mesmo peso aqui.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Nota alta, com os duvidosos conferidos por uma pessoa</span><small>Um exame sem dono atrasa. Um exame trocado machuca.</small></label>
+<label><input type="radio" name="e3"><span>Qualquer uma, desde que documentada</span><small>Documentar uma escolha ruim não a melhora.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. O telefone de um cliente é diferente no sistema de cobrança e no de vendas. Qual é a melhor regra?</legend>
+<label><input type="radio" name="e4"><span>Ficar com o do sistema mais novo</span><small>A idade do sistema não diz a idade do dado.</small></label>
+<label><input type="radio" name="e4"><span>Juntar os dois numa coluna, separados por vírgula</span><small>Empurra a decisão para cada pessoa que consultar.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Ficar com o do sistema que usa o telefone todo dia e guardar a discordância</span><small>Quem usa percebe quando está errado. A lista das diferenças ajuda a corrigir o outro.</small></label>
+<label><input type="radio" name="e4"><span>Apagar os dois e pedir de novo</span><small>Perde um telefone que provavelmente funciona.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Os quatro grupos.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte: contatos com par no ERP pelo CNPJ, contatos com CNPJ e sem par, contatos sem CNPJ e cadastros do ERP sem contato. O resultado deve ser 99, 10, 12 e 16.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> crm <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    crm_id,
+    replace(replace(replace(
+      cnpj, '.', ''),
+      '/', ''), '-', '') <span class="k">AS</span> cnpj
+  <span class="k">FROM</span> crm_clientes
+)
+<span class="k">SELECT</span>
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> crm
+   <span class="k">WHERE</span> cnpj <span class="k">IN</span> (
+     <span class="k">SELECT</span> cnpj <span class="k">FROM</span> erp_clientes)
+  ) <span class="k">AS</span> com_par,
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> crm
+   <span class="k">WHERE</span> cnpj <span class="k">NOT</span> <span class="k">IN</span> (
+     <span class="k">SELECT</span> cnpj <span class="k">FROM</span> erp_clientes)
+  ) <span class="k">AS</span> sem_par,
+  (<span class="k">SELECT</span> count(*) <span class="k">FROM</span> crm
+   <span class="k">WHERE</span> cnpj <span class="k">IS</span> <span class="k">NULL</span>) <span class="k">AS</span> sem_cnpj,
+  (<span class="k">SELECT</span> count(*)
+   <span class="k">FROM</span> erp_clientes e
+   <span class="k">WHERE</span> <span class="k">NOT</span> <span class="k">EXISTS</span> (
+     <span class="k">SELECT</span> 1 <span class="k">FROM</span> crm
+     <span class="k">WHERE</span> crm.cnpj = e.cnpj)
+  ) <span class="k">AS</span> erp_sem_contato;</pre>
+
+<p>Os três primeiros somam 121, que é o total de contatos. Essa soma é a conferência: se não fechar, algum grupo foi esquecido.</p>
+<p>O <code>NOT IN</code> da segunda conta funciona porque o CNPJ do ERP nunca é nulo. No último grupo, a lista do CRM tem nulos, e um <code>NOT IN</code> devolveria zero. Por isso ali está <code>NOT EXISTS</code>.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. A nota mínima.</strong> Compare os nomes abaixo com <code>SequenceMatcher</code>, usando a função <code>chave_nome</code> da aula. Diga qual nota mínima separa os pares certos dos errados. Existe uma?</p>
+<pre class="trace">Certos
+ Padaria São José / PADARIA S JOSE
+ Empório União / EMPORIO UNIAO LTDA
+Errados
+ Mercado Sol / MERCADO SUL
+ Bar do Zé / BAR DO ZECA</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import re
+import unicodedata
+from difflib import SequenceMatcher
+
+def chave_nome(nome):
+    t = unicodedata.normalize(
+        "NFKD", nome)
+    t = t.encode("ascii", "ignore")
+    t = t.decode().lower()
+    t = re.sub(r"[^a-z0-9 ]", " ", t)
+    fora = {"ltda", "me", "epp"}
+    return " ".join(
+        p for p in t.split()
+        if p not in fora)
+
+pares = [
+    ("Padaria São José",
+     "PADARIA S JOSE"),
+    ("Empório União",
+     "EMPORIO UNIAO LTDA"),
+    ("Mercado Sol", "MERCADO SUL"),
+    ("Bar do Zé", "BAR DO ZECA"),
+]
+for a, b in pares:
+    nota = SequenceMatcher(
+        None, chave_nome(a),
+        chave_nome(b)).ratio()
+    print(round(nota, 2), a, "/", b)</pre>
+
+<p>As notas são 0,93, 1,0, 0,91 e 0,9. Uma nota mínima de 0,92 separa estes quatro, por uma diferença de dois centésimos. No próximo nome, a separação falha.</p>
+<p>O exemplo mostra o limite da semelhança de letras. Trocar <code>sol</code> por <code>sul</code> mexe numa letra e muda a empresa. Tirar <code>ão</code> mexe em duas e não muda nada. Um segundo campo, como a rua ou o telefone, decide melhor do que uma nota mais afinada.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantos sistemas da sua empresa têm uma lista de clientes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Conte também as planilhas. Para cada par, veja se há um identificador em comum e quanto dele está preenchido. Essa porcentagem é o teto do que dá para ligar sem comparar nomes.</p></details></li>
+<li>Quem decide, hoje, quando dois sistemas discordam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Em geral, quem fez o relatório, sem contar a ninguém. Escolha três colunas importantes e combine a fonte de cada uma com quem as usa.</p></details></li>
+<li>Que ligação errada causaria mais estrago no seu trabalho?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Pense em cobrança, saúde e privacidade. Para essa, a conferência humana compensa, mesmo que atrase.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://cs.cornell.edu/~shmat/courses/cs6434/fellegi-sunter.pdf">A Theory for Record Linkage</a>, de Ivan Fellegi e Alan Sunter (Journal of the American Statistical Association, 1969), a base das ferramentas atuais.</li>
+<li><span class="tp">Documentação</span>Splink: <a href="https://moj-analytical-services.github.io/splink/topic_guides/blocking/blocking_rules.html">regras de bloqueio</a> e <a href="https://moj-analytical-services.github.io/splink/topic_guides/evaluation/edge_metrics.html">como medir acertos e erros</a>.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8.</li>
+<li><span class="tp">Livro</span><em>The Data Warehouse Toolkit</em>, de Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013), sobre dimensões que reúnem o cliente de vários sistemas.</li>
+<li><span class="tp">Governo</span><a href="https://www.gov.br/receitafederal/pt-br/centrais-de-conteudo/publicacoes/perguntas-e-respostas/cnpj/cnpj-alfanumerico.pdf">CNPJ alfanumérico: perguntas e respostas</a>, da Receita Federal.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Todas as comparações de nomes foram medidas no banco da Aurora para baixar, com a biblioteca padrão do Python 3.11. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Transformação</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

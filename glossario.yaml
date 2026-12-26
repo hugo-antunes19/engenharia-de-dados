@@ -89,7 +89,7 @@
   nome: bronze, prata e ouro
   categoria: Arquitetura
   resumo: Forma de organizar dados em camadas progressivas de qualidade — brutos (bronze), limpos e padronizados (prata) e prontos para consumo do negócio (ouro).
-  onde: [ciclo-de-vida, transformacao/camadas]
+  onde: [ciclo-de-vida, transformacao/camadas, padroes-de-arquitetura/data-lake]
 
 - id: arquivo-de-trava
   termo: Arquivo de trava
@@ -166,6 +166,13 @@
   resumo: Conjuntos de dados que ultrapassam a capacidade de armazenamento ou processamento de uma única máquina em volume, velocidade ou variedade — exigindo sistemas distribuídos.
   onde: [ciclo-de-vida/big-data, processamento-distribuido/do-mapreduce-ao-spark]
 
+- id: bloqueio-de-pares
+  termo: Bloqueio de pares
+  nome: blocking
+  categoria: Processamento
+  resumo: Comparar só registros que têm algo em comum, como a cidade, para não comparar todos com todos.
+  onde: [transformacao/combinar-fontes]
+
 - id: broadcast-join
   termo: Junção por transmissão
   nome: broadcast join
@@ -200,6 +207,13 @@
   categoria: Arquitetura
   resumo: Tabela no mesmo banco, gravada na mesma transação do dado, de onde outro programa lê o que precisa ser entregue a outro sistema.
   onde: [sistemas-distribuidos/transacoes-distribuidas]
+
+- id: camada-de-dados
+  termo: Camada de dados
+  nome: data layer
+  categoria: Arquitetura
+  resumo: Grupo de tabelas que passaram pelo mesmo tipo de tratamento e seguem as mesmas regras, como a bruta, a limpa e a pronta.
+  onde: [transformacao/camadas]
 
 - id: camada-semantica
   termo: Camada semântica
@@ -504,6 +518,13 @@
   categoria: Armazenamento
   resumo: Duas ou mais transações paradas, cada uma à espera de uma trava que a outra segura. O banco percebe e cancela uma delas, que precisa ser repetida.
   onde: [internos-de-bancos/concorrencia]
+
+- id: deduplicacao
+  termo: Deduplicação
+  nome: deduplication
+  categoria: Processamento
+  resumo: Deixar um só registro para cada coisa do mundo real que a tabela descreve.
+  onde: [transformacao/deduplicacao]
 
 - id: dependencia-funcional
   termo: Dependência funcional
@@ -862,6 +883,13 @@
   resumo: Valor que diz até onde a última carga leu, como a maior data de alteração. A próxima pede o que vem depois dele, com uma folga.
   onde: [ingestao/completa-e-incremental, ingestao/extracao-de-apis]
 
+- id: materializacao
+  termo: Materialização
+  nome: materialization
+  categoria: Armazenamento
+  resumo: "A forma como o resultado de um modelo é guardado: visão, tabela, incremental ou só um trecho reaproveitado."
+  onde: [transformacao/transformacao-como-codigo]
+
 - id: matriz-de-barramento
   termo: Matriz de barramento
   nome: bus matrix
@@ -903,6 +931,20 @@
   categoria: Armazenamento
   resumo: Desenho clássico de tabelas analíticas com uma tabela fato central (eventos e métricas numéricas) ligada a tabelas dimensão (quem, o quê, quando e onde).
   onde: [modelagem/estrela, modelagem-dimensional]
+
+- id: modelo-incremental
+  termo: Modelo incremental
+  nome: incremental model
+  categoria: Processamento
+  resumo: Tabela que calcula só uma parte das linhas a cada execução e junta o resultado ao que já estava gravado.
+  onde: [transformacao/modelos-incrementais]
+
+- id: modelo-sql
+  termo: Modelo (dbt)
+  nome: model
+  categoria: Processamento
+  resumo: Arquivo com um SELECT que descreve uma tabela ou visão. A ferramenta cria o objeto e descobre a ordem.
+  onde: [transformacao/transformacao-como-codigo]
 
 - id: modern-data-stack
   termo: Modern data stack
@@ -1001,6 +1043,13 @@
   categoria: Processamento
   resumo: Parte do banco que compara os planos possíveis de uma consulta e escolhe o de menor custo estimado.
   onde: [internos-de-bancos/otimizador]
+
+- id: padronizacao
+  termo: Padronização
+  nome: standardization
+  categoria: Conceito
+  resumo: Escolher uma forma só para valores que já estão certos, como a mesma cidade escrita de três jeitos.
+  onde: [transformacao/limpeza]
 
 - id: paginacao-por-chave
   termo: Paginação por chave
@@ -1119,6 +1168,13 @@
   resumo: Divisão de um valor de nível mais alto, como o frete da nota, entre as linhas de um nível mais baixo, por um critério combinado.
   onde: [modelagem-dimensional/grao]
 
+- id: recarga-completa
+  termo: Recarga completa
+  nome: full refresh
+  categoria: Processamento
+  resumo: Apagar uma tabela incremental e refazê-la do começo, para aplicar uma regra nova ou zerar diferenças acumuladas.
+  onde: [transformacao/modelos-incrementais]
+
 - id: registro-de-decisao
   termo: Registro de decisão
   nome: architecture decision record, ADR
@@ -1133,6 +1189,13 @@
   resumo: Instrução dada ao armazenamento de objetos para mudar arquivos de classe ou apagá-los depois de certa idade, sem ninguém precisar lembrar.
   onde: [armazenamento/quente-e-frio]
 
+- id: regra-de-negocio
+  termo: Regra de negócio
+  nome: business rule
+  categoria: Gestão
+  resumo: Decisão da empresa que muda o resultado de uma conta, como o mês em que uma devolução é descontada.
+  onde: [transformacao/regras-de-negocio]
+
 - id: replica
   termo: Réplica
   nome: replica
@@ -1146,6 +1209,13 @@
   categoria: Arquitetura
   resumo: "Em que condições o sistema precisa trabalhar: volume, atraso, disponibilidade, custo. Só ajuda a escolher um desenho quando vira número."
   onde: [arquitetura/requisitos-nao-funcionais]
+
+- id: resolucao-de-entidades
+  termo: Resolução de entidades
+  nome: entity resolution
+  categoria: Processamento
+  resumo: Descobrir quais registros, em fontes diferentes ou na mesma, falam da mesma pessoa, empresa ou coisa.
+  onde: [transformacao/combinar-fontes]
 
 - id: retencao
   termo: Retenção
@@ -1258,6 +1328,13 @@
   resumo: Tratar eventos continuamente assim que acontecem (em milissegundos ou segundos), sem esperar acumular um lote fechado — essencial em antifraude e monitoramento em tempo real.
   onde: [ciclo-de-vida/batch-e-streaming, streaming]
 
+- id: tabela-de-para
+  termo: Tabela de-para
+  nome: mapping table
+  categoria: Conceito
+  resumo: Tabela que diz qual valor usar quando chega outro. Substitui uma lista de condições escondida na consulta.
+  onde: [transformacao/limpeza]
+
 - id: tabela-fato
   termo: Tabela fato
   nome: fact table
@@ -1341,6 +1418,13 @@
   categoria: Processamento
   resumo: Consulta guardada no banco com um nome. Lida como tabela, é recalculada a cada uso. A versão materializada guarda o resultado.
   onde: [sql/ctes, arquitetura/acoplamento, modelagem/one-big-table, motores-analiticos/visoes-materializadas]
+
+- id: vigencia
+  termo: Vigência
+  nome: effective dates
+  categoria: Conceito
+  resumo: Período em que um valor ou uma regra valeu, guardado com início e fim.
+  onde: [transformacao/regras-de-negocio]
 
 - id: visao-materializada
   termo: Visão materializada

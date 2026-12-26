@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deduplicação</title>
+<meta name="description" content="Encontrar registros repetidos, decidir qual fica e o que fazer com o outro. Por que DISTINCT quase nunca é a resposta e como uma chave mal escolhida apaga o que era bom.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#causas">De onde vem</a></li>
+    <li><a href="#igual">O que é igual</a></li>
+    <li><a href="#qual">Qual fica</a></li>
+    <li><a href="#armadilhas">Quando a chave engana</a></li>
+    <li><a href="#onde">Onde e quando</a></li>
+    <li><a href="#conferir">Conferir depois</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Transformação · um registro para cada coisa</div>
+<h1>Deduplicação</h1>
+<p class="lead">O pedido W2027 aparece duas vezes na tabela de pedidos: mesmo cliente, mesmo dia, mesmo valor. É um erro ou o cliente comprou de novo? A resposta muda o faturamento, e a tabela sozinha não conta. Deduplicar é decidir o que significa "o mesmo", e só depois escrever o SQL.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="causas">De onde vem a repetição</h2>
+<p>Linhas repetidas têm causas diferentes, e cada uma pede um remédio.</p>
+<div class="tw"><table>
+<tr><th>Causa</th><th>Como se reconhece</th><th>Onde resolver</th></tr>
+<tr><td><strong>A carga rodou duas vezes</strong></td><td>blocos inteiros iguais, com horas de chegada diferentes</td><td>na gravação</td></tr>
+<tr><td><strong>A mensagem foi entregue de novo</strong></td><td>mesmo identificador, minutos depois</td><td>na camada limpa</td></tr>
+<tr><td><strong>Alguém digitou de novo</strong></td><td>códigos diferentes, conteúdo igual</td><td>na camada limpa, com regra</td></tr>
+<tr><td><strong>A junção multiplicou</strong></td><td>a repetição só existe no resultado</td><td>na consulta</td></tr>
+<tr><td><strong>É histórico</strong></td><td>mesma chave, datas diferentes</td><td>não é repetição</td></tr>
+</table></div>
+<p>A primeira se resolve com uma carga que pode rodar de novo sem somar, assunto de <a href="../../orquestracao/idempotencia/">Idempotência</a>. A quarta nem é problema dos dados: a consulta juntou uma nota com seus três itens, e a nota saiu três vezes. Um <code>DISTINCT</code> no final esconde o engano e às vezes acerta o total por sorte. A aula <a href="../../sql/juncoes/">Junções</a> mostra como encontrar a causa.</p>
+<p>A última é a mais traiçoeira. Uma tabela que guarda o preço de um produto a cada mudança tem o mesmo produto em dez linhas. Tirar as "repetidas" joga fora o histórico.</p>
+<div class="def"><strong>Deduplicar</strong> é deixar um só registro para cada coisa do mundo real que a tabela descreve. Para isso, é preciso saber o que uma linha representa: o seu <a href="../../modelagem-dimensional/grao/">grão</a>.</div>
+
+<h2 id="igual">O que quer dizer "igual"</h2>
+<p>Há três níveis de igualdade, do mais fácil ao mais incerto.</p>
+<figure class="fig" aria-label="Três perguntas, com certezas diferentes">
+<div class="fluxo em-pe"><div class="caixa verde"><b>Linha idêntica</b>todas as colunas iguais</div><div class="caixa"><b>Mesma chave</b>o identificador se repete</div><div class="caixa ambar"><b>Mesma coisa</b>os textos se parecem</div></div>
+<figcaption>No primeiro nível, o computador decide. No último, alguém precisa conferir.</figcaption>
+</figure>
+
+<p>Comece pelo primeiro na tabela de pedidos da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. A loja online e o ERP, o sistema que controla pedidos e notas, não conversam. Cada pedido da loja é digitado de novo, e alguns entram duas vezes.</p>
+<pre class="trace"><span class="k">SELECT</span> count(*) <span class="k">AS</span> linhas
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span> *
+  <span class="k">FROM</span> erp_pedidos
+);</pre>
+
+<p>São 2.822&nbsp;linhas, o mesmo número da tabela. O <code>DISTINCT</code> não achou nada, porque cada digitação ganhou um <code>pedido_id</code> novo. Para o banco, são linhas diferentes.</p>
+<p>O segundo nível usa um identificador que nasce <strong>fora</strong> da repetição. O ERP cria um número a cada digitação, e por isso o número dele não serve. O da loja nasceu uma vez só, no momento da compra:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  pedido_loja,
+  count(*) <span class="k">AS</span> vezes,
+  min(pedido_id) <span class="k">AS</span> primeiro,
+  max(pedido_id) <span class="k">AS</span> ultimo
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> pedido_loja <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+<span class="k">GROUP</span> <span class="k">BY</span> pedido_loja
+<span class="k">HAVING</span> count(*) &gt; 1;</pre>
+
+<p>Aparecem 16 pedidos. Em todos, o segundo código é o seguinte ao primeiro: quem digitou confirmou duas vezes em sequência.</p>
+<p>O terceiro nível entra quando não existe identificador nenhum, e só resta comparar nome, endereço e data. Ele é tratado em <a href="../combinar-fontes/">Combinar fontes</a>, porque o método é o mesmo.</p>
+<h2 id="qual">Escolher qual fica</h2>
+<p>Com as repetições encontradas, falta a decisão. O modelo que resolve a maioria dos casos usa <code>row_number</code>, uma <a href="../../sql/funcoes-de-janela/">função de janela</a> que numera as linhas de cada grupo:</p>
+<pre class="trace"><span class="k">WITH</span> numeradas <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    p.*,
+    row_number() <span class="k">OVER</span> (
+      <span class="k">PARTITION</span> <span class="k">BY</span> pedido_loja
+      <span class="k">ORDER</span> <span class="k">BY</span> pedido_id
+    ) <span class="k">AS</span> vez
+  <span class="k">FROM</span> erp_pedidos p
+  <span class="k">WHERE</span> pedido_loja <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+)
+<span class="k">SELECT</span> *
+<span class="k">FROM</span> numeradas
+<span class="k">WHERE</span> vez = 1;</pre>
+
+<p>O <code>PARTITION BY</code> diz o que é "o mesmo". O <code>ORDER BY</code> diz quem ganha. São duas decisões, e a segunda costuma ser escrita sem pensar.</p>
+<p>As regras mais usadas para escolher:</p>
+<ul>
+<li><strong>O mais recente</strong>, quando o registro é atualizado e a última versão corrige as anteriores. É o caso de um cadastro.</li>
+<li><strong>O primeiro</strong>, quando o fato aconteceu uma vez e o resto é eco. É o caso do pedido digitado de novo.</li>
+<li><strong>O mais completo</strong>, quando as versões têm buracos diferentes.</li>
+<li><strong>O da fonte mais confiável</strong>, quando vêm de lugares diferentes.</li>
+</ul>
+<h3>Desempate sempre</h3>
+<p>Se dois registros têm a mesma data e a ordenação usa só a data, o banco pode escolher qualquer um. Hoje escolhe o primeiro, amanhã o outro, e o relatório muda sem que nada tenha mudado. Termine o <code>ORDER BY</code> com uma coluna que não se repete:</p>
+<pre class="trace"><span class="k">ORDER</span> <span class="k">BY</span> atualizado_em <span class="k">DESC</span>, id <span class="k">DESC</span></pre>
+
+<h3>A cópia nem sempre é igual</h3>
+<p>Quem digita de novo pode errar da segunda vez. Se as duas versões do mesmo pedido têm valores diferentes, a ordenação escolhe uma, e a diferença some sem que ninguém a veja. Antes de escolher, conte quantos grupos discordam nas colunas que importam:</p>
+<pre class="trace"><span class="k">SELECT</span> count(*) <span class="k">AS</span> discordam
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> pedido_loja
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> pedido_loja <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+  <span class="k">GROUP</span> <span class="k">BY</span> pedido_loja
+  <span class="k">HAVING</span> count(<span class="k">DISTINCT</span> valor) &gt; 1
+);</pre>
+
+<p>Na Aurora, a resposta é zero: as 16 cópias têm o mesmo valor do original. Se fosse cinco, esses cinco iriam para alguém conferir, porque ali há um pedido certo e um errado.</p>
+<h3>Quando nenhum serve inteiro</h3>
+<p>Dois cadastros do mesmo contato: o de março tem telefone, e o de junho tem e-mail novo e telefone vazio. Ficar com o mais recente perde o telefone. A alternativa é montar um registro com o melhor de cada coluna:</p>
+<figure class="fig quadros" aria-label="Montar um contato a partir de dois">
+<div class="palco">
+<div><p class="raia">1. Os dois registros</p>
+<pre class="trace">id  atualizado  telefone  e-mail
+ 1  2025-03-02  555-0101  a@velho
+ 2  2025-06-10  (vazio)   a@novo</pre>
+
+<p>A pergunta "qual fica?" não tem boa resposta.</p></div>
+<div><p class="raia">2. Uma regra por coluna</p>
+<pre class="trace">telefone: o mais recente preenchido
+e-mail:   o mais recente preenchido
+desde:    a data mais antiga</pre>
+
+<p>Cada coluna olha para todos os registros do grupo.</p></div>
+<div><p class="raia">3. O registro final</p>
+<pre class="trace">id  desde       telefone  e-mail
+ 2  2025-03-02  555-0101  a@novo</pre>
+
+<p>Esta linha nunca existiu na origem. Guarde os códigos dos registros usados, para poder explicá-la.</p></div>
+</div>
+<figcaption>O resultado montado é mais completo e mais difícil de justificar. Use quando os buracos fizerem falta de verdade.</figcaption>
+</figure>
+
+<p>Há um risco nessa montagem. Um telefone vazio pode ser um buraco ou um pedido do cliente para apagar o número. A regra "o mais recente preenchido" ressuscita o dado apagado. Em cadastro de pessoas, verifique isso antes.</p>
+<h2 id="armadilhas">Quando a chave apaga o que era bom</h2>
+<p>O maior dano de uma deduplicação é tirar linha boa. Ele não aparece em lugar nenhum: a consulta roda, o total cai, e alguém comemora a limpeza.</p>
+<h3>O nulo virou um grupo</h3>
+<p>A consulta da seção anterior tem um filtro, <code>WHERE pedido_<wbr>loja IS NOT NULL</code>. Sem ele, o resultado cai de 2.822&nbsp;linhas para <strong>673</strong>. Os 2.134 pedidos dos representantes não têm número da loja, e o <code>PARTITION BY</code> junta todos os nulos num grupo só. Um deles recebe o número 1, e os outros 2.133 somem.</p>
+<p>Para tratar a tabela inteira, separe os casos: quem tem número da loja passa pela regra, e quem não tem fica como está.</p>
+<h3>A chave larga demais</h3>
+<p>Sem conhecer a tabela, alguém propõe: "mesmo cliente no mesmo dia é repetição". A regra acha 17 grupos entre os pedidos faturados. Dezesseis são os que já conhecemos. O último é um cliente que comprou duas vezes em 15 de dezembro, R$&nbsp;738,82 e R$&nbsp;450,00, com dois números da loja. A regra apagaria uma venda verdadeira.</p>
+<p>Um erro em 17 parece pouco. Numa empresa em que os clientes compram várias vezes por dia, seria a maioria.</p>
+<h3>A chave estreita demais</h3>
+<p>O contrário também existe. A planilha de devoluções tem 87&nbsp;linhas, com três notas digitadas duas vezes. Um <code>DISTINCT</code> na linha inteira não acha nenhuma, porque o número da linha muda. Deixe de fora as colunas que descrevem a digitação e fique com as que descrevem o fato.</p>
+<div class="nota">Antes de apagar, leia vinte grupos com os próprios olhos, os maiores primeiro. Uma chave ruim quase sempre se denuncia ali, com um grupo de milhares de linhas. <em>(opinião deste site)</em></div>
+
+<h2 id="onde">Onde e quando tirar</h2>
+<h3>Na camada limpa, com a bruta intacta</h3>
+<p>A repetição fica na <a href="../camadas/">camada bruta</a>, que guarda o que chegou. A limpa tem um registro por coisa. Se a regra mudar, você refaz.</p>
+<p>Depois da limpeza, garanta que ela continue valendo. Uma restrição de chave única no banco ou um teste que falha quando aparecer a primeira repetição custa uma linha. Vários bancos analíticos aceitam declarar a chave primária e <strong>não a fazem valer</strong>. Ela serve só de informação. Nesses, o teste é obrigatório.</p>
+<h3>Uma vez por carga ou o tempo todo?</h3>
+<p>Deduplicar dentro da carga de hoje é fácil. O pedido repetido, porém, pode chegar amanhã, e a carga de amanhã não olha para trás. Há duas saídas:</p>
+<ul>
+<li>gravar com <a href="../../sql/merge/">MERGE</a> pela chave, de modo que a segunda chegada atualize a linha existente;</li>
+<li>comparar cada chegada com uma janela dos últimos dias.</li>
+</ul>
+<p>A janela é um acordo com o acaso. Com sete dias, a repetição que chega no oitavo passa. Quem trabalha com eventos em tempo real vive com isso, porque guardar todas as chaves já vistas para sempre ocupa memória. O assunto continua em <a href="../../streaming/#exatamente-uma-vez">Exatamente uma vez</a>.</p>
+<h3>Tirar ou marcar?</h3>
+<p>Marcar é acrescentar uma coluna, como <code>copia_de</code>, com o código do registro que ficou. A tabela mantém todas as linhas, e quem consulta filtra. Dá mais trabalho a quem lê, e guarda a possibilidade de estudar as repetições. Uma visão com o filtro pronto resolve para a maioria.</p>
+<p>Prefira marcar quando a repetição deixou <strong>consequências</strong> no mundo. É o que acontece na Aurora.</p>
+<h2 id="conferir">Conferir depois</h2>
+<p>Quatro números dizem se a deduplicação fez o que devia:</p>
+<ol>
+<li>quantas linhas entraram e saíram;</li>
+<li>quantos grupos tinham repetição e o tamanho do maior;</li>
+<li>a soma do valor antes, depois e a diferença;</li>
+<li>quantas chaves diferentes existiam antes e depois.</li>
+</ol>
+<p>O quarto é o mais importante e o menos lembrado. <strong>O número de chaves diferentes não pode mudar.</strong> Se havia 672 pedidos da loja antes, tem de haver 672 depois. Uma queda mostra que alguma coisa sumiu por inteiro.</p>
+<pre class="trace"><span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> linhas,
+  count(<span class="k">DISTINCT</span> pedido_loja)
+    <span class="k">AS</span> pedidos,
+  count(*)
+    - count(<span class="k">DISTINCT</span> pedido_loja)
+    <span class="k">AS</span> sobra
+<span class="k">FROM</span> erp_pedidos
+<span class="k">WHERE</span> pedido_loja <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>;</pre>
+
+<p>O resultado é 688, 672 e 16. Depois de deduplicar, a sobra deve ser zero, e o do meio, igual.</p>
+<p>Guarde a sobra de cada dia. Um salto conta que algo mudou na origem, como uma tela que passou a demorar e levou as pessoas a clicar duas vezes.</p>
+<h2 id="aurora">Na Aurora: a cópia que virou nota</h2>
+<p>Os 16 pedidos em dobro somam R$&nbsp;15.456,86 na região Serra em 2025. A primeira ideia é apagar a segunda via e corrigir o faturamento. Antes, veja o que aconteceu com ela.</p>
+<p>As 16 cópias foram <strong>faturadas</strong>. O sistema não sabia que eram cópias, e emitiu nota para todas, como para qualquer pedido. Três tiveram alguma devolução depois, nenhuma no valor inteiro.</p>
+<p>Então o dinheiro existe nas notas. Apagar as cópias deixaria o faturamento do site menor que o da contabilidade, e a diferença reapareceria em toda conferência. A mesma linha pede tratamentos diferentes conforme a pergunta:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>A cópia conta?</th></tr>
+<tr><td><strong>Quanto a empresa faturou?</strong></td><td>sim, há uma nota emitida</td></tr>
+<tr><td><strong>Quanto os clientes quiseram comprar?</strong></td><td>não, pediram uma vez</td></tr>
+<tr><td><strong>Quantos pedidos a loja recebeu?</strong></td><td>não</td></tr>
+<tr><td><strong>Quanto trabalho a digitação dupla causou?</strong></td><td>é a própria resposta</td></tr>
+</table></div>
+<p>A segunda pergunta é a de Dalva, que compra os produtos. Para ela, 16 pedidos a mais são comida que ninguém pediu.</p>
+<p>A decisão é <strong>marcar</strong>. A tabela limpa de pedidos ganha a coluna <code>copia_de</code>, vazia na maioria. O faturamento ignora a coluna. A tabela de demanda filtra por ela. E uma lista das cópias novas segue toda manhã para quem fatura, com o objetivo de cancelar a segunda <strong>antes</strong> da nota.</p>
+<p>O custo é explicar por que duas tabelas prontas têm totais diferentes. Uma linha na descrição de cada uma resolve: "inclui cópias faturadas" e "sem cópias". O que se ganha é parar de discutir qual está certa.</p>
+<p>Os clientes repetidos ficam de fora desta regra. O problema de <a href="../../../aurora/#cliente-repetido">um cliente com três cadastros</a> não se resolve escolhendo um, porque os dois códigos do ERP têm pedidos. Ele é o exemplo da próxima aula.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Descubra a causa antes: carga repetida, reenvio, digitação, junção ou histórico.</li>
+<li><code>DISTINCT</code> só acha linhas idênticas, e quase sempre alguma coluna muda.</li>
+<li>Use um identificador que nasceu antes da repetição.</li>
+<li><code>PARTITION BY</code> define o que é o mesmo, e <code>ORDER BY</code> define quem fica. Termine com um desempate.</li>
+<li>Nulos formam um grupo só. Trate-os à parte.</li>
+<li>O número de chaves diferentes não pode mudar com a deduplicação.</li>
+<li>Marque em vez de apagar quando a cópia deixou consequências.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma tabela de pagamentos recebe avisos de um serviço externo, que às vezes manda o mesmo aviso duas vezes. Cada aviso tem <code>aviso_id</code>, criado pelo serviço, e <code>linha_id</code>, criado na chegada. Qual é a chave da deduplicação?</legend>
+<label><input type="radio" name="e1"><span><code>linha_id</code></span><small>Nasce a cada chegada. As duas entregas do mesmo aviso têm números diferentes.</small></label>
+<label><input type="radio" name="e1"><span>Cliente e valor</span><small>Dois pagamentos de R$&nbsp;50,00 do mesmo cliente podem ser verdadeiros.</small></label>
+<label class="certa"><input type="radio" name="e1"><span><code>aviso_id</code></span><small>Nasceu antes da repetição, e as duas entregas trazem o mesmo.</small></label>
+<label><input type="radio" name="e1"><span>Todas as colunas juntas</span><small>O <code>linha_id</code> faz com que nenhuma linha seja igual a outra.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma consulta usa <code>row_<wbr>number() OVER (PARTITION BY cpf ORDER BY atualizado_<wbr>em DESC)</code> e fica com o número 1. A tabela tinha 50&nbsp;mil linhas, 8&nbsp;mil sem CPF, e nenhum CPF repetido. Quantas linhas saem?</legend>
+<label><input type="radio" name="e2"><span>50.000</span><small>Seria assim se cada nulo formasse o próprio grupo.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>42.001</span><small>Todos os sem CPF viram um grupo, e só um deles recebe o número 1.</small></label>
+<label><input type="radio" name="e2"><span>42.000</span><small>Quase. O grupo dos nulos também tem um primeiro.</small></label>
+<label><input type="radio" name="e2"><span>8.001</span><small>Trocou os lados: quem tem CPF permanece.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. O relatório de vendas dobrou depois que alguém juntou a tabela de notas com a de entregas. Um colega acrescenta <code>DISTINCT</code> e o total volta a parecer certo. Qual é a crítica?</legend>
+<label><input type="radio" name="e3"><span><code>DISTINCT</code> é lento demais</span><small>Pode ser, e não é o ponto principal.</small></label>
+<label><input type="radio" name="e3"><span>Deveria usar <code>GROUP BY</code>, que faz a mesma coisa</span><small>Então teria o mesmo defeito.</small></label>
+<label><input type="radio" name="e3"><span>Nenhuma, porque o total está certo</span><small>Está certo por sorte, e só neste conjunto de dados.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>A junção repete linhas, e o <code>DISTINCT</code> apagaria duas notas iguais de verdade</span><small>O certo é resumir as entregas para uma linha por nota antes de juntar.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Depois de deduplicar, havia 9.400&nbsp;linhas e 9.400 pedidos diferentes. Antes, eram 10.000&nbsp;linhas e 9.700 pedidos diferentes. O que concluir?</legend>
+<label><input type="radio" name="e4"><span>Deu certo: não há mais repetições</span><small>Não há repetição, e faltam 300 pedidos.</small></label>
+<label><input type="radio" name="e4"><span>As 600&nbsp;linhas a menos eram todas cópias</span><small>As cópias eram 300. As outras 300 eram pedidos únicos.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>A regra apagou 300 pedidos que não eram cópia</span><small>O número de pedidos diferentes devia continuar em 9.700.</small></label>
+<label><input type="radio" name="e4"><span>Não dá para saber sem ver a soma dos valores</span><small>A contagem de chaves já mostra a perda.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Marcar as cópias.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, escreva uma consulta que devolva todos os pedidos com uma coluna <code>copia_de</code>: o código do primeiro pedido, quando for uma cópia, e nulo nos demais. Os pedidos sem número da loja não podem sumir. Confira: 2.822&nbsp;linhas, 16 cópias, R$&nbsp;15.456,86.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> primeiro <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    p.*,
+    min(pedido_id) <span class="k">OVER</span> (
+      <span class="k">PARTITION</span> <span class="k">BY</span> pedido_loja
+    ) <span class="k">AS</span> primeiro_id
+  <span class="k">FROM</span> erp_pedidos p
+),
+marcados <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    pedido_id, pedido_loja, valor,
+    <span class="k">CASE</span>
+      <span class="k">WHEN</span> pedido_loja <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+       <span class="k">AND</span> pedido_id &gt; primeiro_id
+      <span class="k">THEN</span> primeiro_id
+    <span class="k">END</span> <span class="k">AS</span> copia_de
+  <span class="k">FROM</span> primeiro
+)
+<span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> linhas,
+  count(copia_de) <span class="k">AS</span> copias,
+  round(sum(valor) <span class="k">FILTER</span> (
+    <span class="k">WHERE</span> copia_de <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+  ), 2) <span class="k">AS</span> valor_copias
+<span class="k">FROM</span> marcados;</pre>
+
+<p>O resultado é 2.822, 16 e 15456.86. Os pedidos sem número da loja continuam formando um grupo só na janela. Aqui isso não faz mal, porque o <code>CASE</code> só olha quem tem número. É mais seguro do que filtrar, já que nenhuma linha sai da consulta.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. O melhor de cada coluna.</strong> Monte um registro por CPF a partir da tabela abaixo. O telefone e o e-mail devem ser os mais recentes que estiverem preenchidos, e <code>desde</code> é a data mais antiga.</p>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">TABLE</span> contatos (
+  id INTEGER, cpf TEXT,
+  em TEXT, fone TEXT, email TEXT);
+<span class="k">INSERT</span> <span class="k">INTO</span> contatos <span class="k">VALUES</span>
+ (1, '01', '2025-03-02',
+  '555-0101', 'a@velho'),
+ (2, '01', '2025-06-10',
+  <span class="k">NULL</span>, 'a@novo'),
+ (3, '02', '2025-04-01',
+  '555-0202', <span class="k">NULL</span>);</pre>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  c.cpf,
+  min(c.em) <span class="k">AS</span> desde,
+  (<span class="k">SELECT</span> f.fone <span class="k">FROM</span> contatos f
+   <span class="k">WHERE</span> f.cpf = c.cpf
+     <span class="k">AND</span> f.fone <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+   <span class="k">ORDER</span> <span class="k">BY</span> f.em <span class="k">DESC</span>, f.id <span class="k">DESC</span>
+   <span class="k">LIMIT</span> 1) <span class="k">AS</span> fone,
+  (<span class="k">SELECT</span> e.email <span class="k">FROM</span> contatos e
+   <span class="k">WHERE</span> e.cpf = c.cpf
+     <span class="k">AND</span> e.email <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+   <span class="k">ORDER</span> <span class="k">BY</span> e.em <span class="k">DESC</span>, e.id <span class="k">DESC</span>
+   <span class="k">LIMIT</span> 1) <span class="k">AS</span> email,
+  group_concat(c.id) <span class="k">AS</span> usados
+<span class="k">FROM</span> contatos c
+<span class="k">GROUP</span> <span class="k">BY</span> c.cpf;</pre>
+
+<p>Para o CPF 01 saem <code>2025-03-02</code>, <code>555-0101</code>, <code>a@novo</code> e os registros <code>1,2</code>. Para o 02, o e-mail fica nulo, porque ninguém o informou.</p>
+<p>Antes de usar com gente de verdade, resolva a dúvida do vazio: em junho o telefone foi apagado a pedido ou só não foi preenchido? Se a origem não distingue os dois casos, pergunte a quem cuida dela.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais tabelas do seu trabalho têm uma chave que ninguém verifica?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Rode <code>count(*)</code> e <code>count(DISTINCT chave)</code> nas cinco mais usadas. Quando os números diferem, comece perguntando de onde veio a diferença, sem apagar nada.</p></details></li>
+<li>Existe algum <code>DISTINCT</code> que ninguém sabe por que está ali?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tire-o numa cópia e compare. Se o resultado muda, há uma junção repetindo linhas, e vale consertá-la.</p></details></li>
+<li>Que repetição na sua empresa causou algo fora do computador?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Uma cobrança dupla, um brinde enviado duas vezes. Nesses casos, apagar a linha esconde o que ainda precisa ser resolvido com o cliente.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-pipelines-pocket/9781492087823/ch06.html"><em>Data Pipelines Pocket Reference</em></a>, de James Densmore (O'Reilly, 2021), capítulo 6, com um trecho sobre registros repetidos numa tabela.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8.</li>
+<li><span class="tp">Documentação</span><a href="https://www.sqlite.org/windowfunctions.html">Window functions</a>, do SQLite, com <code>row_number</code> e as demais funções de janela.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/docs/build/data-tests">Add data tests to your DAG</a>, do dbt, sobre os testes de unicidade e de valor não nulo.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contagens foram feitas no banco da Aurora para baixar. A tabela de contatos é inventada. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Transformação</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

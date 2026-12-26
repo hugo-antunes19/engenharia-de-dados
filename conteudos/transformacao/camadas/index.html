@@ -1,0 +1,300 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bronze, prata e ouro</title>
+<meta name="description" content="Separar o dado que chegou, o dado limpo e o dado pronto para uso. O que entra em cada camada, o que fica proibido nela e quando três camadas são demais.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#tudo">A consulta que faz tudo</a></li>
+    <li><a href="#tres">Três paradas</a></li>
+    <li><a href="#bruta">A bruta</a></li>
+    <li><a href="#limpa">A limpa</a></li>
+    <li><a href="#pronta">A pronta</a></li>
+    <li><a href="#quantas">Por que três?</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Transformação · uma tarefa por camada</div>
+<h1>Bronze, prata e ouro</h1>
+<p class="lead">O relatório de devoluções sai de uma consulta de 180&nbsp;linhas. Ela converte datas, tira cifrão, junta três tabelas, aplica a regra do mês e arredonda. Hoje o total veio errado. Em qual das 180&nbsp;linhas está o problema? Dividir o caminho em camadas serve para que essa pergunta tenha resposta.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="tudo">A consulta que faz tudo</h2>
+<p>Quem começa a transformar dados costuma escrever uma consulta só, da origem até o relatório. Para um relatório, funciona. O segundo relatório copia a parte da limpeza e muda o final. O terceiro copia do segundo.</p>
+<p>Com cinco relatórios, a conversão de data existe em cinco lugares. Alguém descobre um formato novo e corrige três. A partir desse dia, dois relatórios discordam, e os dois estão "certos" segundo quem os escreveu.</p>
+<p>Há um segundo problema, mais caro. Se a consulta lê direto do sistema de origem e a origem muda, não sobra nada para comparar. Você sabe que o número de ontem era outro, e não consegue refazer a conta de ontem.</p>
+<p>A saída é parar no meio do caminho e guardar o resultado parcial, com nome e regra do que pode estar ali. Cada parada é uma <strong>camada</strong>.</p>
+<div class="def">Uma <strong>camada</strong> é um grupo de tabelas que passaram pelo mesmo tipo de tratamento e seguem as mesmas regras. Quem abre uma tabela sabe, pelo lugar em que ela está, o que já foi feito com o dado.</div>
+
+<h2 id="tres">Três paradas</h2>
+<p>O desenho mais comum tem três. A Databricks popularizou os nomes de medalha, e por isso ele também se chama <a href="../../../glossario/#arquitetura-medalhoes">arquitetura medalhão</a>. Neste site, usamos os nomes em português que dizem o que há dentro.</p>
+<figure class="fig" aria-label="O dado passa por três paradas, cada uma com um trabalho">
+<div class="fluxo em-pe"><div class="caixa"><b>Bruta (bronze)</b>como chegou, sem mexer</div><div class="caixa" data-passo="conserta"><b>Limpa (prata)</b>tipos certos, sem repetidos, uma tabela por origem</div><div class="caixa verde" data-passo="combina"><b>Pronta (ouro)</b>com regra de negócio, no formato de quem usa</div></div>
+<figcaption>Cada seta faz um tipo de trabalho. A pronta lê da limpa, e a limpa lê da bruta. Ninguém pula uma parada.</figcaption>
+</figure>
+
+<p>A tabela abaixo é o resumo da aula. As próximas seções explicam uma camada por vez.</p>
+<div class="tw"><table>
+<tr><th>Camada</th><th>Pergunta que responde</th><th>Quem lê</th></tr>
+<tr><td><strong>Bruta</strong></td><td>O que a origem mandou naquele dia?</td><td>só quem cuida das cargas</td></tr>
+<tr><td><strong>Limpa</strong></td><td>O que esse registro quer dizer?</td><td>quem escreve transformações e análises</td></tr>
+<tr><td><strong>Pronta</strong></td><td>Quanto foi o faturamento de março?</td><td>todo mundo, pelo painel ou por SQL</td></tr>
+</table></div>
+<h3>Um registro nas três</h3>
+<p>Acompanhe uma linha da planilha de devoluções da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia que serve de exemplo neste site. Ela vende alimentos para mercados e restaurantes, e as devoluções são digitadas à mão.</p>
+<figure class="fig quadros" aria-label="A linha 3 da planilha atravessa as camadas">
+<div class="palco">
+<div><p class="raia">1. Na bruta, como foi digitada</p>
+<pre class="trace">linha:  3
+data:   30/01/2025
+nota:   50172
+valor:  R$ 3.186,00
+motivo: veio a mais</pre>
+
+<p>Tudo é texto, até o valor. Junto vão o nome do arquivo e a hora em que ele chegou.</p></div>
+<div><p class="raia">2. Na limpa, com tipo e nome certos</p>
+<pre class="trace">nota_id:        50172
+devolvida_em:   2025-01-30
+valor:          3186.00
+valor_original: R$ 3.186,00
+motivo:         pedido errado</pre>
+
+<p>O registro é o mesmo. A data virou data, o valor virou número e o motivo entrou numa lista curta. O texto original do valor continua ao lado.</p></div>
+<div><p class="raia">3. Na pronta, dentro de um total</p>
+<pre class="trace">mes:         2025-01
+devolucoes:  3334.96
+faturamento: 170717.75</pre>
+
+<p>A linha não aparece mais. Ela é parte de uma soma, que obedece a uma regra do financeiro.</p></div>
+</div>
+<figcaption>Na bruta mudou o lugar do dado. Na limpa, a forma. Na pronta, o significado.</figcaption>
+</figure>
+
+<h2 id="bruta">Bruta: guardar sem opinar</h2>
+<p>A regra da primeira camada cabe numa linha: <strong>o que chegou fica como chegou</strong>. Se veio uma data impossível, ela entra. Se veio uma coluna a mais, ela entra também.</p>
+<p>Isso incomoda quem gosta de ordem, e tem motivo. A bruta é a única prova do que a origem disse. Quando alguém contesta um número, você volta até ela. Quando descobre que a sua limpeza estava errada há três meses, refaz tudo a partir dela, sem pedir nada ao dono do sistema. O sistema, aliás, já pode ter sobrescrito o valor.</p>
+<p>Três cuidados tornam isso possível:</p>
+<ul>
+<li><strong>Tipos largos.</strong> A documentação da Databricks recomenda guardar a maioria dos campos como texto ou num tipo flexível, para que uma mudança na origem não derrube a carga nem perca dados. Quem converte é a camada seguinte.</li>
+<li><strong>Dados sobre a chegada.</strong> Acrescente colunas com a hora do recebimento, o arquivo e a execução. São as únicas colunas suas nesta camada.</li>
+<li><strong>Só acrescentar.</strong> A carga de hoje não altera a de ontem. Se ela rodar duas vezes, troca a própria fatia, como mostra a aula <a href="../../orquestracao/idempotencia/">Idempotência</a>.</li>
+</ul>
+<h3>Quanto tempo guardar</h3>
+<p>"Para sempre" parece barato, porque o armazenamento de objetos custa pouco. Dado pessoal muda a conta: a lei pede prazo e motivo, e um pedido de exclusão alcança a bruta também. Defina o prazo por origem. O assunto está em <a href="../../privacidade/#retencao-e-descarte">Retenção e descarte</a>.</p>
+<h3>Quando a origem corrige o passado</h3>
+<p>Uma nota de março é cancelada em maio, e a origem manda a versão nova. Na bruta, as duas ficam: a que chegou em março e a que chegou em maio, cada uma com a sua data de recebimento. Parece desperdício, e é o que permite responder "o que a gente sabia em abril?".</p>
+<p>A limpa, por outro lado, mostra só a última versão de cada nota. É um trabalho dela escolher, entre as várias chegadas, a mais recente. A aula <a href="../deduplicacao/">Deduplicação</a> mostra a consulta.</p>
+<h3>O que não é bruta</h3>
+<p>Uma tabela que "quase não foi mexida" já saiu da camada. Tirar espaços, descartar linhas vazias ou acertar o CNPJ na entrada são opiniões suas, e a prova do que a origem mandou se perde. A exceção é o dado que você não deveria nem receber, como a coluna de telefone que ninguém usa. Essa se corta antes de gravar, como explica <a href="../../ciclo-de-vida/etl-e-elt/">ETL e ELT</a>.</p>
+<h2 id="limpa">Limpa: dizer o que é cada coisa</h2>
+<p>A segunda camada conserta a forma e deixa o conteúdo em paz. Os trabalhos dela:</p>
+<ul>
+<li>converter tipos, datas e unidades;</li>
+<li>dar às colunas nomes que se entendem;</li>
+<li>padronizar textos e listas de valores;</li>
+<li>tirar repetições do mesmo registro.</li>
+</ul>
+<p>Há um limite que ajuda a decidir: <strong>uma tabela limpa para cada tabela de origem, com uma linha para cada registro real</strong>. Nada de junções que mudam o assunto, nada de somas. O guia de projetos do dbt, uma ferramenta de transformação, pede o mesmo para a camada que chama de <em>staging</em> e resume bem: ali os nomes e formatos ainda seguem a origem.</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">VIEW</span> limpa_notas <span class="k">AS</span>
+<span class="k">SELECT</span>
+  nota_id,
+  pedido_id,
+  date(emitida_em) <span class="k">AS</span> emitida_em,
+  situacao,
+  valor
+<span class="k">FROM</span> erp_notas_fiscais;</pre>
+
+<p>Repare que as notas canceladas continuam ali, com a situação ao lado. Tirá-las seria uma decisão sobre o que conta como venda, e essa decisão mora na próxima camada. Quem estuda cancelamentos precisa delas.</p>
+<h3>O teste da pergunta</h3>
+<p>Na dúvida sobre onde pôr um tratamento, pergunte: <em>duas áreas da empresa poderiam discordar disto?</em></p>
+<p>Que <code>R$ 3.186,00</code> é 3186 reais, ninguém discute. Vai na limpa. Se uma devolução de fevereiro desconta das vendas de janeiro, o financeiro e o comercial podem discordar por anos. Vai na pronta. <em>(critério deste site)</em></p>
+<h2 id="pronta">Pronta: responder perguntas</h2>
+<p>A terceira camada é feita para quem pergunta. Aqui entram as junções, as somas e as regras: o que é faturamento, quem é cliente ativo, a que mês pertence uma devolução.</p>
+<p>O formato depende do uso. Muitas vezes é um <a href="../../modelagem/estrela/">modelo estrela</a>, com fatos e dimensões. Outras, uma <a href="../../modelagem/one-big-table/">tabela larga</a> para um painel. Também pode ser uma tabela pequena com um total por mês:</p>
+<pre class="trace"><span class="k">CREATE</span> <span class="k">VIEW</span> pronta_devolucoes_mes <span class="k">AS</span>
+<span class="k">SELECT</span>
+  strftime('%Y-%m', devolvida_em)
+    <span class="k">AS</span> mes,
+  count(*) <span class="k">AS</span> quantas,
+  round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> devolucoes
+<span class="k">GROUP</span> <span class="k">BY</span> mes;</pre>
+
+<p>A camada pronta admite repetição entre tabelas, desde que a regra não se repita. O mesmo faturamento pode aparecer por mês, por cidade e por representante. As três tabelas devem ler da mesma definição, e a aula <a href="../regras-de-negocio/">Regras de negócio</a> mostra como.</p>
+<p>Permissão costuma acompanhar a camada. A bruta tem o dado pessoal inteiro e fica fechada. A pronta tem só o necessário e é aberta a mais gente. É um ganho que pouca gente lembra ao desenhar.</p>
+<h2 id="quantas">Três é um costume, e os nomes enganam</h2>
+<p>Separar em etapas é bem mais antigo que as medalhas. O livro de data warehouse de Kimball e Ross já descrevia uma área de preparação separada da área de consulta. O que mudou foi guardar a parte bruta por muito tempo, porque ficou barato.</p>
+<p>Os próprios fornecedores não usam as mesmas palavras. A Databricks descreve a bronze como bruta, a prata como validada e a ouro como enriquecida. A documentação do Microsoft Fabric chama de enriquecida a <strong>prata</strong>, e de curada a ouro. Quem lê os dois manuais e fala "dado enriquecido" numa reunião pode estar falando de tabelas diferentes.</p>
+<div class="tw"><table>
+<tr><th>Quem</th><th>Primeira</th><th>Segunda</th><th>Terceira</th></tr>
+<tr><td><strong>Databricks</strong></td><td>bruta</td><td>validada</td><td>enriquecida</td></tr>
+<tr><td><strong>Microsoft Fabric</strong></td><td>bruta</td><td>enriquecida</td><td>curada</td></tr>
+<tr><td><strong>Guia do dbt</strong></td><td>fontes</td><td><em>staging</em> e intermediária</td><td><em>marts</em></td></tr>
+</table></div>
+<p>Por isso, escreva a regra de cada camada, em vez de confiar no nome.</p>
+
+<div class="duo">
+<div><b>Quando três ajudam</b>Várias origens sujas, vários relatórios sobre os mesmos dados e mais de uma pessoa escrevendo transformações.</div>
+<div><b>Quando sobram</b>Uma origem já organizada e um relatório. Uma cópia da origem e uma consulta bem escrita resolvem, e a camada do meio seria uma cópia sem mudança.</div>
+</div>
+
+<h3>O que as camadas não garantem</h3>
+<p>Uma tabela na camada ouro pode estar errada. O nome diz que ela passou por certas etapas, e nada sobre alguém ter conferido o resultado. Quem confere são os <a href="../../qualidade/#testes-de-dados">testes de dados</a>, entre uma camada e outra.</p>
+<p>O outro engano é medir maturidade pelo número de camadas. Cada uma é um conjunto de tabelas para atualizar, documentar e pagar, e atrasa a chegada do dado. Se uma tabela só copia a anterior com outro nome, apague-a. <em>(opinião deste site)</em></p>
+<h3>Quem pode pular uma camada</h3>
+<p>Um projeto real sempre pede uma exceção. A cientista de dados quer a bruta para estudar erros de digitação. O painel de urgência não pode esperar a pronta. Permita, com duas condições: a leitura fica registrada, e quem lê aceita que a tabela pode mudar sem aviso. O que não se permite é publicar um número oficial a partir dali.</p>
+<h3>Tabela ou visão?</h3>
+<p>Camada é uma divisão lógica, e a gravação é outra escolha. A limpa pode ser um conjunto de visões, que não ocupa espaço e está sempre em dia com a bruta. Grave como tabela quando a conta for pesada e lida muitas vezes. A comparação está em <a href="../../motores-analiticos/visoes-materializadas/">Visões materializadas</a>.</p>
+<h2 id="aurora">Na Aurora: três pastas de SQL</h2>
+<p>O banco para baixar traz só a região Serra em 2025, e já mostra o caminho inteiro de uma origem. A <a href="../../../aurora/#planilha">planilha de devoluções</a> é a mais suja das seis:</p>
+<div class="tw"><table>
+<tr><th>Camada</th><th>Linhas</th><th>O que se pode responder</th></tr>
+<tr><td><strong>Bruta</strong></td><td>87</td><td>o que foi digitado, e quando chegou</td></tr>
+<tr><td><strong>Limpa</strong></td><td>84</td><td>quais notas voltaram, quanto e por quê</td></tr>
+<tr><td><strong>Pronta</strong></td><td>12</td><td>quanto descontar em cada mês</td></tr>
+</table></div>
+<p>As três linhas que somem entre a bruta e a limpa são digitações repetidas. Quem somar a bruta depois de acertar os valores encontra R$&nbsp;50.572,19. A limpa soma R$&nbsp;48.028,42. A diferença tem explicação linha por linha, porque a bruta continua lá.</p>
+<p>A decisão para a empresa inteira usa as três camadas de modo enxuto:</p>
+<ul>
+<li><strong>A bruta são arquivos</strong>, no armazenamento de objetos, uma pasta por origem e por data de recebimento. É a cópia noturna que já existe.</li>
+<li><strong>A limpa são visões</strong> no warehouse. Uma por tabela de origem, sem gravar nada.</li>
+<li><strong>A pronta são tabelas</strong>, poucas, refeitas toda noite. É a única camada que o painel e Renato, o gerente comercial, enxergam.</li>
+</ul>
+<p>O que se ganha é responder "de onde veio esse número?" em minutos. O custo é escrever e manter perto de vinte visões simples, e explicar a quem chega por que elas existem. Fica combinado também que ninguém liga planilha à camada bruta, nem "só desta vez". Uma ligação dessas transforma um detalhe da origem em promessa, e ninguém mais pode mexer nele.</p>
+<p>Se um dia as visões da limpa deixarem a carga lenta, as mais pesadas viram tabela. Nenhum relatório percebe, porque o nome continua o mesmo.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Uma consulta única da origem ao relatório espalha cópias da mesma limpeza.</li>
+<li>A bruta guarda o que chegou, sem correção. É a prova e o ponto de partida para refazer.</li>
+<li>A limpa conserta a forma: tipos, nomes, repetidos. Uma tabela por origem, sem regra de negócio.</li>
+<li>A pronta aplica as regras e tem o formato de quem usa.</li>
+<li>Se duas áreas podem discordar do tratamento, ele pertence à pronta.</li>
+<li>Os nomes das camadas mudam entre fornecedores. Escreva a regra de cada uma.</li>
+<li>Estar na camada ouro não prova que o número está certo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A carga da camada bruta recebe uma linha com a data <code>31/02/2025</code>. O que fazer?</legend>
+<label><input type="radio" name="e1"><span>Descartar a linha, porque a data não existe</span><small>A prova do erro some, e ninguém poderá avisar a origem.</small></label>
+<label><input type="radio" name="e1"><span>Trocar por 28/02, o último dia do mês</span><small>É um palpite gravado como se fosse a verdade.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Gravar como veio, em texto, e tratar na camada limpa</span><small>A bruta guarda o que chegou. A limpa decide, e a decisão pode mudar depois.</small></label>
+<label><input type="radio" name="e1"><span>Parar a carga até alguém corrigir</span><small>Uma linha ruim seguraria todas as boas.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Onde deve ficar a regra "pedidos cancelados não contam como venda"?</legend>
+<label><input type="radio" name="e2"><span>Na bruta, para nem ocupar espaço</span><small>Quem estuda cancelamentos perderia o dado, e não daria para voltar atrás.</small></label>
+<label><input type="radio" name="e2"><span>Na limpa, junto com a conversão de tipos</span><small>A forma do registro está certa. Contar ou não é uma decisão da empresa.</small></label>
+<label><input type="radio" name="e2"><span>No painel, como um filtro</span><small>O próximo painel esquece o filtro, e os totais divergem.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Na pronta, na definição de venda</span><small>É uma regra sobre a qual as áreas podem discordar, e precisa de um lugar só.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma empresa tem uma tabela limpa que é cópia exata da bruta, porque a origem já é bem organizada. Qual é o melhor caminho?</legend>
+<label><input type="radio" name="e3"><span>Manter a tabela, porque a arquitetura pede três camadas</span><small>O desenho existe para ajudar. Uma cópia gasta espaço e tempo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Trocar por uma visão com os nomes combinados</span><small>Quem consulta continua lendo a limpa, sem gravar nada em dobro. Se um dia houver o que limpar, há onde pôr.</small></label>
+<label><input type="radio" name="e3"><span>Ligar os relatórios direto na bruta</span><small>No primeiro problema da origem, todos os relatórios precisariam mudar.</small></label>
+<label><input type="radio" name="e3"><span>Apagar a bruta e ficar com a limpa</span><small>É a bruta que permite refazer.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Descobriu-se que a conversão de valores errou por três meses. Os relatórios saem da camada pronta. O que torna possível consertar o passado?</legend>
+<label><input type="radio" name="e4"><span>A camada pronta ter sido bem testada</span><small>Os testes não viram o erro. E de um total não se volta às linhas.</small></label>
+<label><input type="radio" name="e4"><span>O nome padronizado das três camadas</span><small>Nome não guarda dado.</small></label>
+<label><input type="radio" name="e4"><span>O backup do painel</span><small>Guarda o número errado de cada dia.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>A bruta ter guardado o texto original</span><small>Basta corrigir a conversão e refazer a limpa e a pronta a partir dela.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. As três camadas em duas visões.</strong> Use o <a href="../../../aurora/#banco">banco da Aurora</a>. A tabela <code>planilha_devolucoes</code> será a sua bruta. Crie a visão <code>limpa_dev</code>, com o número da nota, o valor convertido, o valor original e sem as digitações repetidas. Depois crie a visão <code>pronta_dev</code>, com a quantidade e o total. Ela deve dar 84 devoluções e R$&nbsp;48.028,42. Dica: as notas aparecem como <code>50046</code>, <code>NF 50649</code> e <code>nf-50777</code>.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">CREATE</span> TEMP <span class="k">VIEW</span> limpa_dev <span class="k">AS</span>
+<span class="k">SELECT</span>
+  <span class="k">CAST</span>(replace(replace(
+    upper(nota), 'NF', ''),
+    '-', '') <span class="k">AS</span> INTEGER) <span class="k">AS</span> nota_id,
+  <span class="k">CASE</span> <span class="k">WHEN</span> valor <span class="k">LIKE</span> '%,%' <span class="k">THEN</span>
+    replace(replace(replace(
+      valor, 'R$ ', ''),
+      '.', ''), ',', '.')
+  <span class="k">ELSE</span> valor <span class="k">END</span> + 0 <span class="k">AS</span> valor,
+  valor <span class="k">AS</span> valor_original,
+  min(linha) <span class="k">AS</span> linha
+<span class="k">FROM</span> planilha_devolucoes
+<span class="k">GROUP</span> <span class="k">BY</span> nota_id, data, valor_original;
+
+<span class="k">CREATE</span> TEMP <span class="k">VIEW</span> pronta_dev <span class="k">AS</span>
+<span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> quantas,
+  round(sum(valor), 2) <span class="k">AS</span> total
+<span class="k">FROM</span> limpa_dev;
+
+<span class="k">SELECT</span> * <span class="k">FROM</span> pronta_dev;</pre>
+
+<p>O resultado é 84 e 48028.42. Duas escolhas merecem atenção. O <code>GROUP BY</code> junta só linhas com nota, data e valor iguais. Se a mesma nota voltasse em dois dias, seriam duas devoluções, e as duas ficariam. E a coluna <code>linha</code> guarda a primeira digitação, o que permite achar a origem na planilha.</p>
+<p>A limpa não diz a que mês a devolução pertence, nem se ela desconta da venda original. Isso é regra, e ficaria na pronta.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Onde entra cada passo?</strong> Uma clínica recebe por arquivo as consultas realizadas. Diga em que camada fica cada tratamento: (a) trocar <code>S</code>/<code>N</code> por verdadeiro ou falso; (b) guardar o nome do arquivo e a hora da chegada; (c) considerar "falta" a consulta desmarcada com menos de 24&nbsp;horas; (d) tirar a segunda cópia de um mesmo registro; (e) somar as faltas por médico; (f) cortar a coluna com o diagnóstico, que ninguém vai usar.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ul>
+<li>(a) <strong>Limpa.</strong> Muda a forma, e ninguém discorda do que significa.</li>
+<li>(b) <strong>Bruta.</strong> São dados sobre a chegada.</li>
+<li>(c) <strong>Pronta.</strong> O prazo de 24&nbsp;horas é uma regra da clínica e pode mudar.</li>
+<li>(d) <strong>Limpa.</strong> Uma linha por registro real.</li>
+<li>(e) <strong>Pronta.</strong> É a resposta a uma pergunta, e usa a regra (c).</li>
+<li>(f) <strong>Antes da bruta.</strong> Diagnóstico é dado de saúde, e a lei o trata como sensível. O melhor é não receber. Se o arquivo vier com ele, corte antes de gravar.</li>
+</ul>
+<p>O item (f) é a exceção à regra de guardar tudo como chegou.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>No seu trabalho, quem lê direto dos dados brutos hoje?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Quase sempre há alguém, com uma planilha ligada à tabela de origem. Descubra o que falta na camada pronta para essa pessoa. Costuma ser uma coluna.</p></details></li>
+<li>Se a sua limpeza estivesse errada há seis meses, daria para refazer?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Só se o original estiver guardado, com a data em que chegou. Teste com um mês antigo antes de precisar.</p></details></li>
+<li>Alguma tabela "ouro" da sua empresa ninguém confere?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Escolha a mais usada e escreva uma conferência simples, como comparar o total com o da origem. O nome da camada não faz esse trabalho.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html"><em>Fundamentals of Data Engineering</em></a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, sobre consultas, modelagem e transformação.</li>
+<li><span class="tp">Documentação</span><a href="https://learn.microsoft.com/en-us/azure/databricks/lakehouse/medallion">What is the medallion lakehouse architecture?</a>, da Databricks, com o papel de cada camada e a recomendação de tipos largos na primeira.</li>
+<li><span class="tp">Documentação</span><a href="https://learn.microsoft.com/en-us/fabric/onelake/onelake-medallion-lakehouse-architecture">Medallion lakehouse architecture in Fabric</a>, da Microsoft, que usa outros nomes para as mesmas etapas.</li>
+<li><span class="tp">Documentação</span><a href="https://docs.getdbt.com/best-practices/how-we-structure/1-guide-overview">How we structure our dbt projects</a>, do dbt, com as camadas de <em>staging</em>, intermediária e <em>marts</em>.</li>
+<li><span class="tp">Livro</span><em>The Data Warehouse Toolkit</em>, de Ralph Kimball e Margy Ross (Wiley, 3ª edição, 2013), que separa a área de preparação da área de consulta.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contagens vêm do banco da Aurora para baixar. A comparação de nomes entre fornecedores é deste site. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Transformação</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
