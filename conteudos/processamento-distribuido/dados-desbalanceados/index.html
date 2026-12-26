@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dados desbalanceados</title>
+<meta name="description" content="Por que uma tarefa recebe quase tudo enquanto as outras esperam, como reconhecer o caso em um minuto e quatro consertos comparados com os mesmos dados.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#medir">O tamanho do estrago</a></li>
+    <li><a href="#reconhecer">Reconhecer</a></li>
+    <li><a href="#consertos">Quatro consertos</a></li>
+    <li><a href="#qual">Qual usar</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento distribuído · uma trabalha, as outras esperam</div>
+<h1>Dados desbalanceados</h1>
+<p class="lead">O trabalho está em 99% há quarenta minutos. Das 200 tarefas, 199 terminaram no primeiro minuto. A última continua. Aumentar o cluster não ajuda, porque só há uma tarefa para fazer. Alguém nela tem linhas demais, e quase sempre dá para dizer quem é.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é o desequilíbrio</h2>
+<p>Quando os dados se redistribuem por uma chave, todas as linhas da mesma chave vão para o mesmo lugar. A regra garante a resposta certa e não promete divisão justa. Se uma chave tem 40% das linhas, a tarefa dela recebe pelo menos 40% do trabalho.</p>
+<div class="def"><strong>Dados desbalanceados</strong> (<em>data skew</em>) são dados em que poucas chaves concentram muitas linhas, de modo que algumas tarefas recebem muito mais que as outras.</div>
+
+<p>O mundo é assim por natureza. Poucos produtos vendem quase tudo. Uma cidade tem metade dos clientes. Um robô faz mais cliques que mil pessoas. Um cliente grande compra por cem pequenos. Dados perfeitamente espalhados são raros, e costumam vir de códigos sorteados.</p>
+<p>Há também um tipo que não representa nada do mundo: <strong>o valor que significa ausência</strong>. Nulo, zero, "não informado", o CPF 000.000.000-00, a data 01/01/1900. São linhas de milhares de pessoas diferentes sob a mesma chave falsa. É a causa mais comum e a mais fácil de resolver.</p>
+<div class="tw"><table>
+<tr><th>Causa</th><th>Exemplo</th></tr>
+<tr><td><strong>Valor de ausência</strong></td><td>Vendas sem cliente identificado</td></tr>
+<tr><td><strong>Concentração real</strong></td><td>Um marketplace com um vendedor gigante</td></tr>
+<tr><td><strong>Chave grossa demais</strong></td><td>Agrupar por país, com 80% num país só</td></tr>
+<tr><td><strong>Data especial</strong></td><td>Tudo cai na partição da Black Friday</td></tr>
+</table></div>
+<h3>Por que mais máquinas não resolvem</h3>
+<p>O tempo de um estágio é o da tarefa mais lenta. Suponha que a soma de todas as tarefas dê 100&nbsp;minutos e que uma delas leve 40. Com 10 núcleos ou com mil, o estágio leva 40. A diferença é quantos núcleos esperam e aparecem na fatura.</p>
+<h2 id="medir">O tamanho do estrago</h2>
+<p>Montamos duas tabelas com 20&nbsp;milhões de vendas. Numa, os clientes estão espalhados por igual. Na outra, imitamos uma rede de supermercados em que 40% das compras são feitas sem CPF: elas têm cliente zero. Juntamos cada uma com 1&nbsp;milhão de clientes, em 16 partições, com o ajuste automático desligado.</p>
+<figure class="fig" aria-label="A maior tarefa e a do meio, nos dois casos">
+<dl class="barras"><dt>Espalhada, a do meio</dt><dd style="--p:0.178">2.100&nbsp;ms</dd><dt>Espalhada, a maior</dt><dd style="--p:0.305">3.600&nbsp;ms</dd><dt>Concentrada, a do meio</dt><dd style="--p:0.102">1.200&nbsp;ms</dd><dt>Concentrada, a maior</dt><dd style="--p:1.000">11.800&nbsp;ms</dd></dl>
+<figcaption>Na tabela concentrada, a maior tarefa levou quase dez vezes o tempo da mediana.</figcaption>
+</figure>
+
+<p>O trabalho todo passou de 12,9 para 17,7&nbsp;segundos. Com quatro núcleos a diferença parece pequena, porque os outros três tinham as demais tarefas para fazer. Com 16 núcleos, todos teriam terminado em cerca de um segundo e esperado dez pela última.</p>
+<p>Essa tarefa recebeu 8,8&nbsp;milhões das 21&nbsp;milhões de linhas que passaram pela troca. Nem cabia na memória reservada a ela, e gravou 47&nbsp;MB em arquivos temporários. O desequilíbrio costuma aparecer com esses dois sintomas juntos: demora e falta de memória.</p>
+<h3>Quando ele não atrapalha</h3>
+<p>Na mesma tabela concentrada, somamos o valor por cliente. Levou 3,5&nbsp;segundos, com as tarefas equilibradas. A maior recebeu 239&nbsp;mil linhas, igual às outras.</p>
+<p>A explicação está na <a href="../shuffle/">soma parcial</a>. Cada tarefa de leitura somou as suas vendas de cliente zero e mandou <strong>uma linha</strong>. As 8&nbsp;milhões viraram algumas unidades antes de viajar. Soma, contagem, mínimo e máximo quase não sofrem com chave concentrada.</p>
+<p>Quem sofre é a operação em que as linhas precisam viajar inteiras: junção, função de janela, contagem exata de diferentes e juntar tudo numa lista.</p>
+<h2 id="reconhecer">Reconhecer em um minuto</h2>
+<p>A tela do Spark mostra, para cada estágio, o tempo mínimo, a mediana e o máximo das tarefas. Compare a mediana com o máximo. Até umas duas ou três vezes é normal. Dez vezes é desequilíbrio.</p>
+<p>Olhe também os registros lidos, e não só o tempo. Uma tarefa lenta com o mesmo número de linhas das outras aponta para uma máquina com problema. Lenta e com mais linhas, para a chave.</p>
+<p>Depois ache o culpado com uma consulta:</p>
+<pre class="trace">select cliente_id, count(*) as linhas
+from vendas
+group by cliente_id
+order by linhas desc
+limit 10;</pre>
+
+<p>Ela é barata, pela mesma soma parcial. Rode nas <strong>duas</strong> tabelas da junção. Uma chave repetida dos dois lados multiplica: 10&nbsp;mil linhas de um e 10&nbsp;mil do outro dão 100&nbsp;milhões de pares. Nesse caso, o problema é a <a href="../juncoes-distribuidas/">junção errada</a>, e equilibrar a carga só faria o erro chegar mais rápido.</p>
+<h3>Vigiar antes que doa</h3>
+<p>O desequilíbrio cresce aos poucos. Uma chave com 5% das linhas não incomoda, e um contrato novo pode levá-la a 30% em um mês. O trabalho fica um pouco mais lento a cada semana, até o dia em que estoura o prazo, e ninguém lembra de nenhuma mudança no código.</p>
+<p>Guarde um número por dia: a parte das linhas que está na maior chave. É uma consulta curta, e um gráfico com ela conta a história antes do primeiro atraso. Um limite de aviso razoável é o dobro do que aquela tabela costuma ter. <em>(opinião deste site)</em></p>
+<h3>O desequilíbrio na leitura</h3>
+<p>Nem sempre há uma troca envolvida. Se a entrada tem 99 arquivos pequenos e um <a href="../particoes-e-tarefas/">gzip de 30&nbsp;GB</a>, a tarefa do arquivo grande faz a mesma cena. O sintoma é igual, e o conserto está em quem gera os arquivos.</p>
+<h2 id="consertos">Quatro consertos</h2>
+<h3>Tirar o que não precisa estar ali</h3>
+<p>O cliente zero não existe no cadastro. As 8&nbsp;milhões de linhas viajaram para não encontrar ninguém. Se a pergunta é sobre clientes identificados, filtre-as antes. Se a venda precisa aparecer no resultado, separe em dois caminhos:</p>
+<pre class="trace">sem = vendas.filter("cliente_id = 0")
+com = vendas.filter("cliente_id &lt;&gt; 0")
+
+juntas = com.join(
+    clientes, "cliente_id", "left")
+final = juntas.unionByName(
+    sem, allowMissingColumns=True)</pre>
+
+<p>As linhas sem cliente recebem as colunas do cadastro vazias, sem viajar. É o melhor conserto quando a chave grande é um valor de ausência, porque o trabalho deixa de existir.</p>
+<h3>Copiar o lado pequeno</h3>
+<p>Se a tabela de clientes cabe na memória, não há redistribuição, e a concentração perde o efeito. As vendas ficam onde a leitura as deixou. No teste, foi o mais rápido: 8,3&nbsp;segundos.</p>
+<h3>Deixar o Spark dividir</h3>
+<p>A execução adaptativa reconhece uma partição grande demais numa junção e a corta em várias. Cada pedaço das vendas é junto com uma cópia da parte correspondente dos clientes. Vem ligada por padrão.</p>
+<p>Ligada, ela não fez nada no nosso caso. A maior tarefa continuou em 11,9&nbsp;segundos. A regra só considera desequilibrada uma partição que passe de <strong>256&nbsp;MB</strong> e seja cinco vezes a mediana. A nossa tinha perto de 100&nbsp;MB. Baixamos o limite para 8&nbsp;MB, só para o teste:</p>
+<div class="tw"><table>
+<tr><th>Forma</th><th>Tempo total e maior tarefa</th></tr>
+<tr><td><strong>Sem ajuda</strong></td><td>17,7 s, com 11,8 na maior</td></tr>
+<tr><td><strong>Adaptativa, no padrão</strong></td><td>14,0 s, com 11,9 na maior</td></tr>
+<tr><td><strong>Adaptativa, limite de 8&nbsp;MB</strong></td><td>9,8 s, com 3,2 na maior</td></tr>
+<tr><td><strong>Cópia dos clientes</strong></td><td>8,3 s, sem redistribuir</td></tr>
+</table></div>
+<p>O padrão faz sentido para tabelas grandes, em que 100&nbsp;MB por tarefa é o normal. O teste mostra outra coisa: "está ligado" não quer dizer "agiu". Confira no plano se aparece a marca de <em>skew</em> na junção.</p>
+<h3>Salgar a chave</h3>
+<p>O conserto manual, para quando os outros não servem, é o <strong>sal</strong> (<em>salting</em>). Ele quebra a chave grande em várias:</p>
+<figure class="fig quadros" aria-label="Uma chave de 8 milhões de linhas, dividida por quatro">
+<div class="palco">
+<div><p class="raia">1. A chave inteira</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>Vendas</b>cliente 0, 8&nbsp;milhões de linhas</div><div class="caixa ambar"><b>Destino</b>uma tarefa só</div></div>
+
+<p>Todas têm a mesma chave, e a mesma função dá o mesmo destino.</p></div>
+<div><p class="raia">2. Um número sorteado nas vendas</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>Vendas</b>0-a, 0-b, 0-c e 0-d</div><div class="caixa verde"><b>Destino</b>até quatro tarefas</div></div>
+
+<p>Cada venda recebe um sufixo de um a quatro, ao acaso. Agora são quatro chaves de 2&nbsp;milhões.</p></div>
+<div><p class="raia">3. O outro lado repetido</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Cadastro</b>cliente 0 com a, b, c e d</div></div>
+
+<p>A linha do cadastro precisa existir com todos os sufixos, ou algumas vendas não acham o par.</p></div>
+<div><p class="raia">4. Juntar e esquecer o sal</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>Junção</b>pela chave com o sufixo</div><div class="caixa verde"><b>Resultado</b>o sufixo é descartado</div></div>
+
+<p>O resultado é o mesmo. O trabalho ficou dividido.</p></div>
+</div>
+<figcaption>O sal troca uma tarefa enorme por uma tabela pequena repetida.</figcaption>
+</figure>
+
+<p>Usamos oito sufixos em todas as chaves, do jeito mais simples. O total foi de 16,4&nbsp;segundos, quase igual ao sem ajuda. A maior tarefa caiu para 6&nbsp;segundos, e o ganho se perdeu em outro lugar: o cadastro de 1&nbsp;milhão virou 8&nbsp;milhões de linhas na troca.</p>
+<p>Além disso, a sorte ajudou pouco. Oito sufixos em 16 partições podem cair no mesmo destino, e a maior partição ficou com 3,2&nbsp;milhões de linhas, no lugar de 1&nbsp;milhão.</p>
+<p>Se for usar sal, use <strong>só nas chaves grandes</strong>. As demais recebem sufixo fixo, e o cadastro só repete as poucas linhas dessas chaves. E leve em conta quem vai ler o código daqui a um ano.</p>
+<h2 id="qual">Qual usar</h2>
+
+<div class="etapa"><h3>A chave grande é um valor de ausência</h3>
+<p>Filtre ou separe. Pergunte por que tantas linhas chegam sem o código, porque às vezes o defeito está na origem.</p></div>
+
+<div class="etapa"><h3>O outro lado cabe na memória</h3>
+<p>Copie. Tire as colunas que não usa antes de decidir que não cabe.</p></div>
+
+<div class="etapa"><h3>São duas tabelas grandes, no Spark atual</h3>
+<p>Confira se a execução adaptativa agiu. Se a partição ficou abaixo do limite, ajuste o limite nesse trabalho.</p></div>
+
+<div class="etapa"><h3>Nada disso serve</h3>
+<p>Use o sal, só nas chaves grandes, com um comentário que explique.</p></div>
+
+<p>Uma quinta opção cabe antes de todas: mudar a pergunta. Uma função de janela sobre "todas as compras do cliente" pode virar uma soma por cliente e dia, seguida da janela sobre os dias. A primeira etapa encolhe a chave grande, e a segunda trabalha com pouco.</p>
+<div class="nota"><b>Aumentar a memória da tarefa esconde o problema.</b> A tarefa grande deixa de cair e continua demorando. E a memória extra é paga em todas as máquinas, para servir a uma. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: 688 pedidos sem representante</h2>
+<p>A <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">nossa empresa fictícia do ramo de alimentos</a>, tem um valor de ausência grande no próprio banco. Os pedidos da <a href="../../../aurora/#loja">loja online</a> são digitados no ERP sem representante. Na região Serra, em 2025:</p>
+<figure class="fig" aria-label="Pedidos por representante, e os que não têm nenhum">
+<dl class="barras"><dt>Ivone</dt><dd style="--p:1.000">742 pedidos</dd><dt>Sem representante</dt><dd style="--p:0.927">688 pedidos</dd><dt>Cícero</dt><dd style="--p:0.875">649 pedidos</dd><dt>Jonas</dt><dd style="--p:0.520">386 pedidos</dd><dt>Lúcia</dt><dd style="--p:0.481">357 pedidos</dd></dl>
+<figcaption>Quase um em cada quatro pedidos tem o campo vazio.</figcaption>
+</figure>
+
+<p>Com 2.822 pedidos, nenhuma tarefa fica lenta. O valor vazio estraga outra coisa. Quem junta pedidos com representantes, com a junção comum, perde as 688&nbsp;linhas em silêncio:</p>
+<pre class="trace">select count(*) as pedidos,
+       sum(p.valor) as total
+from erp_pedidos p
+join erp_representantes r
+  using (representante_id);</pre>
+
+<p>Voltam 2.134 pedidos e R$&nbsp;1.792.801,61, de um total de R$&nbsp;2.396.370,03. Faltam R$&nbsp;603.568,42, que são exatamente as vendas da loja.</p>
+<p><strong>A decisão:</strong> a loja vira um valor com nome. Na camada limpa, o campo vazio recebe o texto "Loja online" quando o canal é a loja, e a tabela de representantes ganha uma linha para ele. A junção comum passa a devolver todos os pedidos. Um pedido vazio de <strong>outro</strong> canal continua vazio e vai para a lista de conferência, porque aí é erro de digitação.</p>
+<p><strong>O que custa:</strong> a tabela de representantes deixa de ser uma lista de pessoas. Quem quiser contar representantes precisa tirar a linha da loja, e a contagem está num teste para ninguém esquecer.</p>
+<p>A ideia serve nos dois mundos. Um valor de ausência é duas perguntas escondidas num campo: "é da loja" e "não sei". Separadas, a primeira vira um grupo legítimo, e a segunda vira uma lista curta para alguém resolver. Num cluster, a mesma limpeza acabaria com a tarefa de quarenta minutos.</p>
+<h3>Onde o corte importaria</h3>
+<p>Se um dia a Aurora repartir um trabalho, a cidade seria uma chave ruim. Santa Lívia tem 1.119 dos 2.822 pedidos, 40%, a mesma concentração do nosso teste. O mês fica entre 187 e 305. Por isso o <a href="../particoes-e-tarefas/">reprocessamento do ano</a> é dividido por mês.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O estágio termina com a tarefa mais lenta. Uma chave com 40% das linhas define o tempo, em qualquer cluster.</li>
+<li>Compare a mediana com o máximo de linhas por tarefa, e liste as dez maiores chaves dos dois lados.</li>
+<li>Somas e contagens quase não sofrem. Junções, janelas e contagens exatas de diferentes sofrem.</li>
+<li>Primeiro tire os valores de ausência, depois tente copiar o lado pequeno, depois confira a execução adaptativa.</li>
+<li>O sal funciona, e tem custo próprio. Use só nas chaves grandes.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um estágio tem 200 tarefas. A mediana é de 20&nbsp;segundos, e a maior, de 25&nbsp;minutos. As duas leram o mesmo número de linhas. O que suspeitar?</legend>
+<label><input type="radio" name="e1"><span>Chave concentrada</span><small>A tarefa lenta teria mais linhas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Uma máquina com defeito ou sobrecarregada, ou linhas muito mais pesadas nessa tarefa</span><small>Com contagens iguais, a chave é inocente. Veja em que máquina ela rodou e o tamanho em bytes.</small></label>
+<label><input type="radio" name="e1"><span>Partições demais</span><small>Isso deixaria todas curtas.</small></label>
+<label><input type="radio" name="e1"><span>Falta de um índice</span><small>O Spark não usa índices de banco nessa etapa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Metade das vendas tem <code>cliente_id</code> nulo. Você soma o valor por cliente. Quanto o desequilíbrio atrapalha?</legend>
+<label><input type="radio" name="e2"><span>Muito, porque metade das linhas vai para uma tarefa</span><small>Elas se somam antes de viajar.</small></label>
+<label><input type="radio" name="e2"><span>A soma dá erro com nulos</span><small>O nulo forma um grupo como outro qualquer.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Quase nada, porque cada tarefa manda uma linha para os nulos</span><small>A soma parcial encolhe a chave grande antes da troca.</small></label>
+<label><input type="radio" name="e2"><span>Metade do tempo total</span><small>Seria o caso de uma junção.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. A execução adaptativa está ligada, e a junção continua com uma tarefa dez vezes maior. A partição dela tem 90&nbsp;MB. Por quê?</legend>
+<label><input type="radio" name="e3"><span>A execução adaptativa só funciona com tabelas copiadas</span><small>Ela atua justamente na junção com redistribuição.</small></label>
+<label><input type="radio" name="e3"><span>É preciso salgar a chave antes</span><small>Os dois são independentes.</small></label>
+<label><input type="radio" name="e3"><span>O plano foi calculado antes de ligar</span><small>Ela age durante a execução.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>O limite padrão é de 256&nbsp;MB, e a partição ficou abaixo</span><small>Além de ser várias vezes a mediana, ela precisa passar desse tamanho.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma equipe salgou as vendas com um sufixo de 0 a 9 e não mexeu na tabela de clientes. O que acontece na junção?</legend>
+<label><input type="radio" name="e4"><span>O resultado sai dez vezes maior</span><small>Isso aconteceria se os clientes fossem repetidos sem o sufixo na chave.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Nenhuma ou poucas vendas encontram o cliente</span><small>A chave das vendas mudou, e a do cadastro não. É preciso repetir cada cliente com os dez sufixos.</small></label>
+<label><input type="radio" name="e4"><span>Funciona, só que mais devagar</span><small>As chaves não combinam mais.</small></label>
+<label><input type="radio" name="e4"><span>O Spark ignora o sufixo</span><small>Ele compara a chave que recebeu.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Reparta com sal.</strong> Escreva em Python uma função que distribua linhas em 8 partições pelo hash da chave, com a opção de salgar as chaves que tenham mais de 10% das linhas. Teste com 10&nbsp;mil linhas, 40% delas da chave 0, e mostre a maior partição com e sem sal.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import random
+from collections import Counter
+
+random.seed(7)
+linhas = [0 if random.random() &lt; 0.4
+          else random.randint(1, 999)
+          for _ in range(10_000)]
+
+def maior(linhas, n=8, sal=1):
+    vezes = Counter(linhas)
+    corte = len(linhas) * 0.1
+    cargas = Counter()
+    for i, chave in enumerate(linhas):
+        grande = vezes[chave] &gt; corte
+        if grande:
+            chave += i % sal
+        cargas[chave % n] += 1
+    return max(cargas.values())
+
+print(maior(linhas))
+print(maior(linhas, sal=4))
+print(maior(linhas, sal=8))</pre>
+
+<p>Sem sal, a maior partição tem 4.800&nbsp;linhas: as 4&nbsp;mil da chave 0 e a parte dela nas outras. Com quatro pedaços, cai para 1.801. Com oito, para 1.302, quase a divisão perfeita de 1.250.</p>
+<p>Aqui o sufixo foi somado à chave, o que garante destinos diferentes. Com uma função de hash comum, dois pedaços podem cair na mesma partição, como aconteceu no teste da aula.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escolha o conserto.</strong> Diga o que faria em cada caso e por quê: (a) cliques juntados com usuários, em que 60% dos cliques são de visitantes sem cadastro; (b) pedidos de um marketplace juntados com itens, em que um vendedor tem 30% das linhas e as duas tabelas têm terabytes; (c) numeração dos eventos de cada aparelho, com um aparelho de teste que mandou 200&nbsp;milhões.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>(a)</strong> Separar os cliques sem cadastro. Eles não têm par e podem ser anexados no fim com as colunas vazias. Isso retira 60% da troca.</li>
+<li><strong>(b)</strong> Primeiro, perguntar por que a junção usa o vendedor. Pedidos e itens se ligam pelo número do pedido, que é bem espalhado. Se a chave certa for mesmo o vendedor, conferir se a execução adaptativa dividiu a partição, que em terabytes passa fácil de 256&nbsp;MB.</li>
+<li><strong>(c)</strong> O aparelho de teste não deveria estar na tabela. Tirar e avisar quem o mantém. Se fosse um aparelho real, numerar por aparelho e dia, e depois somar o total dos dias anteriores, daria a mesma numeração com partições menores.</li>
+</ul>
+<p>Nos três, o primeiro passo foi entender quem é a chave grande. Em dois, a resposta mudou o trabalho em vez de dividi-lo.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quais são as dez maiores chaves da sua maior tabela, e quanto elas somam?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Rode a consulta da aula. Se uma delas for vazia, zero ou "teste", você achou uma melhoria que vale para todas as consultas.</p></details></li>
+<li>Onde, fora dos computadores, uma pessoa ou loja concentra o trabalho e define o prazo de todos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>A solução costuma ser parecida: dividir a parte grande, tirar dela o que não precisa estar ali ou mudar o corte.</p></details></li>
+<li>Que campos da sua empresa usam um valor falso para dizer "não sei"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Liste os valores e o que cada um esconde. Em muitos casos há dois ou três motivos diferentes sob o mesmo zero.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">Ajuste de desempenho do Spark SQL</a>, na parte sobre junções desbalanceadas, com os limites de 256&nbsp;MB e de cinco vezes a mediana.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/web-ui.html">Tela de acompanhamento do Spark</a>, com as medidas de cada tarefa.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 11.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/spark-the-definitive/9781491912201/ch19.html">Spark: The Definitive Guide</a>, de Bill Chambers e Matei Zaharia (O'Reilly, 2018), capítulo 19, sobre desempenho.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no Spark 4.3.0, com 20&nbsp;milhões de linhas, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento distribuído</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

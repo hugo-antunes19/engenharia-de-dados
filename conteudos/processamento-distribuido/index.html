@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processamento distribuído</title>
+<meta name="description" content="Transformar dados que não cabem numa máquina. As peças de um programa no Spark, onde o tempo vai, as sete aulas do tema e a conta que diz se você precisa disso.">
+<link rel="stylesheet" href="../../assets/base.css">
+<link rel="stylesheet" href="../../assets/pagina.css">
+<script src="../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">O que é</a></li>
+    <li><a href="#pecas">As peças</a></li>
+    <li><a href="#aulas">As sete aulas</a></li>
+    <li><a href="#tempo">Onde o tempo vai</a></li>
+    <li><a href="#quando">Você precisa disso?</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Tema · muitas máquinas, um resultado</div>
+<h1>Processamento distribuído</h1>
+<p class="lead">Mil pessoas contam as moedas de um estádio mais depressa que uma. Só que alguém precisa repartir as moedas, combinar o que cada um conta, juntar os papéis e esperar o último terminar. Este tema trata da repartição, da junção e da espera. Contar é a parte fácil.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">O que é processar em muitas máquinas</h2>
+<div class="def"><strong>Processamento distribuído</strong> é dividir uma transformação de dados entre várias máquinas, que trabalham ao mesmo tempo em pedaços diferentes e trocam entre si o que for preciso para fechar o resultado.</div>
+
+<p>A ferramenta mais conhecida é o Apache Spark, e as aulas o usam nos exemplos e nas medições. As ideias valem para outras: o Trino, o Flink e os warehouses na nuvem fazem as mesmas divisões por dentro. Quem usa só SQL num serviço gerenciado também paga por elas, sem ver.</p>
+<p>O tema vem depois de <a href="../sistemas-distribuidos/">Sistemas distribuídos</a>, que explica por que muitas máquinas complicam a vida: relógios que discordam, cópias atrasadas, quedas parciais. Aqui essas dificuldades ficam escondidas pela ferramenta. O que sobra para você é o <strong>custo</strong>, que aparece como lentidão ou falta de memória.</p>
+<p>Ele conversa também com <a href="../motores-analiticos/">Motores analíticos</a>. Lá, a pergunta é como um banco responde rápido a uma consulta de segundos. Aqui, é como uma transformação de horas termina, mesmo que uma máquina quebre no meio.</p>
+<h3>O que a ferramenta resolve e o que deixa para você</h3>
+<p>Vale separar os dois lados antes de estudar as aulas, porque eles pedem conhecimentos diferentes.</p>
+<p>A ferramenta divide a entrada, entrega as tarefas, percebe a máquina que caiu, refaz o pedaço perdido e junta as partes. Ela também escolhe boa parte do plano: que colunas ler, em que ordem filtrar, qual tabela copiar. Há vinte anos, cada equipe escrevia isso à mão.</p>
+<p>Ficam com você as decisões que dependem do <strong>significado</strong> dos dados. Qual é a chave certa de uma junção. Se um valor vazio quer dizer "não sei" ou "não se aplica". Se um total por dia pode ser somado para dar o mês. Nenhum planejador descobre isso olhando os arquivos, e um erro aí produz um número errado com a mesma velocidade.</p>
+<h3>Três palavras parecidas</h3>
+<ul>
+<li><strong>Paralelo</strong> é fazer várias coisas ao mesmo tempo. Uma máquina com oito núcleos já faz.</li>
+<li><strong>Distribuído</strong> é fazer isso em máquinas diferentes, com uma rede no meio.</li>
+<li><strong>Concorrente</strong> é várias pessoas ou programas disputando a mesma coisa, como em <a href="../internos-de-bancos/concorrencia/">um banco com muitos usuários</a>.</li>
+</ul>
+<p>A diferença entre as duas primeiras importa no bolso. Um programa paralelo numa máquina boa usa todos os núcleos sem pagar rede. Muita gente contrata a segunda quando precisava da primeira.</p>
+<h2 id="pecas">As peças de um trabalho</h2>
+<p>A pergunta do exemplo é "quanto cada cidade comprou". As vendas estão em muitos arquivos.</p>
+<figure class="fig" aria-label="Do arquivo ao resultado">
+<div class="fluxo"><div class="caixa"><b>Arquivos</b>cortados em partições</div><div class="caixa verde"><b>Tarefas</b>cada uma soma o seu pedaço</div><div class="caixa ambar"><b>Troca</b>as somas vão para a máquina da sua cidade</div><div class="caixa verde"><b>Tarefas</b>fecham a soma de cada cidade</div><div class="caixa"><b>Resultado</b>uma linha por cidade</div></div>
+<figcaption>As caixas verdes trabalham sozinhas, em paralelo. A caixa amarela obriga todas a conversar.</figcaption>
+</figure>
+
+<p>Cinco palavras aparecem em qualquer conversa sobre o assunto:</p>
+<div class="tw"><table>
+<tr><th>Palavra</th><th>O que é</th></tr>
+<tr><td><strong>Partição</strong></td><td>Um pedaço do dado</td></tr>
+<tr><td><strong>Tarefa</strong></td><td>O trabalho sobre uma partição, num núcleo</td></tr>
+<tr><td><strong>Estágio</strong></td><td>As tarefas que rodam sem trocar dados entre si</td></tr>
+<tr><td><strong>Shuffle</strong></td><td>A troca entre um estágio e o seguinte</td></tr>
+<tr><td><strong>Driver</strong></td><td>O processo que planeja e distribui as tarefas</td></tr>
+</table></div>
+<p>Um exemplo com números ajuda a fixar. Suponha 400 arquivos de 128&nbsp;MB, com vendas de 27 estados, e um cluster de cinco máquinas com 20 núcleos cada:</p>
+<ul>
+<li>São 400 partições, e portanto 400 tarefas no primeiro estágio.</li>
+<li>Com 100 núcleos, elas rodam em quatro rodadas.</li>
+<li>Cada tarefa manda até 27&nbsp;linhas para a troca. São no máximo 10.800, de bilhões que havia na entrada.</li>
+<li>O segundo estágio soma essas linhas numa tarefa pequena e termina quase na hora.</li>
+</ul>
+<p>Agora mude a pergunta para "quanto cada <strong>cliente</strong> comprou", com 50&nbsp;milhões de clientes. O primeiro estágio é igual. A troca passa a ter centenas de milhões de linhas, e o segundo estágio vira a parte demorada. O arquivo é o mesmo, o cluster é o mesmo, e só uma palavra da pergunta mudou.</p>
+<p>Com essas palavras já dá para ler a tela de um trabalho lento. O tempo costuma estar em um destes três lugares: numa troca grande, numa tarefa que recebeu mais que as outras ou numa conta que foi feita duas vezes sem ninguém perceber.</p>
+<h2 id="aulas">As sete aulas</h2>
+<p>A primeira conta de onde veio a ideia. As três seguintes explicam o funcionamento. As três últimas tratam dos problemas que aparecem no trabalho.</p>
+
+<div class="etapa"><h3><a href="do-mapreduce-ao-spark/">Do MapReduce ao Spark</a></h3>
+<p>Levar o programa até o dado, as duas funções, o que o Spark mudou e quando uma máquina só ganha.</p></div>
+
+<div class="etapa"><h3><a href="particoes-e-tarefas/">Partições e tarefas</a></h3>
+<p>Quantos pedaços, de que tamanho, e por que um arquivo comprimido pode prender tudo.</p></div>
+
+<div class="etapa"><h3><a href="execucao-preguicosa/">Execução preguiçosa</a></h3>
+<p>Por que nada roda até você pedir, o que se ganha e onde isso engana.</p></div>
+
+<div class="etapa"><h3><a href="shuffle/">Shuffle</a></h3>
+<p>A troca entre máquinas, quanto custa e como fazer viajar menos.</p></div>
+
+<div class="etapa"><h3><a href="juncoes-distribuidas/">Junções distribuídas</a></h3>
+<p>Copiar a tabela pequena ou redistribuir as duas, e como conferir o resultado.</p></div>
+
+<div class="etapa"><h3><a href="dados-desbalanceados/">Dados desbalanceados</a></h3>
+<p>Quando uma tarefa recebe quase tudo, e quatro consertos comparados.</p></div>
+
+<div class="etapa"><h3><a href="memoria-e-cache/">Memória e cache</a></h3>
+<p>Por que falta memória e a conta que diz se vale guardar um resultado.</p></div>
+
+<p>Se você tem um trabalho lento hoje, comece por Shuffle e siga para Dados desbalanceados. Se nunca usou nada disso, siga a ordem. Se só escreve SQL, leia Partições e tarefas, Shuffle e Junções: são as três que mais mudam a forma de escrever uma consulta grande.</p>
+<h2 id="tempo">Onde o tempo vai</h2>
+<p>Fizemos as medições das aulas sobre os mesmos 20&nbsp;milhões de vendas inventadas. Lado a lado, elas contam uma história:</p>
+<figure class="fig" aria-label="Tempo de cada conta sobre os mesmos 20 milhões de linhas">
+<dl class="barras"><dt>Ler duas colunas</dt><dd style="--p:0.065">510&nbsp;ms</dd><dt>Ler sete colunas</dt><dd style="--p:0.200">1.560&nbsp;ms</dd><dt>Somar por produto</dt><dd style="--p:0.177">1.380&nbsp;ms</dd><dt>Somar por cliente</dt><dd style="--p:0.657">5.130&nbsp;ms</dd><dt>Somar por item</dt><dd style="--p:1.000">7.810&nbsp;ms</dd></dl>
+<figcaption>As três somas leem a mesma quantidade. O que cresce é a troca.</figcaption>
+</figure>
+
+<p>A primeira diferença é ler menos. A segunda é trocar menos. Nenhuma das duas veio de uma configuração ou de uma máquina maior. As duas vieram de como a pergunta foi escrita.</p>
+<p>Isso sugere uma ordem para investigar um trabalho lento:</p>
+
+<div class="passo"><h3>Ele lê mais do que usa?</h3>
+<p>Colunas demais, períodos demais, ou a mesma tabela lida várias vezes.</p></div>
+
+<div class="passo"><h3>Ele troca mais do que precisa?</h3>
+<p>Filtro depois da junção, tabela pequena sendo redistribuída, ordenação no meio.</p></div>
+
+<div class="passo"><h3>O trabalho está bem dividido?</h3>
+<p>Uma tarefa muito maior que a mediana, ou milhares de tarefas minúsculas.</p></div>
+
+<div class="passo"><h3>Falta memória?</h3>
+<p>Só depois das três anteriores. Quase sempre uma delas é a causa.</p></div>
+
+<div class="passo"><h3>Falta máquina?</h3>
+<p>Se tudo acima estiver certo e o prazo continuar apertado, aumente o cluster.</p></div>
+
+<p>Muita equipe faz o caminho inverso, porque aumentar o cluster é um clique. O clique volta todo mês na fatura.</p>
+<h2 id="quando">Você precisa disso?</h2>
+<p>A resposta honesta para a maioria das empresas é "ainda não". Juntamos os 20&nbsp;milhões de vendas com 1&nbsp;milhão de clientes e somamos por cidade, nas duas ferramentas, com os mesmos quatro núcleos:</p>
+<figure class="fig" aria-label="A mesma junção numa máquina só">
+<dl class="barras"><dt>Spark</dt><dd style="--p:1.000">2.730&nbsp;ms</dd><dt>DuckDB</dt><dd style="--p:0.198">540&nbsp;ms</dd></dl>
+<figcaption>O Spark estava ligado e recebeu a dica de copiar os clientes. Sem ela, levou 5,8&nbsp;segundos.</figcaption>
+</figure>
+
+<p>O DuckDB é um <a href="../motores-analiticos/motores-locais/">motor local</a>, que roda dentro do programa e não usa rede. Num cluster grande, com dados que não cabem num disco, a comparação se inverte, ou nem pode ser feita, porque ele não teria como terminar.</p>
+<div class="tw"><table>
+<tr><th>Sinal</th><th>O que sugere</th></tr>
+<tr><td><strong>Os dados do período cabem no disco de uma máquina</strong></td><td>Motor local ou warehouse</td></tr>
+<tr><td><strong>A conta termina dentro do prazo</strong></td><td>Não mexa</td></tr>
+<tr><td><strong>O prazo estoura mesmo lendo só o necessário</strong></td><td>Distribuir</td></tr>
+<tr><td><strong>O trabalho dura horas, e uma queda o faz recomeçar</strong></td><td>Distribuir</td></tr>
+<tr><td><strong>Ninguém da equipe sabe operar um cluster</strong></td><td>Serviço gerenciado</td></tr>
+</table></div>
+<p>O tamanho sozinho engana. Uma tabela de 10&nbsp;TB da qual se lê um dia por vez é um trabalho de poucos gigabytes. Meça o que <strong>uma execução</strong> lê, e não o que a empresa guarda. <em>(opinião deste site)</em></p>
+<h3>O caminho do meio</h3>
+<p>Entre uma máquina e um cluster próprio há opções que resolvem a maioria dos casos. Um <strong>warehouse na nuvem</strong> distribui a consulta por conta dele, e você escreve SQL. Um <strong>serviço gerenciado de Spark</strong> liga as máquinas quando o trabalho começa e desliga quando acaba. Uma <strong>máquina grande alugada por hora</strong> faz a carga da noite e some de manhã.</p>
+<p>A diferença entre as três está em quem cuida do quê e em como se paga. A aula <a href="../motores-analiticos/computacao-separada/">Computação separada</a> compara os modelos. Montar e manter um cluster próprio ficou para quem tem equipe para isso, ou uma exigência que os serviços não atendem.</p>
+<h3>Enganos comuns</h3>
+<p><strong>"O Spark é mais rápido."</strong> Mais rápido que o quê, com quanto dado? Para dados pequenos, ele passa mais tempo se organizando que calculando.</p>
+<p><strong>"Dobrar as máquinas corta o tempo pela metade."</strong> Corta se houver partições para todas, se nenhuma for muito maior e se a troca não dominar. São três condições.</p>
+<p><strong>"A nuvem cuida disso."</strong> Ela cuida das máquinas. A chave de junção que repete, a coluna que ninguém usa e a tabela lida três vezes continuam por sua conta, com o preço por hora ou por byte.</p>
+<p><strong>"Aprender Spark é aprender engenharia de dados."</strong> Ele aparece em muitas vagas e vale o estudo. As perguntas desta página existiam antes dele e vão continuar depois.</p>
+<h2 id="aurora">Na Aurora: nenhuma máquina a mais</h2>
+<p>A <strong>Distribuidora Aurora</strong> é <a href="../../aurora/">a distribuidora de alimentos fictícia que serve de exemplo no site</a>. Ela tem 40&nbsp;mil notas por mês e nenhum motivo para um cluster. A aula <a href="do-mapreduce-ao-spark/">Do MapReduce ao Spark</a> faz a conta: vinte milhões de itens são cerca de onze anos de vendas, e uma máquina comum os soma em menos de um segundo.</p>
+<p>O que este tema dá à Aurora são cinco decisões que ela tomaria de outra forma sem ele:</p>
+<div class="tw"><table>
+<tr><th>Assunto</th><th>Decisão</th></tr>
+<tr><td><strong>Refazer o ano</strong></td><td>Em doze meses, com uma leitura por vez no ERP</td></tr>
+<tr><td><strong>Mês fechado</strong></td><td>Gravado com a data, e não recalculado a cada leitura</td></tr>
+<tr><td><strong>Clientes por mês</strong></td><td>Guardar quem comprou, e não a contagem</td></tr>
+<tr><td><strong>Cadastro</strong></td><td>Uma linha por CNPJ antes de qualquer junção</td></tr>
+<tr><td><strong>Pedidos da loja</strong></td><td>"Loja online" no lugar do representante vazio</td></tr>
+</table></div>
+<p>Todas saíram de perguntas do processamento distribuído: como dividir, quando calcular, o que pode ser somado, qual é a chave, onde está o valor que concentra. Elas valem para 2.822 pedidos e para 2&nbsp;bilhões.</p>
+<p><strong>O que custa:</strong> se o volume crescer cem vezes, a equipe terá de aprender a operar outra ferramenta. A preparação para esse dia é barata e já está feita: arquivos em Parquet, regras em SQL e cortes por mês. São as três coisas que um cluster receberia sem mudança.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Distribuir é repartir, calcular em paralelo, trocar e juntar. A troca e a espera custam mais que o cálculo.</li>
+<li>Um trabalho lento quase sempre lê demais, troca demais ou está mal dividido.</li>
+<li>Paralelo numa máquina e distribuído em várias são coisas diferentes, com preços diferentes.</li>
+<li>Meça o que uma execução lê. Se couber numa máquina, comece por ela.</li>
+<li>As perguntas do tema servem para dados de qualquer tamanho.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma empresa guarda 8&nbsp;TB de vendas, por dia de compra. O relatório diário lê ontem, cerca de 4&nbsp;GB. Ela precisa de um cluster para ele?</legend>
+<label><input type="radio" name="e1"><span>Sim, porque 8&nbsp;TB não cabem na memória</span><small>O relatório não lê 8&nbsp;TB.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Provavelmente não, porque cada execução lê 4&nbsp;GB</span><small>Com os arquivos separados por dia, uma máquina abre só o necessário. Meça antes de contratar.</small></label>
+<label><input type="radio" name="e1"><span>Sim, porque os dados crescem todo dia</span><small>O que cresce é o histórico. O dia de ontem continua do mesmo tamanho.</small></label>
+<label><input type="radio" name="e1"><span>Não, porque relatórios nunca precisam de cluster</span><small>Alguns precisam. Depende do que leem.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Um trabalho está lento. A tela mostra que ele leu 50&nbsp;GB, trocou 48&nbsp;GB e tem tarefas parecidas entre si. Onde procurar primeiro?</legend>
+<label><input type="radio" name="e2"><span>Nas máquinas, que devem ser poucas</span><small>Antes disso, vale entender por que quase tudo o que foi lido viajou.</small></label>
+<label><input type="radio" name="e2"><span>Numa chave que concentra linhas</span><small>As tarefas estão equilibradas.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>No que está sendo trocado</span><small>A troca é do tamanho da leitura. Procure colunas sem uso, filtros tardios e tabelas pequenas redistribuídas.</small></label>
+<label><input type="radio" name="e2"><span>Na memória do driver</span><small>Nada indica que ele esteja recebendo dados.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Qual destas situações é paralela sem ser distribuída?</legend>
+<label><input type="radio" name="e3"><span>Trinta máquinas somando arquivos de um armazenamento comum</span><small>São máquinas diferentes, com rede.</small></label>
+<label><input type="radio" name="e3"><span>Duas pessoas editando a mesma linha de um banco</span><small>Isso é concorrência.</small></label>
+<label><input type="radio" name="e3"><span>Um programa que lê um arquivo por vez</span><small>Não há nada ao mesmo tempo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Um motor local usando os oito núcleos do seu computador</span><small>Os núcleos trabalham juntos e dividem a mesma memória, sem rede no meio.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. A conta antes da compra.</strong> Um gerente quer um cluster porque a carga noturna leva 3&nbsp;horas e o prazo é de 2. Você descobre que ela lê cinco anos de vendas para calcular o mês atual, que junta com o cadastro duas vezes e que roda numa máquina com dois núcleos. Escreva o que faria, em ordem, e em que ponto aceitaria a proposta dele.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ol>
+<li><strong>Ler só o período necessário.</strong> Se a conta é do mês, ler o mês, e talvez os dias anteriores para correções. A leitura cai para perto de 1/60.</li>
+<li><strong>Juntar com o cadastro uma vez.</strong> Guardar o resultado e usar nas duas contas.</li>
+<li><strong>Medir de novo.</strong> É provável que já caiba no prazo com sobra.</li>
+<li><strong>Usar uma máquina com mais núcleos.</strong> Oito no lugar de dois custa pouco e não muda o programa, se o motor souber usá-los.</li>
+<li><strong>Só então o cluster</strong>, se o prazo ainda estourar com a leitura e a troca no mínimo, ou se o volume previsto para o próximo ano, com uma conta escrita, não couber numa máquina.</li>
+</ol>
+<p>A proposta do gerente responde a um problema real, que é o prazo. Vale mostrar os tempos de cada passo, para que a decisão seja dele com os números na mão.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quanto dado a sua carga mais pesada lê em cada execução?
+<details class="resposta"><summary>Uma resposta possível</summary><p>O registro do banco ou da ferramenta costuma informar. Compare com a memória de um computador comum antes de falar em cluster.</p></details></li>
+<li>No seu trabalho em equipe, o que é "contar moedas" e o que é "juntar os papéis"?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Reuniões, conferências e esperas são a troca. As mesmas perguntas servem: dá para juntar menos vezes? Alguém está com a pilha maior?</p></details></li>
+<li>Se a sua ferramenta atual sumisse, o que você levaria para a próxima?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Arquivos em formato aberto, regras em SQL e o entendimento da chave de cada tabela mudam de casa com facilidade. Configurações ajustadas à mão, não.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-spark-2nd/9781492050032/">Learning Spark</a>, 2ª edição, de Damji, Wenig, Das e Lee (O'Reilly, 2020). É o melhor começo para quem vai usar a ferramenta.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 11, sobre processamento em lote.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/fundamentals-of-data/9781098108298/ch08.html">Fundamentals of Data Engineering</a>, de Joe Reis e Matt Housley (O'Reilly, 2022), capítulo 8, que põe essas transformações no ciclo de vida.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/cluster-overview.html">Visão geral do cluster</a>, do Spark.</li>
+<li><span class="tp">Artigo</span><a href="https://www.usenix.org/conference/hotos15/workshop-program/presentation/mcsherry">Scalability! But at what COST?</a>, de McSherry, Isard e Murray (HotOS, 2015).</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no Spark 4.3.0 e no DuckDB, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

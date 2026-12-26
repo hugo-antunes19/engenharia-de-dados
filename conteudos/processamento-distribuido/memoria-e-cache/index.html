@@ -1,0 +1,284 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Memória e cache</title>
+<meta name="description" content="Para onde vai a memória de um programa distribuído, os três jeitos de ela acabar, o que é gravar em disco no meio da conta e como calcular se vale a pena guardar um resultado.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#onde">Para onde vai</a></li>
+    <li><a href="#derramar">Quando não cabe</a></li>
+    <li><a href="#acabar">Três jeitos de acabar</a></li>
+    <li><a href="#cache">Guardar um resultado</a></li>
+    <li><a href="#fora">Fora do Spark</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento distribuído · o que cabe e o que guardar</div>
+<h1>Memória e cache</h1>
+<p class="lead">Mandamos o Spark guardar uma tabela na memória para acelerar as próximas consultas. Guardar levou 6,6&nbsp;segundos. Cada consulta passou de 1,4 para 0,8&nbsp;segundo. Só depois de onze consultas a troca empatou. Com outra tabela, a mesma ordem se pagou na segunda.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="onde">Para onde vai a memória</h2>
+<p>Há dois lugares onde a memória pode acabar, e confundi-los faz a pessoa consertar o lado errado.</p>
+<p>O <strong>driver</strong> roda o seu programa. Ele guarda o plano, as variáveis do seu código e tudo o que você mandar trazer. Os <strong>executores</strong> fazem as contas, e a memória de cada um é dividida entre as <a href="../particoes-e-tarefas/">tarefas</a> que rodam nele ao mesmo tempo.</p>
+<p>Dentro do executor, o Spark separa o espaço em usos:</p>
+<figure class="fig" aria-label="A memória de um executor de 4 GB, com os valores padrão">
+<dl class="barras"><dt>Contas e cache</dt><dd style="--p:1.000">2.278&nbsp;MB</dd><dt>Seus objetos</dt><dd style="--p:0.666">1.518&nbsp;MB</dd><dt>Reserva do sistema</dt><dd style="--p:0.132">300&nbsp;MB</dd></dl>
+<figcaption>O Spark tira 300&nbsp;MB e fica com 60% do resto. Os outros 40% são para estruturas do seu código e folga.</figcaption>
+</figure>
+
+<p>A maior parte é compartilhada por dois interessados. A <strong>execução</strong> usa memória para ordenar, juntar e agrupar, e devolve quando termina. O <strong>armazenamento</strong> guarda o que você pediu para manter, até mandar soltar.</p>
+<p>Os dois disputam o mesmo espaço, com uma regra. Quando falta para a execução, ela empurra para fora o que estava guardado, até metade da região. Essa metade fica protegida. O contrário não acontece: o que está guardado não expulsa uma conta em andamento.</p>
+<p>Agora divida. Com 2.278&nbsp;MB e quatro tarefas ao mesmo tempo, sobram perto de 570&nbsp;MB para cada uma. Se metade está ocupada com tabelas guardadas, 285. Uma partição de 128&nbsp;MB em Parquet pode passar disso depois de aberta, e a explicação para muita falta de memória está nessa conta simples.</p>
+<div class="def"><strong>Memória por tarefa</strong> é a memória do executor dividida pelo número de tarefas que rodam juntas nele. É ela que precisa comportar uma partição aberta.</div>
+
+<p>Por isso, "4&nbsp;GB com 8 núcleos" e "4&nbsp;GB com 2 núcleos" se comportam de jeitos muito diferentes. O segundo dá quatro vezes mais espaço a cada tarefa.</p>
+<h2 id="derramar">Quando não cabe</h2>
+<p>Ordenar 20&nbsp;milhões de linhas com pouca memória não precisa falhar. O Spark ordena o que cabe, grava esse trecho em disco, repete com o próximo e no fim intercala os trechos.</p>
+<div class="def"><strong>Spill</strong> (derramamento) é gravar em disco, no meio de uma operação, o que não coube na memória, para ler de volta depois.</div>
+
+<p>Ordenamos 5&nbsp;milhões de linhas com duas quantidades de memória:</p>
+<div class="tw"><table>
+<tr><th>Memória do processo</th><th>Tempo e disco temporário</th></tr>
+<tr><td><strong>3&nbsp;GB</strong></td><td>5,0 s, sem gravar</td></tr>
+<tr><td><strong>600&nbsp;MB</strong></td><td>6,3 s, com 66&nbsp;MB gravados</td></tr>
+</table></div>
+<p>Com 20&nbsp;milhões de linhas e os mesmos 600&nbsp;MB, foram 398&nbsp;MB gravados e 15,3&nbsp;segundos. O trabalho terminou.</p>
+<p>O derramamento é uma rede de proteção. Um pouco dele não é problema. Muito dele diz que as partições estão grandes, e a correção mais barata é usar mais partições, e não mais memória: a mesma conta, em pedaços menores, cabe.</p>
+<p>Nem tudo pode derramar. Uma <a href="../juncoes-distribuidas/">tabela copiada para todas as máquinas</a> precisa caber. Uma lista com todos os valores de uma chave também. É por isso que alguns programas ficam lentos com pouca memória e outros caem.</p>
+<h2 id="acabar">Três jeitos de a memória acabar</h2>
+<h3>O driver recebeu dados demais</h3>
+<p>O comando <code>collect()</code> traz todas as linhas para o seu programa. O <code>toPandas()</code> também. Um cluster de cem máquinas processa 1&nbsp;TB sem dificuldade, e o último comando tenta pôr o resultado numa máquina só.</p>
+<p>O Spark tem um limite para isso, de 1&nbsp;GB por padrão. Baixamos para 64&nbsp;MB e pedimos uma coluna de texto de 5&nbsp;milhões de linhas. O programa parou antes do estrago:</p>
+<pre class="trace">Total size of serialized results of 8
+tasks (71.4 MiB) is bigger than
+spark.driver.maxResultSize (64.0 MiB)</pre>
+
+<p>A mensagem sugere aumentar o limite, e muita gente aumenta. Antes, pergunte o que você vai fazer com as linhas. Para olhar, <code>show(20)</code>. Para desenhar, agregue antes. Para usar em outro lugar, grave em arquivo.</p>
+<h3>Uma tarefa recebeu uma partição grande</h3>
+<p>É o caso dos <a href="../dados-desbalanceados/">dados desbalanceados</a>. Uma tarefa cai, roda de novo em outra máquina e cai de novo, porque a partição é a mesma. Quatro tentativas depois, o trabalho inteiro falha.</p>
+<p>A pista está em qual tarefa cai. Se é sempre a mesma, a culpa é do dado. Se são várias ao acaso, falta memória para todas.</p>
+<h3>O que está fora da conta</h3>
+<p>Funções em Python rodam num processo ao lado, com a sua própria memória. O gerente do cluster vê a soma passar do combinado e encerra o executor, às vezes sem nenhuma mensagem sobre memória no seu programa. Bibliotecas que carregam modelos grandes são as suspeitas habituais.</p>
+<div class="tw"><table>
+<tr><th>Sintoma</th><th>Primeira coisa a tentar</th></tr>
+<tr><td><strong>O driver cai no fim</strong></td><td>Trocar <code>collect</code> por gravação</td></tr>
+<tr><td><strong>Sempre a mesma tarefa cai</strong></td><td>Olhar as maiores chaves</td></tr>
+<tr><td><strong>Tarefas variadas caem</strong></td><td>Mais partições, ou menos núcleos por executor</td></tr>
+<tr><td><strong>O executor some sem explicação</strong></td><td>Medir a memória das funções em Python</td></tr>
+</table></div>
+<p>Aumentar a memória aparece em último lugar. Resolve o sintoma por alguns meses, até o dado crescer.</p>
+<h2 id="cache">Guardar um resultado</h2>
+<p>Como a execução é <a href="../execucao-preguicosa/">preguiçosa</a>, usar a mesma tabela em três consultas a calcula três vezes. O comando <code>cache()</code> pede para manter o resultado.</p>
+<pre class="trace">por_cliente = (itens
+  .groupBy("cliente_id")
+  .sum("valor"))
+
+por_cliente.cache()
+por_cliente.count()   <span class="c"># enche</span>
+<span class="c"># ... consultas ...</span>
+por_cliente.unpersist()</pre>
+
+<p>O <code>cache()</code> também só anota. Nada é guardado até a primeira ação, que calcula tudo e ainda paga para guardar. A partir da segunda, a leitura vem da memória.</p>
+<figure class="fig quadros" aria-label="A vida de uma tabela guardada">
+<div class="palco">
+<div><p class="raia">1. Pedido</p>
+<div class="fluxo em-pe"><div class="caixa"><b>cache</b>só anota a intenção</div><div class="caixa"><b>Memória</b>vazia</div></div>
+
+<p>Nenhuma linha foi calculada.</p></div>
+<div><p class="raia">2. Primeira ação</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>Cálculo</b>lê, soma e guarda</div><div class="caixa verde"><b>Memória</b>12&nbsp;MB, em 200 pedaços</div></div>
+
+<p>É a consulta mais lenta de todas: 5,7&nbsp;segundos, contra 4,6 sem guardar.</p></div>
+<div><p class="raia">3. As seguintes</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>Memória</b>entrega a tabela pronta</div><div class="caixa verde"><b>Consulta</b>0,6&nbsp;segundo</div></div>
+
+<p>Os 20&nbsp;milhões de linhas não são lidos de novo.</p></div>
+<div><p class="raia">4. Falta espaço</p>
+<div class="fluxo em-pe"><div class="caixa ambar"><b>Memória</b>pedaços menos usados saem</div><div class="caixa"><b>Disco</b>recebe os que saíram</div></div>
+
+<p>Com o padrão do Spark para tabelas, o que não cabe vai ao disco. Ninguém avisa.</p></div>
+<div><p class="raia">5. Soltar</p>
+<div class="fluxo em-pe"><div class="caixa"><b>unpersist</b>libera o espaço</div><div class="caixa"><b>Memória</b>volta para as contas</div></div>
+
+<p>Sem esse comando, a tabela fica até o programa acabar ou ser empurrada para fora.</p></div>
+</div>
+<figcaption>Os tempos são da soma por cliente, medida nesta aula.</figcaption>
+</figure>
+
+<h3>Quando se paga</h3>
+<p>Compare o que se gasta para encher com o que se ganha em cada uso. Medimos dois casos:</p>
+<div class="tw"><table>
+<tr><th>Tabela guardada</th><th>Primeira vez, depois, e sem guardar</th></tr>
+<tr><td><strong>Soma por cliente, 1&nbsp;milhão de linhas</strong></td><td>5,7 s, depois 0,6 s; sem guardar, 4,6 s</td></tr>
+<tr><td><strong>Vendas de sete dias, 5&nbsp;milhões de linhas</strong></td><td>6,6 s, depois 0,8 s; sem guardar, 1,4 s</td></tr>
+</table></div>
+<p>No primeiro, a conta é cara e o resultado é pequeno. Com dois usos, são 6,3&nbsp;segundos guardando e 9,2 sem guardar. Já compensa.</p>
+<p>No segundo, a conta é barata e o resultado é grande. A tabela ocupou 432&nbsp;MB. Reler o Parquet é quase tão rápido quanto ler a memória, porque ele é compacto, traz só as colunas pedidas e o sistema operacional já o mantinha em memória. Só depois de onze usos empata. Repetimos a medição com tudo já aquecido, e foram sete. A lição é a mesma: dois ou três usos não pagam.</p>
+<p>A conta geral:</p>
+<pre class="trace">vale guardar quando
+  usos x (refazer - ler guardado)
+    &gt; tempo extra para encher</pre>
+
+<p>O erro comum é guardar a tabela <strong>lida</strong>, logo na primeira linha do programa. Guarde o resultado da etapa cara: depois da junção, da soma ou da função lenta em Python.</p>
+<div class="nota"><b>Guardar pode derrubar o programa.</b> Repetimos o segundo caso com 700&nbsp;MB de memória no processo, pedindo para guardar só na memória. O programa não ficou lento. Caiu por falta de memória, tentando encher. Sem guardar, a mesma consulta cabia.</div>
+
+<h3>Cache, arquivo ou ponto de parada</h3>
+<p>Manter na memória serve dentro de um programa. Ele termina, e o conteúdo some. Se o resultado será usado por outro programa, ou amanhã, grave um arquivo.</p>
+<p>Gravar tem outra vantagem: corta a receita. Um programa com 40 etapas, se perder um pedaço no fim, pode ter de refazer desde o começo. Um arquivo no meio vira o novo ponto de partida, e ainda pode ser aberto para investigar um erro.</p>
+<div class="tw"><table>
+<tr><th>Situação</th><th>O que usar</th></tr>
+<tr><td><strong>Várias consultas seguidas, no mesmo programa</strong></td><td><code>cache()</code></td></tr>
+<tr><td><strong>Outro programa vai ler</strong></td><td>Tabela ou arquivo</td></tr>
+<tr><td><strong>Trabalho de horas, com etapas caras</strong></td><td>Arquivo no meio do caminho</td></tr>
+<tr><td><strong>Um uso só</strong></td><td>Nada</td></tr>
+</table></div>
+<p><em>(A última linha é a mais esquecida.)</em></p>
+<h2 id="fora">A mesma conta fora do Spark</h2>
+<p>As três ideias desta aula valem para um script de cinquenta linhas.</p>
+<p><strong>Processar em lotes é derramar de propósito.</strong> Ler uma tabela inteira para uma lista é o <code>collect()</code> do Python comum. Somamos os 10.530 itens do banco de exemplo de duas formas e medimos o pico de memória:</p>
+<figure class="fig" aria-label="Memória para somar 10.530 itens em Python">
+<dl class="barras"><dt>Tudo numa lista</dt><dd style="--p:1.000">1.928&nbsp;KB</dd><dt>Lotes de 500</dt><dd style="--p:0.142">273&nbsp;KB</dd></dl>
+<figcaption>O resultado é o mesmo. Com lotes, a memória não cresce com a tabela.</figcaption>
+</figure>
+
+<p>Com dez vezes mais linhas, a primeira barra cresce dez vezes. A segunda fica do mesmo tamanho.</p>
+<p><strong>A memória por tarefa</strong> aparece quando você roda oito processos em paralelo numa máquina de 16&nbsp;GB. Cada um tem 2&nbsp;GB, e não 16.</p>
+<p><strong>Guardar um resultado</strong> é a mesma decisão de uma <a href="../../motores-analiticos/visoes-materializadas/">visão materializada</a> ou de uma tabela na camada pronta. A conta é igual: quantas leituras, quanto custa refazer, quanto custa manter. Entra uma pergunta que o <code>cache()</code> de um programa curto quase não tem: <strong>quando o guardado fica velho?</strong> O tema <a href="../../desempenho-e-custo/#reuso-de-resultados">Reuso de resultados</a> continua daí.</p>
+<h2 id="aurora">Na Aurora: o painel das 9h</h2>
+<p>Renato, gerente comercial da <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">empresa fictícia que distribui alimentos e aparece em todas as aulas</a>, pede <a href="../../../aurora/#tempo-real">um painel atualizado a cada segundo</a>. O que falta a ele é ver as vendas de ontem na reunião das 9h.</p>
+<p>O painel lê uma tabela larga, <code>vendas_por_item</code>, que junta pedidos, itens, clientes e produtos. Há três formas de servi-la:</p>
+<ul>
+<li><strong>Refazer a cada abertura.</strong> Sempre atual. Cada pessoa que abre paga a junção, e o warehouse precisa estar ligado o tempo todo.</li>
+<li><strong>Guardar de madrugada.</strong> A junção roda uma vez, às 5h. Todos leem o resultado.</li>
+<li><strong>Guardar e renovar a cada minuto.</strong> Quase atual. A junção roda 1.440 vezes por dia, e a maioria sem ninguém olhando.</li>
+</ul>
+<p>Aplique a conta. Suponha 25 pessoas abrindo o painel de manhã, com quatro gráficos cada: são cem leituras de um resultado que muda uma vez por dia. Guardar de madrugada se paga com folga. Renovar a cada minuto faz 1.440 cálculos para as mesmas cem leituras, e perde até de não guardar.</p>
+<p><strong>A decisão:</strong> a tabela é refeita uma vez por noite, inteira. O painel mostra no alto até que dia vão os dados. O pedido de "a cada segundo" fica recusado, com a conta escrita.</p>
+<p><strong>O que custa:</strong> uma venda corrigida às 10h só aparece no dia seguinte. Quem precisa do dado de agora consulta o ERP, um pedido de cada vez. E, se a carga da madrugada falhar, o painel mostra o resultado de ontem. É por isso que a data fica no alto: sem ela, um dado velho parece novo.</p>
+<p>A carga que alimenta a tabela também segue a aula. O programa lê as notas em lotes de alguns milhares, no lugar de trazer o mês para uma lista. Com 40&nbsp;mil notas por mês, a lista caberia. A diferença aparece no dia de refazer o ano inteiro, quando o mesmo programa recebe doze vezes mais e termina com a mesma memória.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O driver guarda o que você traz para o programa. Os executores dividem a memória entre as tarefas.</li>
+<li>O que não cabe vai ao disco e volta. Muito derramamento pede partições menores.</li>
+<li>Se cai sempre a mesma tarefa, olhe o dado. Se cai o driver, procure um <code>collect</code>.</li>
+<li>Guardar vale quando a conta é cara, o resultado é pequeno e há mais de um uso.</li>
+<li>Fora de um programa só, prefira arquivo ou tabela, com a data do cálculo à vista.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um executor tem 8&nbsp;GB e 8 núcleos. As tarefas caem por falta de memória, umas e outras, sem padrão. Qual mudança dá mais espaço a cada tarefa sem comprar nada?</legend>
+<label><input type="radio" name="e1"><span>Aumentar para 16 núcleos por executor</span><small>Dividiria a mesma memória por mais tarefas.</small></label>
+<label><input type="radio" name="e1"><span>Guardar a tabela de entrada em memória</span><small>Ocuparia parte do espaço das contas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Usar 4 núcleos por executor, ou mais partições</span><small>Com metade das tarefas juntas, cada uma tem o dobro. Com mais partições, cada uma precisa de menos.</small></label>
+<label><input type="radio" name="e1"><span>Trazer os dados para o driver</span><small>Só mudaria o lugar da queda.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você escreve <code>df.cache()</code> e, na linha seguinte, a memória usada continua igual. O que houve?</legend>
+<label><input type="radio" name="e2"><span>A tabela não coube</span><small>Nada foi tentado ainda.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Nada, porque ainda não houve uma ação</span><small>O comando só anota. A primeira ação calcula e enche.</small></label>
+<label><input type="radio" name="e2"><span>O Spark guardou em disco</span><small>Também não gravou nada.</small></label>
+<label><input type="radio" name="e2"><span>Faltou chamar <code>unpersist</code> antes</span><small>Esse comando solta o que foi guardado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma tabela Parquet é lida uma vez, filtrada e gravada. Alguém pôs um <code>cache()</code> depois da leitura. Qual é o efeito?</legend>
+<label><input type="radio" name="e3"><span>Dobra a velocidade</span><small>Não há segundo uso para aproveitar.</small></label>
+<label><input type="radio" name="e3"><span>Nenhum</span><small>Há um custo de tempo e memória para guardar.</small></label>
+<label><input type="radio" name="e3"><span>O resultado pode sair diferente</span><small>O valor é o mesmo.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Fica mais lento, porque paga para guardar e nunca lê de volta</span><small>Além disso, pode forçar a leitura de colunas que o filtro nem usaria.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um estágio mostra 300&nbsp;GB derramados em disco, espalhados por igual entre 200 tarefas. O que tentar primeiro?</legend>
+<label><input type="radio" name="e4"><span>Salgar a chave</span><small>O derramamento está bem repartido, então não há uma chave culpada.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Aumentar o número de partições</span><small>Cada tarefa está com 1,5&nbsp;GB a mais do que cabe. Pedaços menores cabem na mesma memória.</small></label>
+<label><input type="radio" name="e4"><span>Desligar o derramamento</span><small>Sem ele, as tarefas cairiam.</small></label>
+<label><input type="radio" name="e4"><span>Guardar a entrada em memória</span><small>Tiraria espaço das contas.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Vale guardar?</strong> Escreva em Python uma função que receba o tempo de refazer, o de encher e o de ler guardado, e devolva a partir de quantos usos guardar compensa, considerando que o primeiro uso é o que enche. Teste com os dois casos da aula e com um em que ler guardado é mais lento que refazer.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import math
+
+def usos_minimos(refazer, encher, ler):
+    ganho = refazer - ler
+    if ganho &lt;= 0:
+        return None
+    <span class="c"># refazer*n &gt; encher + ler*(n-1)</span>
+    n = (encher - ler) / ganho
+    return max(1, math.floor(n) + 1)
+
+print(usos_minimos(4.6, 5.7, 0.6))
+print(usos_minimos(1.4, 6.6, 0.8))
+print(usos_minimos(0.5, 2.0, 0.7))</pre>
+
+<p>A saída é 2, 10 e None. O segundo caso dá 10, e o texto diz onze, porque ali a primeira ação só encheu, sem responder nada. Contando assim, a carga inteira é um custo à parte.</p>
+<p>O terceiro caso acontece de verdade: uma tabela grande guardada em disco, lida inteira, perde para um Parquet do qual se leem duas colunas.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Leia a queda.</strong> Um trabalho roda há um ano. Hoje caiu. O registro mostra a tarefa 37 do estágio 12 falhando quatro vezes, em quatro máquinas, por falta de memória. As outras 199 terminaram. Ontem entrou um cliente novo, um portal de compras. Escreva os passos da investigação e a correção provável.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>A mesma tarefa caiu em máquinas diferentes, então a máquina é inocente e o conteúdo é suspeito.</p>
+<ol>
+<li><strong>Ver quantas linhas a tarefa 37 leu</strong>, comparada com a mediana. Se for muitas vezes maior, há uma chave concentrada.</li>
+<li><strong>Listar as dez maiores chaves</strong> da entrada do estágio 12. O portal novo deve aparecer no topo.</li>
+<li><strong>Ver o que o estágio faz.</strong> Uma soma não cairia por isso. Uma junção, uma janela ou uma lista por cliente cairia.</li>
+<li><strong>Corrigir o cálculo.</strong> Se for uma junção com tabela pequena, copiá-la. Se for uma lista por cliente, perguntar se alguém usa a lista inteira ou só a contagem.</li>
+<li><strong>Para hoje</strong>, dobrar a memória pode fazer passar, e é aceitável como remendo. Anote a data, porque o portal vai crescer.</li>
+</ol>
+<p>Por último, um teste diário com o tamanho da maior chave teria avisado ontem.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que programa seu lê uma tabela inteira para uma lista?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Veja quantas linhas ela tem hoje e quantas terá em dois anos. Trocar por lotes costuma ser uma mudança de poucas linhas.</p></details></li>
+<li>Quantas cópias de um mesmo resultado existem na sua empresa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Planilhas exportadas, tabelas temporárias e caches de painel são todos resultados guardados. Pergunte de cada um quando foi calculado.</p></details></li>
+<li>Que tabela é refeita de hora em hora, e quantas pessoas a leem?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se for lida uma vez por dia, 23 cálculos são desperdício. O histórico de consultas do banco responde.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/tuning.html">Guia de ajuste do Spark</a>, na parte sobre memória, com a região compartilhada, os 300&nbsp;MB e os 60%.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/rdd-programming-guide.html">Guia de programação com RDDs</a>, na parte sobre guardar resultados e escolher o nível.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/configuration.html">Configuração do Spark</a>, com o limite do que o driver recebe.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-spark-2nd/9781492050032/ch07.html">Learning Spark</a>, 2ª edição, de Damji, Wenig, Das e Lee (O'Reilly, 2020), capítulo 7, sobre configuração e ajuste.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/spark-the-definitive/9781491912201/ch19.html">Spark: The Definitive Guide</a>, de Bill Chambers e Matei Zaharia (O'Reilly, 2018), capítulo 19.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no Spark 4.3.0, numa máquina de quatro núcleos, e em Python com o banco da Aurora. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento distribuído</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

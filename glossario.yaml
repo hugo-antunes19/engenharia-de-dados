@@ -213,7 +213,7 @@
   nome: broadcast join
   categoria: Processamento
   resumo: Junção em que a tabela pequena é copiada para todas as máquinas, e a grande não sai do lugar.
-  onde: [motores-analiticos/consulta-em-paralelo]
+  onde: [motores-analiticos/consulta-em-paralelo, processamento-distribuido/juncoes-distribuidas]
 
 - id: broker
   termo: Broker
@@ -234,7 +234,7 @@
   nome: cópia de uso rápido
   categoria: Armazenamento
   resumo: Cópia, em lugar rápido, do que foi lido há pouco. Explica por que a segunda execução de uma consulta costuma ser bem mais rápida que a primeira.
-  onde: [armazenamento/disco-e-memoria, internos-de-bancos/paginas-e-memoria, motores-analiticos/computacao-separada, disponibilizacao/apis-de-dados]
+  onde: [armazenamento/disco-e-memoria, internos-de-bancos/paginas-e-memoria, motores-analiticos/computacao-separada, disponibilizacao/apis-de-dados, processamento-distribuido/memoria-e-cache]
 
 - id: caderno-de-controle
   termo: Caderno de controle
@@ -345,7 +345,7 @@
   termo: Cluster
   categoria: Arquitetura
   resumo: Conjunto de máquinas que trabalham juntas e são tratadas como um sistema só. Cada máquina é um nó.
-  onde: [sistemas-distribuidos/por-que-distribuir, motores-analiticos/consulta-em-paralelo]
+  onde: [sistemas-distribuidos/por-que-distribuir, motores-analiticos/consulta-em-paralelo, processamento-distribuido/do-mapreduce-ao-spark]
 
 - id: codificacao
   termo: Codificação
@@ -534,6 +534,13 @@
   resumo: Classificação do dado pela frequência com que é lido. O quente fica em lugar rápido, e o frio pode ir para um lugar mais barato de guardar e mais caro de ler.
   onde: [armazenamento/quente-e-frio]
 
+- id: dados-desbalanceados
+  termo: Dados desbalanceados
+  nome: data skew
+  categoria: Processamento
+  resumo: Poucas chaves concentram muitas linhas, e a tarefa que as recebe faz todas as outras esperarem.
+  onde: [processamento-distribuido/dados-desbalanceados]
+
 - id: dag
   termo: DAG
   nome: Directed Acyclic Graph — grafo acíclico dirigido
@@ -617,6 +624,13 @@
   resumo: Quando saber um valor basta para saber outro, como o CNPJ e o nome da empresa. É a base das formas normais.
   onde: [modelagem/normalizacao]
 
+- id: derramamento
+  termo: Derramamento em disco
+  nome: spill
+  categoria: Processamento
+  resumo: Gravar em disco, no meio de uma conta, o que não coube na memória, e ler de volta depois.
+  onde: [processamento-distribuido/memoria-e-cache]
+
 - id: desenvolvedor-de-etl
   termo: Desenvolvedor de ETL
   nome: especialista em extração, transformação e carga
@@ -665,6 +679,13 @@
   categoria: Conceito
   resumo: "Etapa em que os dados tratados são entregues a quem os usa: pessoas, programas ou outras empresas."
   onde: [disponibilizacao]
+
+- id: driver-e-executor
+  termo: Driver e executor
+  nome: driver and executor
+  categoria: Processamento
+  resumo: No Spark, o driver planeja e distribui as tarefas. Os executores fazem as contas nas outras máquinas.
+  onde: [processamento-distribuido/particoes-e-tarefas, processamento-distribuido/memoria-e-cache]
 
 - id: duas-fases
   termo: Confirmação em duas fases
@@ -771,12 +792,26 @@
   resumo: Marcar a linha como cancelada ou inativa em vez de apagar. Quem consulta precisa filtrar, e quem copia a tabela consegue ver o que saiu.
   onde: [sql/merge]
 
+- id: execucao-adaptativa
+  termo: Execução adaptativa
+  nome: adaptive query execution
+  categoria: Processamento
+  resumo: Rever o plano no meio da consulta, com o tamanho real do que já foi calculado.
+  onde: [processamento-distribuido/particoes-e-tarefas, processamento-distribuido/juncoes-distribuidas, processamento-distribuido/dados-desbalanceados]
+
 - id: execucao-em-paralelo
   termo: Execução em paralelo
   nome: parallel run
   categoria: Conceito
   resumo: Deixar o sistema antigo e o novo calcularem o mesmo resultado por um tempo, para comparar e explicar cada diferença antes da troca.
   onde: [arquitetura/migracoes]
+
+- id: execucao-preguicosa
+  termo: Execução preguiçosa
+  nome: lazy evaluation
+  categoria: Processamento
+  resumo: Adiar o cálculo até alguém pedir o resultado, guardando a lista de passos. Permite que o planejador veja a conta inteira.
+  onde: [processamento-distribuido/execucao-preguicosa]
 
 - id: execucao-vetorizada
   termo: Execução vetorizada
@@ -944,7 +979,7 @@
   nome: junção por tabela hash
   categoria: Processamento
   resumo: Junção que monta uma tabela hash com a tabela menor e procura nela cada linha da maior. Costuma ganhar entre tabelas grandes e só serve para condições de igualdade.
-  onde: [internos-de-bancos/consultas]
+  onde: [internos-de-bancos/consultas, processamento-distribuido/juncoes-distribuidas]
 
 - id: heartbeat
   termo: Heartbeat
@@ -965,7 +1000,7 @@
   nome: idempotency
   categoria: Conceito
   resumo: Propriedade de um pipeline que produz exatamente o mesmo resultado mesmo se rodar duas ou mais vezes sobre a mesma entrada — sem duplicar linhas nem corromper somas.
-  onde: [orquestracao/idempotencia, ciclo-de-vida/papel, sql/merge, engenharia-de-software/codigo-de-pipeline, sistemas-distribuidos/falhas-e-relogios, mensageria/garantias-de-entrega, streaming/exatamente-uma-vez]
+  onde: [orquestracao/idempotencia, ciclo-de-vida/papel, sql/merge, engenharia-de-software/codigo-de-pipeline, sistemas-distribuidos/falhas-e-relogios, mensageria/garantias-de-entrega, streaming/exatamente-uma-vez, processamento-distribuido/do-mapreduce-ao-spark]
 
 - id: indice-secundario
   termo: Índice secundário
@@ -1030,6 +1065,13 @@
   resumo: Tempo de espera até a primeira resposta chegar, seja o primeiro byte de um disco, seja o dado novo num painel.
   onde: [armazenamento/disco-e-memoria, ciclo-de-vida/batch-e-streaming]
 
+- id: localidade
+  termo: Localidade dos dados
+  nome: data locality
+  categoria: Processamento
+  resumo: Rodar o cálculo perto de onde o dado está, porque mover o programa é mais barato que mover o dado.
+  onde: [processamento-distribuido/do-mapreduce-ao-spark]
+
 - id: lock-in
   termo: Lock-in
   nome: aprisionamento a um fornecedor
@@ -1064,6 +1106,13 @@
   categoria: Processamento
   resumo: Criar, durante a execução, uma cópia de uma tarefa para cada item de uma lista.
   onde: [orquestracao/tarefas-dinamicas]
+
+- id: mapreduce
+  termo: MapReduce
+  nome: mapear e reduzir
+  categoria: Processamento
+  resumo: Modelo em que a pessoa escreve duas funções, uma por registro e outra por chave, e o sistema cuida da divisão, da troca e das falhas.
+  onde: [processamento-distribuido/do-mapreduce-ao-spark]
 
 - id: marca-dagua
   termo: Marca d'água
@@ -1281,6 +1330,13 @@
   resumo: Pedaço de uma tabela separado pelo valor de uma coluna, como o mês. A consulta que filtra por essa coluna abre só os pedaços de que precisa.
   onde: [armazenamento/particoes-e-ordenacao]
 
+- id: particao-de-execucao
+  termo: Partição de execução
+  nome: Spark partition
+  categoria: Processamento
+  resumo: Pedaço do dado que uma tarefa processa de uma vez. O número delas é o teto do paralelismo.
+  onde: [processamento-distribuido/particoes-e-tarefas]
+
 - id: particao-do-topico
   termo: Partição do tópico
   nome: topic partition
@@ -1328,7 +1384,7 @@
   nome: execution plan
   categoria: Processamento
   resumo: "O caminho que o banco escolheu para responder uma consulta: como lê cada tabela, em que ordem junta e com que algoritmo. O comando EXPLAIN mostra."
-  onde: [internos-de-bancos/otimizador, internos-de-bancos/consultas]
+  onde: [internos-de-bancos/otimizador, internos-de-bancos/consultas, processamento-distribuido/execucao-preguicosa]
 
 - id: polling
   termo: Polling
@@ -1524,6 +1580,13 @@
   resumo: Sequência de transações em sistemas diferentes, em que cada etapa tem uma operação que a desfaz se uma etapa seguinte falhar.
   onde: [sistemas-distribuidos/transacoes-distribuidas]
 
+- id: sal
+  termo: Salgar a chave
+  nome: salting
+  categoria: Processamento
+  resumo: Acrescentar um sufixo sorteado a uma chave concentrada, para dividir as linhas dela entre várias tarefas.
+  onde: [processamento-distribuido/dados-desbalanceados]
+
 - id: scd
   termo: Dimensão de mudança lenta
   nome: SCD, slowly changing dimension
@@ -1552,6 +1615,13 @@
   resumo: Transformar um registro da memória em bytes para gravar ou mandar pela rede. Desserializar é o caminho de volta.
   onde: [armazenamento/formatos-de-arquivo]
 
+- id: shuffle
+  termo: Shuffle
+  nome: embaralhamento
+  categoria: Processamento
+  resumo: Etapa em que as linhas são redistribuídas entre as máquinas para que as da mesma chave fiquem juntas. Costuma ser a parte mais cara de um trabalho distribuído.
+  onde: [processamento-distribuido/shuffle, motores-analiticos/consulta-em-paralelo]
+
 - id: simd
   termo: SIMD
   nome: single instruction, multiple data
@@ -1579,6 +1649,13 @@
   categoria: Gestão
   resumo: Metas mensuráveis de prazo, disponibilidade e frescor de um dado (por exemplo, "tabela atualizada até as 7h em 99% dos dias"). O SLO é a meta interna; o SLA é o compromisso formal.
   onde: [dataops/niveis-de-servico, arquitetura/requisitos-nao-funcionais]
+
+- id: sort-merge-join
+  termo: Junção por ordenação
+  nome: sort-merge join
+  categoria: Processamento
+  resumo: Junção em que os dois lados são ordenados pela chave e percorridos juntos. Funciona sem que nenhum caiba na memória.
+  onde: [processamento-distribuido/juncoes-distribuidas]
 
 - id: staging-area
   termo: Staging area
@@ -1614,6 +1691,13 @@
   categoria: Conceito
   resumo: Tabela com um par por linha, usada quando um fato pertence a vários itens da dimensão ou quando a hierarquia não tem número fixo de níveis.
   onde: [modelagem-dimensional/hierarquias-e-pontes]
+
+- id: tarefa-e-estagio
+  termo: Tarefa e estágio
+  nome: task and stage
+  categoria: Processamento
+  resumo: A tarefa trata uma partição num núcleo. O estágio reúne as tarefas que rodam sem trocar dados entre si.
+  onde: [processamento-distribuido/particoes-e-tarefas]
 
 - id: tempo-do-evento
   termo: Tempo do evento

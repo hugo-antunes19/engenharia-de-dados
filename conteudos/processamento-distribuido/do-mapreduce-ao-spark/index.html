@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Do MapReduce ao Spark</title>
+<meta name="description" content="Por que mandar o programa até o dado, como as duas funções do MapReduce resolvem uma contagem enorme, o que o Spark mudou nessa ideia e quando uma máquina só ganha das duas.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#codigo">O programa vai ao dado</a></li>
+    <li><a href="#mapreduce">MapReduce</a></li>
+    <li><a href="#sistema">O que o sistema faz</a></li>
+    <li><a href="#cansava">Onde ele cansava</a></li>
+    <li><a href="#spark">O que o Spark mudou</a></li>
+    <li><a href="#uma-maquina">Quando uma máquina ganha</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento distribuído · a ideia e o que mudou</div>
+<h1>Do MapReduce ao Spark</h1>
+<p class="lead">Conte os pedidos de cada cidade. Com uma planilha, leva um minuto. Agora imagine que os pedidos ocupam mil discos em mil máquinas. Copiar tudo para um lugar só levaria dias. O jeito é cada máquina contar os seus e mandar um papelzinho com o resultado. Este é o tema inteiro, e o resto é cuidar dos papeizinhos.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="codigo">Levar o programa até o dado</h2>
+<p>Um programa comum traz o dado até ele. Abre o arquivo, lê e calcula. Funciona enquanto o arquivo cabe no disco e a leitura cabe no tempo.</p>
+<p>Faça a conta do limite. Suponha um disco que lê 500&nbsp;MB por segundo. Um arquivo de 1&nbsp;TB leva 33&nbsp;minutos só para ser lido. Com 100&nbsp;TB, são mais de dois dias, antes de qualquer cálculo. Um processador mais rápido não ajuda, porque ele passa o tempo esperando o disco.</p>
+<p>A saída é espalhar os dados por muitos discos e ler todos ao mesmo tempo. Cem discos leem 100&nbsp;TB em 33&nbsp;minutos. Surge então a segunda pergunta: onde fica o programa? Se ele estiver numa máquina só, os cem discos precisam mandar tudo pela rede até ela, e a fila apenas mudou de lugar.</p>
+<p>O programa é pequeno, com alguns quilobytes. O dado é enorme. Então viaja o programa:</p>
+<figure class="fig" aria-label="Trazer o dado ou levar o programa">
+<div class="leque" style="--n:3"><div class="caixa"><b>Programa</b>poucos quilobytes, copiado para todos</div><div class="caixa verde"><b>Máquina 1</b>calcula sobre o seu pedaço</div><div class="caixa verde"><b>Máquina 2</b>calcula sobre o seu pedaço</div><div class="caixa verde"><b>Máquina 3</b>calcula sobre o seu pedaço</div></div>
+<figcaption>Cada máquina recebe uma cópia do programa e trabalha no pedaço que já está perto dela.</figcaption>
+</figure>
+
+<div class="def"><strong>Processamento distribuído</strong> (<em>distributed processing</em>) é dividir um trabalho entre várias máquinas, que calculam ao mesmo tempo sobre pedaços do dado e juntam os resultados.</div>
+
+<p>Essa proximidade tem nome, <strong>localidade</strong> (<em>data locality</em>). A documentação do Spark ainda organiza o assunto em níveis: o dado está no mesmo processo, na mesma máquina, no mesmo armário de máquinas ou longe. O programa prefere o mais próximo e aceita o distante quando a espera não compensa.</p>
+<h3>O que a nuvem mudou</h3>
+<p>A ideia nasceu quando o disco ficava dentro da máquina que calculava. Hoje é comum guardar os arquivos num <a href="../../armazenamento/arquivo-bloco-e-objeto/">armazenamento de objetos</a> e ligar máquinas só durante a conta. Nesse arranjo, toda primeira leitura atravessa a rede. A localidade perdeu parte do peso, porque a rede dentro de um datacenter ficou rápida e porque separar as duas coisas permite <a href="../../motores-analiticos/computacao-separada/">pagar cada uma no seu tamanho</a>.</p>
+<p>O princípio continua valendo na etapa seguinte. Depois que o pedaço está na memória de uma máquina, o melhor é fazer ali tudo o que der, e só então trocar dados com as outras.</p>
+<h2 id="mapreduce">Duas funções e uma troca</h2>
+<p>Em 2004, Jeffrey Dean e Sanjay Ghemawat, do Google, publicaram um artigo sobre o <strong>MapReduce</strong>. O problema deles era humano. Muita gente precisava fazer contas simples sobre dados enormes, e cada uma reescrevia a mesma parte difícil: dividir a entrada, distribuir o trabalho, lidar com máquinas que quebram e juntar a resposta.</p>
+<p>O artigo separou as duas coisas. A pessoa escreve duas funções pequenas. O sistema cuida do resto.</p>
+<ul>
+<li><strong>Map</strong> (mapear) recebe um registro e devolve pares de chave e valor.</li>
+<li><strong>Reduce</strong> (reduzir) recebe uma chave com todos os seus valores e devolve o resultado.</li>
+</ul>
+<p>No meio, o sistema leva todos os pares da mesma chave para o mesmo lugar. Essa troca é o <a href="../shuffle/">shuffle</a>, e tem uma aula só dela.</p>
+<figure class="fig quadros" aria-label="Contar os pedidos por cidade em três máquinas">
+<div class="palco">
+<div><p class="raia">1. O dado já está repartido</p>
+<div class="leque" style="--n:3"><div class="caixa"><b>Pedidos</b>sete, em três máquinas</div><div class="caixa"><b>Máquina 1</b>Alto Cedro, Pedra Miúda, Alto Cedro</div><div class="caixa"><b>Máquina 2</b>Pedra Miúda, Alto Cedro</div><div class="caixa"><b>Máquina 3</b>Vale do Sino, Vale do Sino</div></div>
+
+<p>Cada máquina tem alguns pedidos. Nenhuma tem todos os de uma cidade.</p></div>
+<div><p class="raia">2. Map</p>
+<div class="leque" style="--n:3"><div class="caixa"><b>Função map</b>a mesma em todas</div><div class="caixa verde"><b>Máquina 1</b>Alto Cedro 1, Pedra Miúda 1, Alto Cedro 1</div><div class="caixa verde"><b>Máquina 2</b>Pedra Miúda 1, Alto Cedro 1</div><div class="caixa verde"><b>Máquina 3</b>Vale do Sino 1, Vale do Sino 1</div></div>
+
+<p>Cada pedido vira um par: a cidade e o número 1. Nada saiu da máquina.</p></div>
+<div><p class="raia">3. Troca</p>
+<div class="leque" style="--n:3"><div class="caixa"><b>Troca</b>cada cidade tem um destino</div><div class="caixa ambar"><b>Máquina 1</b>Alto Cedro: 1, 1, 1</div><div class="caixa ambar"><b>Máquina 2</b>Pedra Miúda: 1, 1</div><div class="caixa ambar"><b>Máquina 3</b>Vale do Sino: 1, 1</div></div>
+
+<p>Os pares atravessam a rede. Agora cada cidade está inteira num lugar.</p></div>
+<div><p class="raia">4. Reduce</p>
+<div class="leque" style="--n:3"><div class="caixa"><b>Função reduce</b>a mesma em todas</div><div class="caixa verde"><b>Máquina 1</b>Alto Cedro: 3</div><div class="caixa verde"><b>Máquina 2</b>Pedra Miúda: 2</div><div class="caixa verde"><b>Máquina 3</b>Vale do Sino: 2</div></div>
+
+<p>Cada máquina soma a sua lista. As respostas estão prontas e podem ser gravadas.</p></div>
+</div>
+<figcaption>Só a troca usa a rede. As outras etapas acontecem dentro de cada máquina.</figcaption>
+</figure>
+
+<h3>Um MapReduce em casa</h3>
+<p>O modelo cabe em poucas linhas de Python. Este usa o banco da <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">a distribuidora de alimentos inventada para os exemplos deste site</a>. O número do pedido decide em qual das quatro "máquinas" ele está:</p>
+<pre class="trace">import sqlite3
+from collections import defaultdict
+
+banco = sqlite3.connect("aurora.db")
+linhas = banco.execute("""
+  select p.pedido_id, c.cidade
+  from erp_pedidos p
+  join erp_clientes c using (cliente_id)
+""").fetchall()
+
+maquinas = defaultdict(list)
+for pedido, cidade in linhas:
+    maquinas[pedido % 4].append(cidade)
+
+def mapear(cidade):
+    return (cidade, 1)
+
+def reduzir(cidade, valores):
+    return cidade, sum(valores)
+
+troca = defaultdict(list)
+viajaram = 0
+for pedaco in maquinas.values():
+    for cidade in pedaco:
+        chave, valor = mapear(cidade)
+        troca[chave].append(valor)
+        viajaram += 1
+
+for cidade, valores in troca.items():
+    print(reduzir(cidade, valores))
+print("pares na troca:", viajaram)</pre>
+
+<p>Saem as cinco cidades, com Santa Lívia na frente, com 1.119 pedidos. O último número mostra um desperdício: 2.822 pares atravessaram a rede, um por pedido, para produzir cinco linhas.</p>
+<p>O conserto estava no próprio artigo e se chama <em>combiner</em> (combinador). Cada máquina soma os seus pares antes de mandar. Com quatro máquinas e cinco cidades, viajam 20 pares no lugar de 2.822. O primeiro desafio desta aula faz essa mudança.</p>
+<h2 id="sistema">O que o sistema faz por você</h2>
+<p>As duas funções são fáceis. O valor do MapReduce estava no que a pessoa deixou de escrever.</p>
+<p><strong>Dividir e agendar.</strong> O sistema corta a entrada em pedaços e entrega cada um a uma máquina livre. Quem termina cedo recebe outro pedaço, de modo que uma máquina rápida trabalha mais e uma lenta atrapalha menos.</p>
+<p><strong>Refazer o que se perdeu.</strong> Com milhares de máquinas, <a href="../../sistemas-distribuidos/por-que-distribuir/">alguma quebra durante o trabalho</a>. O sistema percebe o silêncio e entrega o pedaço a outra. Isso só funciona porque a função map depende apenas da entrada e não muda nada fora dela. Rodar de novo dá o mesmo resultado. É a mesma <a href="../../orquestracao/idempotencia/">idempotência</a> que se pede de uma carga noturna.</p>
+<p><strong>Contornar as lentas.</strong> Perto do fim, quase sempre sobram poucas tarefas presas em máquinas com defeito. O sistema manda uma cópia delas para outras máquinas e fica com a que acabar primeiro. O nome é execução especulativa.</p>
+<p>Essas três ajudas têm um preço em comum: a função precisa ser <strong>pura</strong>. Se o seu map manda um e-mail a cada linha, uma repetição manda dois. Se ele lê a hora do relógio, as duas cópias discordam. A regra atravessou vinte anos de ferramentas e continua valendo no Spark: dentro da parte distribuída, só calcule. Avisos, gravações em bancos e chamadas de API ficam para o final, num lugar só, onde dá para controlar a repetição.</p>
+<h3>A cópia aberta</h3>
+<p>O Google não distribuiu o seu programa. O <strong>Apache Hadoop</strong> nasceu como versão aberta das mesmas ideias, com um sistema de arquivos repartido e um MapReduce por cima. A aula <a href="../../ciclo-de-vida/big-data/">Big data</a> conta essa história e o exagero que veio com ela.</p>
+<h2 id="cansava">Onde ele cansava</h2>
+<p>O modelo tem só dois passos. Quase nenhum trabalho real cabe em dois passos.</p>
+<p>Pense na pergunta "os dez clientes que mais compraram, com o nome". São um agrupamento, uma junção e uma ordenação. Em MapReduce, viram três trabalhos seguidos, cada um com seu map e seu reduce. Entre um e outro, o resultado intermediário é <strong>gravado no sistema de arquivos</strong>, com cópias, e lido de novo.</p>
+<figure class="fig" aria-label="Uma pergunta com três etapas, em MapReduce">
+<div class="fluxo"><div class="caixa"><b>Trabalho 1</b>agrupar por cliente</div><div class="caixa ambar"><b>Disco</b>grava com cópias</div><div class="caixa"><b>Trabalho 2</b>juntar com o nome</div><div class="caixa ambar"><b>Disco</b>grava com cópias</div><div class="caixa"><b>Trabalho 3</b>ordenar</div></div>
+<figcaption>A cada etapa, o resultado inteiro vai ao disco e volta.</figcaption>
+</figure>
+
+<p>Gravar tudo tem uma vantagem: se a terceira etapa falhar, a segunda está salva. E tem um custo que aparece em dois usos muito comuns.</p>
+<p>O primeiro é a conta que se <strong>repete</strong>. Muitos algoritmos de aprendizado de máquina passam dezenas de vezes pelos mesmos dados, ajustando um pouco a cada volta. Reler tudo do disco a cada volta desperdiça quase todo o tempo.</p>
+<p>O segundo é a <strong>curiosidade</strong>. Uma pessoa faz uma pergunta, olha, faz outra parecida. Cada pergunta recomeçava do arquivo.</p>
+<p>Havia ainda o custo para quem escreve. Uma junção em MapReduce puro ocupa dezenas de linhas de Java. Por isso surgiram camadas como o Hive, que recebe SQL e o traduz em trabalhos.</p>
+<h2 id="spark">O que o Spark mudou</h2>
+<p>Em 2012, Matei Zaharia e colegas, de Berkeley, publicaram um artigo que partia exatamente desses dois usos. A proposta era manter os dados na memória das máquinas entre uma etapa e outra. O problema de guardar na memória é evidente: se a máquina cai, some tudo.</p>
+<p>A solução foi guardar a <strong>receita</strong>. Cada conjunto de dados sabe de onde veio e quais operações o produziram, uma história que o artigo chama de <em>lineage</em> (linhagem). Se um pedaço se perde, o sistema refaz só aquele pedaço, a partir da entrada. Guardar a receita custa quase nada. Copiar o dado para outras máquinas custaria rede e memória.</p>
+<div class="tw"><table>
+<tr><th>Questão</th><th>Resposta do MapReduce</th></tr>
+<tr><td><strong>Etapas por trabalho</strong></td><td>Duas, map e reduce</td></tr>
+<tr><td><strong>Entre etapas</strong></td><td>Grava no sistema de arquivos</td></tr>
+<tr><td><strong>Se uma máquina cai</strong></td><td>Refaz o pedaço a partir do disco</td></tr>
+<tr><td><strong>Reusar um resultado</strong></td><td>Lê do disco de novo</td></tr>
+</table></div>
+<div class="tw"><table>
+<tr><th>Questão</th><th>Resposta do Spark</th></tr>
+<tr><td><strong>Etapas por trabalho</strong></td><td>Quantas o trabalho pedir</td></tr>
+<tr><td><strong>Entre etapas</strong></td><td>Passa adiante, e só a troca vai ao disco</td></tr>
+<tr><td><strong>Se uma máquina cai</strong></td><td>Refaz o pedaço seguindo a receita</td></tr>
+<tr><td><strong>Reusar um resultado</strong></td><td>Pode ficar na memória, se você pedir</td></tr>
+</table></div>
+<p>O nome da peça no artigo é RDD (<em>resilient distributed dataset</em>, conjunto distribuído e resiliente). Quem começa hoje raramente a usa. O caminho comum são os <strong>DataFrames</strong>, tabelas com nomes de colunas, ou SQL direto. Os dois passam por um planejador, que escolhe como executar. A aula <a href="../execucao-preguicosa/">Execução preguiçosa</a> mostra o que ele ganha com isso.</p>
+<p>A mesma contagem, em Spark:</p>
+<pre class="trace">ler = spark.read.parquet
+pedidos = ler("pedidos/")
+clientes = ler("clientes/")
+
+(pedidos
+  .join(clientes, "cliente_id")
+  .groupBy("cidade")
+  .count()
+  .show())</pre>
+
+<p>Não há map nem reduce à vista. Por baixo, estão os dois: cada máquina conta o seu pedaço, há uma troca pela cidade e uma soma final.</p>
+<div class="nota"><b>"Spark é MapReduce na memória" é meia verdade.</b> A troca do Spark também grava em disco, e dados maiores que a memória passam por ele sem quebrar. O ganho vem de não gravar entre todas as etapas, de planejar o trabalho inteiro antes de começar e de reaproveitar o que você mandar guardar.</div>
+
+<h3>O que ficou do MapReduce</h3>
+<p>A forma sobreviveu em quase tudo. Um warehouse na nuvem, o Trino e o próprio Spark dividem a entrada, calculam o que podem em cada pedaço, trocam e terminam. A aula <a href="../../motores-analiticos/consulta-em-paralelo/">Consulta em paralelo</a> mostra o desenho pelo lado do SQL. Quem entende o papel da troca lê o plano de qualquer um deles.</p>
+<h2 id="uma-maquina">Quando uma máquina ganha</h2>
+<p>Distribuir tem um custo fixo: ligar processos, planejar, mandar tarefas, trocar, juntar. Com muito dado, ele some na conta. Com pouco, ele é a conta.</p>
+<p>Medimos os dois extremos. Somar os 2.822 pedidos da Aurora por representante levou 1 milésimo de segundo no SQLite. O Spark gastou 5&nbsp;segundos para ligar e quase 3 na primeira resposta. Com ele já aquecido, as seguintes levaram perto de 0,3&nbsp;segundo.</p>
+<p>Depois subimos para 20&nbsp;milhões de linhas, em 502&nbsp;MB de Parquet, e juntamos com uma tabela de mil produtos. Os dois programas usaram os mesmos quatro núcleos:</p>
+<figure class="fig" aria-label="Somar 20 milhões de itens por categoria, na mesma máquina">
+<dl class="barras"><dt>Spark</dt><dd style="--p:1.000">1.800&nbsp;ms</dd><dt>DuckDB</dt><dd style="--p:0.094">170&nbsp;ms</dd></dl>
+<figcaption>O Spark já estava ligado. Os dois leram os mesmos arquivos.</figcaption>
+</figure>
+
+<p>O teste é injusto de propósito. O Spark foi feito para muitas máquinas, e aqui só havia uma. Mas é nessa situação que muita gente o usa.</p>
+<p>Frank McSherry, Michael Isard e Derek Murray levaram a pergunta a sério num artigo de 2015. Eles mediram quantos núcleos um sistema distribuído precisa para vencer um bom programa que usa um só. Chamaram essa medida de COST. Em vários sistemas publicados, a resposta era centenas de núcleos. Em alguns, nenhuma configuração testada vencia.</p>
+<p>O artigo tratava de cálculos com grafos, que são um caso difícil, e os próprios autores avisam que a comparação não é perfeita. A pergunta serve para qualquer projeto: "em quanto tempo isto roda numa máquina boa, com um programa bem escrito?".</p>
+<p>Distribuir passa a fazer sentido em três situações:</p>
+<ul>
+<li>O dado não cabe no disco de uma máquina, ou a leitura não cabe no prazo.</li>
+<li>O trabalho dura horas e precisa sobreviver à queda de uma máquina sem recomeçar.</li>
+<li>A empresa já tem a ferramenta e a equipe, e o custo de mais um trabalho nela é baixo.</li>
+</ul>
+<h2 id="aurora">Na Aurora: a proposta de oito máquinas</h2>
+<p>Suponha que um fornecedor ofereça à Aurora um cluster Spark de oito máquinas, "para preparar a empresa para o crescimento". Otávio, diretor financeiro, convive com <a href="../../../aurora/#custo">um problema antigo: ninguém sabe quanto custa a estrutura atual</a>. Uma proposta dessas piora o quadro se for aceita sem conta.</p>
+<p>A conta começa pelo tamanho. A empresa inteira emite 40&nbsp;mil notas por mês. No banco para baixar, que só tem a região Serra em 2025, cada pedido tem em média 3,7 itens. Se a média valer para o resto da empresa, são perto de 150&nbsp;mil itens por mês, ou 1,8&nbsp;milhão por ano.</p>
+<p>O nosso teste tinha 20&nbsp;milhões. São onze anos de Aurora, somados em menos de dois décimos de segundo por um programa gratuito, numa máquina comum.</p>
+<div class="tw"><table>
+<tr><th>O que se propõe</th><th>O que a conta diz</th></tr>
+<tr><td><strong>Ler mais rápido</strong></td><td>A leitura já leva menos de um segundo</td></tr>
+<tr><td><strong>Aguentar o crescimento</strong></td><td>Se dobrar de tamanho, continua em uma máquina</td></tr>
+<tr><td><strong>Não perder a carga</strong></td><td>Ela dura minutos, e refazer sai barato</td></tr>
+</table></div>
+<p><strong>A decisão:</strong> recusar o cluster. As contas pesadas rodam no warehouse contratado, no menor tamanho, e as explorações rodam no DuckDB, no computador de quem pergunta.</p>
+<p><strong>O que custa:</strong> se um dia chegar um volume de outra ordem, como imagens das câmeras dos caminhões, alguém terá de aprender a ferramenta com pressa. Para reduzir esse risco, os arquivos ficam em Parquet, um formato aberto que o Spark lê sem conversão. A equipe também perde a experiência de operar um cluster, que aparece em muitos anúncios de vaga. É um motivo real para uma pessoa estudar em casa, e fraco para uma empresa pagar oito máquinas. <em>(opinião deste site)</em></p>
+<p>O que fica do Spark, mesmo sem ele, é o modo de pensar. O fechamento do mês é um map por nota e um reduce por representante, e saber disso ajuda a escrever uma consulta que lê pouco e soma cedo.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Quando o dado é maior que o programa, o programa viaja, e cada máquina trabalha no seu pedaço.</li>
+<li>O MapReduce pede duas funções e cuida da divisão, da troca, das falhas e das máquinas lentas.</li>
+<li>As funções precisam ser puras, porque o sistema pode rodá-las mais de uma vez.</li>
+<li>O Spark encadeia muitas etapas, guarda a receita de cada pedaço e pode manter resultados na memória.</li>
+<li>Meça antes numa máquina. Com 20&nbsp;milhões de linhas, uma só respondeu em 0,2&nbsp;segundo.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Por que o MapReduce manda o programa até as máquinas que têm o dado?</legend>
+<label><input type="radio" name="e1"><span>Porque o programa é secreto e não pode ficar num lugar só</span><small>O motivo é tamanho, e não segredo.</small></label>
+<label><input type="radio" name="e1"><span>Porque cada máquina usa uma linguagem diferente</span><small>Todas rodam o mesmo programa.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Porque o programa tem alguns quilobytes e o dado tem terabytes</span><small>Mover o menor dos dois economiza a rede, que é o recurso disputado.</small></label>
+<label><input type="radio" name="e1"><span>Porque os discos não podem ser lidos pela rede</span><small>Podem, e hoje isso é comum. Só é mais lento que ler de perto.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma função map grava uma linha num banco externo a cada registro. O que pode acontecer?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque cada registro é lido uma vez</span><small>Uma máquina que cai ou fica lenta faz o pedaço rodar de novo em outra.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Linhas repetidas no banco</span><small>O sistema supõe que repetir o map é inofensivo. Com uma gravação dentro, deixa de ser.</small></label>
+<label><input type="radio" name="e2"><span>O sistema recusa o programa</span><small>Ele não tem como saber o que a função faz por dentro.</small></label>
+<label><input type="radio" name="e2"><span>O reduce corrige a repetição</span><small>O reduce só enxerga os pares, e não o banco externo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Uma máquina cai no meio de um trabalho no Spark. O que ele faz com os pedaços que ela guardava na memória?</legend>
+<label><input type="radio" name="e3"><span>Recupera da cópia que toda máquina mantém na vizinha</span><small>Por padrão, os dados na memória não têm cópia.</small></label>
+<label><input type="radio" name="e3"><span>Recomeça o trabalho inteiro</span><small>Só os pedaços perdidos precisam ser refeitos.</small></label>
+<label><input type="radio" name="e3"><span>Termina sem eles e avisa que o resultado é parcial</span><small>O resultado ficaria errado. Ele refaz ou falha.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Refaz esses pedaços seguindo a receita que os produziu</span><small>É a linhagem. Guardar os passos é mais barato que copiar o dado.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Uma carga de 5&nbsp;GB por dia leva 40&nbsp;minutos num cluster de seis máquinas. Qual é o primeiro teste a fazer?</legend>
+<label><input type="radio" name="e4"><span>Dobrar o cluster para doze máquinas</span><small>Sem saber para onde vai o tempo, pode não mudar nada.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Rodar a mesma conta numa máquina só, com um motor de colunas</span><small>Cinco gigabytes cabem com folga. Se terminar em minutos, o cluster é o problema.</small></label>
+<label><input type="radio" name="e4"><span>Reescrever em MapReduce</span><small>Acrescentaria gravações entre as etapas.</small></label>
+<label><input type="radio" name="e4"><span>Aumentar a memória de todas as máquinas</span><small>É um palpite. Falta medir.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. O combinador.</strong> Mude o programa da aula para que cada máquina some os seus pares antes da troca. Mostre que o resultado é o mesmo e conte quantos pares viajam. Depois responda: por que o truque funciona com soma e falha com mediana?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">import sqlite3
+from collections import Counter
+from collections import defaultdict
+
+banco = sqlite3.connect("aurora.db")
+linhas = banco.execute("""
+  select p.pedido_id, c.cidade
+  from erp_pedidos p
+  join erp_clientes c using (cliente_id)
+""").fetchall()
+
+maquinas = defaultdict(Counter)
+for pedido, cidade in linhas:
+    maquinas[pedido % 4][cidade] += 1
+
+final = Counter()
+viajaram = 0
+for parcial in maquinas.values():
+    viajaram += len(parcial)
+    final.update(parcial)
+
+print(final.most_common())
+print("pares na troca:", viajaram)</pre>
+
+<p>O resultado é igual, e viajam 20 pares: quatro máquinas com cinco cidades cada.</p>
+<p>A soma das somas é a soma. A mediana das medianas não é a mediana. Se uma máquina tem 1, 2 e 9 e outra tem 3 e 4, as medianas são 2 e 3,5, e nenhuma conta com esses dois números devolve 3, que é a mediana dos cinco. Para a mediana exata, os valores precisam se encontrar.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Escreva em map e reduce.</strong> Descreva, em palavras, o map e o reduce de três contas: o maior valor de cada cliente, a média de itens por pedido em cada mês e a lista de clientes que compraram em novembro e não em dezembro. Diga também o que o combinador pode mandar em cada uma.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>Uma resposta possível:</p>
+<ul>
+<li><strong>Maior valor:</strong> o map devolve (cliente, valor). O reduce fica com o maior. O combinador manda só o maior de cada cliente naquela máquina.</li>
+<li><strong>Média por mês:</strong> o map devolve (mês, (itens do pedido, 1)). O reduce soma os dois lados e divide no fim. O combinador manda a soma e a contagem. Mandar a média pronta daria erro, porque máquinas com poucos pedidos pesariam igual às outras.</li>
+<li><strong>Novembro sem dezembro:</strong> o map devolve (cliente, mês), só para esses dois meses. O reduce vê os meses de cada cliente e devolve os que têm só novembro. O combinador manda cada par uma vez, sem repetição.</li>
+</ul>
+<p>Repare que a terceira conta é uma junção disfarçada. A chave é o cliente, e o reduce compara os dois lados.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Qual é o maior arquivo que o seu trabalho processa, e em quanto tempo uma máquina o leria do disco?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Divida o tamanho por 500&nbsp;MB por segundo, ou pela velocidade real do seu disco. Se der menos que o prazo, a leitura não é motivo para distribuir.</p></details></li>
+<li>Alguma função sua mudaria o mundo se rodasse duas vezes?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Envio de e-mail, cobrança e gravação sem chave são as mais comuns. Separe o cálculo, que pode repetir, da ação, que não pode.</p></details></li>
+<li>Se a sua empresa usa um cluster, quem escolheu e com que volume em mente?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Vale comparar o volume previsto com o de hoje. Muitas vezes a decisão foi razoável na época, e as máquinas de hoje mudaram a conta.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Artigo</span><a href="https://research.google/pubs/pub62/">MapReduce: Simplified Data Processing on Large Clusters</a>, de Jeffrey Dean e Sanjay Ghemawat (OSDI, 2004).</li>
+<li><span class="tp">Artigo</span><a href="https://www.usenix.org/conference/nsdi12/technical-sessions/presentation/zaharia">Resilient Distributed Datasets</a>, de Matei Zaharia e colegas (NSDI, 2012), com a ideia da receita e os dois usos que a motivaram.</li>
+<li><span class="tp">Artigo</span><a href="https://www.usenix.org/conference/hotos15/workshop-program/presentation/mcsherry">Scalability! But at what COST?</a>, de McSherry, Isard e Murray (HotOS, 2015).</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 11, sobre processamento em lote.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-spark-2nd/9781492050032/ch03.html">Learning Spark</a>, 2ª edição, de Damji, Wenig, Das e Lee (O'Reilly, 2020), capítulo 3, sobre DataFrames e SQL.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/tuning.html">Guia de ajuste do Spark</a>, na parte sobre localidade.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no Spark 4.3.0 e no DuckDB, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento distribuído</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

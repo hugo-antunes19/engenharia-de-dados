@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Shuffle</title>
+<meta name="description" content="A troca de dados entre máquinas, por que ela existe, o que acontece no disco e na rede, quanto ela custou em seis contas medidas e como fazer viajar menos linhas.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#por-que">Por que viajam</a></li>
+    <li><a href="#dentro">Por dentro</a></li>
+    <li><a href="#medidas">Quanto custou</a></li>
+    <li><a href="#menos">Fazer viajar menos</a></li>
+    <li><a href="#ler">Achar no plano</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento distribuído · a parte cara</div>
+<h1>Shuffle</h1>
+<p class="lead">Duas consultas leem os mesmos 20&nbsp;milhões de linhas. Uma soma por produto e termina em 1,4&nbsp;segundo. A outra soma por item e leva 7,8. A leitura é igual. O que muda é quanto dado precisa sair de um lugar e ir para outro: 80&nbsp;KB na primeira, 161&nbsp;MB na segunda.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="por-que">Por que os dados precisam viajar</h2>
+<p>Pense nos votos de uma eleição, guardados em cem escolas. Para saber quantos votos cada candidato teve, cada escola conta os seus e manda uma folha. Quase nada viaja. Agora mude a pergunta: houve algum título de eleitor usado duas vezes? O mesmo título pode ter aparecido em duas escolas distantes, e nenhuma delas enxerga isso sozinha. As listas precisam se encontrar.</p>
+<p>Com dados repartidos entre máquinas, a pergunta decide quem precisa se encontrar. Filtrar linhas ou calcular um campo não exige encontro. Agrupar, juntar, ordenar e tirar repetidos exigem.</p>
+<div class="def"><strong>Shuffle</strong> (embaralhamento) é a etapa em que as linhas são redistribuídas entre as máquinas para que as da mesma chave fiquem juntas.</div>
+
+<p>O nome lembra um baralho, e o resultado é o contrário de uma bagunça: antes dela as linhas estão espalhadas, e depois estão arrumadas por chave.</p>
+<p>A regra de arrumação costuma ser a mesma do <a href="../../sistemas-distribuidos/particionamento/">particionamento por hash</a>. Uma função transforma a chave num número, e o resto da divisão pelo número de partições diz o destino. Todas as máquinas usam a mesma função, então todas mandam o cliente 1066 para o mesmo lugar, sem combinar nada entre si.</p>
+<div class="tw"><table>
+<tr><th>Operação</th><th>Por que precisa de troca</th></tr>
+<tr><td><code>group by</code></td><td>As linhas do mesmo grupo precisam se somar</td></tr>
+<tr><td><code>join</code></td><td>Os dois lados da mesma chave precisam se ver</td></tr>
+<tr><td><code>distinct</code></td><td>Cópias iguais podem estar em máquinas diferentes</td></tr>
+<tr><td><code>order by</code></td><td>A ordem é entre todas as linhas, e não dentro de cada máquina</td></tr>
+<tr><td><strong>Função de janela</strong></td><td>As linhas da mesma partição da janela precisam estar juntas</td></tr>
+</table></div>
+<p>Filtrar, escolher colunas, converter tipos e unir duas tabelas com <code>union all</code> ficam de fora da lista.</p>
+<h2 id="dentro">O que acontece por dentro</h2>
+<p>A troca tem dois lados. As tarefas do primeiro estágio escrevem, e as do segundo buscam. No meio há o disco.</p>
+<figure class="fig quadros" aria-label="Uma troca com duas tarefas de cada lado">
+<div class="palco">
+<div><p class="raia">1. Separar por destino</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Mesma função</b>a chave decide o destino</div><div class="caixa verde"><b>Tarefa A</b>calcula o destino de cada linha</div><div class="caixa verde"><b>Tarefa B</b>faz o mesmo com o seu pedaço</div></div>
+
+<p>Cada tarefa passa por suas linhas e aplica a função à chave.</p></div>
+<div><p class="raia">2. Gravar</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Gravação</b>um arquivo por tarefa</div><div class="caixa ambar"><b>Disco de A</b>parte 1 e parte 2, em sequência</div><div class="caixa ambar"><b>Disco de B</b>parte 1 e parte 2, em sequência</div></div>
+
+<p>As linhas são convertidas em bytes, comprimidas e gravadas em ordem de destino, num arquivo por tarefa.</p></div>
+<div><p class="raia">3. Buscar</p>
+<div class="leque" style="--n:2"><div class="caixa"><b>Arquivos de A e B</b>prontos para a busca</div><div class="caixa ambar"><b>Tarefa 1</b>pede a parte 1 dos dois</div><div class="caixa ambar"><b>Tarefa 2</b>pede a parte 2 dos dois</div></div>
+
+<p>Cada tarefa do segundo estágio visita todas as do primeiro. Com mil de cada lado, são um milhão de pedaços a buscar.</p></div>
+<div><p class="raia">4. Juntar</p>
+<div class="leque junta" style="--n:2"><div class="caixa verde"><b>Tarefa 1</b>soma as chaves dela</div><div class="caixa verde"><b>Tarefa 2</b>soma as chaves dela</div><div class="caixa"><b>Resultado</b>cada chave uma vez</div></div>
+
+<p>As linhas viram objetos de novo, e o cálculo termina. O que não couber na memória vai ao disco temporário.</p></div>
+</div>
+<figcaption>A troca usa processador, disco e rede, dos dois lados.</figcaption>
+</figure>
+
+<p>A lista de custos explica por que ela pesa. As linhas são transformadas em bytes e depois de volta. Passam pelo disco de quem escreve, atravessam a rede e ocupam a memória de quem recebe. E há a parada obrigatória: o segundo estágio só começa a calcular quando a última tarefa do primeiro termina.</p>
+<p>A passagem pelo disco surpreende quem ouviu que o Spark trabalha na memória. Ela é proposital. Se uma tarefa do segundo estágio falhar, os arquivos do primeiro ainda estão lá, e basta buscar de novo. Também por isso um trabalho longo pode encher o disco das máquinas com arquivos de troca, mesmo quando a saída final é pequena.</p>
+<h2 id="medidas">Quanto custou em seis contas</h2>
+<p>Rodamos seis contas sobre a mesma tabela, com 20&nbsp;milhões de itens, 1&nbsp;milhão de clientes e mil produtos. Medimos as linhas e os bytes que passaram pela troca:</p>
+<figure class="fig" aria-label="Dados na troca, com a mesma entrada">
+<dl class="barras"><dt>Só filtrar um dia</dt><dd style="--p:0.000">0&nbsp;MB</dd><dt>Contagem aproximada</dt><dd style="--p:0.015">3&nbsp;MB</dd><dt>Somar por cliente</dt><dd style="--p:0.385">75&nbsp;MB</dd><dt>Somar por item</dt><dd style="--p:0.826">161&nbsp;MB</dd><dt>Contagem exata</dt><dd style="--p:1.000">195&nbsp;MB</dd></dl>
+<figcaption>As duas contagens são de clientes diferentes por produto. Falta a soma por produto, que trocou só 80&nbsp;KB e não daria uma barra visível.</figcaption>
+</figure>
+
+<div class="tw"><table>
+<tr><th>Conta</th><th>Linhas na troca e tempo</th></tr>
+<tr><td><strong>Somar por produto</strong></td><td>8&nbsp;mil, em 1,4 s</td></tr>
+<tr><td><strong>Contagem aproximada</strong></td><td>8&nbsp;mil, em 1,6 s</td></tr>
+<tr><td><strong>Somar por cliente</strong></td><td>7,3&nbsp;milhões, em 5,1 s</td></tr>
+<tr><td><strong>Somar por item</strong></td><td>20&nbsp;milhões, em 7,8 s</td></tr>
+<tr><td><strong>Contagem exata</strong></td><td>20&nbsp;milhões, em 7,5 s</td></tr>
+</table></div>
+<p>Tudo isso rodou <strong>numa máquina só</strong>. A troca foi de um processo para ele mesmo, sem rede. Num cluster, os bytes da segunda coluna atravessariam cabos disputados com outros programas, e a distância entre as linhas da tabela seria maior.</p>
+<h3>Por que somar por produto custou tão pouco</h3>
+<p>Cada uma das oito tarefas somou os seus itens antes de mandar. Com mil produtos, cada uma mandou no máximo mil linhas. São 8&nbsp;mil no total, qualquer que seja o tamanho da entrada. Com 20&nbsp;bilhões de itens e as mesmas oito tarefas, continuariam 8&nbsp;mil.</p>
+<p>Essa <strong>agregação parcial</strong> é o combinador do <a href="../do-mapreduce-ao-spark/">MapReduce</a>, e o Spark a faz sozinho para somas, contagens, mínimos, máximos e médias.</p>
+<p>O tamanho da ajuda depende de quantas vezes a chave se repete dentro de uma tarefa. Por produto, cada chave aparecia 2.500 vezes por tarefa. Por cliente, perto de três, e a redução foi de 20 para 7,3&nbsp;milhões. Por item, a chave nunca se repete. A soma parcial não juntou nada, e todo mundo viajou.</p>
+<p>A pergunta a fazer antes de rodar é: <strong>quantos valores diferentes tem a chave?</strong> Poucos valores, troca pequena. Tantos quanto as linhas, troca do tamanho da tabela.</p>
+<h3>Por que contar clientes diferentes custou tanto</h3>
+<p>A contagem exata precisa saber se o cliente já foi visto em outra tarefa. Somar contagens parciais contaria duas vezes quem aparece em duas. Então os pares de produto e cliente viajam. Foram 20&nbsp;milhões, quase todos diferentes.</p>
+<p>A versão aproximada manda um resumo pequeno de cada tarefa. Viajaram 3&nbsp;MB no lugar de 195, com o tempo quase igual ao da soma simples. O erro, de poucos por cento, é aceitável num gráfico de tendência e inaceitável numa fatura. A aula <a href="../../motores-analiticos/consulta-em-paralelo/">Consulta em paralelo</a> mostra como esse resumo funciona.</p>
+<h2 id="menos">Fazer viajar menos</h2>
+<p>Em ordem do que costuma render mais:</p>
+
+<div class="passo"><h3>Tirar linhas e colunas antes</h3>
+<p>O filtro escrito depois da junção faz as linhas viajarem para serem jogadas fora. O planejador adianta muitos filtros sozinho. Ele não adianta o que não entende, como uma função em Python. Uma coluna de observações que ninguém usa também viaja, se você não a tirar.</p></div>
+
+<div class="passo"><h3>Agregar antes de juntar</h3>
+<p>Se a pergunta é venda por cidade, some por cliente e depois junte com a tabela de clientes. A junção recebe uma linha por cliente, e não uma por item. Vale quando a soma reduz bastante. No nosso teste, com só 20 itens por cliente, a troca caiu de 247 para 110&nbsp;MB, e o tempo não caiu, porque a soma extra comeu o ganho.</p></div>
+
+<div class="passo"><h3>Não trocar o lado grande</h3>
+<p>Quando uma das tabelas é pequena, ela pode ser copiada para todas as máquinas, e a grande fica parada. É a maior economia de todas, e tem <a href="../juncoes-distribuidas/">uma aula própria</a>.</p></div>
+
+<div class="passo"><h3>Aproveitar a mesma troca</h3>
+<p>Se dois passos seguidos usam a mesma chave, a segunda troca é desnecessária, e o Spark percebe. Agrupar por cliente e depois juntar por cliente custa uma troca do lado já agrupado. Mudar a ordem dos passos para aproveitar isso às vezes corta um estágio inteiro.</p></div>
+
+<div class="passo"><h3>Guardar os dados já arrumados</h3>
+<p>Se a mesma junção roda toda noite, as duas tabelas podem ser gravadas já repartidas pela chave (<em>bucketing</em>). A troca acontece uma vez, na gravação. Exige que as duas usem a mesma regra e o mesmo número de partes, e só paga em tabelas grandes e muito usadas.</p></div>
+
+<p>Repare que nenhum desses passos é uma configuração. As configurações existem, como o <a href="../particoes-e-tarefas/">número de partições</a> depois da troca, e ajustam o custo do que viaja. Os passos acima mudam a quantidade.</p>
+<h3><code>order by</code> no meio do caminho</h3>
+<p>Uma ordenação global é uma troca com um detalhe: antes de mandar, o Spark lê uma amostra para descobrir como dividir as faixas. São duas passagens pela entrada. Ordenar uma tabela que logo será agrupada desperdiça as duas, porque o agrupamento embaralha de novo. Deixe a ordenação para a última linha, e só se alguém for ler na ordem.</p>
+<h2 id="ler">Achar a troca no plano</h2>
+<p>No plano do Spark, a palavra é <code>Exchange</code>. Este é o plano da soma por cliente, sem os detalhes:</p>
+<pre class="trace">HashAggregate (soma final)
++- Exchange hashpartitioning(cliente_id)
+   +- HashAggregate (soma parcial)
+      +- FileScan parquet</pre>
+
+<p>De baixo para cima: ler, somar o que der, trocar pela chave, terminar a soma. Cada <code>Exchange</code> separa dois estágios.</p>
+<p>Depois de rodar, a tela de acompanhamento mostra duas colunas para cada estágio, <strong>Shuffle Write</strong> e <strong>Shuffle Read</strong>. São os bytes que ele mandou e recebeu. Quando um trabalho está lento, ordene os estágios pelo tempo e olhe essas duas primeiro.</p>
+<div class="tw"><table>
+<tr><th>O que se vê</th><th>O que sugere</th></tr>
+<tr><td><strong>Troca quase do tamanho da leitura</strong></td><td>A chave tem valores demais, ou faltou filtrar</td></tr>
+<tr><td><strong>Várias trocas pela mesma chave</strong></td><td>Ordem dos passos, ou contas que podiam ser uma só</td></tr>
+<tr><td><strong>Troca pequena e estágio lento</strong></td><td>O problema é a leitura ou o cálculo</td></tr>
+<tr><td><strong>Uma tarefa lê muito mais que as outras</strong></td><td><a href="../dados-desbalanceados/">Dados desbalanceados</a></td></tr>
+</table></div>
+<p>Em outros motores muda o nome. O Trino também usa <code>Exchange</code>, o BigQuery mostra bytes embaralhados por estágio, e no Redshift aparecem as palavras de distribuição ou de transmissão. A pergunta é a mesma: quanto saiu do lugar, e por qual chave.</p>
+<div class="nota"><b>Nem toda troca é um defeito.</b> Uma empresa que junta duas tabelas enormes por uma chave de valores únicos vai trocar as duas, e não há truque que evite. O objetivo é saber quais trocas a pergunta exige e cortar as outras. <em>(opinião deste site)</em></div>
+
+<h2 id="aurora">Na Aurora: somar clientes de cada mês</h2>
+<p>A <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">empresa inventada que serve de exemplo nestas aulas</a>, não tem cluster. O problema desta aula aparece nela em outra forma, na hora de guardar resultados parciais.</p>
+<p>Renato, gerente comercial, quer saber quantos clientes compraram em cada mês e no ano. O assunto já rende discussão, porque <a href="../../../aurora/#cliente-ativo">ninguém concorda sobre o que é um cliente ativo</a>. Para o painel ficar leve, a primeira ideia é guardar uma tabela com um número por mês e somar quando alguém pedir o ano.</p>
+<p>No banco da região Serra, sem os pedidos cancelados, os meses de 2025 têm entre 90 e 103 clientes. Somados, dão 1.162. O número certo do ano é 114. O mesmo cliente comprou em quase todos os meses e foi contado em cada um.</p>
+<p>É a eleição do começo da aula. Contagem de diferentes não se soma, e o total por mês jogou fora a informação necessária, que é <strong>quem</strong> eram.</p>
+<pre class="trace">with ativos as (
+  select distinct
+    strftime('%Y-%m',
+             p.feito_em) as mes,
+    c.cnpj
+  from erp_pedidos p
+  join erp_clientes c using (cliente_id)
+  where p.situacao &lt;&gt; 'cancelado'
+)
+select count(*) as pares,
+       count(distinct cnpj) as clientes
+from ativos;</pre>
+
+<p>A consulta guarda os pares de mês e CNPJ. São 1.162&nbsp;linhas, contra 2.747 pedidos. Delas saem o mês, o trimestre, o ano ou qualquer período de meses inteiros, sempre certos.</p>
+<p><strong>A decisão:</strong> a camada pronta guarda a tabela de pares, <code>clientes_por_mes</code>, e nunca a contagem pronta. O painel conta na hora. O nome da coluna do painel diz "clientes diferentes", para ninguém somar na planilha.</p>
+<p><strong>O que custa:</strong> a tabela é maior que uma linha por mês, e cada nova divisão, como cidade ou representante, a aumenta. Com a empresa inteira, seriam no máximo 5&nbsp;mil clientes por mês, ou 60&nbsp;mil linhas por ano. É pouco. Numa rede social com milhões de pessoas por dia, a mesma decisão pesaria, e entrariam os resumos aproximados, que podem ser somados com um erro conhecido.</p>
+<p>A regra vale para quem usa um cluster e para quem usa uma planilha: antes de guardar um parcial, pergunte se ele pode ser juntado de novo.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>A troca existe porque algumas perguntas exigem que linhas de máquinas diferentes se encontrem.</li>
+<li>Ela custa conversão, disco, rede e memória, e faz o estágio seguinte esperar.</li>
+<li>Soma e contagem encolhem antes de viajar. O ganho depende de quantas vezes a chave se repete.</li>
+<li>Reduza o que viaja: filtre, tire colunas, copie a tabela pequena e não ordene no meio.</li>
+<li>Contagem de diferentes não se soma. Guarde os pares, ou um resumo que possa ser juntado.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Qual destas operações dispensa a troca?</legend>
+<label><input type="radio" name="e1"><span>Tirar linhas repetidas</span><small>Duas cópias podem estar em máquinas diferentes.</small></label>
+<label><input type="radio" name="e1"><span>Ordenar a tabela inteira</span><small>A ordem envolve todas as linhas.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Converter uma coluna de texto em data</span><small>Cada linha se resolve sozinha, onde estiver.</small></label>
+<label><input type="radio" name="e1"><span>Numerar os pedidos de cada cliente</span><small>As linhas do cliente precisam estar juntas para receber a numeração.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Uma tabela de 1&nbsp;bilhão de linhas está em 100 partições. Você soma o valor por estado, com 27 estados. Quantas linhas passam pela troca, no máximo?</legend>
+<label><input type="radio" name="e2"><span>1&nbsp;bilhão</span><small>Seria assim sem a soma parcial.</small></label>
+<label><input type="radio" name="e2"><span>27</span><small>É a saída final. Antes dela, cada partição manda as suas.</small></label>
+<label><input type="radio" name="e2"><span>100</span><small>Cada partição pode ter mais de um estado.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>2.700</span><small>São 100 partições com até 27&nbsp;linhas cada, qualquer que seja o tamanho da entrada.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um relatório guarda "clientes diferentes por dia" e soma sete dias para dar a semana. O que está errado?</legend>
+<label><input type="radio" name="e3"><span>A soma deveria ser uma média</span><small>A média também não responde quantos clientes diferentes houve.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Quem comprou em dois dias é contado duas vezes</span><small>O número por dia não diz quem eram. Guarde os pares de dia e cliente.</small></label>
+<label><input type="radio" name="e3"><span>Nada, desde que os dias não se sobreponham</span><small>Os dias não se sobrepõem, e os clientes sim.</small></label>
+<label><input type="radio" name="e3"><span>Falta ordenar antes de somar</span><small>A ordem não muda uma soma.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. No plano de uma consulta há dois <code>Exchange</code> seguidos: um por <code>order by data</code> e outro por <code>group by cliente</code>. O que fazer?</legend>
+<label><input type="radio" name="e4"><span>Aumentar o número de partições dos dois</span><small>O desperdício continuaria.</small></label>
+<label><input type="radio" name="e4"><span>Trocar o agrupamento por uma janela</span><small>A janela também precisaria da troca.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Tirar a ordenação do meio</span><small>O agrupamento embaralha de novo e joga a ordem fora. Se ela importa, deve ser o último passo.</small></label>
+<label><input type="radio" name="e4"><span>Pedir para o Spark guardar o resultado do primeiro</span><small>Guardaria uma ordem que ninguém usa.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Conte o que viaja.</strong> Com o banco da Aurora, simule quatro máquinas pelo resto da divisão de <code>pedido_id</code> por 4. Calcule quantas linhas iriam para a troca, com soma parcial, ao somar a quantidade de itens por produto, por cliente e por pedido. Compare com as 10.530&nbsp;linhas de itens.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">with base as (
+  select i.pedido_id % 4 as maquina,
+         i.produto_id, i.pedido_id,
+         p.cliente_id
+  from erp_itens_pedido i
+  join erp_pedidos p using (pedido_id)
+)
+select
+  count(distinct
+    maquina * 1000 + produto_id)
+    as por_produto,
+  count(distinct
+    maquina * 10000 + cliente_id)
+    as por_cliente,
+  count(distinct pedido_id)
+    as por_pedido
+from base;</pre>
+
+<p>O resultado é 88, 469 e 2.822. Por produto, viajam 88&nbsp;linhas: quatro máquinas com 22 produtos. Por cliente, 469, quase todos os 120 códigos em cada máquina. Por pedido, 2.822, porque cada pedido está numa máquina só. Nesse último caso, a troca nem seria necessária: as linhas do mesmo pedido já estão juntas. Um motor que soubesse disso pularia a etapa, que é a ideia de guardar os dados já arrumados.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Reescreva para trocar menos.</strong> Uma consulta junta vendas (2&nbsp;bilhões de linhas) com lojas (3&nbsp;mil linhas), depois com calendário (mil linhas), filtra o ano de 2025, ordena por data e soma por região e mês. Diga quais trocas a pergunta exige e o que você mudaria.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>A pergunta final tem poucas linhas: regiões vezes doze meses. Só uma troca é necessária, a da soma, e com a soma parcial ela é minúscula.</p>
+<p>As mudanças:</p>
+<ul>
+<li>O filtro de 2025 vai para a leitura de vendas. Se a tabela estiver particionada por data, os outros anos nem são abertos.</li>
+<li>Lojas e calendário são pequenas. Copiadas para todas as máquinas, as duas junções acontecem sem trocar vendas.</li>
+<li>O calendário talvez nem seja preciso, se só serve para achar o mês. O mês sai da própria data.</li>
+<li>A ordenação por data sai. Se o relatório precisa de ordem, ela fica depois da soma, sobre algumas dezenas de linhas.</li>
+</ul>
+<p>A consulta original podia trocar os 2&nbsp;bilhões de linhas três vezes. A nova troca alguns milhares.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que relatório seu guarda uma contagem de diferentes por período?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Verifique se alguém soma os períodos, na ferramenta ou numa planilha. É um erro silencioso, porque o número parece plausível.</p></details></li>
+<li>Na sua consulta mais pesada, quantos valores diferentes tem a chave do agrupamento?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Compare com o número de linhas. Se forem parecidos, agrupar quase não reduz, e talvez a pergunta esteja no grão errado.</p></details></li>
+<li>Há colunas que viajam até o fim e ninguém usa?
+<details class="resposta"><summary>Uma resposta possível</summary><p><code>select *</code> no começo de uma consulta grande é o suspeito habitual. Num banco de colunas o planejador ajuda, desde que a última etapa também diga o que quer.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/rdd-programming-guide.html">Guia de programação com RDDs</a>, do Spark, na seção sobre operações de shuffle.</li>
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/sql-performance-tuning.html">Ajuste de desempenho do Spark SQL</a>, com as partições depois da troca.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/data-engineering-design/9781098165826/ch05.html">Data Engineering Design Patterns</a>, de Bartosz Konieczny (O'Reilly, 2025), capítulo 5, com os padrões de agregação distribuída e local.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 11.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/spark-the-definitive/9781491912201/ch19.html">Spark: The Definitive Guide</a>, de Bill Chambers e Matei Zaharia (O'Reilly, 2018), capítulo 19, sobre desempenho.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos e volumes foram medidos no Spark 4.3.0, com 20&nbsp;milhões de linhas, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento distribuído</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

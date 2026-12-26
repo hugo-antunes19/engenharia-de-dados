@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Execução preguiçosa</title>
+<meta name="description" content="Por que o Spark não calcula nada até você pedir o resultado, o que o planejador ganha ao ver a conta inteira, onde essa espera engana quem programa e o que ela tem em comum com as views do banco.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#anotar">Anotar o pedido</a></li>
+    <li><a href="#ganho">O que se ganha</a></li>
+    <li><a href="#plano">Ver o plano</a></li>
+    <li><a href="#cega">O que ele não enxerga</a></li>
+    <li><a href="#enganos">Onde ela engana</a></li>
+    <li><a href="#outros">Em outros lugares</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Processamento distribuído · anotar antes de calcular</div>
+<h1>Execução preguiçosa</h1>
+<p class="lead">Pedimos ao Spark para ler 20&nbsp;milhões de linhas, filtrar um dia, agrupar por produto e somar. Ele respondeu em 0,3&nbsp;segundo. Não tinha lido nenhuma linha. Só quando mandamos gravar o resultado ele foi trabalhar, e levou mais 1,1&nbsp;segundo.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="anotar">Anotar o pedido</h2>
+<p>Num programa comum em Python, cada linha é executada na hora. Se você escreve <code>linhas = ler(arquivo)</code>, o arquivo é lido ali. A linha seguinte já encontra os dados na memória.</p>
+<p>No Spark, a linha equivalente só anota a intenção. O objeto que ela devolve parece uma tabela e é uma <strong>receita</strong>: leia este arquivo, fique com estas colunas, filtre aquele dia.</p>
+<div class="def"><strong>Execução preguiçosa</strong> (<em>lazy evaluation</em>) é adiar o cálculo até que alguém precise do resultado, guardando enquanto isso a lista do que deve ser feito.</div>
+
+<p>Os comandos se dividem em dois grupos. As <strong>transformações</strong> acrescentam um passo à receita. As <strong>ações</strong> mandam executá-la.</p>
+<div class="tw"><table>
+<tr><th>Grupo</th><th>Exemplos</th></tr>
+<tr><td><strong>Transformação</strong></td><td><code>select</code>, <code>filter</code>, <code>join</code>, <code>groupBy</code>, <code>withColumn</code>, <code>orderBy</code></td></tr>
+<tr><td><strong>Ação</strong></td><td><code>count</code>, <code>show</code>, <code>collect</code>, <code>write</code></td></tr>
+</table></div>
+<p>Uma forma de lembrar: a transformação devolve outra tabela. A ação devolve um número, linhas na tela ou um arquivo gravado.</p>
+<figure class="fig quadros" aria-label="O que acontece a cada linha do programa">
+<div class="palco">
+<div><p class="raia">1. Ler</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Você escreve</b>itens = ler a pasta</div><div class="caixa"><b>Receita</b>1 passo</div><div class="caixa"><b>Linhas lidas</b>nenhuma</div></div>
+
+<p>O Spark abre só o rodapé de um arquivo, para saber os nomes e os tipos das colunas.</p></div>
+<div><p class="raia">2. Filtrar</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Você escreve</b>fique com o dia 3</div><div class="caixa"><b>Receita</b>2 passos</div><div class="caixa"><b>Linhas lidas</b>nenhuma</div></div>
+
+<p>O nome da coluna é conferido agora. Um erro de digitação aparece aqui.</p></div>
+<div><p class="raia">3. Agrupar</p>
+<div class="fluxo em-pe"><div class="caixa"><b>Você escreve</b>some por produto</div><div class="caixa"><b>Receita</b>3 passos</div><div class="caixa"><b>Linhas lidas</b>nenhuma</div></div>
+
+<p>A receita cresceu. Passaram-se 0,3&nbsp;segundo desde o começo.</p></div>
+<div><p class="raia">4. Gravar</p>
+<div class="fluxo em-pe"><div class="caixa verde"><b>Você escreve</b>grave o resultado</div><div class="caixa verde"><b>Receita</b>revista e executada</div><div class="caixa verde"><b>Linhas lidas</b>20&nbsp;milhões</div></div>
+
+<p>A gravação é uma ação. O Spark revisa a receita inteira, escolhe como executar e começa.</p></div>
+</div>
+<figcaption>A leitura e o cálculo acontecem na última linha, mesmo que o erro esteja na primeira.</figcaption>
+</figure>
+
+<p>Se a ideia parece estranha, pense no SQL. Você escreve o <code>select</code> antes do <code>where</code>, e o banco não calcula a primeira linha antes de ler a segunda. Ele recebe a pergunta inteira e só então decide. A execução preguiçosa dá ao programa, escrito passo a passo, a mesma vantagem da consulta.</p>
+<h2 id="ganho">O que se ganha ao esperar</h2>
+<p>Quem vê a conta inteira pode fazer menos. O Spark tem um planejador, o <strong>Catalyst</strong>, que reescreve a receita antes de rodar. Três das suas reescritas aparecem em quase todo programa.</p>
+<p><strong>Ler só as colunas usadas.</strong> O programa abre uma tabela de sete colunas e, vinte linhas depois, usa duas. Como nada foi lido ainda, a leitura busca só as duas. Num <a href="../../armazenamento/linha-e-coluna/">formato de colunas</a>, as outras nem saem do disco.</p>
+<figure class="fig" aria-label="Ler 20 milhões de linhas">
+<dl class="barras"><dt>Sete colunas</dt><dd style="--p:1.000">1.560&nbsp;ms</dd><dt>Duas colunas</dt><dd style="--p:0.327">510&nbsp;ms</dd></dl>
+<figcaption>O programa é o mesmo. A diferença está em quais colunas o passo final usa.</figcaption>
+</figure>
+
+<p><strong>Filtrar o mais cedo possível.</strong> Você escreveu a junção e depois o filtro. O planejador inverte a ordem, quando isso não muda o resultado, e manda o filtro até a leitura do arquivo. Pedaços do Parquet que não têm o dia 3 podem ser pulados.</p>
+<p><strong>Fundir os passos.</strong> Filtrar, calcular um campo e escolher colunas viram um laço só, que passa uma vez por cada linha. Escrever cinco <code>withColumn</code> seguidos não faz o Spark passar cinco vezes pelos dados.</p>
+<p>A consequência prática é agradável: você pode escrever o programa na ordem em que ele se explica, com nomes claros para cada passo, sem pagar por isso. Um programa em pedaços pequenos e legíveis e outro espremido numa linha costumam gerar o mesmo plano.</p>
+<h3>Parar no meio do caminho</h3>
+<p>Pedimos também as dez primeiras linhas da tabela. Levou 0,16&nbsp;segundo. O Spark sabia que dez bastavam, abriu um arquivo só e leu um bloco de 4.096&nbsp;linhas. Se cada passo rodasse na hora, "leia tudo" viria antes de "me dê dez".</p>
+<h2 id="plano">Ver o plano antes de rodar</h2>
+<p>Como a receita existe antes da execução, dá para lê-la. O comando é <code>explain</code>, e ele não roda nada:</p>
+<pre class="trace">dia3 = (itens
+  .filter("dia = 3")
+  .select("produto_id", "valor"))
+
+dia3.explain()</pre>
+
+<p>A saída tem uma linha por operação, e se lê de baixo para cima. As partes que interessam nesta consulta:</p>
+<pre class="trace">Project [produto_id, valor]
++- Filter (dia = 3)
+   +- FileScan parquet
+        PushedFilters: [EqualTo(dia,3)]
+        ReadSchema: dia, produto_id,
+                    valor</pre>
+
+<p><code>ReadSchema</code> mostra as colunas que serão lidas. <code>PushedFilters</code> mostra os filtros que chegaram até o arquivo. Se você filtrou por uma coluna e ela não aparece ali, a leitura vai trazer linhas para depois jogar fora.</p>
+<p>Em planos maiores, procure a palavra <code>Exchange</code>. Cada uma é uma <a href="../shuffle/">troca entre máquinas</a>, e costuma ser onde o tempo vai.</p>
+<p>O plano mostrado antes de rodar ainda pode mudar. Com a execução adaptativa, o Spark mede os dados no meio do caminho e revê o que falta. Por isso o texto começa com <code>isFinalPlan=false</code> antes da execução. Depois dela, a tela de acompanhamento mostra o que de fato aconteceu.</p>
+<h2 id="cega">O que o planejador não enxerga</h2>
+<p>O planejador entende as operações que conhece. Uma função sua, escrita em Python, é uma caixa fechada. Ele não sabe o que ela faz e não pode mexer em nada que dependa dela.</p>
+<p>Filtramos o dia 3 de duas formas, e olhamos o plano:</p>
+<pre class="trace">import pyspark.sql.functions as F
+
+<span class="c"># o planejador entende</span>
+itens.filter("dia = 3")
+
+<span class="c"># caixa fechada</span>
+eh_dia3 = F.udf(lambda d: d == 3,
+                "boolean")
+itens.filter(eh_dia3("dia"))</pre>
+
+<p>No primeiro plano, aparece <code>EqualTo(dia,3)</code> nos filtros enviados ao arquivo. No segundo, a lista está vazia. A resposta é a mesma, e a segunda lê tudo para depois perguntar linha por linha.</p>
+<p>Há ainda o custo de conversar com o Python. O Spark roda na máquina virtual do Java, e cada valor precisa atravessar para um processo Python e voltar. Multiplicamos uma coluna por 1,1 nas 20&nbsp;milhões de linhas:</p>
+<figure class="fig" aria-label="A mesma multiplicação, escrita de duas formas">
+<dl class="barras"><dt>Função em Python</dt><dd style="--p:1.000">5.090&nbsp;ms</dd><dt>Expressão do Spark</dt><dd style="--p:0.191">970&nbsp;ms</dd></dl>
+<figcaption>A função em Python custou cinco vezes mais.</figcaption>
+</figure>
+
+<p>A regra prática é procurar primeiro entre as funções prontas, que são centenas e cobrem texto, data, listas e JSON. Se a conta só existe em Python, como o cálculo de uma biblioteca, use a função e filtre antes de chamá-la, para que ela veja poucas linhas.</p>
+<p>O mesmo vale fora do Spark. Um banco que recebe <code>where upper(nome) = 'X'</code> pode deixar de usar o <a href="../../internos-de-bancos/indexacao/">índice da coluna</a>, porque o índice conhece <code>nome</code> e não conhece <code>upper(nome)</code>.</p>
+<h2 id="enganos">Onde a espera engana</h2>
+<h3>A conta é refeita a cada pedido</h3>
+<p>A receita não guarda o resultado. Cada ação começa de novo, desde a leitura. Somamos os 20&nbsp;milhões de itens por cliente e pedimos duas coisas ao resultado: quantas linhas tem e qual é o maior valor.</p>
+<div class="tw"><table>
+<tr><th>Pedido</th><th>Tempo</th></tr>
+<tr><td><strong>Quantas linhas</strong></td><td>4,0 s</td></tr>
+<tr><td><strong>Maior valor</strong></td><td>4,6 s</td></tr>
+</table></div>
+<p>O segundo pedido leu os 20&nbsp;milhões outra vez. Num caderno de análise, onde a pessoa olha a mesma tabela dez vezes, isso explica boa parte da lentidão. A aula <a href="../memoria-e-cache/">Memória e cache</a> mostra como mandar guardar, e quando guardar sai mais caro.</p>
+<p>O caso mais comum é o <code>count()</code> deixado no meio do programa, "só para conferir". Ele parece inofensivo e roda tudo o que veio antes.</p>
+<h3>O erro aparece longe da causa</h3>
+<p>Um texto que não vira número, na terceira linha do programa, só causa problema na ação, na linha quarenta. A mensagem de erro aponta para a gravação.</p>
+<p>Para achar a causa, corte a receita ao meio. Rode uma ação na metade, com poucas linhas, e veja se falha. Repita na metade com defeito. Durante o desenvolvimento, use uma amostra pequena, para que cada tentativa custe segundos.</p>
+<h3>O mundo muda entre a anotação e a ação</h3>
+<p>A receita guarda o caminho do arquivo, e não o conteúdo. Se alguém troca o arquivo entre a definição e a ação, você calcula sobre o novo. Se a receita usa a hora atual ou um sorteio, dois pedidos podem dar respostas diferentes.</p>
+<p>Isso cria um defeito difícil de achar: gravar por cima da própria entrada. O programa lê a pasta <code>clientes/</code>, limpa e grava em <code>clientes/</code>. Como a leitura só acontece na ação, a gravação pode apagar o arquivo antes que ele seja lido. O Spark barra o caso mais simples com um erro. Grave sempre em outro lugar e troque no final.</p>
+<h3>O tempo medido está errado</h3>
+<p>Quem cronometra linha por linha vê transformações instantâneas e culpa a gravação. A gravação só pagou a conta de todas. Para medir um trecho, rode-o até o fim com um destino que descarta tudo. No Spark, ele se chama <code>noop</code>:</p>
+<pre class="trace">(dia3.write
+  .format("noop")
+  .mode("overwrite")
+  .save())</pre>
+
+<p>Foi assim que medimos os tempos desta aula. Se o trecho com <code>noop</code> for rápido e a gravação de verdade for lenta, aí sim o destino merece atenção.</p>
+<h2 id="outros">A mesma ideia em outros lugares</h2>
+<p>O Spark tornou a ideia famosa entre engenheiros de dados, e ela está em ferramentas que você já usa.</p>
+<div class="tw"><table>
+<tr><th>Onde</th><th>O que é adiado</th></tr>
+<tr><td><strong>Gerador em Python</strong></td><td>Cada item só é calculado quando o laço pede</td></tr>
+<tr><td><strong>View no banco</strong></td><td>A consulta roda quando alguém lê a view</td></tr>
+<tr><td><strong>DuckDB em Python</strong></td><td>A relação só executa quando você busca linhas</td></tr>
+<tr><td><strong>Polars, com <code>scan_parquet</code></strong></td><td>A leitura espera o <code>collect</code></td></tr>
+</table></div>
+<p>O pandas é o contraste: calcula na hora, a cada linha. É mais fácil de entender e de depurar, porque dá para olhar cada passo. Paga por isso lendo colunas que ninguém usará. Para dados que cabem com folga na memória, é uma troca boa.</p>
+<p>Repare na segunda linha da tabela. Uma view é uma receita com nome. Ela tem as mesmas virtudes, sempre atual e sem ocupar espaço, e os mesmos defeitos: refaz a conta a cada leitura e muda de resposta quando a origem muda.</p>
+<h2 id="aurora">Na Aurora: a receita e o resultado guardado</h2>
+<p>A <strong>Distribuidora Aurora</strong>, <a href="../../../aurora/">a distribuidora de alimentos fictícia deste site</a>, tem três pessoas olhando <a href="../../../aurora/#faturamento">números de faturamento que não batem</a>. No plano que as aulas montaram, o fechamento do mês passou a ser calculado por uma view no warehouse, com a regra escrita uma vez.</p>
+<p>A view é preguiçosa. Isso é ótimo durante o mês. Uma devolução registrada hoje aparece no próximo acesso, sem ninguém rodar nada. Sônia, analista financeira, abre e vê o estado atual.</p>
+<p>O mesmo comportamento atrapalha depois do fechamento. Sônia entrega à diretoria o número de março. Em abril, alguém corrige uma nota de março no ERP. Quem abrir a view em maio verá outro março. A receita não mudou, e o ingrediente sim.</p>
+<figure class="fig" aria-label="Um mês aberto e um mês fechado">
+<div class="fluxo"><div class="caixa"><b>Notas e devoluções</b>mudam todo dia</div><div class="caixa verde"><b>View do mês</b>calcula a cada leitura</div><div class="caixa ambar"><b>Dia do fechamento</b>alguém confere</div><div class="caixa verde"><b>Tabela de fechamentos</b>valor e data guardados</div></div>
+<figcaption>O fechamento é a ação que transforma a receita em resultado.</figcaption>
+</figure>
+
+<p><strong>A decisão:</strong> o mês aberto fica na view. No dia do fechamento, o resultado é gravado numa tabela, com a data em que foi calculado. Um relatório compara os dois todo mês. Se a view de março passar a dar outro valor, a diferença aparece com nome e sobrenome, e Sônia decide se publica uma correção.</p>
+<p><strong>O que custa:</strong> o mesmo mês passa a existir em dois lugares, que podem divergir. É o que se queria, desde que alguém olhe a comparação. Há também uma escolha a explicar: quem consulta "março" precisa saber que recebe o número fechado, e onde encontrar o recalculado.</p>
+<p>As outras vinte views da camada limpa não são gravadas. Com o volume da Aurora, refazer cada uma deve levar menos de um segundo. Na camada pronta, que muita gente lê às 9h, os resultados são tabelas refeitas de madrugada. O critério é o mesmo que decide um cache: quantas vezes será lido, quanto custa refazer e se é bom ou ruim que o valor mude sozinho.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Transformações anotam passos. Ações executam a receita inteira, desde a leitura.</li>
+<li>Ao ver a conta toda, o planejador lê menos colunas, filtra mais cedo e funde passos.</li>
+<li>Funções próprias em Python são caixas fechadas: bloqueiam essas melhorias e custaram cinco vezes mais no teste.</li>
+<li>Dois pedidos ao mesmo resultado fazem a conta duas vezes, a menos que você mande guardar.</li>
+<li>Uma view também é preguiçosa. Quando o número precisa ficar parado, grave-o com a data.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Um programa tem dez transformações e termina sem nenhuma ação. O que ele faz?</legend>
+<label><input type="radio" name="e1"><span>Calcula tudo e descarta o resultado</span><small>Sem ação, ninguém pediu o resultado.</small></label>
+<label><input type="radio" name="e1"><span>Calcula só a última transformação</span><small>Nenhuma é calculada.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Confere nomes e tipos, monta a receita e termina</span><small>A leitura dos dados nunca acontece. É um motivo comum para um teste "passar" sem testar nada.</small></label>
+<label><input type="radio" name="e1"><span>Dá erro por falta de gravação</span><small>O Spark não reclama.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Você troca um filtro <code>cidade = 'Alto Cedro'</code> por uma função em Python que faz a mesma comparação. O que muda?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque o planejador lê o código Python</span><small>Ele recebe a função pronta e não sabe o que há dentro.</small></label>
+<label><input type="radio" name="e2"><span>O resultado pode vir errado</span><small>A resposta é a mesma.</small></label>
+<label><input type="radio" name="e2"><span>Fica mais rápido, porque Python é compilado antes</span><small>Os valores ainda precisam ir ao processo Python e voltar.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O filtro deixa de chegar ao arquivo, e a leitura traz todas as cidades</span><small>Além disso, cada linha passa pelo processo Python.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um caderno tem <code>df.count()</code>, depois <code>df.show()</code> e depois <code>df.write</code>. O <code>df</code> lê 1&nbsp;TB e agrupa. Quantas vezes a leitura acontece?</legend>
+<label><input type="radio" name="e3"><span>Uma, porque é o mesmo <code>df</code></span><small>O nome aponta para a receita, e não para o resultado.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Até três, uma por ação</span><small>Cada ação roda a receita. O <code>show</code> pode parar antes, se não precisar de tudo, mas aqui há um agrupamento.</small></label>
+<label><input type="radio" name="e3"><span>Nenhuma, porque o Spark já leu ao criar o <code>df</code></span><small>Na criação ele lê só os nomes das colunas.</small></label>
+<label><input type="radio" name="e3"><span>Depende do número de núcleos</span><small>Os núcleos mudam a duração, e não a quantidade de leituras.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>4. Um colega cronometrou cada linha e concluiu: "o <code>join</code> leva 0,02&nbsp;segundo e a gravação leva 40&nbsp;minutos; vou trocar o disco". O que dizer?</legend>
+<label><input type="radio" name="e4"><span>Ele está certo, a gravação é o gargalo</span><small>A medida não separa gravar de calcular.</small></label>
+<label><input type="radio" name="e4"><span>O <code>join</code> deve ser refeito em SQL</span><small>O plano seria o mesmo.</small></label>
+<label><input type="radio" name="e4"><span>O tempo do <code>join</code> está errado porque faltou aquecer</span><small>O problema é outro. Ele não rodou na linha dele.</small></label>
+<label class="certa"><input type="radio" name="e4"><span>Os 40&nbsp;minutos incluem ler, juntar e gravar, porque tudo rodou ali</span><small>Teste com o destino <code>noop</code>. Se ele também levar 40&nbsp;minutos, o disco é inocente.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>5. Uma tabela preguiçosa.</strong> Escreva em Python uma classe <code>Receita</code> com os métodos <code>filtrar</code>, <code>calcular</code> e <code>pegar(n)</code>. Os dois primeiros só anotam. O último executa e para assim que tiver <code>n</code> linhas. Conte quantas linhas foram lidas de uma entrada de um milhão.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace">class Receita:
+    def __init__(self, fonte, *passos):
+        self.fonte = fonte
+        self.passos = passos
+
+    def filtrar(self, f):
+        novo = ("filtro", f)
+        p = self.passos + (novo,)
+        return Receita(self.fonte, *p)
+
+    def calcular(self, f):
+        novo = ("conta", f)
+        p = self.passos + (novo,)
+        return Receita(self.fonte, *p)
+
+    def pegar(self, n):
+        saida, lidas = [], 0
+        for x in self.fonte:
+            lidas += 1
+            passa = True
+            for tipo, f in self.passos:
+                if tipo == "conta":
+                    x = f(x)
+                elif not f(x):
+                    passa = False
+                    break
+            if passa:
+                saida.append(x)
+            if len(saida) == n:
+                break
+        return saida, lidas
+
+r = (Receita(range(1_000_000))
+     .calcular(lambda x: x * 3)
+     .filtrar(lambda x: x % 2 == 0))
+print(r.pegar(3))</pre>
+
+<p>A saída é <code>([0, 6, 12], 5)</code>. Para devolver três linhas, o programa leu cinco.</p>
+<p>Os passos foram fundidos num laço só, como o Spark faz. E cada método devolve uma receita nova, sem mexer na anterior, o que permite criar duas variações a partir da mesma base.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>6. Ache o desperdício.</strong> Um programa lê a tabela de vendas, faz um <code>count()</code> para mostrar o total, junta com clientes, faz outro <code>count()</code>, aplica uma função em Python que tira espaços do nome, filtra o mês de novembro e grava. Liste o que você mudaria, em ordem.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<ol>
+<li><strong>Tirar os dois <code>count()</code>.</strong> Cada um roda tudo o que veio antes. Se o total é útil, conte o resultado gravado, no fim, ou use a contagem que a própria gravação informa.</li>
+<li><strong>Trocar a função em Python por <code>trim</code></strong>, que já existe no Spark. O plano deixa de ter uma caixa fechada.</li>
+<li><strong>Escrever o filtro do mês logo depois da leitura.</strong> Sem a função no caminho, o planejador provavelmente faria isso sozinho. Escrever cedo não custa e deixa a intenção clara para quem lê.</li>
+<li><strong>Conferir no <code>explain</code></strong> se o mês aparece em <code>PushedFilters</code> e se só as colunas usadas estão em <code>ReadSchema</code>.</li>
+</ol>
+<p>A primeira mudança costuma valer mais que as outras três juntas, porque elimina leituras inteiras.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Quantas ações há no seu programa mais lento?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Procure por <code>count</code>, <code>show</code> e <code>collect</code>, inclusive dentro de mensagens de log. Cada uma pode estar refazendo tudo.</p></details></li>
+<li>Que views da sua empresa são lidas por centenas de pessoas e refazem a mesma conta?
+<details class="resposta"><summary>Uma resposta possível</summary><p>São candidatas a virar tabela atualizada em horário fixo. Pergunte antes se alguém depende de ver o dado mudar na hora.</p></details></li>
+<li>Algum número já publicado pode mudar se a consulta for aberta de novo amanhã?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se puder, guarde o valor publicado com a data. Caso contrário, você não saberá explicar por que o relatório antigo não bate.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Documentação</span><a href="https://spark.apache.org/docs/latest/rdd-programming-guide.html">Guia de programação com RDDs</a>, do Spark, na parte que separa transformações de ações e explica por que as primeiras são preguiçosas.</li>
+<li><span class="tp">Artigo</span><a href="https://amplab.cs.berkeley.edu/publication/spark-sql-relational-data-processing-in-spark/">Spark SQL: Relational Data Processing in Spark</a>, de Michael Armbrust e colegas (SIGMOD, 2015), que apresenta os DataFrames e o Catalyst.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/learning-spark-2nd/9781492050032/ch03.html">Learning Spark</a>, 2ª edição, de Damji, Wenig, Das e Lee (O'Reilly, 2020), capítulo 3, com o caminho de uma consulta pelo planejador.</li>
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-data-intensive-applications/9781098119058/ch11.html">Designing Data-Intensive Applications</a>, 2ª edição, de Martin Kleppmann e Chris Riccomini (O'Reilly, 2026), capítulo 11.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os tempos foram medidos no Spark 4.3.0, com 20&nbsp;milhões de linhas, numa máquina de quatro núcleos. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Processamento distribuído</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
