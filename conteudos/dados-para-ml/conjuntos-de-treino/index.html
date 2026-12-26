@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conjuntos de treino</title>
+<meta name="description" content="Montar o passado sem deixar vazar informação do futuro. O que é vazamento e como ele se disfarça, a junção pela data em que se sabia, a divisão pelo tempo, a prova que se gasta, o programa que monta tudo e a versão guardada junto do modelo.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#vazamento">O futuro que entra</a></li>
+    <li><a href="#epoca">O que se sabia</a></li>
+    <li><a href="#dividir">Dividir pelo tempo</a></li>
+    <li><a href="#prova">A prova se gasta</a></li>
+    <li><a href="#programa">Um programa monta tudo</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para ML · o passado como ele era</div>
+<h1>Conjuntos de treino</h1>
+<p class="lead">No laboratório, o modelo erra 2,8 embalagens por produto. Em uso, erra mais de 8. O código é o mesmo, os dados vêm da mesma tabela. A diferença é que, no laboratório, uma das colunas só fica pronta na sexta-feira, e a previsão é feita na segunda.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="vazamento">O futuro que entra sem avisar</h2>
+<div class="def"><strong>Vazamento</strong> (<em>data leakage</em>) é a presença, nos dados de treino ou de avaliação, de informação que não existiria na hora de prever.</div>
+
+<p>Repetimos esse caso no banco da Aurora. A previsão é simples: quantos clientes vão comprar o produto, vezes 2,2 embalagens por cliente.</p>
+<pre class="trace">import sqlite3
+
+banco = sqlite3.connect("aurora.db")
+linhas = banco.execute("""
+  SELECT
+    CAST((julianday(p.feito_em)
+      - julianday('2025-01-06'))
+      / 7 AS INTEGER) AS semana,
+    i.produto_id,
+    sum(i.quantidade),
+    count(DISTINCT p.cliente_id)
+  FROM erp_pedidos AS p
+  JOIN erp_itens_pedido AS i
+    USING (pedido_id)
+  WHERE p.situacao &lt;&gt; 'cancelado'
+    AND p.feito_em &gt;= '2025-01-06'
+  GROUP BY 1, 2""").fetchall()
+venda = {(s, p): q
+         for s, p, q, c in linhas}
+clientes = {(s, p): c
+            for s, p, q, c in linhas}
+
+def erro(atraso):
+    erros = []
+    for s in range(39, 51):
+        for p in range(101, 123):
+            c = clientes.get(
+                (s - atraso, p), 0)
+            real = venda.get((s, p), 0)
+            erros.append(
+                abs(c * 2.2 - real))
+    return sum(erros) / len(erros)
+
+print("mesma semana", round(erro(0), 2))
+print("semana antes", round(erro(1), 2))</pre>
+
+<pre class="trace">mesma semana 2.8
+semana antes 8.03</pre>
+
+<p>A primeira linha usa os clientes <strong>da própria semana</strong>. Não há erro de programa, e a relação é verdadeira: mais clientes, mais venda. Só que, na segunda-feira, esse número não existe. Com o que se sabe de fato, o erro quase triplica.</p>
+<p>O problema é comum até entre especialistas. Kapoor e Narayanan, de Princeton, reuniram revisões de 17 áreas da ciência e contaram ao menos 294 artigos afetados por vazamento. Num caso que refizeram, sobre previsão de guerras civis, a vantagem dos modelos complexos sobre os antigos sumiu depois da correção.</p>
+<h3>Os disfarces</h3>
+<div class="tw"><table>
+<tr><th>Disfarce</th><th>Exemplo</th></tr>
+<tr><td><strong>Coluna do futuro</strong></td><td>clientes da semana prevista</td></tr>
+<tr><td><strong>Resumo do ano todo</strong></td><td>média anual usada em março</td></tr>
+<tr><td><strong>Cadastro atual</strong></td><td>o responsável de hoje em pedido velho</td></tr>
+<tr><td><strong>Preparo antes de dividir</strong></td><td>escala calculada com treino e teste</td></tr>
+<tr><td><strong>Repetidos</strong></td><td>o mesmo pedido nos dois lados</td></tr>
+<tr><td><strong>Consequência</strong></td><td>"motivo do cancelamento" para prever cancelamento</td></tr>
+</table></div>
+<p>O segundo é traiçoeiro porque ajuda pouco. Usar a média do ano inteiro como previsão, no mesmo teste, baixa o erro de 6,25 para 6,17. Ninguém desconfia de um ganho tão pequeno.</p>
+<h3>Como procurar</h3>
+<p>Comece pelo resultado bom demais. Tire um atributo de cada vez e veja qual derruba a nota. Depois faça uma pergunta ao dono do sistema de origem: "<strong>em que momento esta coluna é preenchida?</strong>". A resposta quase nunca está na documentação. "O campo já nasce com o pedido, mas o financeiro corrige no fim do mês" explica muita previsão milagrosa.</p>
+<h2 id="epoca">O que se sabia naquele dia</h2>
+<p>Para cada exemplo há uma <strong>data de corte</strong>: o momento em que a previsão seria feita. Todo atributo precisa ser o valor conhecido naquele momento. A junção que faz isso se chama <em>point-in-time join</em>, junção pela época.</p>
+<p>O cadastro é onde mais se erra. No <a href="../../../aurora/#banco">banco de exemplo</a>, os pedidos guardam o representante que vendeu. A tabela de clientes guarda só o atual. Juntando os 2.078 pedidos da equipe de vendas com o cadastro de hoje, <strong>374 recebem um representante que não atendia aquele cliente na época</strong>: 18%. Jonas saiu em agosto, e a carteira foi dividida. Para o cadastro, ele nunca existiu.</p>
+<figure class="fig quadros" aria-label="Três formas de juntar um pedido de março com o cadastro">
+<div class="palco">
+<div><p class="raia">1. Pelo cadastro de hoje</p>
+<div class="fluxo"><div class="caixa"><b>Pedido</b>10 de março</div><div class="caixa ambar" data-passo="junta"><b>Cadastro</b>situação de dezembro</div></div>
+
+<p>O pedido recebe Ivone, que só assumiu o cliente em agosto. O futuro entrou.</p></div>
+<div><p class="raia">2. Pela data exata</p>
+<div class="fluxo"><div class="caixa"><b>Pedido</b>10 de março</div><div class="caixa ambar" data-passo="junta"><b>Foto do cadastro</b>10 de março, se houver</div></div>
+
+<p>Funciona quando existe foto naquele dia. Se a carga falhou, a linha some.</p></div>
+<div><p class="raia">3. Pela última versão conhecida</p>
+<div class="fluxo"><div class="caixa"><b>Pedido</b>10 de março</div><div class="caixa verde" data-passo="junta"><b>Foto do cadastro</b>a mais recente até 10 de março</div></div>
+
+<p>Pega a versão válida no momento, mesmo que a foto seja de dias antes. É a junção pela época.</p></div>
+</div>
+<figcaption>A terceira é a que reproduz o que um programa rodando em 10 de março teria visto.</figcaption>
+</figure>
+
+<p>Alguns motores têm um comando pronto. No DuckDB:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  e.cliente_id,
+  e.corte,
+  c.representante_id
+<span class="k">FROM</span> exemplos <span class="k">AS</span> e
+ASOF <span class="k">LEFT</span> <span class="k">JOIN</span> cadastro_fotos <span class="k">AS</span> c
+  <span class="k">ON</span> c.cliente_id = e.cliente_id
+ <span class="k">AND</span> c.foto_em &lt;= e.corte;</pre>
+
+<p>O <code>ASOF</code> escolhe, entre as fotos anteriores ao corte, a mais próxima. O <code>LEFT</code> mantém o exemplo sem foto nenhuma, com vazio. Sem um comando desses, <a href="../../sql/funcoes-de-janela/">uma função de janela</a> com <code>row_number</code> resolve.</p>
+<h3>Duas datas por fato</h3>
+<p>Há uma segunda camada. O cancelamento aconteceu em 10 de março e foi digitado no dia 14. Um programa rodando no dia 12 não saberia dele. Para ser fiel, compare o corte com a data em que o dado <strong>chegou</strong>, e não com a data do acontecimento. A documentação do Feast, uma ferramenta da área, avisa que o padrão dela olha só a data do evento, e que correções posteriores podem entrar no treino.</p>
+<p>Se a tabela não guarda quando a linha chegou, comece a guardar. É a coluna que ninguém pede e que não se reconstrói.</p>
+<h3>A foto que não existe</h3>
+<p>E se ninguém guardou o cadastro antigo? Três saídas, da melhor para a pior: procurar o valor gravado no próprio fato, como o representante do pedido; reconstruir a partir de um registro de alterações, se o sistema tiver um; ou deixar o atributo de fora. Usar o valor atual "porque muda pouco" só depois de medir o quanto muda. Aqui, mudou em 18% dos casos.</p>
+<h2 id="dividir">Dividir pelo tempo</h2>
+<p>Para medir um modelo, separa-se uma parte dos exemplos que ele não vê. O jeito dos livros introdutórios é sortear. Com dados que têm data, o sorteio põe a semana 30 no treino e a 29 na prova, e o modelo "prevê" o passado conhecendo o futuro.</p>
+<figure class="fig" aria-label="A divisão que imita o uso real">
+<div class="fluxo em-pe"><div class="caixa"><b>Treino</b>janeiro a agosto</div><div class="caixa" data-passo="depois"><b>Folga</b>o tempo de o rótulo amadurecer</div><div class="caixa" data-passo="depois"><b>Validação</b>para escolher entre versões</div><div class="caixa verde" data-passo="depois"><b>Teste</b>aberto uma vez, no fim</div></div>
+<figcaption>Tudo à frente do treino está no futuro dele, como estará em produção.</figcaption>
+</figure>
+
+<p>A <strong>folga</strong> existe por causa do atraso da resposta. Se o rótulo olha 60&nbsp;dias à frente, os exemplos do fim do treino já enxergam o começo da validação.</p>
+<p>Testar num período só é arriscado: aquele trimestre pode ter sido estranho. Repita, avançando: treine até a semana 30 e preveja a 31, treine até a 31 e preveja a 32. O livro de Hyndman e Athanasopoulos chama isso de validação cruzada para séries temporais. É também o que fez o teste das doze semanas da aula de <a href="../ciclo-de-ml/">Ciclo de um modelo</a>.</p>
+<p><strong>Quanto muda?</strong> No nosso caso, nada: a regressão errou 6,34 com a divisão pelo tempo e 6,35 com o sorteio. As vendas da região quase não têm tendência, então o futuro se parece com o passado. É um bom lembrete de que a regra protege do caso ruim, e de que você só descobre em qual está quando mede dos dois jeitos.</p>
+<h3>Quando a data não basta</h3>
+<p>Se o mesmo cliente aparece no treino e na prova, o modelo pode decorar o cliente. Pergunte como será usado. Para clientes conhecidos, tudo bem. Para clientes <strong>novos</strong>, separe por cliente: quem está na prova não aparece no treino em semana nenhuma.</p>
+<h2 id="prova">A prova se gasta</h2>
+<p>Você testa vinte versões e fica com a que foi melhor na prova. Parte dessa vantagem é sorte. Quanto mais versões, mais sorte se acumula, e o número final promete o que não vai entregar.</p>
+<p>Daí os três pedaços. O modelo aprende no <strong>treino</strong>. Você escolhe na <strong>validação</strong>, quantas vezes quiser. O <strong>teste</strong> é aberto uma vez, quando a escolha acabou, e o resultado dele é o que se anuncia.</p>
+<p>Na prática, o teste vaza por educação: alguém pede "só uma olhadinha". Quem cuida dos dados pode ajudar de um jeito simples. Guarde o período de teste em outra tabela, com outro acesso, e registre quem leu.</p>
+<div class="nota"><b>Com poucos dados, seja honesto.</b> <em>(opinião deste site)</em> Um ano de vendas de uma região não dá três pedaços decentes. Melhor usar a avaliação que avança semana a semana, comparar com a conta simples e dizer que o número é otimista.</div>
+
+<h2 id="programa">Um programa monta tudo</h2>
+<p>O conjunto vai ser refeito muitas vezes. Precisa sair de um comando, com parâmetros:</p>
+<pre class="trace">conjunto: compra_semanal
+versao: 7
+cortes: 2025-01-06 a 2025-12-22
+passo: 7 dias
+rotulo: vendido na semana do corte
+maturacao: 15 dias
+atributos: sql/atributos_v3.sql
+dados: warehouse em 2026-01-12
+linhas: 1122
+commit: 4f2a9c1</pre>
+
+<p>Cinco conferências antes de entregar:</p>
+<ul>
+<li><strong>uma linha por caso:</strong> produto e semana não se repetem. Uma junção malfeita multiplica exemplos;</li>
+<li><strong>sem futuro:</strong> a maior data usada em cada atributo é anterior ao corte;</li>
+<li><strong>proporção estável:</strong> o rótulo médio de cada mês não salta sem motivo;</li>
+<li><strong>contagem esperada:</strong> produtos vezes semanas;</li>
+<li><strong>sem repetidos entre os pedaços:</strong> o mesmo pedido não está nos dois lados.</li>
+</ul>
+<p>A segunda pode ser automática. Faça a consulta de atributos devolver, ao lado de cada valor, a data do dado mais novo que entrou na conta. Um <a href="../../qualidade/testes-de-dados/">teste</a> compara as duas e recusa o conjunto se achar uma linha fora.</p>
+<h3>Guardar a versão</h3>
+<p>Seis meses depois, alguém pergunta por que o modelo faz aquilo. Você precisa do conjunto <strong>exato</strong>. Refazer pela consulta não garante: a origem corrigiu linhas, um cadastro mudou. Guarde a cópia, em Parquet, com o nome da versão. Custa centavos. Se o seu armazenamento tem <a href="../../formatos-de-tabela/versoes-da-tabela/">versões da tabela</a>, anote o número da versão e confira por quanto tempo ela é mantida.</p>
+<p>Há um conflito a resolver com a privacidade: a cópia guardada também tem prazo, e um <a href="../../privacidade/pedidos-de-exclusao/">pedido de exclusão</a> precisa alcançá-la. Um conjunto sem nomes nem contatos evita quase todo o problema.</p>
+<h2 id="aurora">Na Aurora: um conjunto que se explica</h2>
+<p>A <a href="../../../aurora/">Distribuidora Aurora, a empresa de mentira que acompanha as aulas</a>, <a href="../../../aurora/#previsao">sonha com um modelo de compra, e o histórico dela tem defeitos conhecidos</a>. A equipe ainda não vai treinar nada. Vai montar o conjunto, porque é ele que mostra o que falta.</p>
+<p>Passando a lista de disfarces pelas colunas planejadas:</p>
+<div class="tw"><table>
+<tr><th>Coluna</th><th>Veredito</th></tr>
+<tr><td><strong>Média até a semana anterior</strong></td><td>serve</td></tr>
+<tr><td><strong>Preço de tabela</strong></td><td>sai: só existe o atual</td></tr>
+<tr><td><strong>Representante do cadastro</strong></td><td>sai: 18% trocados</td></tr>
+<tr><td><strong>Representante do pedido</strong></td><td>serve: gravado na hora</td></tr>
+<tr><td><strong>Devoluções da semana</strong></td><td>sai: chegam com atraso</td></tr>
+</table></div>
+<p><strong>A decisão:</strong> guardar uma foto por noite do cadastro de clientes e de produtos, em Parquet, numa pasta com a data. Já era o plano de <a href="../../modelagem-dimensional/historico-de-mudancas/#aurora">Histórico de mudanças</a>, e aqui ganha um segundo motivo. Cada carga também passa a gravar <code>recebido_em</code> em toda linha.</p>
+<p>O conjunto de treino é uma consulta versionada que gera 1.122&nbsp;linhas, 22 produtos por 51 semanas, com teste de data. Ele sai toda segunda-feira, mesmo sem modelo. Serve para medir a média que Dalva usa.</p>
+<p><strong>O que custa:</strong> a foto diária ocupa pouco, menos de 1&nbsp;MB por noite para os cadastros da empresa. O custo real é a espera: as fotos só começam a render quando houver meses delas. Para 2025, o cadastro antigo está perdido, e o conjunto diz isso numa nota.</p>
+<p><strong>O que fica de fora:</strong> o período de teste separado. Com um ano só, a avaliação avança semana a semana, e o número vai com um aviso: "otimista, medido no mesmo ano em que escolhemos a conta".</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Vazamento é usar o que não existiria na hora de prever. Não dá erro, dá um resultado bom demais.</li>
+<li>Junte pela última versão conhecida até o corte, e não pelo cadastro de hoje.</li>
+<li>Divida pelo tempo, com folga para o rótulo amadurecer.</li>
+<li>A prova se gasta a cada consulta. Escolha na validação e abra o teste uma vez.</li>
+<li>O conjunto sai de um programa, passa por testes e fica guardado com versão.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Para prever se um pedido será cancelado, alguém inclui a coluna <code>motivo_cancelamento</code>, vazia na maioria das linhas. O que acontece?</legend>
+<label><input type="radio" name="e1"><span>Nada, porque quase tudo está vazio</span><small>O vazio é exatamente o sinal.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>O modelo aprende que "preenchido" quer dizer cancelado</span><small>A coluna é consequência da resposta. Em produção, estará sempre vazia.</small></label>
+<label><input type="radio" name="e1"><span>O modelo ignora a coluna por falta de dados</span><small>Ela separa os casos com perfeição.</small></label>
+<label><input type="radio" name="e1"><span>O treino falha</span><small>Roda, com um resultado quase perfeito.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O atributo é "número de compras do cliente", tirado de um contador no cadastro. O exemplo é de março, e hoje é dezembro. O que há de errado?</legend>
+<label><input type="radio" name="e2"><span>Falta dividir pelos meses</span><small>A divisão manteria o futuro na conta.</small></label>
+<label><input type="radio" name="e2"><span>Nada, o contador está certo</span><small>Está certo para dezembro.</small></label>
+<label><input type="radio" name="e2"><span>O contador deveria ser em reais</span><small>A unidade não é o problema.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>O valor inclui nove meses que ainda não tinham acontecido</span><small>Conte os pedidos anteriores ao corte em vez de ler o contador.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Testei 50 combinações e escolhi a melhor no conjunto de teste. Posso anunciar aquele erro?</legend>
+<label><input type="radio" name="e3"><span>Sim, porque o modelo não treinou com o teste</span><small>Você treinou, com as escolhas.</small></label>
+<label><input type="radio" name="e3"><span>Sim, desde que o conjunto seja grande</span><small>Diminui a sorte, sem eliminá-la.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Não: parte do resultado é sorte da escolha, e falta uma prova nova</span><small>Escolha na validação e meça uma vez num período guardado.</small></label>
+<label><input type="radio" name="e3"><span>Não, porque 50 é pouco</span><small>Mais tentativas pioram o problema.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Meça os trocados.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte os pedidos não cancelados com representante e quantos têm, no cadastro de hoje, um representante diferente. Depois mostre para quem foram os pedidos de Jonas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">SELECT</span>
+  c.representante_id <span class="k">AS</span> hoje,
+  count(*) <span class="k">AS</span> pedidos,
+  sum(p.representante_id
+      &lt;&gt; c.representante_id)
+    <span class="k">AS</span> trocados
+<span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+<span class="k">JOIN</span> erp_clientes <span class="k">AS</span> c
+  <span class="k">USING</span> (cliente_id)
+<span class="k">WHERE</span> p.situacao &lt;&gt; 'cancelado'
+  <span class="k">AND</span> p.representante_id <span class="k">IS</span> <span class="k">NOT</span> <span class="k">NULL</span>
+<span class="k">GROUP</span> <span class="k">BY</span> hoje;</pre>
+
+<div class="tw"><table>
+<tr><th>Hoje</th><th>Trocados</th></tr>
+<tr><td><strong>21, Ivone</strong></td><td>245</td></tr>
+<tr><td><strong>22, Cícero</strong></td><td>0</td></tr>
+<tr><td><strong>24, Lúcia</strong></td><td>129</td></tr>
+</table></div>
+<p>Somam <strong>374</strong> de 2.078. Todos eram de Jonas (23), que não aparece mais no cadastro.</p>
+<p>Imagine um modelo para prever a meta de cada representante. Com o cadastro atual, Ivone parece ter vendido um terço a mais do que vendeu, e o modelo aprende que ela é assim. A meta dela sairia alta, com uma conta impecável em cima de uma junção errada.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Ache a folga.</strong> O rótulo é "devolveu em até 30&nbsp;dias". A devolução leva até 10&nbsp;dias para ser digitada. Você quer validar com outubro. Qual é o último dia que pode entrar no treino? E, se hoje for 5 de dezembro, outubro inteiro já pode ser usado?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p>A resposta de um pedido fica pronta 30 + 10 = <strong>40&nbsp;dias</strong> depois dele.</p>
+<p><strong>Treino:</strong> o modelo que prevê outubro seria treinado em 30 de setembro. Naquele dia, só os pedidos de até 21 de agosto tinham resposta completa. É o último dia do treino. Os de 22 de agosto a 30 de setembro ficam de fora.</p>
+<p><strong>Validação:</strong> o pedido de 31 de outubro fica pronto em 10 de dezembro. No dia 5, os de 27 a 31 de outubro ainda podem mudar. Ou se espera, ou a validação vai até 26 de outubro.</p>
+<p>A folga parece desperdício. Sem ela, os pedidos de setembro entrariam com "não devolveu" por falta de tempo, e o modelo aprenderia que devolução anda rara.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que tabela sua guarda só o valor atual, e alguém já usou para explicar o passado?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Cadastro, preço, equipe, categoria. Comece uma foto diária hoje: é barata e não se recupera depois.</p></details></li>
+<li>Se o seu melhor resultado fosse vazamento, como você descobriria?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Liste as colunas e escreva ao lado de cada uma em que dia e hora ela fica pronta. A que você não souber responder é a primeira suspeita.</p></details></li>
+<li>Você conseguiria refazer hoje o conjunto de seis meses atrás?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Tente com um só. O que impedir é o que falta no seu processo.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/">Designing Machine Learning Systems</a>, de Chip Huyen (O'Reilly, 2022), capítulo 5, com as causas comuns de vazamento, e capítulo 6, sobre avaliação.</li>
+<li><span class="tp">Artigo</span><a href="https://pmc.ncbi.nlm.nih.gov/articles/PMC10499856">Leakage and the reproducibility crisis in machine-learning-based science</a>, de Kapoor e Narayanan (<em>Patterns</em>, 2023).</li>
+<li><span class="tp">Livro</span><a href="https://otexts.com/fpp3/toolbox.html">Forecasting: Principles and Practice</a>, de Hyndman e Athanasopoulos (3ª edição), capítulo 5, sobre avaliar previsões avançando no tempo.</li>
+<li><span class="tp">Documentação</span><a href="https://duckdb.org/docs/current/guides/sql_features/asof_join">ASOF JOIN</a>, do DuckDB, e <a href="https://docs.feast.dev/getting-started/concepts/point-in-time-joins">junção pela época</a>, do Feast.</li>
+<li><span class="tp">Documentação</span><a href="https://scikit-learn.org/stable/common_pitfalls.html">Armadilhas comuns</a>, do scikit-learn, sobre preparar os dados depois de dividir.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">Os programas rodaram no banco da Aurora para baixar, região Serra, 2025. Alguns testes usaram a biblioteca scikit-learn. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para ML</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

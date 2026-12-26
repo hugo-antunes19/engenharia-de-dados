@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rótulos</title>
+<meta name="description" content="De onde vem a resposta certa e o que fazer quando ela demora ou erra. Rótulos naturais e feitos à mão, o substituto conveniente que engana, a espera pela resposta, os casos raros, os erros no gabarito e a conferência antes de treinar.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+<script src="../../../assets/quadros.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#o-que-e">A resposta</a></li>
+    <li><a href="#origem">De onde vem</a></li>
+    <li><a href="#definir">Definir é decidir</a></li>
+    <li><a href="#demora">A resposta demora</a></li>
+    <li><a href="#raro">O caso raro</a></li>
+    <li><a href="#erros">Erros no gabarito</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para ML · a resposta certa</div>
+<h1>Rótulos</h1>
+<p class="lead">Um hospital queria achar os pacientes que mais precisavam de cuidado. "Precisar de cuidado" não é uma coluna. "Gasto com saúde" é. O modelo aprendeu a prever gasto, acertou, e deixou de fora milhares de pessoas doentes que gastavam pouco porque tinham pouco acesso a médicos.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="o-que-e">A resposta que se ensina</h2>
+<div class="def"><strong>Rótulo</strong> (<em>label</em>) é a resposta certa de um exemplo, aquela que o modelo tenta reproduzir.</div>
+
+<p>O modelo não sabe o que você <strong>quis</strong> perguntar. Ele aprende a coluna que recebeu. Se ela mede outra coisa, ele fica bom em outra coisa, e a avaliação dirá que está tudo ótimo, porque a prova usa o mesmo gabarito.</p>
+<p>O caso do hospital é real. Obermeyer e colegas publicaram em 2019, na revista <em>Science</em>, o estudo de um sistema usado em hospitais dos Estados Unidos. Com a mesma nota de risco, pacientes negros estavam bem mais doentes que os brancos. O sistema previa custo, e se gastava menos com eles. Trocado o rótulo, a parcela de pacientes negros indicados para o programa de cuidado extra iria de 17,7% para 46,5%.</p>
+<p>Ninguém errou uma conta. O erro estava na frase "gasto representa necessidade", que provavelmente nunca foi escrita.</p>
+<h3>O teste da frase</h3>
+<p>Para cada rótulo, complete em voz alta: "eu quero saber ___, e estou medindo ___, porque ___". No hospital, seria: "quero saber quem precisa de cuidado, e estou medindo gasto, porque quem precisa gasta mais". Dita assim, a terceira parte pede uma conferência. Quem precisa e não gasta? Mostre a frase a alguém que atende pacientes, e a resposta vem na hora.</p>
+<p>Um substituto pode ser a melhor opção disponível. O risco está em esquecer que é um substituto. Dê à coluna o nome do que ela mede.</p>
+<h2 id="origem">De onde vem</h2>
+
+<div class="etapa"><h3>Do próprio negócio</h3>
+<p>O cliente comprou ou não. A entrega atrasou ou não. O sistema registra a resposta sozinho. Chama-se rótulo natural.</p></div>
+
+<div class="etapa"><h3>De pessoas</h3>
+<p>Alguém olha a foto e diz "avariado". Custa caro e leva tempo.</p></div>
+
+<div class="etapa"><h3>De regras</h3>
+<p>"Se o motivo contém 'vencido', marque validade." Rápido, e com os erros da regra.</p></div>
+
+<div class="etapa"><h3>De outro modelo</h3>
+<p>Um modelo maior rotula para um menor. Os vícios do primeiro passam para o segundo.</p></div>
+
+<p>Quem trabalha com dados de empresa encontra quase sempre o primeiro tipo, e ele parece de graça. Só parece. O registro foi feito para outra finalidade. O campo "motivo da devolução" foi criado para o financeiro fechar o mês, e quem digita escolhe o primeiro da lista.</p>
+<h3>Quando são pessoas</h3>
+<p>Peça a duas pessoas que rotulem os mesmos cem casos, sem conversar. Se elas concordam em 95, o modelo tem um gabarito. Se concordam em 70, o que falta é <strong>uma definição melhor</strong>. Junte os 30 casos, discuta e escreva a regra com exemplos.</p>
+<p>Guarde quem rotulou, quando, e com qual versão da instrução. Sem isso, não dá para achar os casos feitos antes de a regra mudar.</p>
+<h2 id="definir">Definir é decidir</h2>
+<p>"Prever quais clientes vão parar de comprar" soa claro. Parar por quanto tempo? Já é difícil para um relatório, em que <a href="../../../aurora/#cliente-ativo">dois sistemas contam os clientes ativos de dois jeitos</a>. Testamos no <a href="../../../aurora/#banco">banco de exemplo</a>. São 112 clientes que compraram entre julho e setembro de 2025. Quantos "pararam" depois disso?</p>
+<div class="tw"><table>
+<tr><th>Definição: sem compra por</th><th>Pararam</th></tr>
+<tr><td><strong>30&nbsp;dias</strong></td><td>19</td></tr>
+<tr><td><strong>60&nbsp;dias</strong></td><td>17</td></tr>
+<tr><td><strong>90&nbsp;dias</strong></td><td>17</td></tr>
+</table></div>
+<p>Dois clientes estavam só espaçando as compras. Com 30&nbsp;dias, eles ensinariam ao modelo que gente que volta é gente que foi embora. Com 90, a definição fica mais fiel, e a resposta demora três meses.</p>
+<p>A mesma conta feita com a data de 31 de março dá <strong>zero</strong> clientes parados, em qualquer das três: os 100 clientes ativos voltaram em menos de um mês. Um modelo treinado só com aquele período não teria um único exemplo do que deveria prever.</p>
+<p>Escreva a definição como uma consulta, com quatro partes:</p>
+<ul>
+<li><strong>população:</strong> quem poderia ter o rótulo (comprou nos 90&nbsp;dias antes do corte);</li>
+<li><strong>corte:</strong> a data em que a previsão seria feita;</li>
+<li><strong>janela:</strong> quanto se espera depois do corte;</li>
+<li><strong>evento:</strong> o que precisa acontecer, ou não.</li>
+</ul>
+<pre class="trace"><span class="k">SELECT</span>
+  c.cliente_id,
+  <span class="k">NOT</span> <span class="k">EXISTS</span> (
+    <span class="k">SELECT</span> 1
+    <span class="k">FROM</span> erp_pedidos <span class="k">AS</span> d
+    <span class="k">WHERE</span> d.cliente_id = c.cliente_id
+      <span class="k">AND</span> d.situacao &lt;&gt; 'cancelado'
+      <span class="k">AND</span> d.feito_em &gt; '2025-09-30'
+      <span class="k">AND</span> d.feito_em
+        &lt;= date('2025-09-30','+60 days')
+  ) <span class="k">AS</span> parou
+<span class="k">FROM</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span> cliente_id
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> situacao &lt;&gt; 'cancelado'
+    <span class="k">AND</span> feito_em &lt;= '2025-09-30'
+    <span class="k">AND</span> feito_em
+      &gt; date('2025-09-30', '-90 days')
+) <span class="k">AS</span> c;</pre>
+
+<p>Os quatro itens viram parâmetros, e o mesmo código cria exemplos para outros cortes.</p>
+<h2 id="demora">A resposta demora</h2>
+<figure class="fig quadros" aria-label="A resposta que amadurece depois da previsão">
+<div class="palco">
+<div><p class="raia">1. Dia do corte</p>
+<div class="blocos" style="--n:6"><span class="lido">1</span><span class="lido">2</span><span>3</span><span>4</span><span>5</span><span>6</span><span>7</span><span>8</span><span>9</span><span>10</span><span>11</span><span>12</span></div>
+
+<p>A previsão é feita. Dos doze clientes, só dois já compraram de novo no mesmo dia.</p></div>
+<div><p class="raia">2. Trinta dias depois</p>
+<div class="blocos" style="--n:6"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span class="lido">9</span><span>10</span><span>11</span><span>12</span></div>
+
+<p>Nove voltaram. Quem treinar agora vai marcar os outros três como perdidos.</p></div>
+<div><p class="raia">3. Sessenta dias depois</p>
+<div class="blocos" style="--n:6"><span class="lido">1</span><span class="lido">2</span><span class="lido">3</span><span class="lido">4</span><span class="lido">5</span><span class="lido">6</span><span class="lido">7</span><span class="lido">8</span><span class="lido">9</span><span class="lido">10</span><span class="lido">11</span><span>12</span></div>
+
+<p>Onze voltaram. Dois daqueles três só estavam atrasados.</p></div>
+</div>
+<figcaption>Cada quadrado é um cliente de um exemplo inventado. Os pintados já tiveram a resposta "voltou". Um vazio pode ser "parou" ou "ainda não deu tempo".</figcaption>
+</figure>
+
+<p>O rótulo negativo só fica pronto quando a janela <strong>fecha</strong>. Antes disso, "não comprou" e "ainda não comprou" são iguais na tabela. O erro comum é montar o treino com dados até ontem e janela de 60&nbsp;dias: os dois últimos meses entram cheios de falsos "parou".</p>
+<p>Três cuidados resolvem quase tudo:</p>
+<ul>
+<li><strong>corte recuado:</strong> o exemplo mais novo é de 60&nbsp;dias atrás;</li>
+<li><strong>três valores:</strong> sim, não e <strong>ainda não se sabe</strong>. O terceiro fica fora do treino;</li>
+<li><strong>data do rótulo:</strong> guarde quando a resposta ficou pronta, além da data do caso.</li>
+</ul>
+<p>Fraude de cartão é o caso extremo. O dono contesta a compra semanas depois, e até lá ela parece legítima. A escolha é entre um modelo treinado com dados recentes e rótulos incompletos ou com rótulos firmes e dados velhos. Uma saída usada na prática é ter um sinal rápido, como a análise manual de uma amostra, ao lado do definitivo.</p>
+<h3>A resposta que muda</h3>
+<p>Um pedido faturado hoje pode ser cancelado amanhã e devolvido em duas semanas. Uma tabela que guarda só o último estado reescreve os rótulos do passado toda noite. Se o treino de março não pode ser refeito em maio, faltou guardar a história, assunto de <a href="../../modelagem-dimensional/historico-de-mudancas/">Histórico de mudanças</a>.</p>
+<h3>O que ninguém viu</h3>
+<p>Há ainda a resposta que nunca chega. O banco que recusa um empréstimo não descobre se a pessoa pagaria. A loja que não mostra um produto não sabe se ele venderia. O treino só tem os casos que a regra antiga deixou passar, e o modelo novo herda os limites dela. Algumas empresas aprovam de propósito uma pequena amostra de casos recusados, para aprender. Custa dinheiro, e quem decide isso é o negócio.</p>
+<h2 id="raro">Quando o caso é raro</h2>
+<p>Dos 2.822 pedidos da região em 2025, 75 foram cancelados: 2,7%. Um "modelo" que responde sempre "não vai cancelar" acerta 97,3% das vezes, e não serve para nada.</p>
+<p>Com casos raros, a taxa de acerto engana. Duas perguntas funcionam melhor:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Nome</th></tr>
+<tr><td><strong>Dos que ele acusou, quantos eram?</strong></td><td>precisão</td></tr>
+<tr><td><strong>Dos que eram, quantos ele achou?</strong></td><td>cobertura (<em>recall</em>)</td></tr>
+</table></div>
+<p>O modelo do "sempre não" tem cobertura zero, e a farsa aparece.</p>
+<p>Para treinar, é comum mostrar ao algoritmo uma proporção diferente da real: repetir os raros ou sortear só parte dos comuns. Duas regras evitam estrago. <strong>Mexa só no treino:</strong> a avaliação precisa ter a proporção do mundo. E anote o que foi feito, porque um modelo que viu metade de cancelados vai achar que cancelamento é comum, e as probabilidades dele precisam de correção.</p>
+<p>Às vezes, a resposta certa é admitir que <strong>75 casos são poucos</strong>. Junte mais tempo, mais regiões, ou troque a pergunta por uma que aconteça mais.</p>
+<h2 id="erros">O gabarito tem erros</h2>
+<p>Northcutt, Athalye e Mueller revisaram dez conjuntos públicos usados para comparar algoritmos no mundo todo. Estimaram pelo menos 3,3% de rótulos errados, em média, nos dados de <strong>teste</strong>. No conjunto de validação do ImageNet, 6%. Se isso acontece na prova que todos usam, acontece na sua tabela.</p>
+<p>Fizemos a experiência em casa. A tabela de itens da Aurora tem erros conhecidos: pedidos da loja online digitados em dobro e quantidades que ganharam um zero. Comparando com a loja, são 16 pedidos repetidos e 23 itens com a quantidade errada. Corrigidos, saem 598 embalagens de um total de 22.279.</p>
+<p>Usamos a conta mais simples da aula de <a href="../ciclo-de-ml/">Ciclo de um modelo</a>, a média das semanas anteriores:</p>
+<figure class="fig" aria-label="Erro médio da previsão, com e sem limpeza">
+<dl class="barras"><dt>Aprende sujo, prova suja</dt><dd style="--p:1.000">6,25 emb.</dd><dt>Aprende sujo, prova limpa</dt><dd style="--p:0.952">5,95 emb.</dd><dt>Aprende limpo, prova limpa</dt><dd style="--p:0.957">5,98 emb.</dd></dl>
+<figcaption>Embalagens por produto e semana, nas últimas doze semanas completas de 2025.</figcaption>
+</figure>
+
+<p>O resultado surpreende. Limpar o que a conta <strong>aprende</strong> não mudou quase nada: 39 erros se diluem em milhares de itens. Limpar a <strong>prova</strong> baixou o erro. A previsão já era boa, e a régua é que estava torta.</p>
+<p>A lição serve para o dia a dia: comece a limpeza pelos dados de avaliação. São poucos, dá para olhar um a um, e é por eles que você decide. Um modelo mais flexível do que uma média pode sofrer mais com o treino sujo, então meça no seu caso.</p>
+<h3>Achar os suspeitos</h3>
+<p>Ordene os exemplos pelo tamanho do erro e olhe os vinte primeiros. Em boa parte deles, quem errou foi o gabarito. É assim que apareceu, no nosso caso, a semana em que o suco de uva teria vendido 60 embalagens: 22 eram de verdade.</p>
+<h3>Corrigir sem apagar</h3>
+<p>Quando achar um rótulo errado, não edite a linha. Grave a correção em outra tabela, com o valor antigo, o novo, quem corrigiu e quando, e aplique na montagem do conjunto. Assim dá para comparar o modelo antes e depois, e desfazer uma correção que se mostrou pior.</p>
+<h2 id="aurora">Na Aurora: venda ou procura</h2>
+<p>A <a href="../../../aurora/">Aurora, distribuidora de alimentos que inventamos para as aulas</a>, <a href="../../../aurora/#previsao">quer prever quanto comprar</a>. O rótulo óbvio é a quantidade vendida por semana. Quatro perguntas mostram que "vendida" ainda precisa de definição:</p>
+<div class="tw"><table>
+<tr><th>Pergunta</th><th>Resposta</th></tr>
+<tr><td><strong>Pedido cancelado conta?</strong></td><td>não</td></tr>
+<tr><td><strong>Pedido em dobro da loja?</strong></td><td>conta uma vez</td></tr>
+<tr><td><strong>Devolução desconta?</strong></td><td>não, por enquanto</td></tr>
+<tr><td><strong>E se faltou produto?</strong></td><td>não se sabe</td></tr>
+</table></div>
+<p>A terceira incomoda. A devolução tem nota e valor, e não tem produto. Repartir o valor entre os itens inventaria um dado, como discute <a href="../../modelagem/estrela/#aurora">Modelo estrela</a>. A planilha passa a pedir o produto em janeiro, e o rótulo pode melhorar em um ano.</p>
+<p>A quarta é a mais séria. <strong>Venda não é procura.</strong> Se havia 20 caixas de iogurte e os clientes queriam 30, o registro diz 20. O modelo aprende 20, Dalva compra 20, e o registro da semana seguinte diz 20 de novo. A pesquisa sobre varejo chama isso de demanda censurada, e não há fórmula que recupere o que ninguém anotou.</p>
+<p><strong>A decisão:</strong> o rótulo se chama <code>vendido</code>, e nunca <code>demanda</code>, na tabela e na conversa. Ele nasce de uma consulta versionada, com os cancelados fora e os repetidos da loja removidos pelo número do pedido. A semana só entra no treino 15&nbsp;dias depois de fechar, para dar tempo aos cancelamentos. As semanas com falta de produto, quando a marca existir, ficam fora do treino e continuam na tabela.</p>
+<p><strong>O que custa:</strong> quinze dias de atraso no aprendizado, e um nome menos bonito no relatório. A diretoria pediu "previsão de demanda". A equipe precisa explicar que ela só virá quando alguém anotar as faltas.</p>
+<p><strong>O que fica de fora:</strong> rotular o motivo das devoluções com um modelo. São 87&nbsp;linhas digitadas num ano. Sônia lê todas em meia hora.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>O modelo aprende a coluna que recebe, e não o que você quis dizer.</li>
+<li>Escreva o rótulo com população, corte, janela e evento.</li>
+<li>O "não" só fica pronto quando a janela fecha. Antes disso, é "ainda não se sabe".</li>
+<li>Com casos raros, taxa de acerto engana. Use precisão e cobertura.</li>
+<li>Limpe a prova primeiro: é por ela que você decide.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. Uma escola quer prever quais alunos têm dificuldade e usa como rótulo "pediu ajuda ao tutor". O que o modelo aprende?</legend>
+<label><input type="radio" name="e1"><span>Quem tem dificuldade</span><small>Quem tem vergonha de pedir ajuda fica invisível.</small></label>
+<label><input type="radio" name="e1"><span>Nada, porque o rótulo é natural</span><small>Ele aprende alguma coisa, e é outra.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>Quem costuma pedir ajuda</span><small>O substituto mede uma atitude. A dificuldade silenciosa some.</small></label>
+<label><input type="radio" name="e1"><span>Quais tutores são melhores</span><small>Não há dado de tutor no exemplo.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. O rótulo é "não comprou em 60&nbsp;dias". Hoje é 31 de dezembro. Qual é o corte mais recente que pode entrar no treino?</legend>
+<label><input type="radio" name="e2"><span>31 de dezembro</span><small>A janela nem começou.</small></label>
+<label><input type="radio" name="e2"><span>1º de dezembro</span><small>Só passaram 30&nbsp;dias.</small></label>
+<label><input type="radio" name="e2"><span>15 de novembro</span><small>Faltam duas semanas para fechar.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>1º de novembro</span><small>Os 60&nbsp;dias terminam em 31 de dezembro, e a resposta está completa.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um modelo que acusa cancelamento tem 97% de acerto. Os cancelados são 2,7%. O que perguntar?</legend>
+<label><input type="radio" name="e3"><span>Como chegar a 99%</span><small>O número pode ser alto sem o modelo servir.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Quantos dos cancelados ele achou</span><small>Responder sempre "não" daria 97,3%.</small></label>
+<label><input type="radio" name="e3"><span>Quantos exemplos ele viu</span><small>Importa, mas não diz se ele acha os cancelados.</small></label>
+<label><input type="radio" name="e3"><span>Qual foi o algoritmo</span><small>Não muda a leitura do número.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Conte os falsos "parou".</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, tome os clientes ativos nos 90&nbsp;dias até 30 de setembro de 2025. Conte quantos não compraram nos 30&nbsp;dias seguintes e quantos não compraram nos 90. Quantos rótulos estariam errados se você tivesse treinado em 30 de outubro?</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> base <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span> cliente_id
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> situacao &lt;&gt; 'cancelado'
+    <span class="k">AND</span> feito_em &lt;= '2025-09-30'
+    <span class="k">AND</span> feito_em
+      &gt; date('2025-09-30', '-90 days')
+), volta <span class="k">AS</span> (
+  <span class="k">SELECT</span>
+    cliente_id,
+    min(feito_em) <span class="k">AS</span> dia
+  <span class="k">FROM</span> erp_pedidos
+  <span class="k">WHERE</span> situacao &lt;&gt; 'cancelado'
+    <span class="k">AND</span> feito_em &gt; '2025-09-30'
+  <span class="k">GROUP</span> <span class="k">BY</span> cliente_id
+)
+<span class="k">SELECT</span>
+  count(*) <span class="k">AS</span> clientes,
+  sum(dia <span class="k">IS</span> <span class="k">NULL</span> <span class="k">OR</span> dia
+    &gt; date('2025-09-30', '+30 days'))
+    <span class="k">AS</span> sem_30,
+  sum(dia <span class="k">IS</span> <span class="k">NULL</span> <span class="k">OR</span> dia
+    &gt; date('2025-09-30', '+90 days'))
+    <span class="k">AS</span> sem_90
+<span class="k">FROM</span> base
+<span class="k">LEFT</span> <span class="k">JOIN</span> volta <span class="k">USING</span> (cliente_id);</pre>
+
+<p>São 112 clientes, com <strong>19</strong> sem compra em 30&nbsp;dias e <strong>17</strong> em 90. Dois dos 19 estavam errados, mais de 10% dos "parou".</p>
+<p>Em um conjunto com poucos positivos, dois errados pesam muito. Se você olhar os dois casos, vai ver clientes que compram a cada cinco ou seis semanas. Para eles, uma janela fixa é injusta, e uma definição pelo <strong>ritmo próprio</strong> ("o dobro do intervalo habitual") funciona melhor.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Ache o substituto.</strong> Para cada rótulo, diga o que ele mede de verdade e quem fica prejudicado: (a) "bom funcionário" = recebeu promoção; (b) "notícia de qualidade" = teve muitos cliques; (c) "bairro perigoso" = muitas ocorrências registradas.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a)</strong> Mede quem o chefe promoveu. Se um grupo foi preterido por anos, o modelo aprende a preteri-lo, e com aparência de neutralidade.</p>
+<p><strong>(b)</strong> Mede curiosidade. Títulos exagerados ganham. A reportagem longa, que poucos leem até o fim e muitos guardam, perde.</p>
+<p><strong>(c)</strong> Mede onde a polícia estava e onde as pessoas registram queixa. Mais patrulha gera mais registro, que gera mais patrulha. É um laço, como o do iogurte que acaba na quinta-feira.</p>
+<p>Nos três, a pergunta que ajuda é: "<strong>que caso real teria o rótulo errado?</strong>". Se você acha um em dez segundos, há milhares.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>Que coluna do seu sistema todo mundo usa como se fosse outra coisa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>"Data da venda" que é a do faturamento, "ativo" que é "não foi desativado". Cada uma é um rótulo torto esperando um modelo.</p></details></li>
+<li>Quanto tempo leva para saber se uma decisão sua foi certa?
+<details class="resposta"><summary>Uma resposta possível</summary><p>É o atraso do seu rótulo. Se for meses, pense num sinal intermediário e escreva o que ele não vê.</p></details></li>
+<li>Duas pessoas da sua equipe dariam o mesmo rótulo para os mesmos vinte casos?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Faça o teste numa tarde. A lista de discordâncias é a melhor especificação que você vai ter.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/">Designing Machine Learning Systems</a>, de Chip Huyen (O'Reilly, 2022), capítulo 4, sobre dados de treino, rótulos naturais e desequilíbrio de classes.</li>
+<li><span class="tp">Artigo</span><a href="https://pubmed.ncbi.nlm.nih.gov/31649194/">Dissecting racial bias in an algorithm used to manage the health of populations</a>, de Obermeyer, Powers, Vogeli e Mullainathan (<em>Science</em>, 2019).</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/abs/2103.14749">Pervasive Label Errors in Test Sets</a>, de Northcutt, Athalye e Mueller (2021).</li>
+<li><span class="tp">Artigo</span><a href="https://arxiv.org/pdf/2505.16319v2">FreshRetailNet-50K</a>, de 2025, sobre a diferença entre venda zero e falta de produto no varejo de alimentos frescos.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As contas usam o banco da Aurora para baixar, região Serra, 2025. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para ML</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>

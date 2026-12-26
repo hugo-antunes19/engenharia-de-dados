@@ -1,0 +1,276 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atributos (features)</title>
+<meta name="description" content="Transformar dado bruto em sinais que o modelo consegue usar. O que faz um bom atributo, como tirar sinais do tempo, de categorias e de textos, o que fazer com o que falta, como saber se um atributo ajuda e quanto custa manter cada um.">
+<link rel="stylesheet" href="../../../assets/base.css">
+<link rel="stylesheet" href="../../../assets/pagina.css">
+<script src="../../../assets/fundo.js"></script>
+</head>
+<body>
+<!-- topo -->
+<div class="wrap">
+<aside>
+  <div class="t">Nesta página</div>
+  <ol>
+    <li><a href="#sinal">Do registro ao sinal</a></li>
+    <li><a href="#tempo">Sinais do tempo</a></li>
+    <li><a href="#categorias">Categorias</a></li>
+    <li><a href="#falta">O que falta</a></li>
+    <li><a href="#medir">Isto ajuda?</a></li>
+    <li><a href="#preco">O preço</a></li>
+    <li><a href="#aurora">Na Aurora</a></li>
+    <li><a href="#resumo">Em resumo</a></li>
+    <li><a href="#exercicios">Exercícios</a></li>
+    <li><a href="#pensar">Para pensar</a></li>
+    <li><a href="#fontes">Fontes</a></li>
+  </ol>
+</aside>
+
+<article>
+<div class="kicker">Dados para ML · o que o modelo enxerga</div>
+<h1>Atributos (features)</h1>
+<p class="lead">A tabela de pedidos tem data, produto e quantidade. Nenhum algoritmo olha para "2025-03-17" e pensa "segunda-feira, segunda quinzena, um mês antes da Páscoa". Alguém precisa transformar a data nessas respostas. Esse alguém costuma ser você.</p>
+
+<!-- prerequisitos -->
+
+<h2 id="sinal">Do registro ao sinal</h2>
+<div class="def"><strong>Atributo</strong> (<em>feature</em>) é um valor calculado sobre um caso, conhecido <strong>antes</strong> da resposta, que ajuda a prevê-la.</div>
+
+<p>A definição tem três partes, e cada uma corta candidatos. <em>Calculado sobre um caso</em>: há uma linha por produto e semana, e o atributo precisa caber nela. <em>Conhecido antes</em>: a venda da própria semana está fora. <em>Ajuda a prever</em>: o código do produto na nota não ajuda ninguém.</p>
+<figure class="fig" aria-label="De um registro cru a três sinais">
+<div class="leque" style="--n:3"><div class="caixa"><b>Pedidos</b>data, cliente, produto, quantidade</div><div class="caixa verde"><b>Nível</b>média das semanas anteriores</div><div class="caixa verde"><b>Ritmo</b>semana passada contra a média</div><div class="caixa verde"><b>Calendário</b>mês, feriado perto</div></div>
+<figcaption>O registro guarda o que aconteceu. Cada atributo responde a uma pergunta sobre o caso.</figcaption>
+</figure>
+
+<p>Os algoritmos tradicionais dependem muito dessa etapa. Redes neurais aprendem parte dos sinais sozinhas quando recebem imagem, som ou texto. Com tabelas de negócio, o cálculo à mão continua sendo a maior fonte de ganho, e o livro da Chip Huyen dedica um capítulo a ele.</p>
+<h3>De onde vêm as boas ideias</h3>
+<p>Pergunte a quem faz a previsão de cabeça. A compradora sabe que restaurante pede mais antes de feriado prolongado e que o fornecedor de queijo atrasa em janeiro. Cada frase dessas é um candidato a atributo. Reserve uma hora para essa conversa antes de sair combinando colunas.</p>
+<h3>Um exemplo pequeno</h3>
+<p>O tamanho do pedido parece igual para todo mundo, até separar por tipo de cliente. No <a href="../../../aurora/#banco">banco de exemplo</a>, um mercado leva em média 2,53 embalagens por item, e um restaurante, 1,53. O tipo está no cadastro desde sempre. Como atributo, ele explica uma parte da diferença entre dois clientes que o histórico curto de um cliente novo não explicaria.</p>
+<p>É esse o ofício: achar a coluna que já existe, dizer a que pergunta ela responde e escrever a conta de um jeito que possa ser refeito amanhã.</p>
+<h2 id="tempo">Sinais do tempo</h2>
+<p>O passado recente é o sinal mais útil em dados de negócio. Quatro formas cobrem quase tudo:</p>
+<div class="tw"><table>
+<tr><th>Forma</th><th>Exemplo</th></tr>
+<tr><td><strong>Defasagem</strong></td><td>venda de uma semana atrás</td></tr>
+<tr><td><strong>Janela</strong></td><td>média das últimas quatro</td></tr>
+<tr><td><strong>Diferença</strong></td><td>semana passada menos a média</td></tr>
+<tr><td><strong>Tempo desde</strong></td><td>dias desde a última compra</td></tr>
+</table></div>
+<p>Em SQL, tudo isso são <a href="../../sql/funcoes-de-janela/">funções de janela</a>. A parte que exige cuidado é a moldura:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  semana,
+  produto_id,
+  vendido,
+  lag(vendido) <span class="k">OVER</span> antes
+    <span class="k">AS</span> semana_passada,
+  avg(vendido) <span class="k">OVER</span> (
+    antes <span class="k">ROWS</span> <span class="k">BETWEEN</span> 4 <span class="k">PRECEDING</span>
+      <span class="k">AND</span> 1 <span class="k">PRECEDING</span>
+  ) <span class="k">AS</span> media_4
+<span class="k">FROM</span> venda_semana
+<span class="k">WINDOW</span> antes <span class="k">AS</span> (
+  <span class="k">PARTITION</span> <span class="k">BY</span> produto_id
+  <span class="k">ORDER</span> <span class="k">BY</span> semana);</pre>
+
+<p>O <code>1 PRECEDING</code> é a diferença entre um atributo e um vazamento. Se a moldura fosse até <code>CURRENT ROW</code>, a média incluiria a própria semana que se quer prever. A consulta rodaria sem erro, e o modelo pareceria ótimo.</p>
+<h3>A linha que não existe</h3>
+<p>Há uma segunda armadilha. No <a href="../../../aurora/#banco">banco de exemplo</a>, 22 produtos em 51 semanas completas deveriam dar 1.122&nbsp;linhas. A consulta agrupada devolve <strong>1.121</strong>. Na semana de 27 de janeiro ninguém comprou sal, e quem não vendeu não aparece.</p>
+<p>Parece pouco. Só que o <code>ROWS BETWEEN 4 PRECEDING</code> conta <strong>linhas</strong>, e não semanas. Para o sal, a janela pula o buraco e busca uma semana mais antiga, e a média ignora o zero. Num banco com milhares de produtos de venda rara, isso acontece o tempo todo e sempre no mesmo sentido: para cima.</p>
+<p>O conserto é criar a grade completa antes de calcular:</p>
+<pre class="trace"><span class="k">SELECT</span>
+  s.semana,
+  p.produto_id,
+  coalesce(v.vendido, 0) <span class="k">AS</span> vendido
+<span class="k">FROM</span> semanas <span class="k">AS</span> s
+<span class="k">CROSS</span> <span class="k">JOIN</span> erp_produtos <span class="k">AS</span> p
+<span class="k">LEFT</span> <span class="k">JOIN</span> venda_semana <span class="k">AS</span> v
+  <span class="k">ON</span> v.semana = s.semana
+ <span class="k">AND</span> v.produto_id = p.produto_id;</pre>
+
+<p>Zero e ausente têm significados diferentes. O zero diz "estava à venda, e ninguém quis". O produto que só foi lançado em junho não tem zero em março: ele não existia.</p>
+<h3>Datas têm mais de uma pergunta</h3>
+<p>De <code>2025-12-22</code> saem o dia da semana, a semana do ano, a distância até o próximo feriado e se a escola está de férias. Cada negócio usa um pedaço. Na região Serra, quase metade dos pedidos cai na segunda-feira: um modelo diário sem o dia da semana erraria toda semana, do mesmo jeito.</p>
+<p>Feriado móvel pede uma tabela própria, com a data de cada ano. É a mesma <a href="../../modelagem-dimensional/">dimensão de data</a> dos relatórios, e vale reaproveitá-la.</p>
+<h2 id="categorias">Categorias viram números</h2>
+<p>A maioria dos algoritmos só aceita números. "Mercado" e "restaurante" precisam virar outra coisa.</p>
+
+<div class="etapa"><h3>Uma coluna por valor</h3>
+<p><code>eh_mercado</code> com 0 ou 1. Funciona com poucos valores. Em inglês, <em>one-hot</em>.</p></div>
+
+<div class="etapa"><h3>Contagem ou média</h3>
+<p>A cidade vira "número de clientes na cidade". Uma coluna só, mesmo com mil cidades.</p></div>
+
+<div class="etapa"><h3>Hash em baldes</h3>
+<p>O valor é sorteado em um de, digamos, 100 números. Valores novos também têm lugar.</p></div>
+
+<div class="etapa"><h3>Ordem</h3>
+<p>Só quando a ordem existe: pequeno, médio, grande.</p></div>
+
+<p>O erro clássico é numerar as cidades de 1 a 5 e entregar ao modelo. Para uma regressão, isso afirma que a cidade 4 é o dobro da cidade 2.</p>
+<p><strong>Valores novos chegam.</strong> O treino viu cinco cidades. Em produção aparece a sexta, e o programa que faz "uma coluna por valor" quebra ou, pior, desloca as colunas. Decida antes: uma coluna "outra", ou os baldes. Huyen trata esse caso com bastante atenção, porque ele não aparece no laboratório, onde treino e teste vêm da mesma extração.</p>
+<p>A <strong>média por categoria</strong> pede outro cuidado: se ela usa o rótulo, precisa ser calculada só com o passado. "Venda média desta cidade" com o ano todo dentro é o futuro entrando pela janela.</p>
+<h2 id="falta">O que falta também informa</h2>
+<p>Doze dos 121 cadastros do CRM de exemplo não têm CNPJ. Antes de preencher, pergunte por que falta:</p>
+<div class="tw"><table>
+<tr><th>Por que falta</th><th>O que fazer</th></tr>
+<tr><td><strong>Não se aplica</strong></td><td>valor próprio, como "sem frete"</td></tr>
+<tr><td><strong>Ninguém digitou</strong></td><td>preencher e marcar que faltava</td></tr>
+<tr><td><strong>Sumiu por defeito</strong></td><td>consertar a carga</td></tr>
+<tr><td><strong>Esconde algo</strong></td><td>a falta é o sinal</td></tr>
+</table></div>
+<p>O último caso é o mais interessante. Quem deixa a renda em branco num pedido de crédito pode ser diferente de quem preenche. Se você trocar o vazio pela média, apaga essa informação. A saída comum é criar <strong>duas colunas</strong>: o valor preenchido e <code>faltava</code>, com 0 ou 1.</p>
+<p>Se preencher com uma média, ela sai do treino e é <strong>guardada junto com o modelo</strong>. Em produção, o preenchimento usa aquele mesmo número. Recalcular a média do dia faz o mesmo cliente receber valores diferentes conforme a companhia.</p>
+<p>O mesmo vale para mudar a escala. Vários algoritmos trabalham melhor quando as colunas têm tamanhos parecidos: a venda semanal vai de 0 a 75, e o preço, de R$&nbsp;14 a R$&nbsp;272. Subtrair a média e dividir pelo desvio resolve, desde que a média e o desvio sejam os do treino.</p>
+<h2 id="medir">Isto ajuda mesmo?</h2>
+<p>Acrescentar atributos é barato na tela e caro na vida. Três testes, do mais simples ao mais trabalhoso:</p>
+
+<div class="passo"><h3>Olhar</h3>
+<p>Separe os casos em cinco grupos pelo atributo e veja o rótulo médio de cada um. Se os cinco são iguais, há pouco sinal sozinho.</p></div>
+
+<div class="passo"><h3>Tirar</h3>
+<p>Treine com tudo e depois sem ele. Se o erro não sobe, ele não faz falta.</p></div>
+
+<div class="passo"><h3>Desconfiar</h3>
+<p>Se um atributo sozinho derruba o erro pela metade, procure um vazamento antes de comemorar.</p></div>
+
+<p>Fizemos o segundo teste com nove atributos e o banco de exemplo. A regressão com todos errou 6,34 embalagens por produto e semana. A <strong>média até ali</strong>, um único atributo usado diretamente como previsão, errou 6,25. Os outros oito, juntos, atrapalharam um pouco: com 682 exemplos de treino, o algoritmo achou coincidências e as tomou por regras.</p>
+<p>O mês é o caso mais claro. Com um ano só de dados, cada mês apareceu <strong>uma vez</strong>. Se maio vendeu pouco, não dá para saber se maio é fraco ou se aquele maio foi. O atributo existe, está certo, e não ensina nada até haver um segundo ano.</p>
+<h3>Importância também engana</h3>
+<p>Muitas bibliotecas devolvem uma lista de atributos por importância. Ela serve para achar suspeitos, com duas ressalvas. Atributos parecidos dividem a importância entre si, e dois sinais bons podem aparecer no fim da lista. E a lista descreve o modelo: dizer que "o preço causa a venda" porque ele está em primeiro é um salto que a lista não autoriza.</p>
+<h2 id="preco">O preço de cada atributo</h2>
+<p>Cada coluna do modelo vira uma obrigação: ser calculada todo dia, na hora certa, do mesmo jeito, para sempre. Se a origem mudar, o modelo sente. Por isso, antes de incluir, responda:</p>
+<ul>
+<li><strong>Estará disponível na hora de prever?</strong> O clima de amanhã não está, embora a previsão do tempo esteja. Treine com a previsão, e não com o clima que fez.</li>
+<li><strong>De quem depende?</strong> Um atributo vindo da planilha que alguém preenche às segundas quebra nas férias dessa pessoa.</li>
+<li><strong>Dá para explicar?</strong> Se a compradora perguntar por que o número subiu, "a média das quatro semanas" é uma resposta.</li>
+<li><strong>Fala de uma pessoa?</strong> Atributos de gente entram nas regras de <a href="../../privacidade/lgpd/">LGPD</a>. E alguns funcionam como substitutos: o CEP pode carregar renda e cor sem que ninguém tenha escrito essas palavras.</li>
+</ul>
+<p>O artigo do Google sobre dívida técnica em ML recomenda uma faxina periódica: retirar os atributos que quase não ajudam. Cada um deles é uma dependência, e nenhum avisa quando para de funcionar.</p>
+<div class="nota"><b>Escreva a ficha.</b> Nome, conta em uma frase, unidade, origem, a partir de quando existe e quem mantém. É a mesma ficha de qualquer coluna do <a href="../../governanca/metadados/">catálogo</a>, com um campo a mais: <strong>em que momento o valor fica pronto</strong>.</div>
+
+<h2 id="aurora">Na Aurora: seis colunas para Dalva</h2>
+<p>A <a href="../../../aurora/">Aurora existe só nos exemplos deste site: uma distribuidora de alimentos</a> que <a href="../../../aurora/#previsao">quer prever a compra e tem um histórico cheio de defeitos</a>. A equipe de dados vai guardar uma tabela com uma linha por produto e semana. A pergunta é que colunas pôr nela.</p>
+<p>Os candidatos são muitos: preço, mês, cidade, representante, promoção. Passando todos pelas perguntas da seção anterior, ficam seis:</p>
+<div class="tw"><table>
+<tr><th>Coluna</th><th>Por que fica</th></tr>
+<tr><td><code>venda_1</code></td><td>é o que Dalva usa hoje</td></tr>
+<tr><td><code>media_4</code></td><td>o ritmo recente</td></tr>
+<tr><td><code>media_total</code></td><td>a melhor conta até agora</td></tr>
+<tr><td><code>semanas_<wbr>a_<wbr>venda</code></td><td>separa zero de inexistente</td></tr>
+<tr><td><code>validade_<wbr>dias</code></td><td>muda a folga da compra</td></tr>
+<tr><td><code>faltou_<wbr>produto</code></td><td>a venda baixa tem explicação</td></tr>
+</table></div>
+<p><strong>A decisão</strong> mais importante é a última linha, que ainda <strong>não existe</strong> em sistema nenhum. Sem ela, uma semana em que o iogurte acabou na terça parece uma semana em que ninguém queria iogurte. A proposta é uma marca simples, feita por quem separa os pedidos: produto e dia. O histórico começa vazio, e em um ano terá valor.</p>
+<p><strong>O que sai.</strong> O preço de tabela, porque o ERP só guarda o atual: usá-lo em exemplos de março seria contar a março um preço de dezembro. O item do pedido guarda o preço cobrado, e é dele que o atributo de preço vai sair quando for necessário. Sai também o representante, porque a carteira mudou no meio do ano. E sai o mês, até existir um segundo ano.</p>
+<p><strong>O que custa:</strong> a marca de falta de produto dá trabalho a quem está no depósito, com pressa, e não traz benefício visível por meses. Tânia, da logística, precisa concordar. Se a marca for esquecida metade das vezes, ela atrapalha mais do que ajuda, então o plano é começar só com os quatro produtos que vencem em até 60&nbsp;dias.</p>
+<p><strong>O que fica de fora:</strong> qualquer atributo de cliente. A compra é por produto, e o total basta.</p>
+<h2 id="resumo">Em resumo</h2>
+
+<div class="resumo"><ul>
+<li>Atributo é um valor conhecido antes da resposta que ajuda a prevê-la.</li>
+<li>Em janelas, pare uma linha antes. E complete a grade, porque quem não vendeu some.</li>
+<li>Categorias viram números sem inventar ordem, com lugar para valores novos.</li>
+<li>Médias e escalas saem do treino e viajam junto com o modelo.</li>
+<li>Cada atributo é uma dependência para sempre. Tire os que não ajudam.</li>
+</ul></div>
+
+<h2 id="exercicios">Exercícios</h2>
+<fieldset class="questao">
+<legend>1. A média móvel usa <code>ROWS BETWEEN 3 PRECEDING AND CURRENT ROW</code>, e a tabela vai treinar uma previsão da própria semana. Qual é o problema?</legend>
+<label><input type="radio" name="e1"><span>A janela é curta demais</span><small>Quatro semanas podem bastar.</small></label>
+<label class="certa"><input type="radio" name="e1"><span>A semana prevista entra na própria média</span><small>O modelo recebe parte da resposta. Em produção, ela não existe.</small></label>
+<label><input type="radio" name="e1"><span>Falta um <code>GROUP BY</code></span><small>Função de janela não pede agrupamento.</small></label>
+<label><input type="radio" name="e1"><span>A média deveria ser uma soma</span><small>Daria no mesmo, com outra escala.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>2. Num banco, o produto sem venda na semana não aparece no resultado agrupado. O que isso faz com a média das últimas quatro <strong>linhas</strong>?</legend>
+<label><input type="radio" name="e2"><span>Nada, porque falta de venda não muda a média</span><small>Um zero puxa a média para baixo.</small></label>
+<label><input type="radio" name="e2"><span>Deixa a média menor</span><small>É o contrário: o zero é que faltou.</small></label>
+<label class="certa"><input type="radio" name="e2"><span>Deixa a média maior e busca semanas mais antigas</span><small>A janela conta linhas. O buraco é pulado.</small></label>
+<label><input type="radio" name="e2"><span>Provoca um erro</span><small>A consulta roda e devolve um número plausível.</small></label>
+</fieldset>
+
+<fieldset class="questao">
+<legend>3. Um atributo novo derrubou o erro de 6,3 para 2,8. O que fazer primeiro?</legend>
+<label><input type="radio" name="e3"><span>Publicar, antes que alguém mude o dado</span><small>Se for vazamento, em produção o erro volta.</small></label>
+<label><input type="radio" name="e3"><span>Acrescentar outros parecidos</span><small>Multiplicaria o problema, se houver um.</small></label>
+<label><input type="radio" name="e3"><span>Trocar de algoritmo para confirmar</span><small>Qualquer algoritmo aproveitaria a resposta escondida.</small></label>
+<label class="certa"><input type="radio" name="e3"><span>Conferir se ele já é conhecido na hora de prever</span><small>Ganhos desse tamanho quase sempre vêm do futuro.</small></label>
+</fieldset>
+
+<div class="desafio">
+<p><strong>4. Calcule a grade.</strong> No <a href="../../../aurora/#banco">banco da Aurora</a>, conte quantas combinações de produto e semana tiveram venda entre 6 de janeiro e 28 de dezembro de 2025, sem os cancelados. Compare com o total possível e descubra qual falta.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<pre class="trace"><span class="k">WITH</span> v <span class="k">AS</span> (
+  <span class="k">SELECT</span> <span class="k">DISTINCT</span>
+    <span class="k">CAST</span>((julianday(p.feito_em)
+      - julianday('2025-01-06'))
+      / 7 <span class="k">AS</span> INTEGER) <span class="k">AS</span> semana,
+    i.produto_id
+  <span class="k">FROM</span> erp_pedidos <span class="k">AS</span> p
+  <span class="k">JOIN</span> erp_itens_pedido <span class="k">AS</span> i
+    <span class="k">USING</span> (pedido_id)
+  <span class="k">WHERE</span> p.situacao &lt;&gt; 'cancelado'
+    <span class="k">AND</span> p.feito_em
+      <span class="k">BETWEEN</span> '2025-01-06'
+          <span class="k">AND</span> '2025-12-28'
+)
+<span class="k">SELECT</span>
+  s.semana,
+  p.produto_id,
+  p.nome
+<span class="k">FROM</span> (<span class="k">SELECT</span> <span class="k">DISTINCT</span> semana
+      <span class="k">FROM</span> v) <span class="k">AS</span> s
+<span class="k">CROSS</span> <span class="k">JOIN</span> erp_produtos <span class="k">AS</span> p
+<span class="k">LEFT</span> <span class="k">JOIN</span> v
+  <span class="k">ON</span> v.semana = s.semana
+ <span class="k">AND</span> v.produto_id = p.produto_id
+<span class="k">WHERE</span> v.semana <span class="k">IS</span> <span class="k">NULL</span>;</pre>
+
+<p>São 51 × 22 = 1.122 combinações, e só uma volta: a semana 3, produto 109, <strong>Sal refinado 1 kg</strong>. A semana 0 começa em 6 de janeiro, então a 3 começa no dia 27.</p>
+<p>A técnica serve para qualquer tabela com buracos: monte todas as combinações possíveis, faça um <code>LEFT JOIN</code> e procure o que não casou.</p>
+</details>
+</div>
+
+<div class="desafio">
+<p><strong>5. Separe os bons.</strong> Um hospital quer prever, no momento da marcação, se o paciente vai faltar à consulta. Classifique: (a) dias entre a marcação e a consulta; (b) número de faltas anteriores; (c) se o paciente confirmou na véspera; (d) bairro; (e) código da consulta.</p>
+<details class="resposta"><summary>Ver a resolução</summary>
+<p><strong>(a) Bom.</strong> Conhecido na marcação, e a espera longa costuma aumentar a falta.</p>
+<p><strong>(b) Bom, com data.</strong> Conte só as faltas anteriores <strong>à marcação</strong>. Se a consulta contar todas as faltas do cadastro, inclui as que vieram depois, e talvez a própria.</p>
+<p><strong>(c) Fora.</strong> Na marcação ainda não existe. Serviria para um segundo modelo, usado na véspera, com outra pergunta.</p>
+<p><strong>(d) Cuidado.</strong> Pode refletir a distância e o ônibus, o que ajuda. E pode ser um substituto de renda. Se a consequência da previsão for marcar dois pacientes no mesmo horário, quem mora longe passa a esperar mais. A distância em quilômetros diz a mesma coisa com menos carga.</p>
+<p><strong>(e) Fora.</strong> É um número sequencial. O modelo pode usá-lo como relógio, porque códigos maiores são mais recentes, e aprender algo que não vale adiante.</p>
+</details>
+</div>
+
+<h2 id="pensar">Para pensar</h2>
+<ol>
+<li>O que a pessoa mais experiente da sua equipe olha antes de dar um palpite?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Anote as três primeiras coisas. Veja quais existem em alguma tabela.</p></details></li>
+<li>Que coluna sua muda sem guardar o valor antigo?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Preço, categoria, responsável. Uma foto por noite, começada hoje, vale mais daqui a um ano do que qualquer algoritmo.</p></details></li>
+<li>Quantos cálculos parecidos da mesma medida existem no seu código?
+<details class="resposta"><summary>Uma resposta possível</summary><p>Se há três "média de compras", cada modelo aprendeu com uma. O assunto continua em <a href="../feature-store/">Feature store</a>.</p></details></li>
+</ol>
+
+<h2 id="fontes">Fontes</h2>
+<ul class="rec">
+<li><span class="tp">Livro</span><a href="https://www.oreilly.com/library/view/designing-machine-learning/9781098107956/">Designing Machine Learning Systems</a>, de Chip Huyen (O'Reilly, 2022), capítulo 5, sobre engenharia de atributos, valores ausentes, categorias e vazamento.</li>
+<li><span class="tp">Guia</span><a href="https://developers.google.com/machine-learning/guides/rules-of-ml">Rules of Machine Learning</a>, do Google, com regras sobre atributos simples e a retirada dos que não servem.</li>
+<li><span class="tp">Documentação</span><a href="https://scikit-learn.org/stable/common_pitfalls.html">Armadilhas comuns</a>, do scikit-learn, sobre calcular médias e escalas só com o treino.</li>
+<li><span class="tp">Artigo</span><a href="https://proceedings.neurips.cc/paper/2015/file/86df7dcfd896fcaf2674f757a2463eba-Paper.pdf">Hidden Technical Debt in Machine Learning Systems</a>, de D. Sculley e outros (NeurIPS, 2015), sobre dependências de dados pouco usadas.</li>
+</ul>
+<p style="font-size:16px;color:var(--suave)">As consultas rodaram no banco da Aurora para baixar, região Serra, 2025. Links conferidos em dezembro de 2026.</p>
+
+<!-- depois -->
+
+<footer><a href="../">Dados para ML</a> · <a href="../../../">Mapa</a> · Engenharia de Dados</footer>
+</article>
+</div>
+</body>
+</html>
