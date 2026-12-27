@@ -26,6 +26,10 @@ Se um pré-requisito não existe, se dois temas dependem um do outro ou se um li
 
 Dá para desenhar o mapa primeiro e escrever depois: um assunto sem página aparece como "em breve".
 
+## Trilhas de estudo
+
+[`trilhas.yaml`](trilhas.yaml) define caminhos curtos pelo mapa, para quem está começando, vem de outra área ou lê o *Fundamentals of Data Engineering*. No fim de cada aula dá para marcar como lida, e o mapa mostra o progresso. Ele fica guardado só no navegador de quem lê.
+
 ## A empresa dos exemplos
 
 As aulas usam a [Distribuidora Aurora](https://hugo-antunes19.github.io/engenharia-de-dados/aurora/), uma empresa fictícia com pessoas, sistemas e problemas que voltam de uma aula para outra. Ela tem um banco de dados SQLite para baixar. `ferramentas/aurora.py` cria esse banco a cada publicação, sempre com os mesmos dados.
@@ -45,6 +49,7 @@ Depois abra http://localhost:8000.
 
 ```
 temas/          os temas, assuntos e pré-requisitos (YAML)
+trilhas.yaml    os caminhos de estudo
 aurora.yaml     a empresa fictícia dos exemplos
 conteudos/      as páginas de leitura, uma pasta por tema
 assets/         CSS, JS e letras

@@ -52,7 +52,7 @@ async function mede(pagina, tela) {
   const acha = seletor => [...doc.querySelectorAll(seletor)].filter(aparece);
   // Ficam de fora o índice e o expoente (sub, sup) e os temas do mapa, que mudam de tamanho com o zoom.
   const letras = acha('body *').filter(el => !el.closest('sub, sup, #nos') && [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())).map(el => [letra(el), el.textContent.trim().slice(0, 40)]);
-  const alvos = acha('.topo :is(a, button), .tambem a, .arvore a, .fichas a, .seq a, .indice :is(a, summary), .questao label, .resposta > summary, .controles button');
+  const alvos = acha('.topo :is(a, button), .tambem a, .arvore a, .fichas a, .seq a, .indice :is(a, summary), .questao label, .resposta > summary, .controles button, .leitura :is(button, .prox-trilha), .continua, .aulas :is(a, label), #comeco a');
   const medida = { pagina, tela, erros, largura, altura, menorLetra: letras.sort((a, b) => a[0] - b[0])[0],
     rolam: acha('.fig:not(.larga), table').filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.tagName === 'TABLE' ? 'tabela' : 'diagrama'),
     alvosBaixos: alvos.filter(el => el.getBoundingClientRect().height < TOQUE_MINIMO - .5).map(el => el.textContent.trim()),
@@ -76,10 +76,39 @@ async function mede(pagina, tela) {
   quadro.remove();
   return medida;
 }
+// Segue uma trilha como uma pessoa: abre a primeira aula, marca como lida e confere a próxima, a página da trilha e o mapa.
+async function percorreTrilha() {
+  localStorage.clear();
+  const quadro = document.createElement('iframe');
+  quadro.style.cssText = 'width: 390px; height: 844px; border: 0';
+  document.body.append(quadro);
+  const abre = async (faz) => { const pronto = new Promise(ok => { quadro.onload = ok; }); faz(); await pronto; return quadro.contentDocument; };
+  const trilha = PAGINAS.find(p => p.startsWith('trilhas/') && p !== 'trilhas/'), visto = {};
+  let doc = await abre(() => { quadro.src = `/${trilha}`; });
+  const aulas = [...doc.querySelectorAll('.aulas a')].map(a => a.textContent);
+  visto.comeca = doc.querySelector('.continua').textContent === `Começar: ${aulas[0]}`;
+  doc = await abre(() => doc.querySelector('.continua').click());
+  const botao = doc.querySelector('.leitura button');
+  botao.click();
+  visto.marca = botao.getAttribute('aria-pressed') === 'true';
+  visto.aponta = doc.querySelector('.prox-trilha').textContent === `Próxima da trilha: ${aulas[1]}`;
+  doc = await abre(() => doc.querySelector('.prox-trilha').click());
+  visto.leva = doc.querySelector('.leitura button').getAttribute('aria-pressed') === 'false';
+  doc.querySelector('.leitura button').click();
+  doc = await abre(() => { quadro.src = `/${trilha}`; });
+  visto.conta = doc.querySelector('.conta').textContent.startsWith(`2 de ${aulas.length} `) && doc.querySelectorAll('.aulas input:checked').length === 2;
+  doc = await abre(() => { quadro.src = '/'; });
+  visto.mapa = doc.querySelectorAll('.no li button.lido').length === 1 && doc.querySelector('#comeco .continua').textContent === `Continuar: ${aulas[2]}`;
+  doc = await abre(() => { quadro.src = `/${trilha}`; });
+  doc.querySelector('.aulas input').click();
+  visto.desmarca = doc.querySelector('.conta').textContent.startsWith('1 de ');
+  localStorage.clear();
+  return visto;
+}
 (async () => {
   const fila = PAGINAS.flatMap(pagina => Object.keys(TELAS).map(tela => [pagina, tela])), medidas = [];
   await Promise.all(Array.from({ length: 6 }, async () => { while (fila.length) medidas.push(await mede(...fila.shift())); }));
-  await fetch('/medidas', { method: 'POST', body: JSON.stringify(medidas) });
+  await fetch('/medidas', { method: 'POST', body: JSON.stringify({ medidas, progresso: await percorreTrilha() }) });
 })();
 </script>"""
 
@@ -138,7 +167,7 @@ class PaginasDesenhadas(unittest.TestCase):
         cls.addClassCleanup(chrome.terminate)
         if not servidor.chegaram.wait(60):
             raise AssertionError("O Chrome não terminou de medir as páginas em 60 segundos.")
-        cls.medidas = servidor.medidas
+        cls.medidas, cls.progresso = servidor.medidas["medidas"], servidor.medidas["progresso"]
         cls.paginas = servidor.paginas
 
     def confere(self, problema):
@@ -185,6 +214,10 @@ class PaginasDesenhadas(unittest.TestCase):
 
     def test_atalhos_do_mapa_cabem_ao_lado_do_titulo(self):
         self.confere(lambda m: m["atalhosRuins"] and "os botões do alto cobrem o título ou passam da borda")
+
+    def test_da_para_seguir_uma_trilha_e_ver_o_que_ja_foi_lido(self):
+        self.assertEqual([passo for passo, certo in self.progresso.items() if not certo], [])
+        self.assertEqual(len(self.progresso), 7)
 
     def test_nenhum_erro_de_javascript(self):
         self.confere(lambda m: "; ".join(m["erros"]))

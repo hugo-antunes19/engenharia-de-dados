@@ -209,6 +209,36 @@ class Site(Base):
         for trecho in ("Você quis dizer 'modelagem'?", "deve começar com http", "idade"):
             self.assertIn(trecho, erros)
 
+    def trilhas(self, texto):
+        self.tema("a", "assuntos: [{id: x, nome: Xis, descricao: d}, {id: y, nome: Y, descricao: d, precisa: [x]}, {id: z, nome: Z, descricao: d}]\n")
+        for pagina in ("a", "a/x", "a/y"):
+            self.pagina(pagina)
+        (self.raiz / "trilhas.yaml").write_text(texto, encoding="utf-8")
+
+    def test_trilha_gera_pagina_com_as_aulas_em_ordem(self):
+        self.trilhas("- {id: t, nome: Trilha, descricao: d, partes: [{nome: P, aulas: [a, a/x, a/y]}]}\n")
+        c.constroi(self.raiz)
+        texto = self.lido("trilhas/t/index.html")
+        self.assertEqual(re.findall('data-marca="([^"]+)"', texto), ["a", "a/x", "a/y"])
+        self.assertNotIn("{{", texto)
+        self.assertIn('href="../conteudos/a/">Começar: Nome (visão geral)</a>', self.lido("trilhas/index.html"))
+        self.assertIn('data-aulas="a/x"', self.lido("conteudos/a/x/index.html"))
+        self.assertIn('"url": "conteudos/a/y/"', self.lido("assets/trilhas.js"))
+
+    def test_trilha_cobra_o_prerequisito_antes_ou_em_sabe(self):
+        self.trilhas("- {id: t, nome: Trilha, descricao: d, partes: [{nome: P, aulas: [a/y]}]}\n")
+        self.assertIn("'a/y' precisa de 'a/x'. Ponha essa aula antes ou em 'sabe'", self.erros())
+        self.trilhas("- {id: t, nome: Trilha, descricao: d, sabe: [a/x], partes: [{nome: P, aulas: [a/y]}]}\n")
+        c.constroi(self.raiz)
+        self.assertIn('Supõe que você já conhece: <a href="../../conteudos/a/x/">Xis</a>', self.lido("trilhas/t/index.html"))
+
+    def test_trilha_errada_impede_a_geracao(self):
+        self.trilhas("- {id: t, nome: Trilha, descricao: d, partes: [{nome: P, aulas: [a/xx, a/z]}, {nome: Q, aulas: [a, a/x]}, {nome: R, aulas: [a]}]}\n")
+        erros = self.erros()
+        self.assertIn("a aula 'a/xx' não existe. Você quis dizer 'a/x'?", erros)
+        self.assertIn("a aula 'a/z' ainda não tem página", erros)
+        self.assertIn("a aula 'a' aparece duas vezes", erros)
+
     def test_glossario_gera_pagina_e_valida_destinos(self):
         self.tema("a", "assuntos: [{id: x, nome: Assunto X, descricao: d}]\n", nome="Tema A")
         self.pagina("a/x")

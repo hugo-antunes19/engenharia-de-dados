@@ -139,6 +139,28 @@
 
   /* ---------- painel ---------- */
 
+  // O que a pessoa já leu, guardado por progresso.js.
+  function marcaLidas() {
+    const lidas = Progresso.lidas(), t = Progresso.trilha(), p = t && Progresso.proxima(t);
+    for (const tema of TEMAS) {
+      const feitas = tema.assuntos.filter(a => lidas.has(a.id)).length, todos = tema.assuntos.length;
+      tema.assuntos.forEach(a => {
+        botao[a.id].classList.toggle('lido', lidas.has(a.id));
+        if (lidas.has(a.id)) botao[a.id].setAttribute('aria-label', `${a.nome}, já li`); else botao[a.id].removeAttribute('aria-label');
+      });
+      cartao[tema.id].el.classList.toggle('lido', todos > 0 && feitas === todos);
+      botao[tema.id].querySelector('small').textContent = feitas ? `${feitas}/${todos}` : todos;
+    }
+    document.querySelector('#legenda .lido').hidden = !Object.keys(itens).some(i => itens[i].assunto && lidas.has(i));
+    const [continua, trilhas] = $('comeco').children;
+    continua.hidden = !p; trilhas.textContent = p ? 'Trilhas' : 'Por onde começar';
+    if (p) { continua.textContent = `Continuar: ${p.nome}`; continua.href = p.url; }
+  }
+  function leitura(i) {
+    const lidas = Progresso.lidas(), feitas = itens[i.tema].assuntos.filter(a => lidas.has(a.id)).length;
+    return i.assunto ? (lidas.has(i.id) ? ' Você já leu.' : '') : feitas ? ` Você leu ${feitas} de ${itens[i.tema].assuntos.length} aulas.` : '';
+  }
+
   const irPara = id => `<button type="button" data-ir="${id}">${escapa(itens[id].nome)}</button>`;
   const secao = (titulo, ids, classe = '') => ids.length ? `<h3>${titulo}</h3><div class="fichas ${classe}">${ids.map(irPara).join('')}</div>` : '';
 
@@ -161,7 +183,7 @@
     const i = itens[id], tema = itens[i.tema];
     painel.innerHTML = `<button type="button" class="fecha">Fechar</button>
       <h2>${escapa(i.nome)}</h2>
-      <p class="situacao">${i.assunto ? `Assunto de ${escapa(tema.nome)}. ` : ''}${i.pub ? 'Já publicado.' : 'Em breve.'}</p>
+      <p class="situacao">${i.assunto ? `Assunto de ${escapa(tema.nome)}. ` : ''}${i.pub ? 'Já publicado.' : 'Em breve.'}${leitura(i)}</p>
       <p>${escapa(i.desc)}</p>
       <h3>O que saber antes</h3>${arvore(id)}
       ${secao('Ajuda, mas não é obrigatório', i.ajuda)}
@@ -543,11 +565,12 @@
   }
   const rota = () => { const id = decodeURIComponent(location.hash.slice(1)); escolhe(Object.hasOwn(itens, id) ? id : null); };
 
-  leCores(); mede(); rota();
+  marcaLidas(); leCores(); mede(); rota();
   if (matchMedia('(pointer: coarse)').matches) dica.textContent = `Toque em um tema para ver o que saber antes dele. Arraste para andar e use dois dedos para dar zoom.${estreito() ? ' A lista de temas está em "Ver tudo".' : ''}`;
   addEventListener('resize', mede);
   addEventListener('hashchange', rota);
   addEventListener('trocafundo', leCores);
+  addEventListener('progresso', () => { marcaLidas(); if (escolhido) mostraPainel(escolhido); });
   addEventListener('pageshow', e => { if (e.persisted) rota(); }); // voltou pelo botão do navegador
   requestAnimationFrame(quadro);
 })();

@@ -25,6 +25,7 @@ O conteúdo é organizado **por tema, não por livro**. Os YAMLs de `temas/` sã
 temas/<tema>.yaml               um arquivo por tema: assuntos e pré-requisitos
 conteudos/<tema>/index.html     página do tema (hub)
 conteudos/<tema>/<assunto>/     página de um assunto, com seu index.html
+trilhas.yaml                    caminhos de estudo: quais aulas ler e em que ordem
 referencias.yaml                livros, cursos e vídeos recomendados, ligados aos temas
 aurora.yaml                     a empresa fictícia dos exemplos: gente, origens dos dados e problemas
 index.html                      página inicial: a casca do mapa
@@ -34,7 +35,7 @@ ferramentas/aurora.py           cria o banco de dados da empresa, para baixar em
 .github/workflows/publicar.yml  publica a cada push na main
 ```
 
-`_site/` e `assets/temas.js` são gerados. Não edite nem versione.
+`_site/`, `assets/temas.js` e `assets/trilhas.js` são gerados. Não edite nem versione.
 
 ## Tamanho de cada tema e assunto
 
@@ -84,6 +85,16 @@ assuntos:
 4. Use as peças de `assets/pagina.css` (lista em `DESIGN.md`). CSS e JS inline só para o que é exclusivo da página, como um simulador, e sempre com as variáveis de cor.
 5. Se um assunto ainda não tem página própria, mas é tratado no hub, dê ao trecho o `id` do assunto. O mapa leva direto a ele.
 6. Não adicione frameworks, bundlers nem dependências externas. A única dependência é o PyYAML, usado só para gerar o site.
+
+## Trilhas de estudo
+
+`trilhas.yaml` guarda caminhos curtos para quem não sabe por onde começar. O gerador faz dele a página `trilhas/`, uma página por trilha e o link para a próxima aula no fim de cada texto.
+
+- A trilha é para um **leitor**, e não para um tema: "Venho do desenvolvimento", e não "Trilha de SQL". Mantenha poucas, com cerca de 30 aulas. A do livro é maior porque segue os capítulos.
+- `partes` agrupa as aulas. Cada aula é `tema/assunto`, ou só o tema para a visão geral dele, e precisa ter página.
+- Todo pré-requisito direto de uma aula fica antes dela na trilha ou em `sabe`, a lista do que a pessoa já deve conhecer. O gerador confere.
+- Aula nova não entra numa trilha sozinha. Ao mudar o `precisa` de um assunto, a trilha que o usa pode precisar de ajuste.
+- O que a pessoa já leu fica só no navegador dela, pelo id da aula. **Mudar o id de um assunto publicado apaga essa marca**, além de quebrar links.
 
 ## A empresa dos exemplos
 
