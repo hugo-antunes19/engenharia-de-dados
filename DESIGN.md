@@ -26,7 +26,7 @@ Fundo escuro por padrão, com opção de fundo claro. Cada cor tem as duas vers�
 | `--ambar` | **o que vem depois** no mapa; nas páginas, atenção |
 | `--vermelho` | só erro, risco ou passo manual em diagrama |
 
-Cor nunca é o único sinal: no mapa, obrigatório é linha cheia e "só ajuda" é tracejada; publicado é bolinha cheia e "em breve" é vazia.
+Cor nunca é o único sinal: no mapa, obrigatório é linha cheia e "só ajuda" é tracejada; publicado é bolinha cheia, "em breve" é vazia e já lido é um ✓.
 
 ## Letras
 
@@ -40,6 +40,7 @@ Cor nunca é o único sinal: no mapa, obrigatório é linha cheia e "só ajuda" 
 - De longe, cada tema é uma pílula com o nome e a quantidade de assuntos. De perto ou escolhido, vira uma tabela com os assuntos, como num diagrama de entidades.
 - Ao passar o mouse ou escolher, o caminho acende da base para cima em verde, o que o tema abre aparece em âmbar e o resto apaga.
 - Com o mouse parado sobre um tema por 1,5 segundo (`ESPERA` em `assets/mapa.js`), ele abre e mostra os assuntos, sem clique. Ao sair, fecha.
+- O botão embaixo do título leva às trilhas de estudo. Para quem já segue uma, ele continua na próxima aula. Cada tema mostra quantos assuntos foram lidos, como `2/7`, e ganha o ✓ quando a visão geral foi lida.
 - No celular cabem poucos temas de cada vez, e "Ver tudo" abre no painel a lista de todos.
 - Para andar: arrastar, setas do teclado ou o botão do scroll. Segurar e arrastar com ele move o mapa; um clique faz o mapa andar para o lado do mouse, até outro clique ou Esc.
 - A posição é calculada por `ferramentas/construir.py`: o que é obrigatório fica à esquerda de quem precisa dele. Uma ligação que pula colunas passa por um corredor entre os cartões, nunca por trás de um tema, e cada linha entra e sai em uma altura só dela. O campo `posicao` do YAML é exceção, para quando o resultado automático ficar ruim.
@@ -72,6 +73,8 @@ Peças prontas em `assets/pagina.css`:
 | `.desafio` | exercício aberto, com a resolução em `<details class="resposta">` |
 | `.simulador` com `.campos` e `.resultado` | simulador ou calculadora; os limites dos campos vão no HTML (`required`, `min`, `max`) e `assets/simulador.js` confere antes de calcular |
 | `.quiz` | formato antigo de múltipla escolha, ainda em três aulas de Internos de bancos (nas novas, use `.questao`), montado por `quiz()` em `assets/simulador.js` |
+| `.leitura` | gerada no fim de cada aula: marcar como lida e a próxima da trilha. Funciona com `assets/progresso.js` |
+| `.trilha`, `.aulas` | páginas de `trilhas/`, geradas de `trilhas.yaml` |
 | `.soon` | "em breve" |
 
 Em SVG, use as variáveis nos atributos (`fill="var(--texto)"`) para o desenho acompanhar o fundo claro e o escuro.

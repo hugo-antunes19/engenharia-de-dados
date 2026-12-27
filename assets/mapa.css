@@ -1,6 +1,6 @@
 /* Página inicial: o mapa de temas. */
-body.mapa { height: 100dvh; overflow: hidden; }
-#mapa { position: fixed; inset: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
+body.mapa { height: 100dvh; overflow: hidden; isolation: isolate; }
+#mapa { position: fixed; z-index: -1; /* o título vem antes no HTML, para o teclado chegar logo nele */ inset: 0; overflow: hidden; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; }
 #mapa.arrasta { cursor: grabbing; }
 #mapa.pilota, #mapa.pilota * { cursor: all-scroll; }
 #piloto { position: fixed; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 2px solid var(--verde); border-radius: 50%; background: radial-gradient(circle, var(--verde) 3px, var(--painel) 4px); pointer-events: none; }
@@ -15,11 +15,17 @@ body.mapa { height: 100dvh; overflow: hidden; }
 .no.central { border-color: var(--verde); }
 .no.central > button { font-size: 18px; font-weight: 700; }
 .no > button small { margin-left: auto; color: var(--suave); font: 400 14px var(--mono); }
+.no.comecado > button { gap: 6px; padding: 0 11px; }
+.no.comecado:not(.central) > button { font-size: 15.5px; } /* cabe a contagem ao lado dos nomes compridos */
 .no ul { height: 0; margin: 0; padding: 0; overflow: hidden; list-style: none; }
 .no li button { display: flex; align-items: center; gap: 10px; width: 100%; height: 34px; padding: 0 14px; border: 0; border-top: 1px solid var(--linha); background: none; color: var(--suave); font-size: 14.5px; line-height: 1.1; text-align: left; transition: background .25s, color .25s; transition-delay: var(--espera, 0s); }
 .no li button::before { width: 7px; height: 7px; border-width: 1.5px; }
 .no li button:hover { background: var(--realce); color: var(--texto); }
 .no :focus-visible { outline-offset: -4px; }
+
+/* já lido: o sinal de visto no lugar da bolinha */
+.no.lido > button::before, .no li button.lido::before, #legenda .lido::before { content: "✓"; width: auto; height: auto; border: 0; background: none; color: var(--verde); font: 600 15px/1 var(--mono); }
+.no.publicado.lido.escolhido > button::before, .no li button.lido.escolhido::before { background: none; color: var(--fundo); }
 
 /* destaque do caminho até o tema em foco */
 #nos.em-foco .no { opacity: .32; }
@@ -42,6 +48,10 @@ body.mapa { height: 100dvh; overflow: hidden; }
 #titulo { position: fixed; left: 28px; top: 22px; max-width: 430px; pointer-events: none; }
 #titulo h1 { width: fit-content; margin: 0; font-size: 28px; }
 #titulo h1, #dica { background: var(--fundo); box-shadow: 0 0 10px 8px var(--fundo); } /* legível quando um tema passa por baixo */
+#comeco { display: flex; flex-wrap: wrap; gap: 8px; width: fit-content; margin-top: 12px; }
+#comeco a { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 16px; background: var(--verde); border: 1px solid var(--verde); border-radius: 8px; color: var(--fundo); font-size: 16px; font-weight: 600; line-height: 1.25; text-decoration: none; pointer-events: auto; }
+#comeco a:hover { filter: brightness(1.1); }
+#comeco .continua:not([hidden]) + a { background: var(--painel); border-color: var(--linha); color: var(--texto); font-weight: 400; }
 #dica { margin: 12px 0 0; color: var(--suave); font-size: 16px; line-height: 1.5; transition: opacity .3s; }
 .com-painel #dica, #dica.some { opacity: 0; }
 #atalhos { position: fixed; right: 28px; top: 22px; display: flex; gap: 10px; }
@@ -93,6 +103,8 @@ body.mapa { height: 100dvh; overflow: hidden; }
 @media (max-width: 760px) {
   #titulo { left: 18px; right: 18px; top: 66px; }
   #titulo h1 { font-size: 21px; }
+  #comeco { margin-top: 10px; }
+  #comeco a { padding: 4px 14px; font-size: 15px; }
   #dica { width: calc(100vw - 36px); margin-top: 8px; font-size: 15px; }
   #atalhos { right: 18px; top: 12px; gap: 6px; }
   #atalhos :is(a, button) { padding: 0 10px; font-size: 14px; }

@@ -65,8 +65,12 @@
       const centrais = TEMAS.filter(t => t.central), inicio = (centrais.length ? centrais : TEMAS).reduce((a, b) => b.x < a.x ? b : a);
       return { x: inicio.x + 190, y: inicio.y, k: .4 };
     }
-    const k = Math.min((L - 90) / (borda.x1 - borda.x0 + 290), (A - 215) / (borda.y1 - borda.y0 + 90), .93);
-    return { x: (borda.x0 + borda.x1) / 2, y: (borda.y0 + borda.y1) / 2 - 22 / k, k };
+    let k = Math.min((L - 90) / (borda.x1 - borda.x0 + 290), (A - 215) / (borda.y1 - borda.y0 + 90), .93);
+    const titulo = $('titulo').getBoundingClientRect(), x = (borda.x0 + borda.x1) / 2, meioY = (borda.y0 + borda.y1) / 2;
+    // Afasta um pouco até nenhum tema ficar embaixo do título. Os 115 e os 25 são metade de um cartão, e os 20 são o balanço dele e a borda do título.
+    const coberto = () => TEMAS.some(t => (t.x - 115 - x) * k + L / 2 < titulo.right && (t.y - 25 - meioY) * k + 22 + A / 2 < titulo.bottom + 20);
+    for (const menor = k * .8; coberto() && k > menor;) k *= .98;
+    return { x, y: meioY - 22 / k, k };
   }
   const zoomMin = () => estreito() ? .1 : mapaInteiro().k * .4; // bem mais longe que o mapa inteiro na tela
 
@@ -139,6 +143,33 @@
 
   /* ---------- painel ---------- */
 
+  // O que a pessoa já leu, guardado por progresso.js.
+  function marcaLidas() {
+    const lidas = Progresso.lidas(), t = Progresso.trilha(), p = t && Progresso.proxima(t);
+    for (const tema of TEMAS) {
+      const feitas = tema.assuntos.filter(a => lidas.has(a.id)).length, todos = tema.assuntos.length;
+      tema.assuntos.forEach(a => {
+        botao[a.id].classList.toggle('lido', lidas.has(a.id));
+        if (lidas.has(a.id)) botao[a.id].setAttribute('aria-label', `${a.nome}, já li`); else botao[a.id].removeAttribute('aria-label');
+      });
+      // O ✓ do tema é o da visão geral, como o de cada assunto é o da aula dele. A contagem é a dos assuntos.
+      cartao[tema.id].el.classList.toggle('lido', lidas.has(tema.id));
+      cartao[tema.id].el.classList.toggle('comecado', feitas > 0);
+      botao[tema.id].querySelector('small').textContent = feitas ? `${feitas}/${todos}` : todos;
+      const falado = [tema.nome, lidas.has(tema.id) && 'já li a visão geral', feitas && `${feitas} de ${todos} aulas lidas`].filter(Boolean);
+      if (falado.length > 1) botao[tema.id].setAttribute('aria-label', falado.join(', ')); else botao[tema.id].removeAttribute('aria-label');
+    }
+    document.querySelector('#legenda .lido').hidden = !Object.keys(itens).some(i => lidas.has(i));
+    const [continua, trilhas] = $('comeco').children;
+    continua.hidden = !p; trilhas.textContent = t ? 'Trilhas' : 'Por onde começar';
+    if (p) { continua.textContent = `Continuar: ${p.nome}`; continua.href = p.url; }
+  }
+  function leitura(i) {
+    const lidas = Progresso.lidas(), feitas = itens[i.tema].assuntos.filter(a => lidas.has(a.id)).length;
+    if (i.assunto) return lidas.has(i.id) ? ' Você já leu.' : '';
+    return (lidas.has(i.id) ? ' Você já leu a visão geral.' : '') + (feitas ? ` Você leu ${feitas} de ${i.assuntos.length} aulas.` : '');
+  }
+
   const irPara = id => `<button type="button" data-ir="${id}">${escapa(itens[id].nome)}</button>`;
   const secao = (titulo, ids, classe = '') => ids.length ? `<h3>${titulo}</h3><div class="fichas ${classe}">${ids.map(irPara).join('')}</div>` : '';
 
@@ -161,7 +192,7 @@
     const i = itens[id], tema = itens[i.tema];
     painel.innerHTML = `<button type="button" class="fecha">Fechar</button>
       <h2>${escapa(i.nome)}</h2>
-      <p class="situacao">${i.assunto ? `Assunto de ${escapa(tema.nome)}. ` : ''}${i.pub ? 'Já publicado.' : 'Em breve.'}</p>
+      <p class="situacao">${i.assunto ? `Assunto de ${escapa(tema.nome)}. ` : ''}${i.pub ? 'Já publicado.' : 'Em breve.'}${leitura(i)}</p>
       <p>${escapa(i.desc)}</p>
       <h3>O que saber antes</h3>${arvore(id)}
       ${secao('Ajuda, mas não é obrigatório', i.ajuda)}
@@ -543,11 +574,12 @@
   }
   const rota = () => { const id = decodeURIComponent(location.hash.slice(1)); escolhe(Object.hasOwn(itens, id) ? id : null); };
 
-  leCores(); mede(); rota();
+  marcaLidas(); leCores(); mede(); rota();
   if (matchMedia('(pointer: coarse)').matches) dica.textContent = `Toque em um tema para ver o que saber antes dele. Arraste para andar e use dois dedos para dar zoom.${estreito() ? ' A lista de temas está em "Ver tudo".' : ''}`;
   addEventListener('resize', mede);
   addEventListener('hashchange', rota);
   addEventListener('trocafundo', leCores);
+  addEventListener('progresso', () => { marcaLidas(); if (escolhido) mostraPainel(escolhido); });
   addEventListener('pageshow', e => { if (e.persisted) rota(); }); // voltou pelo botão do navegador
   requestAnimationFrame(quadro);
 })();

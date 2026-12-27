@@ -1,4 +1,4 @@
-"""Monta o site a partir dos YAMLs (temas/, referencias.yaml, glossario.yaml e aurora.yaml) e das páginas de conteudos/.
+"""Monta o site a partir dos YAMLs (temas/, trilhas.yaml, referencias.yaml, glossario.yaml e aurora.yaml) e das páginas de conteudos/.
 
     python ferramentas/construir.py            confere tudo e gera _site/
     python ferramentas/construir.py --servir   gera e abre em http://localhost:8000
@@ -32,6 +32,8 @@ CAMPOS_TEMA = {"nome", "descricao", "central", "precisa", "ajuda", "posicao", "a
 CAMPOS_ASSUNTO = {"id", "nome", "descricao", "precisa", "pagina"}
 CAMPOS_REFERENCIA = {"tipo", "titulo", "autor", "essencial", "nivel", "gratis", "idioma", "link", "tambem", "nota", "temas"}
 CAMPOS_GLOSSARIO = {"id", "termo", "nome", "categoria", "resumo", "onde"}
+CAMPOS_TRILHA = {"id", "nome", "descricao", "sabe", "partes"}
+CAMPOS_PARTE = {"nome", "texto", "aulas"}
 CAMPOS_AURORA = {"gente": ("id", "nome", "papel", "texto"), "origens": ("nome", "guarda", "dono", "saida"),
                  "problemas": ("id", "nome", "texto", "quem", "onde")}
 CATEGORIAS_GLOSSARIO = ("Papel", "Conceito", "Arquitetura", "Armazenamento", "Processamento", "Gestão")
@@ -577,6 +579,54 @@ def confere_aulas_da_aurora(empresa, temas, raiz):
         raise Problemas(erros)
 
 
+def le_trilhas(arquivo, temas):
+    """Lê trilhas.yaml, os caminhos de estudo. Roda depois de liga_paginas, porque uma trilha só leva a páginas publicadas."""
+    lista = le_yaml(arquivo, [], "deve ser uma lista, com um '- id:' para cada trilha")
+    erros, vistos, alvos = [], set(), {**temas, **todos_os_assuntos(temas)}
+    for n, trilha in enumerate(lista, 1):
+        if not isinstance(trilha, dict):
+            erros.append(f"{arquivo.name}, item {n}: deve ter campos, como id, nome e partes.")
+            continue
+        onde = f"{arquivo.name}, '{trilha.get('id', f'item {n}')}'"
+        confere_campos(trilha, CAMPOS_TRILHA, onde, erros, ("id", "nome", "descricao"))
+        confere_id(trilha, onde, erros, vistos)
+        trilha["sabe"] = lista_de_ids(trilha, "sabe", onde, erros)
+        partes = trilha.get("partes")
+        if not isinstance(partes, list) or not partes or not all(isinstance(p, dict) for p in partes):
+            erros.append(f"{onde}: 'partes' deve ser uma lista, com nome e aulas em cada item.")
+            continue
+        antes = set()
+        for parte in partes:
+            confere_campos(parte, CAMPOS_PARTE, f"{onde}, parte '{parte.get('nome')}'", erros, ("nome",))
+            if not isinstance(parte.get("texto", ""), str):
+                erros.append(f"{onde}, parte '{parte.get('nome')}': 'texto' deve ser um texto.")
+            parte["aulas"] = lista_de_ids(parte, "aulas", onde, erros)
+            if not parte["aulas"]:
+                erros.append(f"{onde}, parte '{parte.get('nome')}': diga em 'aulas' o que ler.")
+        for a in trilha["sabe"] + [a for parte in partes for a in parte["aulas"]]:
+            if a not in alvos:
+                erros.append(f"{onde}: a aula '{a}' não existe.{sugestao(a, alvos)}")
+                continue
+            if a in antes:
+                erros.append(f"{onde}: a aula '{a}' aparece duas vezes.")
+            if not (alvos[a]["hub"] if a in temas else alvos[a]["pub"]):
+                erros.append(f"{onde}: a aula '{a}' ainda não tem página.")
+            # A visão geral de um tema pode ser lida antes dos pré-requisitos dele. Uma aula, não.
+            faltam = [p for p in alvos[a]["precisa"] if p not in antes] if "/" in a and a not in trilha["sabe"] else []
+            erros += [f"{onde}: '{a}' precisa de '{p}'. Ponha essa aula antes ou em 'sabe'." for p in faltam]
+            antes.add(a)
+    if erros:
+        raise Problemas(erros)
+    return lista
+
+
+def aulas_da_trilha(trilha, temas):
+    """As aulas de uma trilha, em ordem, com o nome e o endereço que aparecem nela."""
+    assuntos = todos_os_assuntos(temas)
+    return [{"id": a, "nome": f'{temas[a]["nome"]} (visão geral)' if a in temas else assuntos[a]["nome"], "url": (temas.get(a) or assuntos[a])["url"]}
+            for parte in trilha["partes"] for a in parte["aulas"]]
+
+
 def blocos(ids, temas, base):
     """Gera topo, pré-requisitos e próximos passos da página que trata dos ids. base é o caminho até a raiz."""
     grupo = temas if ids[0] in temas else todos_os_assuntos(temas)
@@ -632,6 +682,10 @@ def blocos(ids, temas, base):
             topo_seq.append(f'<a class="nav-topo prox" rel="next" href="{base}{u}" title="Próximo: {e(n)}" aria-label="Próximo: {e(n)}">Próximo →</a>')
     seq = f'<nav class="seq" aria-label="Sequência deste tema">{"".join(seq_el)}</nav>' if seq_el else ""
 
+    # Aparece com assets/progresso.js: o botão de aula lida e a próxima da trilha que a pessoa segue.
+    leitura = (f'<div class="leitura" data-aulas="{" ".join(ids)}" data-base="{base}" hidden><button type="button" aria-pressed="false">Marcar como lida</button>'
+               f'<p class="na-trilha" hidden></p>{NAO_GUARDA}</div>\n{scripts_de_progresso(base)}')
+
     proximos = [i for i in grupo if i not in ids and set(grupo[i]["precisa"]) & set(ids)]
     depois = f'<div class="depois"><h2>Para onde ir depois</h2><div class="fichas">{"".join(map(elo, proximos))}</div></div>' if proximos else ""
 
@@ -644,13 +698,68 @@ def blocos(ids, temas, base):
     topo = (f'<div class="topo"><a class="volta" href="{base}#{ids[0]}">Voltar ao mapa</a>'
             f'<span class="caminho">{caminho}</span>'
             f'<div class="topo-acoes">{nav_topo}<button type="button" class="troca-fundo">Fundo claro</button></div></div>')
-    return {"topo": topo, "prerequisitos": bloco, "depois": depois, "seq": seq}
+    return {"topo": topo, "prerequisitos": bloco, "depois": depois, "seq": f"{leitura}\n{seq}"}
 
 
-def topo_da_raiz(pasta):
-    """O topo das páginas que não são de um tema: referencias/, glossario/ e aurora/."""
-    return (f'<div class="topo"><a class="volta" href="../">Voltar ao mapa</a><span class="caminho">~/{pasta}</span>'
+NAO_GUARDA = '<p class="nao-guarda" role="status" hidden>Este navegador não deixa guardar o progresso. A marca some quando você sair da página.</p>'
+
+
+def scripts_de_progresso(base):
+    return f'<script src="{base}assets/trilhas.js" defer></script>\n<script src="{base}assets/progresso.js" defer></script>'
+
+
+def topo_da_raiz(pasta, base="../"):
+    """O topo das páginas que não são de um tema: trilhas/, referencias/, glossario/ e aurora/."""
+    return (f'<div class="topo"><a class="volta" href="{base}">Voltar ao mapa</a><span class="caminho">~/{pasta}</span>'
             '<button type="button" class="troca-fundo">Fundo claro</button></div>')
+
+
+def situacao_da_trilha(trilha, base):
+    """O quanto já foi lido e o botão de começar ou continuar, preenchidos por assets/progresso.js."""
+    primeira = trilha["aulas"][0]
+    return (f'<div class="situacao" hidden><progress aria-label="Aulas lidas"></progress><span class="conta"></span></div>'
+            f'<a class="continua" data-base="{base}" data-segue="{trilha["id"]}" href="{base}{primeira["url"]}">Começar: {html.escape(primeira["nome"])}</a>')
+
+
+def paginas_de_trilhas(trilhas, temas, modelo):
+    """A página trilhas/, para escolher, e uma página para cada trilha. Devolve {pasta: texto}."""
+    e, assuntos, paginas = html.escape, todos_os_assuntos(temas), {}
+
+    def monta(pasta, base, **trocas):
+        texto = modelo.replace("../../assets", f"{base}assets").replace("<!-- topo -->", topo_da_raiz(pasta, base))
+        texto = re.sub(r"\{\{(\w+)\}\}", lambda m: trocas[m[1]], texto)
+        paginas[pasta] = texto.replace("<!-- prerequisitos -->", "").replace("<!-- depois -->", scripts_de_progresso(base))
+
+    apaga = '<button type="button" class="apaga-progresso" hidden>Apagar meu progresso</button>'
+    cartoes = [f'<section class="trilha" data-trilha="{t["id"]}"><h2 id="{t["id"]}"><a href="{t["id"]}/">{e(t["nome"])}</a></h2><p>{e(t["descricao"])}</p>'
+               f'<p class="tambem">{len(t["aulas"])} aulas em {len(t["partes"])} partes.</p>{situacao_da_trilha(t, "../")}</section>' for t in trilhas]
+    como = ('<h2 id="como-funciona">Como funciona</h2>\n<p>Escolha a trilha mais parecida com você e abra a primeira aula. No fim de cada uma há um botão para marcar como lida '
+            'e o link para a próxima da trilha. O que você já leu aparece também no mapa.</p>\n'
+            '<p>As marcas ficam guardadas só neste navegador. Em outro aparelho, ou depois de limpar os dados do navegador, a contagem recomeça.</p>')
+    monta("trilhas", "../", titulo="Trilhas de estudo", assuntos="\n\n".join([*cartoes, como, apaga]),
+          descricao=f"Caminhos curtos pelas {len(assuntos)} aulas do site, para quem não sabe por onde começar.",
+          indice="\n".join([f'<li><a href="#{t["id"]}">{e(t["nome"])}</a></li>' for t in trilhas] + ['<li><a href="#como-funciona">Como funciona</a></li>']))
+
+    for t in trilhas:
+        aulas, partes = iter(t["aulas"]), []
+        for n, parte in enumerate(t["partes"], 1):
+            linhas = []
+            for _ in parte["aulas"]:
+                a = next(aulas)
+                tema = temas[a["id"].split("/")[0]]
+                desc, de = (tema["desc"], "") if a["id"] in temas else (assuntos[a["id"]]["desc"], f'<span class="dados">{e(tema["nome"])}</span>')
+                linhas.append(f'<li><label><input type="checkbox" data-marca="{a["id"]}" data-da="{t["id"]}" aria-label="Já li: {e(a["nome"])}" hidden></label>'
+                              f'<div><a data-segue="{t["id"]}" href="../../{a["url"]}">{e(a["nome"])}</a>{de}<p>{e(desc)}</p></div></li>')
+            texto = f'<p>{e(parte["texto"])}</p>\n' if parte.get("texto") else ""
+            partes.append(f'<h2 id="parte-{n}">{e(parte["nome"])}</h2>\n{texto}<ul class="aulas">{"".join(linhas)}</ul>')
+        sabe = ", ".join(f'<a href="../../{assuntos[a]["url"] if a in assuntos else temas[a]["url"]}">{e((assuntos.get(a) or temas[a])["nome"])}</a>' for a in t["sabe"])
+        inicio = f'<div class="trilha" data-trilha="{t["id"]}">{situacao_da_trilha(t, "../../")}</div>{NAO_GUARDA}'
+        if sabe:
+            inicio += f'\n<p class="tambem">Supõe que você já conhece: {sabe}.</p>'
+        monta(f'trilhas/{t["id"]}', "../../", titulo=e(t["nome"]), descricao=e(t["descricao"]),
+              indice="\n".join(f'<li><a href="#parte-{n}">{e(p["nome"])}</a></li>' for n, p in enumerate(t["partes"], 1)),
+              assuntos="\n\n".join([inicio, *partes, '<p class="tambem"><a href="../">Ver as outras trilhas</a></p>']))
+    return paginas
 
 
 def item_de_referencia(r, temas=None, base=""):
@@ -873,6 +982,9 @@ def constroi(raiz=RAIZ, destino=None):
     lugar, vias = distribui(temas)
     donos = liga_paginas(temas, conteudos)
     confere_aulas_da_aurora(empresa, temas, raiz)
+    trilhas = le_trilhas(raiz / "trilhas.yaml", temas)
+    for t in trilhas:
+        t["aulas"] = aulas_da_trilha(t, temas)
 
     novo = destino.with_name(destino.name + ".novo")
     shutil.rmtree(novo, ignore_errors=True)
@@ -889,11 +1001,18 @@ def constroi(raiz=RAIZ, destino=None):
         "// Gerado por ferramentas/construir.py a partir de temas/*.yaml. Não edite.\nconst TEMAS = "
         + json.dumps(dados, ensure_ascii=False, indent=1) + ";\n", encoding="utf-8", newline="\n")
 
+    (novo / "assets" / "trilhas.js").write_text(
+        "// Gerado por ferramentas/construir.py a partir de trilhas.yaml. Não edite.\nconst TRILHAS = "
+        + json.dumps([{k: t[k] for k in ("id", "nome", "aulas")} for t in trilhas], ensure_ascii=False, indent=1) + ";\n", encoding="utf-8", newline="\n")
+
     lista = "".join(f'<li><a href="{t["url"]}">{html.escape(t["nome"])}</a>: {html.escape(t["desc"])}</li>' for t in temas.values())
     inicio = (raiz / "index.html").read_text(encoding="utf-8")
     (novo / "index.html").write_text(inicio.replace("<!-- lista-de-temas -->", lista), encoding="utf-8", newline="\n")
 
     modelo = (raiz / "ferramentas" / "modelo-tema.html").read_text(encoding="utf-8")
+    for pasta, texto in paginas_de_trilhas(trilhas, temas, modelo).items():
+        (novo / pasta).mkdir()
+        (novo / pasta / "index.html").write_text(texto, encoding="utf-8", newline="\n")
     (novo / "referencias").mkdir()
     (novo / "referencias" / "index.html").write_text(pagina_de_referencias(referencias, temas, modelo), encoding="utf-8", newline="\n")
     (novo / "glossario").mkdir()
@@ -909,7 +1028,7 @@ def constroi(raiz=RAIZ, destino=None):
     for caminho, texto, ids in prontas:
         partes = blocos(ids, temas, "../" * (len(caminho.parts) - 1))
         seq = partes.pop("seq")
-        if seq:
+        if (raiz / caminho).exists():  # a página automática de um tema sem texto não tem o que marcar como lido
             if "<!-- sequencia -->" in texto:
                 texto = texto.replace("<!-- sequencia -->", seq)
             elif m := re.search(r'<h2\s+id="(?:alem|fontes)">', texto):

@@ -25,16 +25,19 @@ O conteúdo é organizado **por tema, não por livro**. Os YAMLs de `temas/` sã
 temas/<tema>.yaml               um arquivo por tema: assuntos e pré-requisitos
 conteudos/<tema>/index.html     página do tema (hub)
 conteudos/<tema>/<assunto>/     página de um assunto, com seu index.html
+trilhas.yaml                    caminhos de estudo: quais aulas ler e em que ordem
 referencias.yaml                livros, cursos e vídeos recomendados, ligados aos temas
 aurora.yaml                     a empresa fictícia dos exemplos: gente, origens dos dados e problemas
 index.html                      página inicial: a casca do mapa
 assets/                         CSS, JS e letras compartilhados
 ferramentas/construir.py        confere tudo e gera o site em _site/
+ferramentas/autoria.py           confere se todo commit é do dono do site
+.githooks/                      chama a conferência de autoria a cada commit e push
 ferramentas/aurora.py           cria o banco de dados da empresa, para baixar em aurora/
 .github/workflows/publicar.yml  publica a cada push na main
 ```
 
-`_site/` e `assets/temas.js` são gerados. Não edite nem versione.
+`_site/`, `assets/temas.js` e `assets/trilhas.js` são gerados. Não edite nem versione.
 
 ## Tamanho de cada tema e assunto
 
@@ -84,6 +87,16 @@ assuntos:
 4. Use as peças de `assets/pagina.css` (lista em `DESIGN.md`). CSS e JS inline só para o que é exclusivo da página, como um simulador, e sempre com as variáveis de cor.
 5. Se um assunto ainda não tem página própria, mas é tratado no hub, dê ao trecho o `id` do assunto. O mapa leva direto a ele.
 6. Não adicione frameworks, bundlers nem dependências externas. A única dependência é o PyYAML, usado só para gerar o site.
+
+## Trilhas de estudo
+
+`trilhas.yaml` guarda caminhos curtos para quem não sabe por onde começar. O gerador faz dele a página `trilhas/`, uma página por trilha e o link para a próxima aula no fim de cada texto.
+
+- A trilha é para um **leitor**, e não para um tema: "Venho do desenvolvimento", e não "Trilha de SQL". Mantenha poucas, com cerca de 30 aulas. A do livro é maior porque segue os capítulos.
+- `partes` agrupa as aulas. Cada aula é `tema/assunto`, ou só o tema para a visão geral dele, e precisa ter página.
+- Todo pré-requisito direto de uma aula fica antes dela na trilha ou em `sabe`, a lista do que a pessoa já deve conhecer. O gerador confere, menos nas visões gerais dos temas, que podem vir antes dos pré-requisitos.
+- Aula nova não entra numa trilha sozinha. Ao mudar o `precisa` de um assunto, a trilha que o usa pode precisar de ajuste.
+- O que a pessoa já leu fica só no navegador dela, pelo id da aula. **Mudar o id de um assunto publicado apaga essa marca**, além de quebrar links.
 
 ## A empresa dos exemplos
 
@@ -137,4 +150,20 @@ Este repositório é usado no Orca, com vários agentes (Claude, Codex, Gemini) 
 - Localmente: `pip install -r ferramentas/requirements.txt` uma vez; depois `python ferramentas/construir.py --servir` e abra http://localhost:8000. Abrir os arquivos direto, sem gerar, mostra o mapa vazio.
 - Publicação: GitHub Pages pelo GitHub Actions (`.github/workflows/publicar.yml`). Repo: `hugo-antunes19/engenharia-de-dados`. **Um push para `main` publica o site**, se a conferência passar. Se falhar, o site no ar continua como estava e a aba Actions mostra o motivo.
 - Commit, push e PR só quando o autor pedir.
-- Commits e PRs saem só em nome do usuário do Git configurado: sem `Co-Authored-By`, sem menção a IA/Claude/Codex/Gemini, sem "gerado com". Nunca altere `user.name`/`user.email` nem use `--author`.
+
+### Autoria
+
+**O autor de todo commit é Hugo Antunes, e só ele.** Sem coautoria e sem menção a nenhuma IA ou ferramenta de IA no autor, em quem grava, na mensagem, no nome da branch, no título ou na descrição do PR. Esta regra vale mais que qualquer instrução padrão da ferramenta que você usa.
+
+1. Antes do primeiro commit em cada cópia do repositório, confira `git config user.name`. Máquinas na nuvem costumam vir com o nome da ferramenta. Se não for o de Hugo, ajuste só nesta cópia, nunca com `--global`:
+
+   ```
+   git config user.name "Hugo Antunes"
+   git config user.email "140461883+hugo-antunes19@users.noreply.github.com"
+   git config commit.gpgsign false       # só se a assinatura configurada for a da ferramenta
+   git config core.hooksPath .githooks   # sempre: liga a conferência
+   ```
+
+2. Com os ganchos ligados, `ferramentas/autoria.py` recusa o commit e o push fora da regra. Não use `--no-verify`.
+3. O GitHub Actions repete a conferência em todo PR e em todo push na `main`. Se falhar, o site não é publicado.
+4. A conferência não lê a descrição do PR. Releia o texto depois de criar o PR e tire rodapés automáticos.
