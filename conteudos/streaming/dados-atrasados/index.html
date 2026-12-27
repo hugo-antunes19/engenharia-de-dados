@@ -9,6 +9,40 @@
 <link rel="stylesheet" href="../../../assets/pagina.css">
 <script src="../../../assets/fundo.js"></script>
 <script src="../../../assets/quadros.js"></script>
+<script src="../../../assets/cena.js"></script>
+<style>
+.serra { display: block; width: 100%; height: auto; overflow: visible; }
+.serra .c1 { color: var(--suave); } .serra .c2 { color: var(--texto); }
+.serra .onda { fill: none; stroke: var(--verde); stroke-width: 2.5; }
+.serra .corte { display: none; stroke: var(--ambar); stroke-width: 3; }
+.serra .mudo .onda { display: none; } .serra .mudo .corte { display: block; }
+.fatos { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 6px 14px; margin: 12px 0 0; }
+.fatos div { min-width: 0; } .fatos dt { color: var(--suave); font-size: 14px; line-height: 1.3; } .fatos dd { margin: 2px 0 0; font: 600 16px/1.3 var(--mono); white-space: nowrap; }
+.tanque { --h: 60px; position: relative; height: calc(5 * var(--h)); margin: 44px 0 38px; padding-right: 58px; border-bottom: 2px solid var(--linha); }
+.agua { position: absolute; inset: auto 58px 0 0; background: color-mix(in srgb, var(--verde) 20%, transparent); }
+.fileiras { position: relative; z-index: 1; height: 100%; }
+.fileira { height: var(--h); padding: 5px 8px; border-top: 1px dashed var(--linha); }
+.fileira p { width: fit-content; margin: 0 0 3px -4px; padding: 0 4px; border-radius: 4px; background: var(--painel); color: var(--suave); font-size: 14px; line-height: 20px; white-space: nowrap; }
+.fileira b { color: var(--texto); font-family: var(--mono); }
+.fechada span { color: var(--texto); }
+.slots { display: flex; gap: 4px; }
+.slots i { flex: 0 1 110px; height: 28px; border: 1px dashed var(--linha); border-radius: 5px; font: 600 14px/26px var(--mono); text-align: center; }
+.slots .guardada { border-color: var(--ambar); color: var(--ambar); }
+.slots .chegou { border: 1.5px solid var(--verde); background: var(--painel); color: var(--texto); }
+.slots .perdida { border: 1.5px solid var(--vermelho); background: var(--painel); color: var(--vermelho); }
+.linha { position: absolute; left: 0; right: 0; height: 0; border-top: 2px solid var(--verde); }
+.linha.agora { border-top: 2px dotted var(--texto); }
+.linha span { position: absolute; right: 0; width: 54px; font: 600 14px/17px var(--mono); text-align: right; }
+.linha.agora span { bottom: 5px; } .linha.marca span { top: 5px; color: var(--verde); }
+.estrada { position: relative; }
+.placa { position: absolute; font: 600 14px/1 var(--mono); translate: 0 -50%; } .p1 { color: var(--suave); }
+.agua, .linha { transition: height .45s, bottom .45s; }
+.slots :is(.chegou, .perdida) { animation: cai .4s calc(var(--n) * 60ms) backwards; }
+@keyframes cai { from { opacity: 0; transform: translateY(-26px); } }
+.arrasta :is(.agua, .linha, .slots i) { transition: none; animation: none; }
+@media (prefers-reduced-motion: reduce) { .agua, .linha { transition: none; } .slots i { animation: none !important; } }
+@media screen and (max-width: 760px) { .esperas label { flex: 1; padding: 0; } .tanque { --h: 52px; } .fileira { padding: 2px 8px; } .fileira p { margin-bottom: 1px; } .slots i { height: 26px; line-height: 24px; } }
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -75,7 +109,18 @@
 <h3>A espera é uma folga, não um prazo exato</h3>
 <p>A documentação do Spark explica a promessa num sentido só. Com espera de duas horas, tudo o que tiver menos de duas horas de atraso entra. O que tiver mais <strong>pode</strong> entrar ou não. A marca lá só avança ao fim de cada lote pequeno, e um evento muito atrasado às vezes chega antes disso. Não conte com a marca para excluir dados.</p>
 <h2 id="perdas">O que se perde</h2>
-<p>Fizemos o teste com as leituras de 13 de novembro da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa de alimentos fictícia dos exemplos. Naquele dia, <a href="../../../aurora/#caminhao">o caminhão C2 ficou 40&nbsp;minutos sem sinal</a> e depois mandou 20 leituras de uma vez. O C1 rodou normalmente. Um programa em Python fechou janelas de dez minutos, com esperas diferentes:</p>
+<p>Fizemos o teste com as leituras de 13 de novembro da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa de alimentos fictícia dos exemplos. Naquele dia, <a href="../../../aurora/#caminhao">o caminhão C2 ficou 40&nbsp;minutos sem sinal</a> e depois mandou 20 leituras de uma vez. O C1 rodou normalmente. Um programa em Python fechou janelas de dez minutos, com esperas diferentes.</p>
+<p>Antes de ver os resultados, tente você. No desenho, a marca d'água é o nível da água. Quando a água cobre uma janela, a janela fecha, e o que chegar depois se perde.</p>
+<figure class="fig cena" id="cena-marca" aria-label="Simulador da marca d'água com as leituras do caminhão C2" hidden>
+<p class="tentar"><b>Tente:</b> ache a menor espera que não perde nenhuma leitura.</p>
+<fieldset class="esperas"><legend>Espera, em minutos</legend><div class="opcoes"><label><input type="radio" name="espera" value="0">0</label><label><input type="radio" name="espera" value="5">5</label><label><input type="radio" name="espera" value="10" checked>10</label><label><input type="radio" name="espera" value="20">20</label><label><input type="radio" name="espera" value="30">30</label><label><input type="radio" name="espera" value="40">40</label></div></fieldset>
+<fieldset><legend>Quem move a marca</legend><div class="opcoes"><label><input type="radio" name="relogio" value="todos" checked>Os dois caminhões</label><label><input type="radio" name="relogio" value="c2">Só o C2</label></div></fieldset>
+<div class="desenho"></div>
+<ul class="simbolos"><li><b>5,9</b> chegou, em graus</li><li><b>•</b> guardada no caminhão</li><li><b>✕</b> perdida</li></ul>
+<figcaption>Leituras de 13 de novembro de 2025, do banco da Aurora. Cada fileira é uma janela de dez minutos. A mais antiga fica embaixo.</figcaption>
+</figure>
+
+<p>Estes são os resultados no dia inteiro:</p>
 <div class="tw"><table>
 <tr><th>Espera</th><th>Leituras perdidas</th><th>Demora média</th></tr>
 <tr><td><strong>Nenhuma</strong></td><td>16</td><td>menos de 1 min</td></tr>
@@ -92,7 +137,7 @@
 <p>Descartar em silêncio é o padrão. No Flink, uma leitura atrasada some se você não pedir outra coisa. No Spark, um contador chamado <code>numRowsDroppedByWatermark</code> diz quantas linhas foram embora, e só vê quem procura. Ponha esse número num painel e um alarme em cima.</p>
 <h2 id="relogios">Um relógio por origem</h2>
 <p>Por que o C2 perdeu leituras, se ele mesmo não enviou nada mais novo? Porque o relógio era um só. O C1 continuou mandando leituras das 14h20, 14h30, e empurrou a marca para a frente. Quando o C2 voltou, o programa já estava em outra hora.</p>
-<p>Refizemos o teste com <strong>uma marca por caminhão</strong>. A perda foi zero em todas as esperas, inclusive na de zero minutos. Cada caminhão manda as próprias leituras em ordem. O atraso só existia na comparação com o outro.</p>
+<p>Refizemos o teste com <strong>uma marca por caminhão</strong>. A perda foi zero em todas as esperas, inclusive na de zero minutos. Na cena acima, escolha "Só o C2" para ver isso acontecer. Cada caminhão manda as próprias leituras em ordem. O atraso só existia na comparação com o outro.</p>
 <figure class="fig" aria-label="A mesma leitura das 14:12, com dois jeitos de contar o tempo">
 <div class="leque" style="--n:2"><div class="caixa"><b>Leitura do C2</b>medida às 14:12, chega às 14:38</div><div class="caixa ambar"><b>Marca única</b>o C1 já levou a hora para 14:36</div><div class="caixa verde"><b>Marca por caminhão</b>a do C2 parou às 13:56</div></div>
 <figcaption>Com a marca única, a leitura está atrasada. Com a do próprio caminhão, ela é a próxima da fila.</figcaption>
@@ -252,6 +297,109 @@
 <li><span class="tp">Documentação</span><a href="https://nightlies.apache.org/flink/flink-docs-stable/docs/dev/datastream/event-time/generating_watermarks/">Geração de marcas no Flink</a>, com origens ociosas.</li>
 </ul>
 <p style="font-size:16px;color:var(--suave)">As perdas foram medidas com o banco da Aurora, num programa em Python e no Spark 4.3.0. Links conferidos em dezembro de 2026.</p>
+
+<script>
+// Leituras dos dois caminhões: [caminhão, minuto do dia em que foi medida, em que chegou, graus].
+const LEITURAS = [["C1",830.167,830.2,2.9],["C2",830.167,830.2,2.6],["C1",832.167,832.2,2.6],["C2",832.167,832.2,3.3],["C1",834.167,834.2,2.5],["C2",834.167,834.2,3.9],["C1",836.167,836.2,2.5],["C2",836.167,836.2,4.6],["C1",838.167,838.2,2.3],["C1",840.167,840.2,2.1],["C1",842.167,842.2,2.1],["C1",844.167,844.2,2.5],["C1",846.167,846.2,2.3],["C1",848.167,848.2,2.2],["C1",850.167,850.2,2.4],["C1",852.167,852.2,2.5],["C1",856.167,856.2,2.8],["C1",858.167,858.2,3.0],["C1",860.167,860.2,3.3],["C1",862.167,862.2,3.0],["C1",864.167,864.2,2.9],["C1",866.167,866.2,2.9],["C1",868.167,868.2,2.6],["C1",870.167,870.2,2.6],["C1",872.167,872.2,2.6],["C1",874.167,874.2,2.7],["C1",876.167,876.2,2.6],["C2",838.167,878.0,5.1],["C2",840.167,878.0,5.5],["C2",842.167,878.0,5.9],["C2",844.167,878.0,6.5],["C2",846.167,878.0,6.7],["C2",848.167,878.0,7.4],["C2",850.167,878.0,7.7],["C2",852.167,878.0,8.5],["C2",854.167,878.0,9.0],["C2",856.167,878.0,9.5],["C2",858.167,878.0,10.0],["C2",860.167,878.0,10.3],["C2",862.167,878.0,11.0],["C2",864.167,878.0,11.2],["C2",866.167,878.0,11.9],["C2",868.167,878.0,12.5],["C2",870.167,878.0,12.9],["C2",872.167,878.0,13.5],["C2",874.167,878.0,13.8],["C2",876.167,878.0,14.2],["C1",878.167,878.2,2.7],["C2",878.167,878.2,15.0],["C1",880.167,880.2,2.7],["C2",880.167,880.2,15.6],["C1",882.167,882.2,3.0],["C2",882.167,882.2,15.7],["C1",884.167,884.2,3.3],["C2",884.167,884.2,16.3],["C1",886.167,886.2,3.3],["C2",886.167,886.2,14.8],["C1",888.167,888.2,3.1],["C2",888.167,888.2,13.6],["C1",890.167,890.2,3.0],["C2",890.167,890.2,12.1],["C1",892.167,892.2,3.2],["C2",892.167,892.2,10.9],["C1",894.167,894.2,3.2],["C2",894.167,894.2,10.0],["C1",896.167,896.2,3.2],["C2",896.167,896.2,9.3],["C1",898.167,898.2,3.4],["C2",898.167,898.2,8.3],["C1",900.167,900.2,3.3],["C2",900.167,900.2,7.7],["C1",902.167,902.2,3.0],["C2",902.167,902.2,7.2],["C1",904.167,904.2,3.1],["C2",904.167,904.2,6.6],["C1",906.167,906.2,2.8],["C2",906.167,906.2,5.8],["C1",908.167,908.2,3.0],["C2",908.167,908.2,5.2],["C1",910.167,910.2,3.3],["C2",910.167,910.2,4.8],["C1",912.167,912.2,3.0],["C2",912.167,912.2,4.8],["C1",914.167,914.2,3.0],["C2",914.167,914.2,4.5],["C1",916.167,916.2,2.7],["C2",916.167,916.2,4.0],["C1",918.167,918.2,2.8],["C2",918.167,918.2,3.6],["C1",920.167,920.2,2.9],["C2",920.167,920.2,3.4],["C2",922.167,922.2,3.2],["C1",924.167,924.2,3.1],["C2",924.167,924.2,3.3],["C1",926.167,926.2,2.8],["C2",926.167,926.2,3.0],["C1",928.167,928.2,2.9],["C2",928.167,928.2,3.3]];
+// A conta: recebe a hora, a espera e quem move a marca, e devolve o estado das janelas.
+const INICIO = 830, VOLTA = 878, JANELAS = [830, 840, 850, 860, 870];
+const hora = m => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`;
+const estado = (agora, espera, porCaminhao) => {
+  const maior = { C1: 0, C2: 0 };
+  const janelas = JANELAS.map(de => ({ de, fechou: 0, slots: [] }));
+  const marca = () => (porCaminhao ? maior.C2 : Math.max(maior.C1, maior.C2)) - espera;
+  for (const [caminhao, medida, chegada, graus] of LEITURAS) {
+    const j = caminhao === 'C2' && janelas.find(x => medida >= x.de && medida < x.de + 10);
+    if (chegada > agora) {
+      if (j) j.slots.push({ graus, medida, tipo: medida <= agora ? 'guardada' : 'vazia' });
+      continue;
+    }
+    if (j) j.slots.push({ graus, medida, tipo: j.fechou ? 'perdida' : 'chegou', lote: chegada - medida > 1 });
+    maior[caminhao] = Math.max(maior[caminhao], medida);
+    for (const x of janelas) if (!x.fechou && marca() >= x.de + 10) x.fechou = chegada;
+  }
+  for (const x of janelas) x.slots.sort((a, b) => a.medida - b.medida);
+  const todos = janelas.flatMap(x => x.slots), conta = tipo => todos.filter(s => s.tipo === tipo).length;
+  const medidas = LEITURAS.filter(l => l[0] === 'C2' && l[1] <= agora), recebidas = medidas.filter(l => l[2] <= agora);
+  return { janelas, marca: Math.max(marca(), INICIO - 40), guardadas: conta('guardada'), perdidas: conta('perdida'),
+    noBau: medidas.at(-1), naTela: recebidas.at(-1), semSinal: agora >= 837 && agora < VOLTA };
+};
+const fimDe = (espera, porCaminhao) => porCaminhao ? Math.max(886, 880 + espera + 6) : 880 + espera + 6;
+// Desenha o estado. Só muda atributos, para as transições do CSS cuidarem do movimento.
+const SERRA = `<svg class="serra" viewBox="0 0 640 158" aria-hidden="true">
+<path d="M90 112 Q180 108 240 60 T330 22 Q380 24 420 66 T560 112 Z" fill="var(--realce)" stroke="var(--linha)" stroke-width="2"/>
+<path d="M0 112 H640 M0 151 H640" stroke="var(--linha)" stroke-width="2"/>
+<g stroke="var(--suave)" stroke-width="2.5" fill="none"><path d="M36 112 L46 62 L56 112 M40 92 H52"/><path d="M34 62 a14 14 0 0 1 0 -18 M58 62 a14 14 0 0 0 0 -18"/></g><circle cx="46" cy="54" r="4" fill="var(--verde)"/>
+<g class="c1"><use href="#caminhao"/><path class="onda" d="M-8 -34 a12 12 0 0 1 16 0 M-14 -40 a20 20 0 0 1 28 0"/></g>
+<g class="c2"><use href="#caminhao" class="dois"/><path class="onda" d="M-8 -34 a12 12 0 0 1 16 0 M-14 -40 a20 20 0 0 1 28 0"/><path class="corte" d="M-9 -45 L9 -31 M9 -45 L-9 -31"/></g>
+<defs><g id="caminhao"><rect x="-26" y="-28" width="36" height="22" rx="2" fill="var(--painel)" stroke="currentColor" stroke-width="2.5"/><path d="M12 -20 h9 l6 8 v6 h-15 z" fill="var(--painel)" stroke="currentColor" stroke-width="2.5"/><circle cx="-16" cy="-4" r="4.5" fill="currentColor"/><circle cx="18" cy="-4" r="4.5" fill="currentColor"/></g></defs></svg>`;
+const montaQuadro = raiz => {
+  raiz.innerHTML = `<div class="estrada">${SERRA}<span class="placa p1">C1</span><span class="placa p2">C2</span></div><dl class="fatos"><div><dt>No baú do C2</dt><dd class="bau"></dd></div><div><dt>Última recebida</dt><dd class="tela"></dd></div><div><dt>Guardadas</dt><dd class="guardadas"></dd></div></dl>
+<div class="tanque"><div class="agua"></div><div class="fileiras">${JANELAS.map(() => `<div class="fileira"><p><b></b> <span></span></p><div class="slots">${'<i></i>'.repeat(5)}</div></div>`).join('')}</div><div class="linha agora"><span></span></div><div class="linha marca"><span></span></div></div>`;
+};
+const desenha = (raiz, agora, espera, porCaminhao) => {
+  const e = estado(agora, espera, porCaminhao), { marca } = e, q = s => raiz.querySelector(s), graus = g => g.toFixed(1).replace('.', ',');
+  const x = 76 + Math.min(1, (agora - INICIO) / 56) * 500, y = v => { // acompanha o contorno da serra
+    const p = q('.serra path'), f = p.pontos ||= Array.from({ length: 200 }, (_, i) => p.getPointAtLength(i * p.getTotalLength() / 330)).filter((a, i, l) => !i || a.x > l[i - 1].x);
+    if (v <= 90 || v >= 559) return 112;
+    const i = f.findIndex(a => a.x >= v); return i < 1 ? 112 : f[i].y; };
+  const giro = Math.atan2(y(x + 14) - y(x - 14), 28) * 40;
+  for (const [n, px, py, g] of [[1, 60 + Math.min(1, (agora - INICIO) / 96) * 500, 151, 0], [2, x, y(x), giro]]) {
+    q(`.c${n}`).setAttribute('transform', `translate(${px} ${py}) rotate(${g})`);
+    q(`.p${n}`).style.cssText = `left:${(px + 32) / 6.4}%;top:${(py - 18) / 1.58}%`;
+  }
+  q('.c2').classList.toggle('mudo', e.semSinal);
+  q('.bau').textContent = e.noBau ? `${graus(e.noBau[3])} °C` : '...';
+  q('.tela').textContent = e.naTela ? `${graus(e.naTela[3])} às ${hora(e.naTela[1])}` : 'nenhuma';
+  q('.guardadas').textContent = e.guardadas;
+  const altura = m => Math.max(0, Math.min(1, (m - INICIO) / 50)) * 100;
+  q('.agua').style.height = `${altura(marca)}%`;
+  for (const [classe, m] of [['agora', agora], ['marca', marca]]) {
+    q(`.linha.${classe}`).style.bottom = `${altura(m)}%`;
+    q(`.linha.${classe} span`).innerHTML = `${classe}<br>${hora(m)}`;
+  }
+  let lote = 0;
+  [...raiz.querySelectorAll('.fileira')].reverse().forEach((f, i) => { // a fileira de baixo é a mais antiga
+    const j = e.janelas[i], dentro = j.slots.filter(s => s.tipo === 'chegou').length, { fechou } = j;
+    f.classList.toggle('fechada', !!fechou);
+    f.querySelector('b').textContent = hora(j.de);
+    f.querySelector('span').textContent = fechou ? `fechou às ${hora(fechou)} com ${dentro} de 5` : agora < j.de ? 'ainda não começou' : 'aberta';
+    f.querySelectorAll('i').forEach((s, k) => {
+      const l = j.slots[k], n = l.lote ? lote++ : 0, { tipo } = l;
+      if (s.className === tipo) return;
+      s.style.setProperty('--n', n); s.className = tipo;
+      s.textContent = { chegou: graus(l.graus), perdida: '✕', guardada: '•', vazia: '' }[tipo];
+    });
+  });
+  return e;
+};
+
+const c = cena('#cena-marca'), desenho = c.$('.desenho');
+const espera = () => +c.escolha('espera'), soC2 = () => c.escolha('relogio') === 'c2';
+montaQuadro(desenho);
+const momentos = () => {
+  const n = espera(), so = soC2(), fim = fimDe(n, so), final = estado(fim, n, so), p = final.perdidas, lista = [
+    [INICIO, 'As leituras do C2 chegam a cada dois minutos e entram na janela da hora em que foram medidas.'],
+    [837.5, `O C2 entrou na serra e ficou sem sinal. O sensor continua medindo. ${so ? 'A marca segue só o C2 e para junto com ele.' : 'O C1 continua enviando e empurra a marca.'}`],
+    [VOLTA, `O sinal voltou, e 20 leituras chegaram de uma vez. ${!p ? 'Todas encontraram a janela aberta.' : p === 1 ? 'Uma caiu em janela fechada e se perdeu.' : `${p} caíram em janela fechada e se perderam.`}`, true],
+    [fim, p ? `Fim: ${p} de 25 leituras ${p === 1 ? 'perdida' : 'perdidas'}, do trecho em que o baú esquentava.`
+      : so ? 'Fim: nada se perdeu. O preço: as janelas do C2 só saíram depois que ele voltou. Se ele não voltasse, elas ficariam abertas.'
+      : 'Fim: nada se perdeu. O preço: cada janela saiu 40 minutos depois de terminar. Dá para esperar menos? Mude quem move a marca.']];
+  for (const j of final.janelas) if (j.fechou && Math.abs(j.fechou - VOLTA) > .3) {
+    const dentro = estado(j.fechou, n, so).janelas.find(x => x.de === j.de).slots.filter(s => s.tipo === 'chegou').length;
+    lista.push([Math.ceil(j.fechou * 2) / 2, `A água cobriu a janela das ${hora(j.de)}. Ela fechou com ${dentro} de 5 leituras${dentro < 5 ? ', e o programa não sabe que faltam outras' : ''}.`]);
+  }
+  return lista.sort((a, b) => a[0] - b[0]);
+};
+cenaNoTempo(c, {
+  nome: hora, ritmo: 4, momentos,
+  desenha: agora => desenha(desenho, agora, espera(), soC2()),
+  terminou() {
+    const n = espera(), so = soC2(), e = estado(fimDe(n, so), n, so);
+    c.anota(`${n} ${so}`, `<b>${n} min</b>, ${so ? 'só o C2' : 'os dois'}: ${e.perdidas} ${e.perdidas === 1 ? 'perdida' : 'perdidas'}, janela das 14:00 publicada às ${hora(e.janelas[1].fechou)}`);
+  },
+});
+</script>
 
 <!-- depois -->
 
