@@ -9,6 +9,25 @@
 <link rel="stylesheet" href="../../../assets/pagina.css">
 <script src="../../../assets/fundo.js"></script>
 <script src="../../../assets/quadros.js"></script>
+<script src="../../../assets/cena.js"></script>
+<style>
+.eixo { position: relative; }
+.curva svg { height: 120px; overflow: visible; }
+.curva path { fill: none; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
+.curva .toda { stroke: var(--linha); }
+.curva .vista { stroke: var(--verde); }
+.horas { position: relative; height: 18px; margin: 6px 0 12px; color: var(--suave); font: 14px/1.3 var(--mono); }
+.horas span { position: absolute; translate: -50% 0; }
+.horas span:first-child { translate: 0 0; }
+.horas span:last-child { translate: -100% 0; }
+.barras-janela { position: relative; }
+.barra { position: absolute; height: 32px; border: 1px dashed var(--linha); border-radius: 6px; background: var(--painel); color: var(--suave); font: 600 14px/30px var(--letra); text-align: center; }
+.barra.aberta { border: 1px solid var(--verde); }
+.barra.tem { background: var(--realce); }
+.barra.fechou { border: 1px solid var(--suave); color: var(--texto); }
+.barra.pior { border: 3px solid var(--ambar); line-height: 26px; }
+.ponteiro { position: absolute; top: 0; bottom: 0; width: 0; border-left: 2px dotted var(--texto); }
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -106,7 +125,17 @@ for inicio, temps in janelas.items():
 <figcaption>Tamanho dividido por passo dá o número de janelas de cada evento: 30 por 10, três.</figcaption>
 </figure>
 
-<p>Veja as leituras do caminhão C2 da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia de alimentos usada nos exemplos, na tarde em que <a href="../../../aurora/#caminhao">a refrigeração falhou na serra</a>. Com janelas de 30&nbsp;minutos:</p>
+<p>Troque o tamanho e o passo, e veja quais janelas guardam cada leitura. São as do caminhão C2 da <a href="../../../aurora/">Distribuidora Aurora</a>, a empresa fictícia de alimentos usada nos exemplos, na tarde em que <a href="../../../aurora/#caminhao">a refrigeração falhou na serra</a>.</p>
+<figure class="fig cena" id="cena-janelas" aria-label="Simulador de janelas sobre a temperatura do caminhão C2" hidden>
+<p class="tentar"><b>Tente:</b> com janelas de 30 minutos, a pior média é 13,1 graus. Existe uma meia hora pior. Faça ela aparecer.</p>
+<fieldset><legend>Tamanho da janela</legend><div class="opcoes"><label><input type="radio" name="tamanho" value="10">10 min</label><label><input type="radio" name="tamanho" value="30" checked>30 min</label></div></fieldset>
+<fieldset><legend>Passo: começa uma nova a cada</legend><div class="opcoes"><label><input type="radio" name="passo" value="10">10 min</label><label><input type="radio" name="passo" value="30" checked>30 min</label></div></fieldset>
+<div class="desenho"></div>
+<ul class="simbolos"><li><b>13,1</b> média da janela, em graus</li><li><b>…</b> ainda aberta</li><li>Borda grossa: a pior média até agora</li></ul>
+<figcaption>Temperatura do baú em 13 de novembro de 2025, do banco da Aurora. O desenho mostra só as janelas que cabem inteiras entre 13:30 e 15:00.</figcaption>
+</figure>
+
+<p>Com janelas de 30&nbsp;minutos, os resultados são estes:</p>
 <div class="tw"><table>
 <tr><th>Janela</th><th>Tipo</th><th>Média (graus)</th></tr>
 <tr><td><strong>13:30 a 14:00</strong></td><td>Fixa</td><td>2,9</td></tr>
@@ -299,6 +328,59 @@ grupos <span class="k">AS</span> (
 <li><span class="tp">Artigo</span><a href="https://www.vldb.org/pvldb/vol8/p1792-Akidau.pdf">The Dataflow Model</a>, de Tyler Akidau e outros (VLDB, 2015), que descreve janelas, inclusive as de sessão, como peça separada do cálculo.</li>
 </ul>
 <p style="font-size:16px;color:var(--suave)">Os números vêm do banco da Aurora, e os programas rodam em Python puro. Links conferidos em dezembro de 2026.</p>
+
+<script>
+// Temperatura do C2 a cada dois minutos, das 13:30 às 14:58.
+const GRAUS = [2.5, 2.6, 2.5, 2.3, 2.1, 2.5, 2.3, 2.5, 2.2, 2.2, 2.6, 3.3, 3.9, 4.6, 5.1, 5.5, 5.9, 6.5, 6.7, 7.4, 7.7, 8.5, 9.0, 9.5, 10.0, 10.3, 11.0, 11.2, 11.9, 12.5, 12.9, 13.5, 13.8, 14.2, 15.0, 15.6, 15.7, 16.3, 14.8, 13.6, 12.1, 10.9, 10.0, 9.3, 8.3];
+const INICIO = 810, FIM = 900, LEITURAS = GRAUS.map((graus, i) => ({ minuto: INICIO + 2 * i, graus }));
+const hora = m => `${Math.floor(m / 60)}:${String(Math.floor(m % 60)).padStart(2, '0')}`, virgula = n => n.toFixed(1).replace('.', ',');
+const c = cena('#cena-janelas'), tamanho = () => +c.escolha('tamanho'), passo = () => +c.escolha('passo');
+const janelas = () => {
+  const lista = [];
+  for (let de = INICIO; de + tamanho() <= FIM; de += passo()) {
+    const dentro = LEITURAS.filter(l => l.minuto >= de && l.minuto < de + tamanho());
+    lista.push({ de, ate: de + tamanho(), leituras: dentro.length, media: dentro.reduce((s, l) => s + l.graus, 0) / dentro.length });
+  }
+  return lista;
+};
+const pior = lista => lista.reduce((a, b) => b.media > a.media ? b : a);
+const periodo = j => `${hora(j.de)} a ${hora(j.ate)}`;
+
+const x = m => (m - INICIO) / (FIM - INICIO) * 100;
+const curva = ls => ls.map((l, i) => `${i ? 'L' : 'M'}${x(l.minuto)} ${40 - l.graus / 17 * 40}`).join(' ');
+c.$('.desenho').innerHTML = `<div class="eixo"><div class="curva"><svg viewBox="0 0 100 40" preserveAspectRatio="none" aria-hidden="true"><path class="toda" d="${curva(LEITURAS)}"/><path class="vista"/></svg></div>
+<div class="horas">${[810, 840, 870, 900].map(m => `<span style="left:${x(m)}%">${hora(m)}</span>`).join('')}</div><div class="barras-janela"></div><div class="ponteiro"></div></div>`;
+
+function desenha(agora) {
+  const lista = janelas(), fechadas = lista.filter(j => j.ate <= agora), maior = fechadas.length && pior(fechadas), fileiras = Math.ceil(tamanho() / passo());
+  c.$('.vista').setAttribute('d', curva(LEITURAS.filter(l => l.minuto <= agora)));
+  c.$('.ponteiro').style.left = `${x(agora)}%`;
+  c.$('.barras-janela').style.height = `${fileiras * 38}px`;
+  c.$('.barras-janela').innerHTML = lista.map((j, i) => {
+    const fechou = j.ate <= agora, aberta = !fechou && j.de <= agora;
+    return `<span class="barra ${fechou ? 'fechou' : aberta ? 'aberta tem' : ''} ${j === maior ? 'pior' : ''}" style="left:${x(j.de)}%;width:calc(${tamanho() / .9}% - 2px);top:${i % fileiras * 38}px">${fechou ? virgula(j.media) : aberta ? '…' : ''}</span>`;
+  }).join('');
+}
+const resumo = lista => {
+  const contadas = lista.reduce((s, j) => s + j.leituras, 0), total = LEITURAS.length;
+  return `Pior média: ${virgula(pior(lista).media)} graus, das ${periodo(pior(lista))}. ` + (contadas === total ? `As ${lista.length} janelas somam ${contadas} leituras, as mesmas que existem.`
+    : contadas > total ? `As ${lista.length} janelas somam ${contadas} leituras, e só existem ${total}. Cada uma conta em até ${tamanho() / passo()}.`
+    : `As ${lista.length} janelas somam ${contadas} leituras de ${total}. O passo é maior que o tamanho, e sobram buracos.`);
+};
+const momentos = () => {
+  const lista = janelas(), porMinuto = new Map(lista.map(j => [j.ate, j])), vezes = tamanho() / passo();
+  const meio = [...porMinuto].filter(([m]) => m < FIM).map(([m, j]) => [m, `São ${hora(m)}. Fechou a janela das ${periodo(j)}, com média de ${virgula(j.media)} graus.`]);
+  return [[INICIO, vezes === 1 ? 'Janelas fixas: o passo é igual ao tamanho, e cada leitura entra em uma só.' : vezes > 1 ? `Janelas deslizantes: elas se sobrepõem, e uma leitura do meio entra em ${vezes}.` : 'O passo é maior que o tamanho. Repare no que fica entre uma janela e outra.'],
+    ...meio, [FIM, resumo(lista)]];
+};
+cenaNoTempo(c, {
+  nome: hora, ritmo: 9, momentos, desenha,
+  terminou() {
+    const lista = janelas(), p = pior(lista);
+    c.anota(`${tamanho()} ${passo()}`, `<b>${tamanho()} min, passo ${passo()}</b>: pior média ${virgula(p.media)}, das ${periodo(p)}`);
+  },
+});
+</script>
 
 <!-- depois -->
 

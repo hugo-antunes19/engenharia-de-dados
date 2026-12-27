@@ -69,6 +69,7 @@ Peças prontas em `assets/pagina.css`:
 | `.blocos` | páginas do disco, colunas ou arquivos em fileira. `.lido` marca o que a consulta lê, e `--n` diz quantos por linha |
 | `.barras` | comparação de poucas medidas: `<dl>` com o nome em `<dt>` e o valor escrito em `<dd style="--p:0.4">`, de 0 a 1 |
 | `.quadros` | passo a passo tocado com botões: `<figure class="fig quadros">` com um `<div class="palco">` e um `<div>` por quadro. Precisa de `assets/quadros.js`; sem ele, os quadros aparecem empilhados |
+| `.cena` | figura em que a pessoa escolhe, toca e vê a consequência, com `.tentar` (a tarefa), `.opcoes`, `.desenho` e `.simbolos`. Vem com `hidden` no HTML, e `assets/cena.js` a mostra e cria os botões, a frase e a lista de tentativas. A conta e o desenho ficam na página. Exemplos: `streaming/janelas/` e `sistemas-distribuidos/consenso/` |
 | `.questao` | pergunta de múltipla escolha, com `.certa` na alternativa correta e a explicação de cada uma em `<small>` |
 | `.desafio` | exercício aberto, com a resolução em `<details class="resposta">` |
 | `.simulador` com `.campos` e `.resultado` | simulador ou calculadora; os limites dos campos vão no HTML (`required`, `min`, `max`) e `assets/simulador.js` confere antes de calcular |

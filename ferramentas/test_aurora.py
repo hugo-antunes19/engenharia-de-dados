@@ -936,6 +936,22 @@ class Textos(ComBanco):
             with self.subTest(arquivo=arquivo, trecho=trecho):
                 self.assertIn(trecho.format(em_portugues(self.um(consulta))), so_texto(arquivo))
 
+    def test_cenas_usam_os_dados_do_banco(self):
+        def lista(pagina, nome):
+            texto = (construir.RAIZ / "conteudos" / pagina / "index.html").read_text(encoding="utf-8")
+            return json.loads(re.search(rf"const {nome} = (\[.*?\]);", texto)[1])
+
+        def minuto(t):
+            return round(int(t[11:13]) * 60 + int(t[14:16]) + int(t[17:19]) / 60, 3)
+
+        dia = "caminhao_leituras WHERE lida_em LIKE '2025-11-13%' AND temperatura > -900"
+        graus = self.linhas(f"SELECT DISTINCT lida_em, temperatura FROM {dia} AND caminhao = 'C2' AND lida_em >= '2025-11-13 13:30' AND lida_em < '2025-11-13 15:00' ORDER BY 1")
+        self.assertEqual(lista("streaming/janelas", "GRAUS"), [g for _, g in graus])
+        leituras = self.linhas(f"SELECT caminhao, lida_em, min(recebida_em), temperatura FROM {dia} AND lida_em >= '2025-11-13 13:50' AND lida_em < '2025-11-13 15:29' GROUP BY caminhao, lida_em")
+        self.assertEqual(sorted(lista("streaming/dados-atrasados", "LEITURAS")), sorted([c, minuto(l), minuto(r), g] for c, l, r, g in leituras))
+        notas = self.linhas("SELECT nota_id, valor FROM erp_notas_fiscais WHERE situacao = 'emitida' AND emitida_em = '2025-12-09' ORDER BY 1")
+        self.assertEqual(lista("orquestracao/idempotencia", "NOTAS"), [[n, round(v * 100)] for n, v in notas])
+
     def test_consultas_da_pagina_rodam_e_dao_os_faturamentos_de_marco(self):
         pagina = (construir.RAIZ / PAGINA).read_text(encoding="utf-8")
         consultas = [html.unescape(re.sub(r"<[^>]+>", "", c)) for c in re.findall(r'<pre class="trace">(.*?)</pre>', pagina, re.S)]

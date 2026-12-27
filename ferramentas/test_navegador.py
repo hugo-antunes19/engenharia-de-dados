@@ -52,7 +52,7 @@ async function mede(pagina, tela) {
   const acha = seletor => [...doc.querySelectorAll(seletor)].filter(aparece);
   // Ficam de fora o índice e o expoente (sub, sup) e os temas do mapa, que mudam de tamanho com o zoom.
   const letras = acha('body *').filter(el => !el.closest('sub, sup, #nos') && [...el.childNodes].some(n => n.nodeType === 3 && n.data.trim())).map(el => [letra(el), el.textContent.trim().slice(0, 40)]);
-  const alvos = acha('.topo :is(a, button), .tambem a, .arvore a, .fichas a, .seq a, .indice :is(a, summary), .questao label, .resposta > summary, .controles button, .leitura :is(button, .prox-trilha), .continua, .aulas :is(a, label), #comeco a');
+  const alvos = acha('.topo :is(a, button), .tambem a, .arvore a, .fichas a, .seq a, .indice :is(a, summary), .questao label, .resposta > summary, .controles button, .leitura :is(button, .prox-trilha), .continua, .aulas :is(a, label), #comeco a, .opcoes label, .maquina, .relogio input');
   const medida = { pagina, tela, erros, largura, altura, menorLetra: letras.sort((a, b) => a[0] - b[0])[0],
     rolam: acha('.fig:not(.larga), table').filter(el => el.scrollWidth > el.clientWidth + 1).map(el => el.tagName === 'TABLE' ? 'tabela' : 'diagrama'),
     alvosBaixos: alvos.filter(el => el.getBoundingClientRect().height < TOQUE_MINIMO - .5).map(el => el.textContent.trim()),
@@ -135,10 +135,61 @@ async function percorreTrilha() {
   localStorage.clear();
   return visto;
 }
+// Mexe em cada cena como uma pessoa, no menor celular, e devolve o que ela concluiu.
+async function mexeNasCenas() {
+  const visto = {};
+  for (const [pagina, faz] of Object.entries({
+    'conteudos/streaming/dados-atrasados/': c => {
+      for (const espera of [0, 5, 10, 20, 30, 40]) { c.escolhe('espera', espera); c.ateOFim(); }
+      c.escolhe('relogio', 'c2'); c.escolhe('espera', 0); c.ateOFim();
+      return c.tentativas().map(t => +t.match(/: (\d+) perdida/)[1]);
+    },
+    'conteudos/streaming/janelas/': c => {
+      const falas = [];
+      for (const [tamanho, passo] of [[30, 30], [30, 10], [10, 30]]) { c.escolhe('tamanho', tamanho); c.escolhe('passo', passo); c.ateOFim(); falas.push(c.fala()); }
+      return falas;
+    },
+    'conteudos/sistemas-distribuidos/consenso/': c => {
+      const falhas = {}, lideres = () => c.doc.querySelectorAll('.maquina.lider').length;
+      for (const n of [2, 3, 4, 5]) {
+        c.escolhe('grupo', n);
+        for (falhas[n] = 0; lideres(); falhas[n]++) c.doc.querySelectorAll('.maquina')[falhas[n]].click();
+      }
+      c.escolhe('grupo', 4); c.escolhe('corte', 2); const empate = lideres();
+      c.escolhe('regra', 'todos'); c.escolhe('corte', 2); const divididas = lideres();
+      c.escolhe('corte', 0);
+      return [falhas, empate, divididas, lideres()];
+    },
+    'conteudos/orquestracao/idempotencia/': c => ['acrescenta', 'ignora', 'atualiza', 'troca'].map(forma => {
+      const tabela = () => c.doc.querySelectorAll('.lugar p')[1].textContent.replace(/\u00a0/g, ' ');
+      c.escolhe('forma', forma); c.aperta('Rodar a carga'); c.aperta('Rodar a carga'); const duas = tabela();
+      c.aperta('Do começo'); c.aperta('Rodar a carga'); c.aperta('Mudar a origem'); c.aperta('Rodar a carga'); const mudada = tabela();
+      c.aperta('Do começo'); c.aperta('Rodar e cair no meio'); c.aperta('Rodar a carga');
+      return [duas, mudada, tabela()];
+    }),
+  })) {
+    if (!PAGINAS.includes(pagina)) continue;
+    const quadro = document.createElement('iframe');
+    quadro.style.cssText = 'width: 360px; height: 740px; border: 0';
+    quadro.src = `/${pagina}`;
+    await new Promise(pronto => { quadro.onload = pronto; document.body.append(quadro); });
+    const doc = quadro.contentDocument, figura = doc.querySelector('.cena'), larguras = [];
+    const mediu = () => larguras.push(doc.documentElement.scrollWidth, figura.scrollWidth - figura.clientWidth + 360);
+    const resultado = faz({ doc,
+      escolhe(nome, valor) { figura.querySelector(`[name=${nome}][value="${valor}"]`).click(); mediu(); },
+      aperta(texto) { [...figura.querySelectorAll('.controles button')].find(b => b.textContent === texto).click(); mediu(); },
+      ateOFim() { const r = figura.querySelector('.relogio input'); r.value = r.max; r.dispatchEvent(new Event('input')); mediu(); },
+      fala: () => figura.querySelector('.fala').textContent,
+      tentativas: () => [...figura.querySelectorAll('.tentativas li')].map(l => l.textContent) });
+    visto[pagina.split('/').at(-2)] = { resultado, largura: Math.max(...larguras), erros: quadro.contentWindow.erros };
+    quadro.remove();
+  }
+  return visto;
+}
 (async () => {
   const fila = PAGINAS.flatMap(pagina => Object.keys(TELAS).map(tela => [pagina, tela])), medidas = [];
   await Promise.all(Array.from({ length: 6 }, async () => { while (fila.length) medidas.push(await mede(...fila.shift())); }));
-  await fetch('/medidas', { method: 'POST', body: JSON.stringify({ medidas, progresso: await percorreTrilha() }) });
+  await fetch('/medidas', { method: 'POST', body: JSON.stringify({ medidas, progresso: await percorreTrilha(), cenas: await mexeNasCenas() }) });
 })();
 </script>"""
 
@@ -197,7 +248,7 @@ class PaginasDesenhadas(unittest.TestCase):
         cls.addClassCleanup(chrome.terminate)
         if not servidor.chegaram.wait(60):
             raise AssertionError("O Chrome não terminou de medir as páginas em 60 segundos.")
-        cls.medidas, cls.progresso = servidor.medidas["medidas"], servidor.medidas["progresso"]
+        cls.medidas, cls.progresso, cls.cenas = (servidor.medidas[k] for k in ("medidas", "progresso", "cenas"))
         cls.paginas = servidor.paginas
 
     def confere(self, problema):
@@ -248,6 +299,20 @@ class PaginasDesenhadas(unittest.TestCase):
     def test_da_para_seguir_uma_trilha_e_ver_o_que_ja_foi_lido(self):
         self.assertEqual([passo for passo, certo in self.progresso.items() if not certo], [])
         self.assertEqual(len(self.progresso), 14)
+
+    def test_cenas_chegam_aos_numeros_da_aula(self):
+        self.assertEqual({nome: (c["largura"], c["erros"]) for nome, c in self.cenas.items()}, dict.fromkeys(self.cenas, (360, [])))
+        cena = {nome: c["resultado"] for nome, c in self.cenas.items()}
+        self.assertEqual(cena["dados-atrasados"], [16, 16, 11, 6, 1, 0, 0])
+        for fala, trecho in zip(cena["janelas"], ("13,1 graus, das 14:30 a 15:00. As 3 janelas somam 45", "13,5 graus, das 14:20 a 14:50. As 7 janelas somam 105", "somam 15 leituras de 45")):
+            self.assertIn(trecho, fala)
+        self.assertEqual(cena["consenso"], [{"2": 1, "3": 2, "4": 2, "5": 3}, 0, 2, 1])
+        certo, mudou = "24 notas, R$ 18.746,61. Bate", "23 notas, R$ 17.576,97. Bate"
+        esperado = [("48 notas, R$ 37.493,22. Não bate", "47 notas, R$ 36.323,58. Não bate", "36 notas"), (certo, "24 notas, R$ 18.746,61. Não bate", certo),
+                    (certo, "24 notas, R$ 18.646,61. Não bate", certo), (certo, mudou, certo)]
+        for tabelas, trechos in zip(cena["idempotencia"], esperado):
+            for tabela, trecho in zip(tabelas, trechos):
+                self.assertIn(trecho, tabela)
 
     def test_nenhum_erro_de_javascript(self):
         self.confere(lambda m: "; ".join(m["erros"]))

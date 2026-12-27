@@ -9,6 +9,19 @@
 <link rel="stylesheet" href="../../../assets/pagina.css">
 <script src="../../../assets/fundo.js"></script>
 <script src="../../../assets/quadros.js"></script>
+<script src="../../../assets/cena.js"></script>
+<style>
+.grupo { display: flex; gap: 6px; align-items: stretch; max-width: 520px; }
+.maquina { flex: 1 1 0; min-width: 0; min-height: 96px; padding: 8px 0; border: 1.5px solid var(--linha); border-radius: 8px; background: var(--fundo); color: var(--texto); font: 14px/1.4 var(--letra); cursor: pointer; }
+.maquina:hover { border-color: var(--verde); }
+.maquina b, .maquina i { display: block; font: 600 18px/1.4 var(--mono); }
+.maquina.lider { border: 2.5px solid var(--verde); background: var(--realce); }
+.maquina.lider i { color: var(--verde); }
+.maquina.espera { border-color: var(--ambar); }
+.maquina.espera i { color: var(--ambar); }
+.maquina.parada { border-style: dashed; color: var(--suave); }
+.corte { flex: none; width: 0; margin: -6px 3px; border-left: 3px dashed var(--vermelho); }
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -80,6 +93,17 @@
 <p>A ainda achava que mandava. O número do mandato mostra que o dela é velho.</p></div>
 </div>
 <figcaption>O tempo de espera sorteado evita que B e C se candidatem juntas e dividam os votos.</figcaption>
+</figure>
+
+<p>Agora é com você. Toque numa máquina para desligar ou religar, e corte a rede para separar o grupo em dois lados.</p>
+<figure class="fig cena" id="cena-consenso" aria-label="Simulador de um grupo de máquinas que elege uma líder" hidden>
+<p class="tentar"><b>Tente:</b> descubra quantas falhas param um grupo de cinco. Depois compare o de quatro com o de três.</p>
+<fieldset><legend>Máquinas no grupo</legend><div class="opcoes"><label><input type="radio" name="grupo" value="2">2</label><label><input type="radio" name="grupo" value="3">3</label><label><input type="radio" name="grupo" value="4">4</label><label><input type="radio" name="grupo" value="5" checked>5</label></div></fieldset>
+<fieldset><legend>Quem pode decidir</legend><div class="opcoes"><label><input type="radio" name="regra" value="maioria" checked>Só a maioria</label><label><input type="radio" name="regra" value="todos">Qualquer lado</label></div></fieldset>
+<fieldset><legend>Corte na rede: quantas de cada lado</legend><div class="opcoes" id="cortes"></div></fieldset>
+<div class="desenho"></div>
+<ul class="simbolos"><li><b>★</b> líder</li><li><b>✓</b> segue a líder</li><li><b>?</b> ligada, sem poder decidir</li><li><b>✕</b> desligada</li></ul>
+<figcaption>Raft simplificado: no lugar do sorteio, a eleição segue a ordem das letras, e todas têm a lista em dia.</figcaption>
 </figure>
 
 <p>Três detalhes sustentam o resto. Um item só é confirmado quando a maioria o tem em disco, então qualquer maioria futura inclui alguém que o conhece. Uma candidata com a lista incompleta não consegue os votos. E toda mensagem leva o número do mandato, de modo que a ordem de uma líder antiga é recusada na hora.</p>
@@ -243,6 +267,70 @@ for f in (0.01, 0.05):
 <li><span class="tp">Documentação</span>PostgreSQL, <a href="https://www.postgresql.org/docs/current/explicit-locking.html">cadeados consultivos</a>, e Apache Kafka, <a href="https://kafka.apache.org/blog/2025/03/18/apache-kafka-4.0.0-release-announcement/">anúncio da versão 4.0</a>.</li>
 </ul>
 <p style="font-size:16px;color:var(--suave)">O teste dos dois líderes e o do cadeado foram feitos em bancos PostgreSQL 16. As contas de disponibilidade supõem falhas independentes. Links conferidos em dezembro de 2026.</p>
+
+<script>
+const c = cena('#cena-consenso'), LETRAS = 'ABCDE', total = () => +c.escolha('grupo'), votos = () => c.escolha('regra') === 'maioria' ? Math.floor(total() / 2) + 1 : 1;
+let maquinas, corte;
+const nomes = lista => lista.length < 2 ? lista.map(m => m.nome).join('') : `${lista.slice(0, -1).map(m => m.nome).join(', ')} e ${lista.at(-1).nome}`;
+const lados = () => corte ? [maquinas.slice(0, corte), maquinas.slice(corte)] : [maquinas];
+const conta = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
+
+// Cada lado só conversa com as máquinas ligadas dele. Vale a líder de maior mandato. Sem líder, e com votos bastantes, há eleição.
+function combina(lado) {
+  const ligadas = lado.filter(m => m.ligada), ultimo = Math.max(0, ...ligadas.map(m => m.mandato)), decide = ligadas.length >= votos();
+  const mandavam = ligadas.filter(m => m.lider);
+  let lider = mandavam.find(m => m.mandato === ultimo), eleita = false;
+  ligadas.forEach(m => { if (m !== lider) m.lider = false; });
+  if (decide && !lider) {
+    lider = ligadas.find(m => !mandavam.includes(m)) || ligadas[0];
+    lider.lider = eleita = true;
+    ligadas.forEach(m => { m.mandato = ultimo + 1; });
+  } else if (lider) ligadas.forEach(m => { m.mandato = lider.mandato; });
+  ligadas.forEach(m => { m.decide = decide; });
+  return { lado, ligadas, decide, lider, eleita, cedeu: mandavam.filter(m => m !== lider) };
+}
+const frase = r => {
+  const n = r.ligadas.length;
+  if (!n) return corte ? `${nomes(r.lado)}: tudo desligado.` : 'Todas estão desligadas.';
+  const quem = corte ? `Lado de ${nomes(r.ligadas)}: ` : '';
+  if (!r.decide) return `${quem}${conta(n, 'máquina ligada', 'máquinas ligadas')}, e a decisão pede ${votos()} votos. ${corte ? 'Este lado para.' : 'O grupo inteiro para.'}${r.lider ? ` ${r.lider.nome} ainda se acha líder, mas não confirma nada.` : ''}`;
+  return `${quem}${conta(n, 'voto', 'votos')}, ${votos() === 1 ? 'e basta um' : `e bastam ${votos()}`}. ${r.lider.nome} ${r.eleita ? 'foi eleita' : 'é a líder'}, no mandato ${r.lider.mandato}.${r.cedeu.length ? ` ${nomes(r.cedeu)} viu um mandato maior e obedece.` : ''}`;
+};
+function atualiza() {
+  const antes = maquinas.filter(m => m.lider && m.ligada && m.decide), resultado = lados().map(combina), mandam = resultado.filter(r => r.decide);
+  const desligadas = maquinas.filter(m => !m.ligada).length;
+  maquinas.forEach((m, i) => {
+    const b = c.figura.querySelectorAll('.maquina')[i], papel = !m.ligada ? 'parada' : !m.decide ? 'espera' : m.lider ? 'lider' : 'segue';
+    b.className = `maquina ${papel}`;
+    b.setAttribute('aria-pressed', m.ligada);
+    b.setAttribute('aria-label', `Máquina ${m.nome}: ${{ parada: 'desligada', espera: 'ligada, sem poder decidir', lider: 'líder', segue: 'segue a líder' }[papel]}`);
+    b.querySelector('i').textContent = { parada: '✕', espera: '?', lider: '★', segue: '✓' }[papel];
+    b.querySelector('span').textContent = { parada: 'parada', espera: 'espera', lider: 'líder', segue: 'segue' }[papel];
+  });
+  const brigaram = !corte && antes.length > 1 ? ' Os dois lados tinham aceitado pedidos. Agora alguém precisa decidir quais valem.' : '';
+  c.fala((mandam.length > 1 ? 'Cérebro dividido: os dois lados aceitam pedidos, com duas líderes. ' : '') + resultado.map(frase).join(' ') + brigaram);
+  if (!corte && c.escolha('regra') === 'maioria') {
+    if (!mandam.length) c.anota(total(), `<b>Grupo de ${total()}</b>: parou com ${conta(desligadas, 'falha', 'falhas')}`);
+  } else if (corte) c.anota(`${total()} ${corte} ${votos()}`, `<b>${corte} e ${total() - corte}, ${c.escolha('regra') === 'todos' ? 'qualquer lado' : 'só a maioria'}</b>: ${['nenhum lado decide', 'um lado decide', 'duas líderes ao mesmo tempo'][mandam.length]}`);
+}
+function desenhaGrupo() {
+  c.$('.desenho').innerHTML = `<div class="grupo">${maquinas.map((m, i) => `${corte && corte === i ? '<span class="corte"></span>' : ''}<button type="button" class="maquina"><b>${m.nome}</b><i aria-hidden="true"></i><span></span></button>`).join('')}</div>`;
+  c.figura.querySelectorAll('.maquina').forEach((b, i) => { b.onclick = () => { maquinas[i].ligada = !maquinas[i].ligada; atualiza(); }; });
+}
+function comeca() {
+  corte = 0;
+  maquinas = [...LETRAS.slice(0, total())].map((nome, i) => ({ nome, ligada: true, lider: !i, mandato: 1, decide: true }));
+  c.$('#cortes').innerHTML = ['Sem corte', ...maquinas.slice(1).map((_, i) => `${i + 1} e ${total() - i - 1}`)].map((t, i) => `<label><input type="radio" name="corte" value="${i}"${i ? '' : ' checked'}>${t}</label>`).join('');
+  desenhaGrupo(); atualiza();
+}
+c.aoEscolher(nome => {
+  if (nome !== 'corte') return comeca();
+  corte = +c.escolha('corte');
+  desenhaGrupo(); atualiza();
+});
+c.botao('Do começo', comeca);
+comeca();
+</script>
 
 <!-- depois -->
 

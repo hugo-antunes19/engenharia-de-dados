@@ -9,6 +9,21 @@
 <link rel="stylesheet" href="../../../assets/pagina.css">
 <script src="../../../assets/fundo.js"></script>
 <script src="../../../assets/quadros.js"></script>
+<script src="../../../assets/cena.js"></script>
+<style>
+.lugar { margin-top: 14px; }
+.lugar p { margin: 0 0 8px; font-size: 16px; line-height: 1.45; }
+.lugar b { font-family: var(--mono); }
+.certo { color: var(--verde); font-weight: 600; }
+.errado { color: var(--vermelho); font-weight: 600; }
+.notas { display: grid; grid-template-columns: repeat(auto-fill, 22px); gap: 4px; min-height: 48px; }
+.notas i { height: 22px; border: 1.5px solid var(--verde); border-radius: 4px; color: var(--verde); font: 600 14px/19px var(--mono); text-align: center; }
+.notas .repetida { border-color: var(--ambar); color: var(--ambar); }
+.notas :is(.velha, .sobra) { border-color: var(--vermelho); color: var(--vermelho); }
+.notas .nova { animation: entra .3s calc(var(--n) * 25ms) backwards; }
+@keyframes entra { from { opacity: 0; transform: translateY(-14px); } }
+@media (prefers-reduced-motion: reduce) { .notas .nova { animation: none; } }
+</style>
 </head>
 <body>
 <!-- topo -->
@@ -51,7 +66,17 @@
 <p>A palavra vem da matemática. Para nós, ela vale sobre o <strong>estado que fica</strong>: as linhas da tabela, os arquivos da pasta. O registro da execução pode crescer a cada vez, com a hora e a duração. Ele conta quantas vezes o botão foi apertado, e essa é a função dele.</p>
 <p>Uma conta rápida mostra o tamanho do problema. Se uma carga diária falha uma vez por mês e metade das falhas acontece depois da gravação, são seis dias por ano com linhas em dobro. Ninguém percebe um total dobrado num único dia no meio de um gráfico anual.</p>
 <h2 id="gravar">Quatro formas de gravar</h2>
-<p>Usamos o banco da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. Em 9 de dezembro de 2025, a região Serra teve 24 notas válidas, que somam R$&nbsp;18.746,61. Gravamos esse dia numa tabela vazia de quatro maneiras, duas vezes seguidas:</p>
+<p>Usamos o banco da <a href="../../../aurora/">Distribuidora Aurora</a>, a distribuidora de alimentos fictícia dos exemplos deste site. Em 9 de dezembro de 2025, a região Serra teve 24 notas válidas, que somam R$&nbsp;18.746,61. Gravamos esse dia numa tabela vazia de quatro maneiras, duas vezes seguidas.</p>
+<p>Antes de ver os resultados, aperte o botão você mesmo. Cada quadradinho é uma nota.</p>
+<figure class="fig cena" id="cena-carga" aria-label="Simulador de uma carga que roda mais de uma vez" hidden>
+<p class="tentar"><b>Tente:</b> rode a carga duas vezes com cada forma de gravar. Depois mude a origem, rode de novo e ache a única que continua certa.</p>
+<fieldset><legend>Forma de gravar</legend><div class="opcoes"><label><input type="radio" name="forma" value="acrescenta" checked>Só acrescentar</label><label><input type="radio" name="forma" value="ignora">Ignorar as repetidas</label><label><input type="radio" name="forma" value="atualiza">Atualizar pela chave</label><label><input type="radio" name="forma" value="troca">Trocar o dia inteiro</label></div></fieldset>
+<div class="desenho"></div>
+<ul class="simbolos"><li><b>=</b> igual à origem</li><li><b>+</b> repetida</li><li><b>≠</b> valor antigo</li><li><b>✕</b> cancelada na origem</li></ul>
+<figcaption>As 24 notas válidas da região Serra em 9 de dezembro de 2025, do banco da Aurora. O cancelamento e a correção são inventados. Na queda, as três primeiras formas gravam nota a nota, e a troca usa uma transação.</figcaption>
+</figure>
+
+<p>Os resultados, depois de duas execuções:</p>
 <div class="tw"><table>
 <tr><th>Forma de gravar</th><th>Notas</th><th>Total (R$)</th></tr>
 <tr><td><strong>Só acrescentar</strong></td><td>48</td><td>37.493,22</td></tr>
@@ -283,6 +308,75 @@ def grava(pasta, dia, linhas):
 <li><span class="tp">Documentação</span>Airflow: <a href="https://airflow.apache.org/docs/apache-airflow/stable/best-practices.html">boas práticas</a>, com a tarefa tratada como transação.</li>
 </ul>
 <p style="font-size:16px;color:var(--suave)">As quatro formas de gravar foram executadas em SQLite com as notas de 9 de dezembro do banco da Aurora. A nota cancelada e a corrigida são hipóteses. Links conferidos em dezembro de 2026.</p>
+
+<script>
+// As notas do dia: [número, valor em centavos].
+const NOTAS = [[52660, 69759], [52661, 31082], [52662, 121164], [52663, 106964], [52664, 18714], [52665, 95523], [52666, 42486], [52667, 83200], [52668, 92800], [52669, 168196], [52670, 40752], [52671, 96521], [52672, 82892], [52673, 14976], [52674, 31330], [52675, 82402], [52676, 60092], [52677, 41228], [52678, 53056], [52679, 172692], [52680, 78687], [52681, 44443], [52682, 94840], [52683, 150862]];
+const CANCELADA = 52663, CORRIGIDA = 52662; // a corrigida perde R$ 100,00
+const c = cena('#cena-carga'), reais = centavos => `R$\u00a0${(centavos / 100).toLocaleString('pt-BR', { minimumFractionDigits: 2 })}`;
+const FORMAS = {
+  acrescenta: { nome: 'Só acrescentar', explica: 'Grava tudo o que veio, sem olhar o que já está lá.' },
+  ignora: { nome: 'Ignorar as repetidas', explica: 'Se o número da nota já está na tabela, deixa como está.' },
+  atualiza: { nome: 'Atualizar pela chave', explica: 'Se o número da nota já está na tabela, troca o valor. Se não está, grava.' },
+  troca: { nome: 'Trocar o dia inteiro', explica: 'Apaga o dia e grava o que veio, numa transação só.' },
+};
+let origem, tabela, vezes, mudou;
+const soma = notas => notas.reduce((s, n) => s + n[1], 0), forma = () => c.escolha('forma');
+
+function grava(quantas) { // quantas notas dá tempo de gravar antes da queda
+  const caiu = quantas < origem.length;
+  if (forma() === 'troca') { if (!caiu) tabela = origem.map(n => [...n]); return; }
+  for (const [numero, valor] of origem.slice(0, quantas)) {
+    const achada = forma() === 'acrescenta' ? null : tabela.find(n => n[0] === numero);
+    if (!achada) tabela.push([numero, valor]);
+    else if (forma() === 'atualiza') achada[1] = valor;
+  }
+}
+const situacao = () => { // compara cada linha da tabela com a origem de agora
+  const certo = new Map(origem), vistas = new Set();
+  return tabela.map(([numero, valor]) => {
+    const tipo = vistas.has(numero) ? 'repetida' : !certo.has(numero) ? 'sobra' : certo.get(numero) !== valor ? 'velha' : 'igual';
+    vistas.add(numero);
+    return tipo;
+  });
+};
+const bate = () => tabela.length === origem.length && situacao().every(t => t === 'igual');
+const lugar = (nome, notas, tipos, de = Infinity, extra = '') => {
+  const cabem = tipos.slice(0, 96), resto = tipos.length - cabem.length;
+  return `<div class="lugar"><p><b>${nome}</b>: ${notas.length} notas, ${reais(soma(notas))}${extra}</p><div class="notas" aria-hidden="true">${cabem.map((t, i) => `<i class="${t}${i >= de ? ' nova' : ''}" style="--n:${i - de}">${{ igual: '=', repetida: '+', velha: '≠', sobra: '✕' }[t]}</i>`).join('')}</div>${resto ? `<p>E mais ${resto}.</p>` : ''}</div>`;
+};
+function mostra(texto, de) {
+  const veredito = !vezes ? '' : bate() ? '. <span class="certo">Bate com a origem</span>' : '. <span class="errado">Não bate com a origem</span>';
+  c.$('.desenho').innerHTML = lugar('Origem', origem, origem.map(() => 'igual')) + lugar('Tabela', tabela, situacao(), de, veredito);
+  mudar.disabled = mudou;
+  c.fala(texto);
+}
+function roda(quantas) {
+  const de = forma() === 'troca' ? 0 : tabela.length, antes = tabela.length, caiu = quantas < origem.length;
+  grava(quantas); vezes++;
+  const t = situacao(), tem = tipo => t.includes(tipo), novas = tabela.length - antes;
+  const motivo = tem('repetida') ? 'Há notas repetidas.' : tem('sobra') && tem('velha') ? 'Ela não viu nem o cancelamento nem a correção.' : tem('sobra') ? 'Ela corrigiu o valor, mas a cancelada não veio na lista, e ninguém a tirou.' : '';
+  const queda = forma() === 'troca' ? 'Caiu no meio. A transação foi desfeita, e a tabela ficou como estava. Rode de novo.'
+    : `Caiu no meio, depois de 12 notas. ${novas ? `Entraram ${novas} linhas.` : 'Nenhuma linha nova entrou.'} ${bate() ? 'A tabela continua certa.' : `${motivo} Rode de novo e veja se ela se acerta.`}`;
+  mostra(caiu ? queda : `Execução ${vezes}. ${bate() ? 'A tabela está igual à origem.' : `A tabela tem ${tabela.length} notas, e a origem, ${origem.length}. ${motivo}`}`, de);
+  c.anota(forma(), `<b>${FORMAS[forma()].nome}</b>${mudou ? ', com a origem mudada' : ''}: ${tabela.length} notas, ${reais(soma(tabela))}, ${bate() ? 'certa' : 'errada'}`);
+}
+function comeca() {
+  origem = NOTAS.map(n => [...n]); tabela = []; vezes = 0; mudou = false;
+  mostra(FORMAS[forma()].explica);
+}
+const rodar = c.botao('Rodar a carga', () => roda(origem.length), 'tocar');
+c.botao('Rodar e cair no meio', () => roda(12));
+const mudar = c.botao('Mudar a origem', () => {
+  mudou = true;
+  origem = origem.filter(n => n[0] !== CANCELADA).map(n => n[0] === CORRIGIDA ? [n[0], n[1] - 10000] : n);
+  mostra(`Na origem, uma nota de ${reais(NOTAS.find(n => n[0] === CANCELADA)[1])} foi cancelada, e outra ficou R$\u00a0100,00 menor. Rode a carga de novo.`);
+  rodar.focus({ preventScroll: true }); // este botão desliga, e o foco do teclado não pode sumir
+});
+c.botao('Do começo', comeca);
+c.aoEscolher(comeca);
+comeca();
+</script>
 
 <!-- depois -->
 
