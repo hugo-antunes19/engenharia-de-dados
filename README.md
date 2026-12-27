@@ -43,6 +43,8 @@ pip install -r ferramentas/requirements.txt
 python ferramentas/construir.py --servir
 ```
 
+Antes do primeiro commit, ligue a conferência de autoria com `git config core.hooksPath .githooks`. Ela recusa commit que não seja do dono do site.
+
 Depois abra http://localhost:8000.
 
 ## Onde fica cada coisa

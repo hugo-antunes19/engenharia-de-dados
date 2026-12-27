@@ -20,9 +20,23 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # a conferência de autoria precisa do histórico
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+      - name: Confere a autoria dos commits
+        env:
+          TITULO: ${{ github.event.pull_request.title }}
+          CABECA: ${{ github.event.pull_request.head.sha }}
+          ANTES: ${{ github.event.before }}
+        run: |
+          if [ -n "$CABECA" ]; then
+            python ferramentas/autoria.py "origin/$GITHUB_BASE_REF..$CABECA"
+            python -c 'import os, sys; sys.path.insert(0, "ferramentas"); import autoria; sys.exit("O título do PR menciona uma IA." if autoria.PROIBIDO.search(os.environ["TITULO"]) else 0)'
+          elif [ -n "$ANTES" ] && git cat-file -e "$ANTES^{commit}"; then
+            python ferramentas/autoria.py "$ANTES..$GITHUB_SHA"
+          fi
       - run: pip install -r ferramentas/requirements.txt
       - run: python -m unittest discover ferramentas
       - run: python ferramentas/construir.py
