@@ -92,7 +92,7 @@ assuntos:
 
 - A trilha é para um **leitor**, e não para um tema: "Venho do desenvolvimento", e não "Trilha de SQL". Mantenha poucas, com cerca de 30 aulas. A do livro é maior porque segue os capítulos.
 - `partes` agrupa as aulas. Cada aula é `tema/assunto`, ou só o tema para a visão geral dele, e precisa ter página.
-- Todo pré-requisito direto de uma aula fica antes dela na trilha ou em `sabe`, a lista do que a pessoa já deve conhecer. O gerador confere.
+- Todo pré-requisito direto de uma aula fica antes dela na trilha ou em `sabe`, a lista do que a pessoa já deve conhecer. O gerador confere, menos nas visões gerais dos temas, que podem vir antes dos pré-requisitos.
 - Aula nova não entra numa trilha sozinha. Ao mudar o `precisa` de um assunto, a trilha que o usa pode precisar de ajuste.
 - O que a pessoa já leu fica só no navegador dela, pelo id da aula. **Mudar o id de um assunto publicado apaga essa marca**, além de quebrar links.
 

@@ -238,6 +238,8 @@ class Site(Base):
         self.assertIn("a aula 'a/xx' não existe. Você quis dizer 'a/x'?", erros)
         self.assertIn("a aula 'a/z' ainda não tem página", erros)
         self.assertIn("a aula 'a' aparece duas vezes", erros)
+        self.trilhas("- {id: t, nome: Trilha, descricao: d, partes: [{nome: P, texto: 5, aulas: [a]}]}\n")
+        self.assertIn("parte 'P': 'texto' deve ser um texto", self.erros())
 
     def test_glossario_gera_pagina_e_valida_destinos(self):
         self.tema("a", "assuntos: [{id: x, nome: Assunto X, descricao: d}]\n", nome="Tema A")

@@ -1,7 +1,16 @@
 // O que a pessoa já leu e a trilha que ela segue. Fica só neste navegador. As trilhas vêm de trilhas.js, gerado de trilhas.yaml.
 const Progresso = (() => {
-  const le = (chave, vazio) => { try { return JSON.parse(localStorage.getItem(chave)) ?? vazio; } catch { return vazio; } };
-  const guarda = (chave, valor) => { try { localStorage.setItem(chave, JSON.stringify(valor)); } catch { /* navegação privada: não guarda */ } };
+  const memoria = {}; // quando o navegador não deixa guardar, a marca vale só enquanto a página está aberta
+  let perde = false;
+  const le = (chave, vazio) => { try { return JSON.parse(perde ? memoria[chave] ?? null : localStorage.getItem(chave)) ?? vazio; } catch { return vazio; } };
+  function guarda(chave, valor) {
+    if (!perde) {
+      try { localStorage.setItem(chave, JSON.stringify(valor)); return; } catch { /* bloqueado ou cheio: segue na memória */ }
+      ['lidas', 'trilha', 'passo'].forEach(c => { memoria[c] = JSON.stringify(le(c, null)); });
+      perde = true;
+    }
+    memoria[chave] = JSON.stringify(valor);
+  }
   const avisa = () => dispatchEvent(new Event('progresso'));
 
   const lidas = () => { const v = le('lidas', []); return new Set(Array.isArray(v) ? v : []); };
@@ -11,19 +20,29 @@ const Progresso = (() => {
     guarda('lidas', [...todas]); avisa();
   }
   const trilha = () => TRILHAS.find(t => t.id === le('trilha', '')) || null;
-  const segue = id => { guarda('trilha', id); avisa(); };
-  function apaga() { guarda('lidas', []); guarda('trilha', ''); avisa(); }
+  function segue(id) {
+    if (le('trilha', '') === id) return;
+    guarda('trilha', id); guarda('passo', ''); avisa();
+  }
+  // Marca pela própria aula. O passo é a última lida assim: quem pula aulas da trilha continua dali, e não do começo.
+  function conclui(ids, leu) {
+    const t = trilha(), daTrilha = t && t.aulas.find(a => ids.includes(a.id));
+    if (daTrilha && leu) guarda('passo', daTrilha.id);
+    else if (ids.includes(le('passo', ''))) guarda('passo', '');
+    marca(ids, leu);
+  }
+  function apaga() { guarda('lidas', []); guarda('trilha', ''); guarda('passo', ''); avisa(); }
 
   // A próxima que falta ler, a partir do lugar em que a pessoa está. Sem nenhuma à frente, volta às que ficaram para trás.
-  function proxima(t, ids = []) {
+  function proxima(t, ids = t === trilha() ? [le('passo', '')] : []) {
     const aqui = t.aulas.findIndex(a => ids.includes(a.id)), feitas = lidas();
     return [...t.aulas.slice(aqui + 1), ...t.aulas.slice(0, aqui + 1)].find(a => !feitas.has(a.id) && !ids.includes(a.id)) || null;
   }
   const quantas = t => { const feitas = lidas(); return t.aulas.filter(a => feitas.has(a.id)).length; };
 
-  addEventListener('storage', e => { if (e.key === 'lidas' || e.key === 'trilha' || e.key === null) avisa(); }); // mudou em outra aba
+  addEventListener('storage', e => { if (e.key === 'lidas' || e.key === 'trilha' || e.key === 'passo' || e.key === null) avisa(); }); // mudou em outra aba
   addEventListener('pageshow', e => { if (e.persisted) avisa(); }); // voltou pelo botão do navegador
-  return { lidas, marca, trilha, segue, apaga, proxima, quantas };
+  return { perde: () => perde, lidas, marca, conclui, trilha, segue, apaga, proxima, quantas };
 })();
 
 addEventListener('DOMContentLoaded', () => {
@@ -57,14 +76,26 @@ addEventListener('DOMContentLoaded', () => {
       el.querySelector('.situacao').hidden = false;
     });
     todos('.apaga-progresso').forEach(b => { b.hidden = !lidas.size; });
+    todos('.nao-guarda').forEach(p => { p.hidden = !Progresso.perde(); });
   }
 
-  if (fim) fim.querySelector('button').addEventListener('click', e => Progresso.marca(ids, e.target.getAttribute('aria-pressed') !== 'true'));
-  document.addEventListener('change', e => { if (e.target.dataset.marca) Progresso.marca([e.target.dataset.marca], e.target.checked); });
+  // Abrir uma aula pela página de uma trilha passa a segui-la, também quando a aula abre em outra aba.
+  const veio = fim && document.referrer.startsWith(location.origin) && document.referrer.match(/\/trilhas\/([\w-]+)\/$/);
+  if (veio && TRILHAS.some(t => t.id === veio[1] && t.aulas.some(a => ids.includes(a.id)))) Progresso.segue(veio[1]);
+
+  if (fim) fim.querySelector('button').addEventListener('click', e => Progresso.conclui(ids, e.target.getAttribute('aria-pressed') !== 'true'));
+  document.addEventListener('change', e => {
+    if (!e.target.dataset.marca) return;
+    Progresso.segue(e.target.dataset.da);
+    Progresso.marca([e.target.dataset.marca], e.target.checked);
+  });
+  const abriu = e => { const elo = e.target.closest('[data-segue]'); if (elo) Progresso.segue(elo.dataset.segue); };
+  document.addEventListener('auxclick', abriu);
   document.addEventListener('click', e => {
-    const elo = e.target.closest('[data-segue]');
-    if (elo) Progresso.segue(elo.dataset.segue); // abrir uma aula pela trilha passa a segui-la
-    if (e.target.closest('.apaga-progresso') && confirm('Apagar todas as aulas marcadas como lidas neste navegador?')) Progresso.apaga();
+    abriu(e);
+    if (!e.target.closest('.apaga-progresso') || !confirm('Apagar todas as aulas marcadas como lidas neste navegador?')) return;
+    Progresso.apaga();
+    document.querySelector('.continua').focus(); // o botão some, e o foco do teclado não pode sumir junto
   });
   addEventListener('progresso', mostra);
   mostra();

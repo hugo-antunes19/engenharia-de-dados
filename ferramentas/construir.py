@@ -598,6 +598,8 @@ def le_trilhas(arquivo, temas):
         antes = set()
         for parte in partes:
             confere_campos(parte, CAMPOS_PARTE, f"{onde}, parte '{parte.get('nome')}'", erros, ("nome",))
+            if not isinstance(parte.get("texto", ""), str):
+                erros.append(f"{onde}, parte '{parte.get('nome')}': 'texto' deve ser um texto.")
             parte["aulas"] = lista_de_ids(parte, "aulas", onde, erros)
             if not parte["aulas"]:
                 erros.append(f"{onde}, parte '{parte.get('nome')}': diga em 'aulas' o que ler.")
@@ -682,7 +684,7 @@ def blocos(ids, temas, base):
 
     # Aparece com assets/progresso.js: o botão de aula lida e a próxima da trilha que a pessoa segue.
     leitura = (f'<div class="leitura" data-aulas="{" ".join(ids)}" data-base="{base}" hidden><button type="button" aria-pressed="false">Marcar como lida</button>'
-               f'<p class="na-trilha" hidden></p></div>\n{scripts_de_progresso(base)}')
+               f'<p class="na-trilha" hidden></p>{NAO_GUARDA}</div>\n{scripts_de_progresso(base)}')
 
     proximos = [i for i in grupo if i not in ids and set(grupo[i]["precisa"]) & set(ids)]
     depois = f'<div class="depois"><h2>Para onde ir depois</h2><div class="fichas">{"".join(map(elo, proximos))}</div></div>' if proximos else ""
@@ -697,6 +699,9 @@ def blocos(ids, temas, base):
             f'<span class="caminho">{caminho}</span>'
             f'<div class="topo-acoes">{nav_topo}<button type="button" class="troca-fundo">Fundo claro</button></div></div>')
     return {"topo": topo, "prerequisitos": bloco, "depois": depois, "seq": f"{leitura}\n{seq}"}
+
+
+NAO_GUARDA = '<p class="nao-guarda" role="status" hidden>Este navegador não deixa guardar o progresso. A marca some quando você sair da página.</p>'
 
 
 def scripts_de_progresso(base):
@@ -743,12 +748,12 @@ def paginas_de_trilhas(trilhas, temas, modelo):
                 a = next(aulas)
                 tema = temas[a["id"].split("/")[0]]
                 desc, de = (tema["desc"], "") if a["id"] in temas else (assuntos[a["id"]]["desc"], f'<span class="dados">{e(tema["nome"])}</span>')
-                linhas.append(f'<li><label><input type="checkbox" data-marca="{a["id"]}" aria-label="Já li: {e(a["nome"])}" hidden></label>'
+                linhas.append(f'<li><label><input type="checkbox" data-marca="{a["id"]}" data-da="{t["id"]}" aria-label="Já li: {e(a["nome"])}" hidden></label>'
                               f'<div><a data-segue="{t["id"]}" href="../../{a["url"]}">{e(a["nome"])}</a>{de}<p>{e(desc)}</p></div></li>')
             texto = f'<p>{e(parte["texto"])}</p>\n' if parte.get("texto") else ""
             partes.append(f'<h2 id="parte-{n}">{e(parte["nome"])}</h2>\n{texto}<ul class="aulas">{"".join(linhas)}</ul>')
         sabe = ", ".join(f'<a href="../../{assuntos[a]["url"] if a in assuntos else temas[a]["url"]}">{e((assuntos.get(a) or temas[a])["nome"])}</a>' for a in t["sabe"])
-        inicio = f'<div class="trilha" data-trilha="{t["id"]}">{situacao_da_trilha(t, "../../")}</div>'
+        inicio = f'<div class="trilha" data-trilha="{t["id"]}">{situacao_da_trilha(t, "../../")}</div>{NAO_GUARDA}'
         if sabe:
             inicio += f'\n<p class="tambem">Supõe que você já conhece: {sabe}.</p>'
         monta(f'trilhas/{t["id"]}', "../../", titulo=e(t["nome"]), descricao=e(t["descricao"]),

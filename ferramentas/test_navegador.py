@@ -98,10 +98,40 @@ async function percorreTrilha() {
   doc = await abre(() => { quadro.src = `/${trilha}`; });
   visto.conta = doc.querySelector('.conta').textContent.startsWith(`2 de ${aulas.length} `) && doc.querySelectorAll('.aulas input:checked').length === 2;
   doc = await abre(() => { quadro.src = '/'; });
-  visto.mapa = doc.querySelectorAll('.no li button.lido').length === 1 && doc.querySelector('#comeco .continua').textContent === `Continuar: ${aulas[2]}`;
+  visto.mapa = doc.querySelectorAll('.no.lido, .no li button.lido').length === 2 && doc.querySelector('#comeco .continua').textContent === `Continuar: ${aulas[2]}`;
   doc = await abre(() => { quadro.src = `/${trilha}`; });
   doc.querySelector('.aulas input').click();
   visto.desmarca = doc.querySelector('.conta').textContent.startsWith('1 de ');
+  // Quem pula para a quinta aula continua dali, e o progresso apagado leva a trilha junto.
+  localStorage.clear();
+  doc = await abre(() => { quadro.src = `/${trilha}`; });
+  doc = await abre(() => doc.querySelectorAll('.aulas a')[4].click());
+  doc.querySelector('.leitura button').click();
+  const seguinte = doc.querySelector('.prox-trilha').textContent;
+  doc = await abre(() => { quadro.src = '/'; });
+  visto.pula = seguinte === `Próxima da trilha: ${aulas[5]}` && doc.querySelector('#comeco .continua').textContent === `Continuar: ${aulas[5]}`;
+  // O mapa aberto acompanha o que muda em outra aba. Esta página faz o papel da outra aba.
+  const assuntos = [...doc.querySelectorAll('.no li button')].map(b => b.dataset.id), temas = [...doc.querySelectorAll('.no > button')].map(b => b.dataset.id);
+  localStorage.setItem('lidas', JSON.stringify([...temas, ...assuntos]));
+  await new Promise(ok => setTimeout(ok, 300));
+  visto.outraAba = doc.querySelectorAll('.no li button.lido').length === assuntos.length;
+  visto.contagemCabe = [...doc.querySelectorAll('.no > button')].every(b => b.querySelector('small').offsetLeft + b.querySelector('small').offsetWidth <= b.clientWidth - 8);
+  doc.querySelector('.no > button').click();
+  await new Promise(ok => setTimeout(ok, 600));
+  const cor = quadro.contentWindow.getComputedStyle(doc.querySelector('.no.escolhido > button'), '::before');
+  visto.sinalNoEscolhido = cor.content.includes('✓') && cor.backgroundColor === 'rgba(0, 0, 0, 0)';
+  doc = await abre(() => { quadro.src = '/trilhas/'; });
+  quadro.contentWindow.confirm = () => true;
+  doc.querySelector('.apaga-progresso').click();
+  visto.apaga = JSON.parse(localStorage.getItem('lidas')).length === 0 && !JSON.parse(localStorage.getItem('trilha')) && doc.activeElement.matches('.continua');
+  // Conteúdo estranho não quebra, e navegador que não guarda avisa.
+  localStorage.setItem('lidas', '{"a":'); localStorage.setItem('trilha', '7');
+  doc = await abre(() => { quadro.src = `/${trilha}`; });
+  visto.estranho = doc.querySelector('.conta').textContent.startsWith('0 de ');
+  doc = await abre(() => doc.querySelector('.continua').click());
+  quadro.contentWindow.Storage.prototype.setItem = () => { throw new Error('bloqueado'); };
+  doc.querySelector('.leitura button').click();
+  visto.bloqueado = doc.querySelector('.leitura button').getAttribute('aria-pressed') === 'true' && !doc.querySelector('.nao-guarda').hidden;
   localStorage.clear();
   return visto;
 }
@@ -217,7 +247,7 @@ class PaginasDesenhadas(unittest.TestCase):
 
     def test_da_para_seguir_uma_trilha_e_ver_o_que_ja_foi_lido(self):
         self.assertEqual([passo for passo, certo in self.progresso.items() if not certo], [])
-        self.assertEqual(len(self.progresso), 7)
+        self.assertEqual(len(self.progresso), 14)
 
     def test_nenhum_erro_de_javascript(self):
         self.confere(lambda m: "; ".join(m["erros"]))
